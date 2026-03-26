@@ -1,0 +1,1366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Step 2 — Zone Placement | Satyam Polyplast ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #f0f4fb; --bg3: #f8fafd;
+      --border: rgba(14,23,38,0.08); --border-md: rgba(14,23,38,0.13);
+      --blue: #1a65f0; --blue-dim: #1450cc; --blue-lt: rgba(26,101,240,0.07);
+      --cyan: #0891b2; --steel: #475569;
+      --text: #0e1726; --text-2: #334155; --white: #ffffff; --muted: #64748b;
+      --card-bg: #ffffff;
+      --green: #059669; --green-lt: rgba(5,150,105,0.08); --green-border: rgba(5,150,105,0.25);
+      --amber: #d97706; --amber-lt: rgba(234,179,8,0.08); --amber-border: rgba(234,179,8,0.3);
+      --shadow-sm: 0 1px 3px rgba(14,23,38,0.06), 0 2px 8px rgba(14,23,38,0.04);
+      --shadow-md: 0 4px 12px rgba(14,23,38,0.08), 0 8px 24px rgba(14,23,38,0.05);
+      --font: 'Inter', sans-serif; --font2: 'Space Grotesk', sans-serif;
+    }
+    html { scroll-behavior: smooth; }
+    body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.6; overflow-x: hidden; }
+    a { text-decoration: none; color: inherit; }
+    ::selection { background: rgba(26,101,240,0.15); }
+    ::-webkit-scrollbar { width: 5px; } ::-webkit-scrollbar-track { background: var(--bg); } ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+
+    /* ── Nav ── */
+    nav { position: fixed; top: 0; left: 0; right: 0; z-index: 100; display: flex; align-items: center; justify-content: space-between; padding: 0 5%; height: 68px; background: rgba(255,255,255,0.9); backdrop-filter: blur(20px); border-bottom: 1px solid var(--border); box-shadow: 0 1px 8px rgba(14,23,38,0.05); }
+    .nav-logo { font-family: var(--font2); font-size: 1.1rem; font-weight: 700; letter-spacing: 0.02em; display: flex; align-items: center; gap: 10px; color: var(--text); }
+    .nav-logo-mark { width: 32px; height: 32px; background: linear-gradient(135deg, var(--blue), var(--cyan)); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 900; color: #fff; }
+    .nav-right { display: flex; align-items: center; gap: 16px; }
+    .nav-module-badge { display: flex; align-items: center; gap: 7px; padding: 5px 14px; border-radius: 100px; background: rgba(26,101,240,0.07); border: 1px solid rgba(26,101,240,0.2); font-size: 0.75rem; font-weight: 600; color: var(--blue); letter-spacing: 0.06em; text-transform: uppercase; }
+    .module-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 5px rgba(26,101,240,0.5); animation: blink 2s ease-in-out infinite; }
+    @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0.25;} }
+    .btn-ghost { padding: 8px 18px; border-radius: 8px; border: 1px solid var(--border-md); background: transparent; font-size: 0.82rem; font-weight: 500; color: var(--steel); cursor: pointer; transition: all 0.2s; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+    .btn-ghost:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
+
+    /* ── Shell ── */
+    .page-shell { padding-top: 68px; min-height: 100vh; background: radial-gradient(ellipse 70% 35% at 50% 0%, rgba(26,101,240,0.06) 0%, transparent 55%); }
+
+    /* ── Breadcrumb ── */
+    .breadcrumb-bar { max-width: 1400px; margin: 0 auto; padding: 20px 5% 0; display: flex; align-items: center; gap: 8px; font-size: 0.78rem; color: var(--muted); }
+    .breadcrumb-bar a { color: var(--muted); transition: color 0.2s; }
+    .breadcrumb-bar a:hover { color: var(--blue); }
+    .breadcrumb-sep { color: rgba(14,23,38,0.2); }
+    .breadcrumb-bar .current { color: var(--steel); font-weight: 500; }
+
+    /* ── Page header ── */
+    .page-header { max-width: 1400px; margin: 0 auto; padding: 28px 5% 20px; }
+    .page-title-row { display: flex; align-items: baseline; gap: 16px; }
+    .page-title { font-family: var(--font2); font-size: clamp(2.4rem,5vw,3.8rem); font-weight: 700; letter-spacing: -0.03em; line-height: 1; background: linear-gradient(135deg, #0e1726 0%, #1a65f0 55%, #0891b2 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    .page-title-tag { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--blue); background: rgba(26,101,240,0.08); border: 1px solid rgba(26,101,240,0.2); padding: 3px 10px; border-radius: 6px; white-space: nowrap; position: relative; top: -4px; }
+    .page-subtitle { font-size: 0.9rem; color: var(--muted); margin-top: 6px; }
+
+    /* ── Tab strip ── */
+    .tab-strip-wrap { position: sticky; top: 68px; z-index: 90; background: rgba(255,255,255,0.97); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-bottom: 2px solid var(--border); box-shadow: 0 2px 8px rgba(14,23,38,0.05); }
+    .tab-strip { max-width: 1400px; margin: 0 auto; padding: 0 5%; display: flex; gap: 0; overflow-x: auto; }
+    .tab { padding: 12px 22px; font-size: 0.84rem; font-weight: 600; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -2px; transition: color 0.15s, border-color 0.15s; white-space: nowrap; }
+    .tab:hover { color: var(--text); }
+    .tab.active { color: var(--blue); border-bottom-color: var(--blue); }
+
+    /* ── Zone contents accordion ── */
+    .pz-group-row { cursor: pointer; }
+    .pz-group-row td { background: var(--bg3); padding: 9px 14px; border-bottom: 1px solid var(--border); font-size: 0.8rem; }
+    .pz-group-row:hover td { background: rgba(26,101,240,0.05); }
+    .pz-group-row.open td { background: rgba(26,101,240,0.06); }
+    .pz-chevron { display: inline-block; width: 14px; text-align: center; transition: transform 0.18s; color: var(--muted); font-size: 0.68rem; margin-right: 4px; vertical-align: middle; }
+    .pz-group-row.open .pz-chevron { transform: rotate(90deg); }
+    .pz-detail-row td { padding: 8px 12px; border-bottom: 1px solid var(--border); }
+    .pz-detail-row td:first-child { padding-left: 28px; }
+
+    /* ── Workspace (two-panel) ── */
+    .page-content { max-width: 1400px; margin: 0 auto; padding: 24px 5% 80px; }
+    .workspace { display: grid; grid-template-columns: 340px 1fr; gap: 20px; align-items: start; }
+    @media (max-width: 900px) { .workspace { grid-template-columns: 1fr; } }
+
+    /* ── Queue Panel (left) ── */
+    .queue-panel { background: var(--card-bg); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; overflow: hidden; max-height: calc(100vh - 220px); position: sticky; top: 88px; }
+    .queue-header { padding: 16px 18px 12px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; flex-shrink: 0; }
+    .queue-title { font-family: var(--font2); font-size: 0.92rem; font-weight: 700; color: var(--text); }
+    .queue-stats { display: flex; gap: 14px; }
+    .qstat { font-size: 0.72rem; color: var(--muted); }
+    .qstat strong { color: var(--text); font-weight: 600; }
+    .queue-search { padding: 8px 12px; border: 1px solid var(--border-md); border-radius: 8px; font-size: 0.82rem; font-family: var(--font); color: var(--text); background: var(--bg3); outline: none; transition: border-color 0.15s, box-shadow 0.15s; }
+    .queue-search:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(26,101,240,0.08); background: #fff; }
+    .queue-list { overflow-y: auto; flex: 1; }
+    .queue-list::-webkit-scrollbar { width: 4px; }
+
+    /* Queue tab strip */
+    .queue-title-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .queue-tabs { display: flex; gap: 3px; flex-shrink: 0; }
+    .queue-tab { padding: 4px 9px; border-radius: 6px; border: 1px solid var(--border); background: transparent; font-size: 0.69rem; font-weight: 600; color: var(--muted); cursor: pointer; transition: all 0.15s; font-family: var(--font); display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+    .queue-tab:hover { border-color: var(--border-md); color: var(--text); }
+    .queue-tab.active { background: var(--blue-lt); border-color: rgba(26,101,240,0.3); color: var(--blue); }
+    .queue-tab.tab-warn.active { background: var(--amber-lt); border-color: var(--amber-border); color: #92400e; }
+    .tab-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--amber); color: #fff; font-size: 0.6rem; font-weight: 700; line-height: 1; }
+
+    /* Queue item */
+    .q-inv-header { padding: 8px 18px 4px; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); background: var(--bg3); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 1; }
+    .q-item { padding: 10px 18px; border-bottom: 1px solid var(--border); cursor: pointer; transition: background 0.12s; display: flex; flex-direction: column; gap: 3px; }
+    .q-item:hover { background: var(--blue-lt); }
+    .q-item.active { background: rgba(26,101,240,0.09); border-left: 3px solid var(--blue); padding-left: 15px; }
+    .q-item:last-child { border-bottom: none; }
+    .q-item-name { font-size: 0.82rem; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .q-item-meta { font-size: 0.71rem; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .q-item-status { display: inline-flex; align-items: center; gap: 4px; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 7px; border-radius: 4px; }
+    .q-status-confirmed { background: rgba(5,150,105,0.1); color: #065f46; }
+    .q-status-pending   { background: rgba(100,116,139,0.1); color: #475569; }
+
+    /* Unpalletized items in queue */
+    .q-item-warn { cursor: default; border-left: 2px solid var(--amber-border); padding-left: 16px; }
+    .q-item-warn:hover { background: var(--amber-lt); }
+    .q-status-warn { color: #92400e; font-weight: 700; font-size: 0.64rem; letter-spacing: 0.04em; text-transform: uppercase; background: var(--amber-lt); border: 1px solid var(--amber-border); padding: 1px 6px; border-radius: 4px; }
+    .q-palletize-link { display: inline-block; margin-top: 4px; font-size: 0.72rem; font-weight: 600; color: var(--blue); text-decoration: none; }
+    .q-palletize-link:hover { text-decoration: underline; }
+
+    /* ── Map Panel (right) ── */
+    .map-panel { display: flex; flex-direction: column; gap: 18px; }
+
+    /* Warehouse card */
+    .warehouse-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; box-shadow: var(--shadow-sm); position: relative; }
+    .warehouse-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: linear-gradient(90deg, transparent 5%, var(--blue) 30%, var(--cyan) 65%, transparent 95%); }
+    .warehouse-head { padding: 16px 22px 12px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; }
+    .warehouse-title { font-family: var(--font2); font-size: 0.95rem; font-weight: 700; color: var(--text); }
+    .warehouse-subtitle { font-size: 0.76rem; color: var(--muted); }
+    .warehouse-body { padding: 20px 22px 18px; }
+
+    /* Zone grid */
+    .zone-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .zone-row-label { grid-column: 1 / -1; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+    .zone-row-label::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+    /* Zone block */
+    .zone-block {
+      border: 2px solid var(--border-md);
+      border-radius: 12px;
+      padding: 14px 12px 12px;
+      background: #fff;
+      transition: all 0.2s;
+      cursor: default;
+      position: relative;
+      min-height: 130px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .zone-letter {
+      font-family: var(--font2);
+      font-size: 2.2rem;
+      font-weight: 800;
+      line-height: 1;
+      color: var(--zone-color, var(--muted));
+      opacity: 0.18;
+      position: absolute;
+      right: 10px;
+      top: 8px;
+      pointer-events: none;
+    }
+    .zone-name { font-size: 0.78rem; font-weight: 700; color: var(--text); }
+    .zone-grades { display: flex; flex-direction: column; gap: 3px; margin-top: 2px; flex: 1; }
+    .grade-pill {
+      display: inline-block;
+      font-size: 0.62rem;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: rgba(0,0,0,0.05);
+      color: var(--steel);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+    .zone-count { font-size: 0.68rem; color: var(--muted); margin-top: 4px; min-height: 14px; }
+    .zone-count.has-items { color: var(--zone-color, var(--steel)); font-weight: 600; }
+
+    /* Zone states */
+    .zone-block.zone-recommended {
+      border-color: var(--zone-color, var(--blue));
+      background: color-mix(in srgb, var(--zone-color, var(--blue)) 7%, white);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--zone-color, var(--blue)) 20%, transparent);
+    }
+    .zone-block.zone-recommended .zone-letter { opacity: 0.22; }
+    .zone-block.zone-recommended .zone-name { color: var(--zone-color, var(--blue)); }
+    .zone-block.zone-recommended .grade-pill {
+      background: color-mix(in srgb, var(--zone-color, var(--blue)) 14%, transparent);
+      color: color-mix(in srgb, var(--zone-color, var(--blue)) 90%, black);
+    }
+
+    .zone-block.zone-confirmed {
+      border-color: var(--green);
+      background: var(--green-lt);
+      box-shadow: 0 0 0 3px rgba(5,150,105,0.15);
+    }
+    .zone-block.zone-confirmed .zone-name { color: #065f46; }
+
+    .zone-block.zone-override-mode { cursor: pointer; }
+    .zone-block.zone-override-mode:hover:not(.zone-override-selected) {
+      border-color: var(--amber);
+      background: var(--amber-lt);
+      transform: translateY(-1px);
+      box-shadow: var(--shadow-sm);
+    }
+    .zone-block.zone-override-selected {
+      border-color: var(--amber);
+      background: rgba(234,179,8,0.09);
+      box-shadow: 0 0 0 3px rgba(234,179,8,0.25);
+    }
+    .zone-block.zone-override-selected .zone-name { color: #92400e; }
+
+    /* Floating zone badges */
+    .z-badge {
+      position: absolute;
+      top: -1px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 0.58rem;
+      font-weight: 800;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      padding: 2px 9px;
+      border-radius: 0 0 6px 6px;
+      white-space: nowrap;
+    }
+    .z-badge-rec  { background: var(--zone-color, var(--blue)); color: #fff; }
+    .z-badge-conf { background: var(--green); color: #fff; }
+    .z-badge-ovr  { background: var(--amber); color: #fff; }
+
+    /* Loading dock label */
+    .warehouse-dock { margin-top: 14px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+    .dock-arrow { font-size: 1.1rem; }
+    .dock-label { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); padding: 4px 16px; border: 1px dashed var(--border-md); border-radius: 6px; }
+
+    /* ── Pallet detail card ── */
+    .detail-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; box-shadow: var(--shadow-sm); }
+    .detail-card-head { padding: 14px 20px 12px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; }
+    .detail-card-title { font-family: var(--font2); font-size: 0.88rem; font-weight: 700; color: var(--text); }
+    .detail-confirmed-badge { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 0.7rem; font-weight: 700; padding: 4px 10px; border-radius: 6px; background: var(--green-lt); border: 1px solid var(--green-border); color: #065f46; }
+
+    /* Info grid */
+    .info-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 0; }
+    .info-field { padding: 14px 20px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+    .info-field:last-child { border-right: none; }
+    .info-label { font-size: 0.65rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+    .info-value { font-size: 0.88rem; font-weight: 600; color: var(--text); }
+    .info-value.highlight { font-size: 1rem; font-weight: 800; color: var(--blue); }
+    .info-value.grade { display: inline-flex; align-items: center; }
+    .grade-dot { width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; flex-shrink: 0; }
+    .match-type { font-size: 0.63rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; padding: 1px 6px; border-radius: 4px; margin-left: 6px; vertical-align: middle; }
+    .match-exact { background: rgba(5,150,105,0.1); color: #065f46; }
+    .match-fuzzy { background: rgba(234,179,8,0.12); color: #92400e; }
+    .match-none  { background: rgba(100,116,139,0.1); color: var(--steel); }
+
+    /* ── Action bar ── */
+    .action-bar { padding: 16px 20px; background: var(--bg3); border-top: 1px solid var(--border); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .action-hint { font-size: 0.78rem; color: var(--muted); flex: 1; min-width: 160px; }
+    .btn-confirm { padding: 10px 22px; border-radius: 10px; border: none; background: var(--green); color: #fff; font-size: 0.88rem; font-weight: 700; font-family: var(--font); cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: background 0.15s, transform 0.1s; }
+    .btn-confirm:hover { background: #047857; transform: translateY(-1px); }
+    .btn-confirm:active { transform: translateY(0); }
+    .btn-confirm:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+    .btn-override { padding: 10px 20px; border-radius: 10px; border: 1px solid var(--amber-border); background: transparent; color: #92400e; font-size: 0.88rem; font-weight: 600; font-family: var(--font); cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: all 0.15s; }
+    .btn-override:hover { background: var(--amber-lt); border-color: var(--amber); }
+    .btn-cancel { padding: 10px 18px; border-radius: 10px; border: 1px solid var(--border-md); background: transparent; color: var(--steel); font-size: 0.85rem; font-weight: 500; font-family: var(--font); cursor: pointer; transition: all 0.15s; }
+    .btn-cancel:hover { background: var(--bg3); }
+
+    /* ── Override zone picker instruction ── */
+    .override-banner { padding: 10px 20px; background: rgba(234,179,8,0.07); border-bottom: 1px solid var(--amber-border); font-size: 0.8rem; color: #92400e; display: flex; align-items: center; gap: 8px; }
+
+    /* ── States ── */
+    .spinner { width: 18px; height: 18px; border: 2px solid var(--border-md); border-top-color: var(--blue); border-radius: 50%; animation: spin 0.7s linear infinite; flex-shrink: 0; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .placeholder-state { padding: 60px 24px; text-align: center; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    .placeholder-icon { font-size: 2.4rem; opacity: 0.35; }
+    .placeholder-text { font-size: 0.9rem; }
+    .error-box { background: rgba(185,28,28,0.06); border: 1px solid rgba(185,28,28,0.2); border-radius: 10px; padding: 14px 18px; color: #b91c1c; font-size: 0.85rem; }
+
+    /* ── Toast ── */
+    .toast {
+      position: fixed; bottom: 28px; right: 28px; z-index: 999;
+      background: #0e1726; color: #fff; padding: 12px 20px; border-radius: 10px;
+      font-size: 0.85rem; font-weight: 600; display: flex; align-items: center; gap: 8px;
+      box-shadow: 0 8px 24px rgba(14,23,38,0.25);
+      animation: toast-in 0.25s ease both;
+    }
+    .toast.hide { animation: toast-out 0.25s ease both; }
+    @keyframes toast-in  { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }
+    @keyframes toast-out { from { opacity:1; transform:translateY(0); } to { opacity:0; transform:translateY(12px); } }
+
+    /* ── Animations ── */
+    @keyframes fade-up { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+    .au { animation: fade-up 0.3s ease both; }
+
+    /* ── Empty queue ── */
+    .queue-empty { padding: 40px 20px; text-align: center; color: var(--muted); font-size: 0.82rem; }
+
+    /* color-mix fallback for older browsers */
+    @supports not (color: color-mix(in srgb, red 10%, white)) {
+      .zone-block.zone-recommended { background: rgba(26,101,240,0.07); }
+    }
+
+    /* Zone blocks are always clickable */
+    .zone-block { cursor: pointer; }
+    .zone-block:not(.zone-recommended):not(.zone-confirmed):not(.zone-override-mode):not(.zone-viewing):hover {
+      border-color: var(--border-md);
+      background: var(--bg3);
+      transform: translateY(-1px);
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* Zone currently being inspected */
+    .zone-block.zone-viewing {
+      border-color: var(--cyan);
+      box-shadow: 0 0 0 3px rgba(8,145,178,0.15);
+    }
+    .zone-block.zone-viewing .zone-name { color: var(--cyan); }
+
+    /* BPP inline group in action bar */
+    .bpp-group { display: inline-flex; align-items: center; gap: 6px; }
+    .bpp-label { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+    .bpp-field { width: 72px; padding: 7px 10px; border: 1px solid var(--border-md); border-radius: 8px; font-size: 0.85rem; font-family: var(--font); color: var(--text); background: #fff; outline: none; transition: border-color 0.15s; text-align: center; }
+    .bpp-field:focus { border-color: var(--blue); box-shadow: 0 0 0 2px rgba(26,101,240,0.08); }
+    .bpp-field::-webkit-inner-spin-button, .bpp-field::-webkit-outer-spin-button { opacity: 0.4; }
+
+    /* ── Zone Contents card ── */
+    .zone-contents-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; box-shadow: var(--shadow-sm); }
+    .zone-contents-card::before { content: ''; display: block; height: 3px; background: linear-gradient(90deg, transparent 5%, var(--cyan) 35%, var(--blue) 65%, transparent 95%); }
+    .zone-contents-head { padding: 14px 20px 12px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; }
+    .zone-contents-title { font-family: var(--font2); font-size: 0.9rem; font-weight: 700; flex: 1; }
+    .zone-contents-meta { font-size: 0.73rem; color: var(--muted); white-space: nowrap; }
+    .zone-contents-close { padding: 5px 12px; border-radius: 7px; border: 1px solid var(--border-md); background: transparent; font-size: 0.78rem; font-weight: 600; color: var(--steel); cursor: pointer; transition: all 0.15s; }
+    .zone-contents-close:hover { background: var(--bg3); border-color: var(--steel); }
+
+    /* Pallet table */
+    .pallet-table-wrap { overflow-x: auto; }
+    .pallet-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    .pallet-table th { padding: 8px 14px; text-align: left; font-size: 0.63rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); background: var(--bg3); border-bottom: 1px solid var(--border); white-space: nowrap; }
+    .pallet-table td { padding: 9px 14px; border-bottom: 1px solid var(--border); color: var(--text-2); vertical-align: middle; }
+    .pallet-table tr:last-child td { border-bottom: none; }
+    .pallet-table tr:hover td { background: var(--blue-lt); }
+    .plt-id { font-family: var(--font2); font-size: 0.74rem; font-weight: 600; color: var(--steel); white-space: nowrap; }
+    .leftover-badge { display: inline-block; font-size: 0.58rem; font-weight: 700; padding: 1px 5px; border-radius: 3px; background: rgba(217,119,6,0.1); color: #92400e; margin-left: 4px; text-transform: uppercase; letter-spacing: 0.05em; vertical-align: middle; }
+
+    /* Untracked items notice */
+    .untracked-section { padding: 12px 20px; background: var(--amber-lt); border-top: 1px solid var(--amber-border); }
+    .untracked-title { font-size: 0.7rem; font-weight: 700; color: #92400e; letter-spacing: 0.07em; text-transform: uppercase; margin-bottom: 6px; }
+    .untracked-row { padding: 5px 0; border-bottom: 1px solid var(--amber-border); display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+    .untracked-row:last-of-type { border-bottom: none; }
+    .untracked-row-info { display: flex; gap: 6px; align-items: center; font-size: 0.78rem; color: #92400e; flex: 1; min-width: 0; }
+    .untracked-row-actions { display: flex; gap: 4px; flex-shrink: 0; align-items: center; }
+    .untracked-hint { font-size: 0.7rem; color: #92400e; margin-top: 8px; opacity: 0.8; }
+
+    /* Empty zone state */
+    .zone-empty { padding: 40px 20px; text-align: center; color: var(--muted); font-size: 0.85rem; }
+
+    /* ── Pallet action buttons ── */
+    .plt-actions { display: flex; gap: 5px; }
+    .btn-plt-action { padding: 3px 9px; border-radius: 5px; font-size: 0.7rem; font-weight: 600; cursor: pointer; border: 1px solid; transition: all 0.13s; white-space: nowrap; font-family: var(--font); }
+    .btn-plt-move   { background: var(--blue-lt); border-color: rgba(26,101,240,0.25); color: var(--blue); }
+    .btn-plt-move:hover { background: var(--blue); color: #fff; }
+    .btn-plt-delete { background: rgba(185,28,28,0.06); border-color: rgba(185,28,28,0.2); color: #b91c1c; }
+    .btn-plt-delete:hover { background: #b91c1c; color: #fff; }
+    .btn-plt-cancel { background: var(--bg3); border-color: var(--border-md); color: var(--steel); }
+    .btn-plt-cancel:hover { background: var(--border-md); }
+    .btn-plt-confirm { background: #059669; border-color: #059669; color: #fff; }
+    .btn-plt-confirm:hover { background: #047857; border-color: #047857; }
+    .plt-move-select { padding: 4px 8px; border: 1px solid var(--border-md); border-radius: 5px; font-size: 0.78rem; font-family: var(--font); color: var(--text); background: #fff; outline: none; cursor: pointer; }
+    .plt-move-select:focus { border-color: var(--blue); }
+  </style>
+</head>
+<body>
+
+  <nav>
+    <a class="nav-logo" href="index.html">
+      <div class="nav-logo-mark">SP</div>
+      Satyam Polyplast
+    </a>
+    <div class="nav-right">
+      <div class="nav-module-badge"><span class="module-dot"></span>Step 2</div>
+      <a href="index.html" class="btn-ghost">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path d="M8 2L3 7l5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Back to Home
+      </a>
+    </div>
+  </nav>
+
+  <div class="page-shell">
+
+    <div class="breadcrumb-bar">
+      <a href="index.html">Home</a>
+      <span class="breadcrumb-sep">›</span>
+      <span class="current">Step 2</span>
+    </div>
+
+    <!-- ── Tab strip ── -->
+    <div class="tab-strip-wrap">
+      <div class="tab-strip">
+        <a class="tab" href="step2.html">Purchase Orders</a>
+        <a class="tab" href="invoice_incoming.html">Incoming Invoices</a>
+        <a class="tab" href="po_remaining.html">Remaining PO Quantities</a>
+        <a class="tab" href="palletization.html">Palletization</a>
+        <a class="tab active" href="zone_placement.html">Zone Placement</a>
+      </div>
+    </div>
+
+    <div class="page-header">
+      <div class="page-title-row">
+        <h1 class="page-title">Step 2</h1>
+        <span class="page-title-tag">Zone Placement</span>
+      </div>
+      <p class="page-subtitle">Select a pallet batch from an invoice, confirm its warehouse zone, or override the recommendation</p>
+    </div>
+
+    <div class="page-content">
+      <div id="topError" style="display:none" class="error-box au" style="margin-bottom:16px"></div>
+
+      <div class="workspace au">
+
+        <!-- ── Left: Queue panel ── -->
+        <div class="queue-panel">
+          <div class="queue-header">
+            <div class="queue-title-row">
+              <div class="queue-title">Pallet Queue</div>
+              <div class="queue-tabs">
+                <button id="tabPallets"       class="queue-tab active"   onclick="switchQueueTab('pallets')">Pallets</button>
+                <button id="tabUnpalletized"  class="queue-tab tab-warn" onclick="switchQueueTab('unpalletized')">Unpalletized <span id="tabUnpalletizedBadge" class="tab-badge" style="display:none"></span></button>
+              </div>
+            </div>
+            <div class="queue-stats" id="queueStats">
+              <span class="qstat">Loading…</span>
+            </div>
+            <input
+              id="queueSearch"
+              class="queue-search"
+              type="text"
+              placeholder="Filter by product or invoice…"
+              oninput="filterQueue()"
+              autocomplete="off"
+            />
+          </div>
+          <div class="queue-list" id="queueList">
+            <div class="queue-empty">
+              <div class="spinner" style="margin:0 auto 10px"></div>
+              Loading items…
+            </div>
+          </div>
+        </div>
+
+        <!-- ── Right: Map + Detail panel ── -->
+        <div class="map-panel" id="mapPanel">
+
+          <!-- Warehouse map (always visible) -->
+          <div class="warehouse-card au">
+            <div class="warehouse-head">
+              <span class="warehouse-title">Warehouse Floor Plan</span>
+              <span class="warehouse-subtitle" id="whSubtitle">10,000 sq ft · 8 zones</span>
+            </div>
+            <div class="warehouse-body">
+              <div class="zone-grid" id="zoneGrid">
+                <!-- rendered by JS -->
+              </div>
+              <div class="warehouse-dock">
+                <span class="dock-arrow">↑</span>
+                <span class="dock-label">Loading Bay / Dock</span>
+                <span class="dock-arrow">↑</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Pallet detail (shown after selection) -->
+          <div id="detailCard" style="display:none" class="detail-card au">
+            <!-- content rendered by JS -->
+          </div>
+
+          <!-- Placeholder (before any selection) -->
+          <div id="detailPlaceholder" class="placeholder-state">
+            <div class="placeholder-icon">🗂️</div>
+            <div class="placeholder-text">Select a pallet batch from the queue to see zone recommendation</div>
+          </div>
+
+          <!-- Loading spinner for recommendation fetch -->
+          <div id="detailLoading" style="display:none" class="placeholder-state">
+            <div class="spinner"></div>
+            <div class="placeholder-text">Looking up product grade…</div>
+          </div>
+
+          <!-- Zone contents panel (shown when a zone block is clicked) -->
+          <div id="zoneContentsCard" style="display:none" class="zone-contents-card au">
+            <!-- content rendered by JS -->
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast container -->
+  <div id="toast" style="display:none" class="toast"></div>
+
+  <script>
+  const API = 'http://localhost:8083';
+
+  // ── State ────────────────────────────────────────────────────────────────────
+  let _config       = null;   // {grade_zone_map, zone_info, zone_counts, pallet_counts}
+  let _items        = [];     // all pallet items from API
+  let _filtered     = [];     // after tab-filter + queue search
+  let _selected     = null;   // currently selected item object
+  let _rec          = null;   // current recommendation {grade, recommended_zone, match_type}
+  let _override     = false;  // is override mode active?
+  let _overrideZ    = null;   // zone chosen during override
+  let _viewingZone  = null;   // zone whose contents panel is open
+  let _queueTab     = 'pallets';  // 'pallets' | 'unpalletized'
+  let _zcOpenGroups = new Set(); // keys of expanded zone-contents accordion groups
+
+  // ── Helpers ──────────────────────────────────────────────────────────────────
+
+  function esc(s) {
+    if (!s && s !== 0) return '';
+    return String(s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function showEl(id)  { const el = document.getElementById(id); if (el) el.style.display = ''; }
+  function hideEl(id)  { const el = document.getElementById(id); if (el) el.style.display = 'none'; }
+
+  function showToast(msg, icon = '✓') {
+    const el = document.getElementById('toast');
+    el.innerHTML = `<span>${icon}</span> ${esc(msg)}`;
+    el.style.display = 'flex';
+    el.classList.remove('hide');
+    clearTimeout(el._timer);
+    el._timer = setTimeout(() => {
+      el.classList.add('hide');
+      setTimeout(() => { el.style.display = 'none'; }, 260);
+    }, 2800);
+  }
+
+  // ── Initialise ───────────────────────────────────────────────────────────────
+
+  async function init() {
+    try {
+      const [configData, itemsData] = await Promise.all([
+        fetch(`${API}/api/step2/zone/config`).then(r => r.json()),
+        fetch(`${API}/api/step2/zone/items`).then(r => r.json()),
+      ]);
+
+      if (configData.error) throw new Error(configData.error);
+      if (itemsData.error)  throw new Error(itemsData.error);
+
+      _config  = configData;
+      _items   = itemsData;
+
+      renderMap(null, null, false);
+      filterQueue();
+    } catch (err) {
+      showTopError('Could not load data: ' + err.message);
+    }
+  }
+
+  function showTopError(msg) {
+    const el = document.getElementById('topError');
+    el.textContent = msg;
+    showEl('topError');
+  }
+
+  // ── Queue ────────────────────────────────────────────────────────────────────
+
+  const _isPalletized = i => i.pallet_count != null && i.pallet_count > 0;
+
+  function switchQueueTab(tab) {
+    _queueTab = tab;
+    document.getElementById('tabPallets').classList.toggle('active', tab === 'pallets');
+    document.getElementById('tabUnpalletized').classList.toggle('active', tab === 'unpalletized');
+    filterQueue();
+  }
+
+  function filterQueue() {
+    const q      = document.getElementById('queueSearch').value.trim().toLowerCase();
+    const source = _queueTab === 'pallets'
+      ? _items.filter(_isPalletized)
+      : _items.filter(i => !_isPalletized(i));
+    _filtered = q
+      ? source.filter(item => {
+          const haystack = [
+            item.product_name, item.invoice_number, item.supplier_name,
+          ].filter(Boolean).join(' ').toLowerCase();
+          return q.split(' ').every(w => haystack.includes(w));
+        })
+      : source;
+    renderQueue();
+  }
+
+  function renderQueue() {
+    const listEl  = document.getElementById('queueList');
+    const statsEl = document.getElementById('queueStats');
+
+    const palletized   = _items.filter(_isPalletized);
+    const unpalletized = _items.filter(i => !_isPalletized(i));
+
+    // Update unpalletized tab badge
+    const badgeEl = document.getElementById('tabUnpalletizedBadge');
+    if (badgeEl) {
+      badgeEl.textContent  = unpalletized.length;
+      badgeEl.style.display = unpalletized.length > 0 ? '' : 'none';
+    }
+
+    // ── Unpalletized tab ──────────────────────────────────────────────────────
+    if (_queueTab === 'unpalletized') {
+      statsEl.innerHTML = `
+        <span class="qstat"><strong>${unpalletized.length}</strong> item${unpalletized.length !== 1 ? 's' : ''}</span>
+        <span class="qstat" style="color:#92400e;font-weight:600">⚠ Not palletized</span>
+      `;
+      if (!_filtered.length) {
+        listEl.innerHTML = unpalletized.length === 0
+          ? `<div class="queue-empty" style="color:var(--green)">✓ All items have been palletized</div>`
+          : `<div class="queue-empty">No items match your search</div>`;
+        return;
+      }
+      const byInvoice = {};
+      _filtered.forEach(item => {
+        const key = item.invoice_number || `Invoice #${item.invoice_id}`;
+        if (!byInvoice[key]) byInvoice[key] = [];
+        byInvoice[key].push(item);
+      });
+      let html = '';
+      for (const [invNum, items] of Object.entries(byInvoice)) {
+        html += `<div class="q-inv-header">${esc(invNum)}</div>`;
+        items.forEach(item => {
+          const packs = item.no_of_packs != null ? `${item.no_of_packs} bags` : '';
+          const qty   = item.total_qty   != null ? `${parseFloat(item.total_qty).toLocaleString('en-IN', {maximumFractionDigits:2})} ${esc(item.uom || '')}` : '';
+          const isPlaced = item.placement_status === 'confirmed';
+          html += `
+            <div class="q-item q-item-warn">
+              <div class="q-item-name">${esc(item.product_name || '—')}</div>
+              <div class="q-item-meta">
+                ${packs ? `<span>${packs}</span>` : ''}
+                ${qty   ? `<span>${qty}</span>`   : ''}
+                <span class="q-status-warn">⚠ Not palletized</span>
+                ${isPlaced ? `<span class="q-item-status q-status-confirmed" style="font-size:0.6rem">Legacy Zone ${esc(item.confirmed_zone)}</span>` : ''}
+              </div>
+              <a href="palletization.html" class="q-palletize-link">→ Go to Palletization</a>
+            </div>`;
+        });
+      }
+      listEl.innerHTML = html;
+      return;
+    }
+
+    // ── Pallets tab ───────────────────────────────────────────────────────────
+    const placed  = palletized.filter(i => i.placement_status === 'confirmed').length;
+    const pending = palletized.length - placed;
+
+    statsEl.innerHTML = `
+      <span class="qstat"><strong>${palletized.length}</strong> pallet${palletized.length !== 1 ? 's' : ''}</span>
+      <span class="qstat"><strong style="color:var(--green)">${placed}</strong> placed</span>
+      <span class="qstat"><strong>${pending}</strong> pending</span>
+      ${unpalletized.length > 0 ? `<span class="qstat" style="color:#92400e">⚠ ${unpalletized.length} unpalletized</span>` : ''}
+    `;
+
+    if (!_filtered.length) {
+      listEl.innerHTML = palletized.length === 0
+        ? `<div class="queue-empty">No palletized items yet.<br><a href="palletization.html" style="color:var(--blue);font-weight:600;margin-top:6px;display:inline-block">→ Go to Palletization</a></div>`
+        : `<div class="queue-empty">No items match your search</div>`;
+      return;
+    }
+
+    const byInvoice = {};
+    _filtered.forEach(item => {
+      const key = item.invoice_number || `Invoice #${item.invoice_id}`;
+      if (!byInvoice[key]) byInvoice[key] = [];
+      byInvoice[key].push(item);
+    });
+
+    let html = '';
+    for (const [invNum, items] of Object.entries(byInvoice)) {
+      html += `<div class="q-inv-header">${esc(invNum)}</div>`;
+      items.forEach(item => {
+        const isActive    = _selected && _selected.invoice_id === item.invoice_id && _selected.line_id === item.line_id;
+        const isConfirmed = item.placement_status === 'confirmed';
+        const statusHtml  = isConfirmed
+          ? `<span class="q-item-status q-status-confirmed">✓ Zone ${esc(item.confirmed_zone)}</span>`
+          : `<span class="q-item-status q-status-pending">Pending</span>`;
+        const packs = item.no_of_packs != null ? `${item.no_of_packs} bags` : '';
+        const qty   = item.total_qty   != null ? `${parseFloat(item.total_qty).toLocaleString('en-IN', {maximumFractionDigits:2})} ${esc(item.uom || '')}` : '';
+        const palletCount = item.placed_count > 0
+          ? `<span style="color:var(--green);font-size:0.7rem">▪ ${item.placed_count}/${item.pallet_count} plt</span>`
+          : `<span style="color:var(--muted);font-size:0.7rem">▪ ${item.pallet_count} plt</span>`;
+
+        html += `
+          <div class="q-item ${isActive ? 'active' : ''}"
+               onclick="selectItem(${item.invoice_id}, ${item.line_id})">
+            <div class="q-item-name">${esc(item.product_name || '—')}</div>
+            <div class="q-item-meta">
+              ${packs ? `<span>${packs}</span>` : ''}
+              ${qty   ? `<span>${qty}</span>`   : ''}
+              ${palletCount}
+              ${statusHtml}
+            </div>
+          </div>`;
+      });
+    }
+    listEl.innerHTML = html;
+  }
+
+  // ── Item selection ────────────────────────────────────────────────────────────
+
+  async function selectItem(invoiceId, lineId) {
+    _override  = false;
+    _overrideZ = null;
+
+    hideEl('detailPlaceholder');
+    hideEl('detailCard');
+    showEl('detailLoading');
+
+    _selected = _items.find(i => i.invoice_id === invoiceId && i.line_id === lineId) || null;
+    renderQueue(); // update active highlight
+
+    // If item is already confirmed use stored grade/zone without re-fetching
+    if (_selected && _selected.placement_status === 'confirmed') {
+      _rec = {
+        grade:            _selected.grade,
+        recommended_zone: _selected.recommended_zone,
+        match_type:       'exact',
+        product_name:     _selected.product_name,
+      };
+      hideEl('detailLoading');
+      renderMap(_rec.recommended_zone, _selected.confirmed_zone, false);
+      renderDetail();
+      return;
+    }
+
+    try {
+      const data = await fetch(
+        `${API}/api/step2/zone/recommend?invoice_id=${invoiceId}&line_id=${lineId}`
+      ).then(r => r.json());
+
+      if (data.error) throw new Error(data.error);
+      _rec = data;
+    } catch (err) {
+      _rec = { grade: null, recommended_zone: null, match_type: 'none', product_name: null };
+    }
+
+    hideEl('detailLoading');
+    renderMap(_rec.recommended_zone, null, false);
+    renderDetail();
+  }
+
+  // ── Warehouse Map ─────────────────────────────────────────────────────────────
+
+  function renderMap(recommendedZone, confirmedZone, overrideMode) {
+    if (!_config) return;
+    const { zone_info, zone_counts, pallet_counts } = _config;
+    const ZONES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+    const gridEl = document.getElementById('zoneGrid');
+
+    let html = '';
+    html += `<div class="zone-row-label">Row 1 — A to D</div>`;
+    ZONES.slice(0, 4).forEach(z => html += zoneBlockHtml(z, zone_info[z], zone_counts, pallet_counts, recommendedZone, confirmedZone, overrideMode));
+    html += `<div class="zone-row-label">Row 2 — E to H</div>`;
+    ZONES.slice(4, 8).forEach(z => html += zoneBlockHtml(z, zone_info[z], zone_counts, pallet_counts, recommendedZone, confirmedZone, overrideMode));
+
+    gridEl.innerHTML = html;
+
+    // Subtitle — prefer pallet count if we have any
+    const totalPallets = Object.values(pallet_counts || {}).reduce((a, b) => a + b, 0);
+    const totalItems   = Object.values(zone_counts  || {}).reduce((a, b) => a + b, 0);
+    const countStr = totalPallets > 0
+      ? `${totalPallets} pallet${totalPallets !== 1 ? 's' : ''} placed`
+      : (totalItems > 0 ? `${totalItems} item${totalItems !== 1 ? 's' : ''} placed` : '');
+    document.getElementById('whSubtitle').textContent =
+      `10,000 sq ft · 8 zones${countStr ? ' · ' + countStr : ''}`;
+  }
+
+  function zoneBlockHtml(zone, info, counts, palletCounts, recommendedZone, confirmedZone, overrideMode) {
+    if (!info) return '';
+
+    // Prefer pallet count if tracked, else line-item count
+    const hasPalletData = palletCounts && Object.keys(palletCounts).length > 0;
+    const count      = hasPalletData
+      ? ((palletCounts || {})[zone] || 0)
+      : ((counts || {})[zone] || 0);
+    const countLabel = hasPalletData ? 'pallet' : 'item';
+
+    const isRec      = zone === recommendedZone && confirmedZone === null && !overrideMode;
+    const isConf     = zone === confirmedZone;
+    const isOvrSel   = overrideMode && zone === _overrideZ;
+    const isOvrMode  = overrideMode;
+    const isViewing  = !overrideMode && zone === _viewingZone;
+
+    let cls = 'zone-block';
+    if (isRec)     cls += ' zone-recommended';
+    if (isConf)    cls += ' zone-confirmed';
+    if (isOvrSel)  cls += ' zone-override-selected';
+    if (isOvrMode) cls += ' zone-override-mode';
+    if (isViewing) cls += ' zone-viewing';
+
+    const style   = `--zone-color:${info.color}`;
+    const onclick = isOvrMode
+      ? `onclick="pickOverrideZone('${zone}')"`
+      : `onclick="viewZone('${zone}')"`;
+
+    const badge = isRec     ? `<div class="z-badge z-badge-rec"  style="--zone-color:${info.color}">Recommended</div>` :
+                  isConf    ? `<div class="z-badge z-badge-conf">✓ Placed</div>` :
+                  isOvrSel  ? `<div class="z-badge z-badge-ovr">Selected</div>` :
+                  isViewing ? `<div class="z-badge" style="background:var(--cyan);color:#fff">Viewing</div>` : '';
+
+    const countHtml = count > 0
+      ? `<div class="zone-count has-items" style="--zone-color:${info.color}">${count} ${countLabel}${count !== 1 ? 's' : ''}</div>`
+      : `<div class="zone-count"></div>`;
+
+    const gradePills = info.grades.map(g =>
+      `<span class="grade-pill">${esc(g)}</span>`
+    ).join('');
+
+    return `
+      <div class="${cls}" style="${style}" ${onclick}>
+        ${badge}
+        <div class="zone-letter">${zone}</div>
+        <div class="zone-name">Zone ${zone} · ${esc(info.name)}</div>
+        <div class="zone-grades">${gradePills}</div>
+        ${countHtml}
+      </div>`;
+  }
+
+  // ── Detail card ───────────────────────────────────────────────────────────────
+
+  function renderDetail() {
+    if (!_selected || !_rec) return;
+
+    const item = _selected;
+    const rec  = _rec;
+    const isConfirmed = item.placement_status === 'confirmed';
+    const confirmedZ  = item.confirmed_zone;
+
+    const zoneInfo = (_config?.zone_info || {})[rec.recommended_zone] ||
+                     (_config?.zone_info || {})[confirmedZ] || null;
+
+    const gradeColor = zoneInfo?.color || '#64748b';
+    const matchLabel = rec.match_type === 'exact'  ? '<span class="match-type match-exact">exact</span>' :
+                       rec.match_type === 'fuzzy'  ? '<span class="match-type match-fuzzy">fuzzy</span>' :
+                                                     '<span class="match-type match-none">not found</span>';
+
+    const confirmedBadge = isConfirmed
+      ? `<div class="detail-confirmed-badge">
+           <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+             <circle cx="6" cy="6" r="5.5" fill="#059669" stroke="none"/>
+             <path d="M3.5 6l2 2 3-3" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+           </svg>
+           Placed in Zone ${esc(confirmedZ)}
+         </div>`
+      : '';
+
+    const pltId = item.pallet_batch_id ||
+      `PLT-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${item.invoice_id}-${item.line_id}`;
+
+    const infoFields = [
+      { label: 'Pallet Batch ID', value: pltId, cls: 'highlight' },
+      { label: 'Product',         value: item.product_name || '—', cls: '' },
+      { label: 'Invoice #',       value: item.invoice_number || '—', cls: '' },
+      { label: 'PO Number',       value: item.po_number || '—', cls: '' },
+      { label: 'No. of Bags',     value: item.no_of_packs != null ? item.no_of_packs + (item.pack_unit ? ' ' + item.pack_unit : '') : '—', cls: '' },
+      { label: 'Total Qty',       value: item.total_qty   != null ? parseFloat(item.total_qty).toLocaleString('en-IN', {maximumFractionDigits:3}) + (item.uom ? ' ' + item.uom : '') : '—', cls: '' },
+    ];
+
+    const infoHtml = infoFields.map(f =>
+      `<div class="info-field">
+         <div class="info-label">${esc(f.label)}</div>
+         <div class="info-value ${f.cls}">${esc(f.value)}</div>
+       </div>`
+    ).join('');
+
+    const gradeHtml = `
+      <div class="info-field">
+        <div class="info-label">Grade ${matchLabel}</div>
+        <div class="info-value grade">
+          <span class="grade-dot" style="background:${gradeColor}"></span>
+          ${esc(rec.grade || '—')}
+        </div>
+      </div>
+      <div class="info-field">
+        <div class="info-label">Recommended Zone</div>
+        <div class="info-value highlight" style="color:${gradeColor}">
+          ${rec.recommended_zone ? 'Zone ' + rec.recommended_zone : '—'}
+        </div>
+      </div>`;
+
+    // (BPP input removed — pallets are now saved on the Palletization page)
+
+    // Build action bar content
+    let actionHtml = '';
+    if (_override) {
+      const selectedZoneInfo = _overrideZ ? (_config?.zone_info || {})[_overrideZ] : null;
+      actionHtml = `
+        <div class="action-hint">
+          ${_overrideZ
+            ? `Zone <strong>${_overrideZ}</strong> selected (${esc(selectedZoneInfo?.name || '')})`
+            : 'Click any zone on the map to select it'}
+        </div>
+        <button class="btn-confirm" onclick="doConfirm('${_overrideZ || ''}')" ${!_overrideZ ? 'disabled' : ''}>
+          Confirm Zone ${_overrideZ || '?'}
+        </button>
+        <button class="btn-cancel" onclick="cancelOverride()">Cancel</button>`;
+    } else if (isConfirmed) {
+      actionHtml = `
+        <div class="action-hint">Placed in <strong>Zone ${esc(confirmedZ)}</strong></div>
+        <button class="btn-confirm" onclick="doConfirm('${esc(confirmedZ)}')" style="background:var(--blue)">
+          Reconfirm Zone
+        </button>
+        <button class="btn-override" onclick="enterOverride()">
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M9 1l2 2-7 7H2V8L9 1z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+          Move to Different Zone
+        </button>`;
+    } else {
+      const hasRec = !!rec.recommended_zone;
+      actionHtml = `
+        <div class="action-hint">
+          ${hasRec
+            ? `Grade <strong>${esc(rec.grade)}</strong> → recommended <strong>Zone ${esc(rec.recommended_zone)}</strong>`
+            : 'No zone recommendation — please select manually'}
+        </div>
+        <button class="btn-confirm" onclick="doConfirm('${rec.recommended_zone || ''}')" ${!hasRec ? 'disabled' : ''}>
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2.5 7l3.5 3.5 5.5-6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Confirm Zone ${rec.recommended_zone || ''}
+        </button>
+        <button class="btn-override" onclick="enterOverride()">
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M9 1l2 2-7 7H2V8L9 1z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+          Override Zone
+        </button>`;
+    }
+
+    const overrideBanner = _override
+      ? `<div class="override-banner">
+           <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="6" stroke="#d97706" stroke-width="1.4"/><path d="M7 4v3.5" stroke="#d97706" stroke-width="1.5" stroke-linecap="round"/><circle cx="7" cy="10" r="0.75" fill="#d97706"/></svg>
+           Override mode — click a zone on the map above to choose a different placement
+         </div>`
+      : '';
+
+    const cardEl = document.getElementById('detailCard');
+    cardEl.innerHTML = `
+      <div class="detail-card-head">
+        <span class="detail-card-title">Pallet Placement</span>
+        ${confirmedBadge}
+      </div>
+      ${overrideBanner}
+      <div class="info-grid">
+        ${infoHtml}
+        ${gradeHtml}
+      </div>
+      <div class="action-bar" id="actionBar">${actionHtml}</div>
+    `;
+    showEl('detailCard');
+  }
+
+  // ── Override flow ─────────────────────────────────────────────────────────────
+
+  function enterOverride() {
+    _override  = true;
+    _overrideZ = null;
+    const recZ  = _rec?.recommended_zone || null;
+    const confZ = _selected?.confirmed_zone || null;
+    // In override mode, no zone is pre-highlighted as recommended/confirmed
+    renderMap(null, null, true);
+    renderDetail();
+  }
+
+  function pickOverrideZone(zone) {
+    if (!_override) return;
+    _overrideZ = zone;
+    renderMap(null, null, true);
+    renderDetail();
+  }
+
+  function cancelOverride() {
+    _override  = false;
+    _overrideZ = null;
+    const isConf = _selected?.placement_status === 'confirmed';
+    renderMap(_rec?.recommended_zone || null, isConf ? _selected.confirmed_zone : null, false);
+    renderDetail();
+  }
+
+  // ── Confirm placement ─────────────────────────────────────────────────────────
+
+  async function doConfirm(zone) {
+    if (!zone || !_selected) return;
+
+    const item   = _selected;
+    const rec    = _rec || {};
+
+    try {
+      const res = await fetch(`${API}/api/step2/zone/confirm`, {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          invoice_id:       item.invoice_id,
+          line_id:          item.line_id,
+          confirmed_zone:   zone,
+          product_name:     item.product_name,
+          invoice_number:   item.invoice_number,
+          po_number:        item.po_number,
+          grade:            rec.grade || null,
+          recommended_zone: rec.recommended_zone || null,
+        }),
+      });
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+
+      // Update local item
+      const localItem = _items.find(i => i.invoice_id === item.invoice_id && i.line_id === item.line_id);
+      if (localItem) {
+        localItem.confirmed_zone    = zone;
+        localItem.placement_status  = 'confirmed';
+        localItem.pallet_batch_id   = data.pallet_batch_id;
+        localItem.grade             = rec.grade || null;
+        localItem.recommended_zone  = rec.recommended_zone || null;
+        _selected = localItem;
+      }
+
+      // Update zone counts locally (line-item level)
+      if (_config) {
+        _config.zone_counts = _config.zone_counts || {};
+        const prevZone = item.confirmed_zone;
+        if (prevZone && prevZone !== zone) {
+          if (_config.zone_counts[prevZone] > 0) _config.zone_counts[prevZone]--;
+          _config.zone_counts[zone] = (_config.zone_counts[zone] || 0) + 1;
+        } else if (!prevZone) {
+          _config.zone_counts[zone] = (_config.zone_counts[zone] || 0) + 1;
+        }
+      }
+
+      _override  = false;
+      _overrideZ = null;
+
+      renderMap(_rec?.recommended_zone || null, zone, false);
+      renderQueue();
+      renderDetail();
+      showToast(`Placed in Zone ${zone}`, '✓');
+
+      // Refresh config counts from server (pallet_counts update in background)
+      fetch(`${API}/api/step2/zone/config`).then(r => r.json()).then(cfg => {
+        if (cfg.zone_counts)   _config.zone_counts   = cfg.zone_counts;
+        if (cfg.pallet_counts) _config.pallet_counts = cfg.pallet_counts;
+        renderMap(_rec?.recommended_zone || null, zone, false);
+      }).catch(() => {});
+
+      // Reload zone contents panel if it's open for the zone just confirmed
+      if (_viewingZone === zone) {
+        viewZone(zone);
+      }
+
+    } catch (err) {
+      showToast('Error: ' + err.message, '✗');
+    }
+  }
+
+  // ── Zone contents ─────────────────────────────────────────────────────────────
+
+  async function viewZone(zone) {
+    if (_override) return;  // don't open while in override mode
+
+    // Toggle off if already viewing this zone
+    if (_viewingZone === zone) {
+      closeZoneContents();
+      return;
+    }
+
+    if (zone !== _viewingZone) _zcOpenGroups.clear();
+    _viewingZone = zone;
+    renderMap(_rec?.recommended_zone || null, _selected?.confirmed_zone || null, false);
+
+    const cardEl = document.getElementById('zoneContentsCard');
+    cardEl.innerHTML = `
+      <div style="padding:28px 20px;display:flex;align-items:center;justify-content:center;gap:10px;color:var(--muted);font-size:0.85rem">
+        <div class="spinner"></div> Loading zone contents…
+      </div>`;
+    showEl('zoneContentsCard');
+    cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+    try {
+      const data = await fetch(`${API}/api/step2/zone/contents?zone=${zone}`).then(r => r.json());
+      if (data.error) throw new Error(data.error);
+      renderZoneContents(data, zone);
+    } catch (err) {
+      const zi = (_config?.zone_info || {})[zone] || {};
+      cardEl.innerHTML = `
+        <div class="zone-contents-head">
+          <span class="zone-contents-title">Zone ${esc(zone)} · ${esc(zi.name || '')}</span>
+          <button class="zone-contents-close" onclick="closeZoneContents()">✕ Close</button>
+        </div>
+        <div style="padding:16px 20px;color:#b91c1c;font-size:0.84rem">Failed to load: ${esc(err.message)}</div>`;
+    }
+  }
+
+  function closeZoneContents() {
+    _viewingZone = null;
+    hideEl('zoneContentsCard');
+    renderMap(_rec?.recommended_zone || null, _selected?.confirmed_zone || null, false);
+  }
+
+  function renderZoneContents(data, zone) {
+    const zi        = (_config?.zone_info || {})[zone] || {};
+    const color     = zi.color || '#64748b';
+    const pallets   = data.pallet_records  || [];
+    const untracked = data.untracked_items || [];
+    const total     = data.total_pallets   || 0;
+
+    // Build zone options for move select (all zones except current)
+    const allZones = Object.keys(_config?.zone_info || {}).sort();
+    const zoneOpts = allZones
+      .filter(z => z !== zone)
+      .map(z => `<option value="${esc(z)}">${esc(z)} – ${esc((_config.zone_info[z] || {}).name || '')}</option>`)
+      .join('');
+
+    // Pallet table — grouped by product + invoice
+    let tableHtml = '';
+    if (pallets.length > 0) {
+      const groupMap = new Map();
+      pallets.forEach(p => {
+        const gk = (p.product_name || '—') + '||' + (p.invoice_number || '—');
+        if (!groupMap.has(gk)) {
+          groupMap.set(gk, { key: gk, product_name: p.product_name, invoice_number: p.invoice_number, po_number: p.po_number, uom: p.uom, pallets: [] });
+        }
+        groupMap.get(gk).pallets.push(p);
+      });
+
+      let tbodyHtml = '';
+      for (const grp of groupMap.values()) {
+        const isOpen    = _zcOpenGroups.has(grp.key);
+        const keyEsc    = esc(grp.key);
+        const totalBags = grp.pallets.reduce((a, p) => a + (p.bags || 0), 0);
+        const totalQty  = grp.pallets.reduce((a, p) => a + (parseFloat(p.total_qty) || 0), 0);
+        const latestAt  = grp.pallets.map(p => p.placed_at).filter(Boolean).sort().pop();
+        const latestStr = latestAt ? latestAt.slice(0, 16).replace('T', ' ') : '—';
+
+        tbodyHtml += `<tr class="pz-group-row${isOpen ? ' open' : ''}" data-gkey="${keyEsc}" onclick="toggleZcGroup(this)">
+          <td><span class="pz-chevron">▶</span><span class="ap-group-count">${grp.pallets.length} plt</span></td>
+          <td class="ap-group-name">${esc(grp.product_name || '—')}</td>
+          <td>${esc(grp.invoice_number || '—')}</td>
+          <td>${esc(grp.po_number || '—')}</td>
+          <td>${totalBags.toLocaleString('en-IN', {maximumFractionDigits:1})}</td>
+          <td style="white-space:nowrap">${totalQty.toLocaleString('en-IN', {maximumFractionDigits:2})}${grp.uom ? ' ' + esc(grp.uom) : ''}</td>
+          <td style="color:var(--muted);font-size:0.75rem">${latestStr}</td>
+          <td></td>
+        </tr>`;
+
+        grp.pallets.forEach(p => {
+          const qty     = p.total_qty != null
+            ? parseFloat(p.total_qty).toLocaleString('en-IN', { maximumFractionDigits: 3 }) + (p.uom ? ' ' + p.uom : '')
+            : '—';
+          const placedAt = p.placed_at ? p.placed_at.slice(0, 16).replace('T', ' ') : '—';
+          const loTag    = p.is_leftover ? '<span class="leftover-badge">leftover</span>' : '';
+          const bagsStr  = p.bags != null ? p.bags.toLocaleString('en-IN', { maximumFractionDigits: 1 }) : '—';
+          const rowId    = 'plt-row-' + CSS.escape(p.pallet_id);
+
+          tbodyHtml += `<tr class="pz-detail-row" style="display:${isOpen ? '' : 'none'}" id="${rowId}">
+            <td><span class="plt-id">${esc(p.pallet_id)}</span>${loTag}</td>
+            <td>${esc(p.product_name || '—')}</td>
+            <td>${esc(p.invoice_number || '—')}</td>
+            <td>${esc(p.po_number || '—')}</td>
+            <td>${bagsStr}</td>
+            <td>${qty}</td>
+            <td style="color:var(--muted);font-size:0.75rem">${esc(placedAt)}</td>
+            <td>
+              <div class="plt-actions" id="plt-actions-${rowId}">
+                <button class="btn-plt-action btn-plt-move"   onclick="showMoveRow('${esc(p.pallet_id)}','${esc(zone)}')">Move</button>
+                <button class="btn-plt-action btn-plt-delete" onclick="showDeleteRow('${esc(p.pallet_id)}','${esc(zone)}')">Delete</button>
+              </div>
+            </td>
+          </tr>`;
+        });
+      }
+
+      tableHtml = `
+        <div class="pallet-table-wrap">
+          <table class="pallet-table">
+            <thead>
+              <tr>
+                <th>Pallets</th><th>Product</th><th>Invoice #</th>
+                <th>PO #</th><th>Bags</th><th>Total Qty</th><th>Placed At</th><th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>${tbodyHtml}</tbody>
+          </table>
+        </div>
+        <div id="zoneOpts" style="display:none">${zoneOpts}</div>`;
+    } else if (untracked.length === 0) {
+      tableHtml = `<div class="zone-empty">No items placed in Zone ${esc(zone)} yet</div>`;
+    } else {
+      tableHtml = `<div class="zone-empty" style="padding:20px">No individual pallet records yet — save pallets on the Palletization page first</div>`;
+    }
+
+    // Untracked items notice
+    let untrackedHtml = '';
+    if (untracked.length > 0) {
+      const items = untracked.map(u => {
+        const actId = `untracked-act-${u.invoice_id}-${u.line_id}`;
+        return `
+        <div class="untracked-row" id="untracked-row-${u.invoice_id}-${u.line_id}">
+          <div class="untracked-row-info">
+            <svg width="10" height="10" viewBox="0 0 10 10" fill="none" style="flex-shrink:0"><circle cx="5" cy="5" r="4" stroke="currentColor" stroke-width="1.2"/><path d="M5 3v2.2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><circle cx="5" cy="7" r="0.55" fill="currentColor"/></svg>
+            <span>${esc(u.product_name || '—')} · ${esc(u.invoice_number || '—')}${u.no_of_packs ? ' · ' + u.no_of_packs + ' bags' : ''}</span>
+          </div>
+          <div class="untracked-row-actions" id="${actId}">
+            <button class="btn-plt-action btn-plt-delete" onclick="showDeleteLegacyRow(${u.invoice_id},${u.line_id},'${esc(zone)}')">Delete</button>
+          </div>
+        </div>`;
+      }).join('');
+      untrackedHtml = `
+        <div class="untracked-section">
+          <div class="untracked-title">${untracked.length} item${untracked.length !== 1 ? 's' : ''} placed but without pallet records</div>
+          ${items}
+          <div class="untracked-hint">Go to the Palletization page, enter bags per pallet, and click Save Pallets to create individual pallet records.</div>
+        </div>`;
+    }
+
+    const metaStr = total > 0
+      ? `${total} pallet${total !== 1 ? 's' : ''}`
+      : (untracked.length > 0 ? `${untracked.length} item${untracked.length !== 1 ? 's' : ''}` : 'empty');
+
+    document.getElementById('zoneContentsCard').innerHTML = `
+      <div class="zone-contents-head">
+        <span class="zone-contents-title" style="color:${color}">Zone ${esc(zone)} · ${esc(zi.name || '')}</span>
+        <span class="zone-contents-meta">${metaStr}</span>
+        <button class="zone-contents-close" onclick="closeZoneContents()">✕ Close</button>
+      </div>
+      ${tableHtml}
+      ${untrackedHtml}
+    `;
+  }
+
+  // ── Pallet row actions ──────────────────────────────────────────────────────
+
+  function showDeleteRow(palletId, zone) {
+    const actionsEl = document.getElementById('plt-actions-plt-row-' + CSS.escape(palletId));
+    if (!actionsEl) return;
+    actionsEl.innerHTML = `
+      <span style="font-size:0.72rem;color:#b91c1c;font-weight:600;white-space:nowrap">Delete pallet?</span>
+      <button class="btn-plt-action btn-plt-confirm" onclick="confirmDeletePallet('${esc(palletId)}','${esc(zone)}')">Yes</button>
+      <button class="btn-plt-action btn-plt-cancel"  onclick="viewZone('${esc(zone)}')">Cancel</button>`;
+  }
+
+  async function confirmDeletePallet(palletId, zone) {
+    const actionsEl = document.getElementById('plt-actions-plt-row-' + CSS.escape(palletId));
+    if (actionsEl) actionsEl.innerHTML = '<span style="font-size:0.72rem;color:var(--muted)">Deleting…</span>';
+    try {
+      const res  = await fetch(`${API}/api/step2/pallets/delete`, {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ pallet_id: palletId }),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Delete failed');
+      showToast(`Pallet ${palletId} deleted`, '✓');
+      // Refresh zone contents and map pallet counts
+      await viewZone(zone);
+      fetch(`${API}/api/step2/zone/config`).then(r => r.json()).then(cfg => {
+        if (cfg.pallet_counts) { _config.pallet_counts = cfg.pallet_counts; renderMap(_rec?.recommended_zone || null, _selected?.confirmed_zone || null, false); }
+      }).catch(() => {});
+    } catch (err) {
+      showToast('Error: ' + err.message, '✗');
+      viewZone(zone);
+    }
+  }
+
+  function showMoveRow(palletId, currentZone) {
+    const actionsEl = document.getElementById('plt-actions-plt-row-' + CSS.escape(palletId));
+    if (!actionsEl) return;
+    // Grab the zone options list we stashed earlier
+    const optsEl = document.getElementById('zoneOpts');
+    const opts   = optsEl ? optsEl.innerHTML : '';
+    actionsEl.innerHTML = `
+      <select class="plt-move-select" id="move-sel-${CSS.escape(palletId)}">
+        <option value="">— select zone —</option>
+        ${opts}
+      </select>
+      <button class="btn-plt-action btn-plt-confirm"
+              onclick="confirmMovePallet('${esc(palletId)}','${esc(currentZone)}')">Move</button>
+      <button class="btn-plt-action btn-plt-cancel" onclick="viewZone('${esc(currentZone)}')">Cancel</button>`;
+  }
+
+  async function confirmMovePallet(palletId, currentZone) {
+    const selEl  = document.getElementById('move-sel-' + CSS.escape(palletId));
+    const newZone = selEl?.value;
+    if (!newZone) { showToast('Please select a destination zone', '!'); return; }
+    const actionsEl = document.getElementById('plt-actions-plt-row-' + CSS.escape(palletId));
+    if (actionsEl) actionsEl.innerHTML = '<span style="font-size:0.72rem;color:var(--muted)">Moving…</span>';
+    try {
+      const res  = await fetch(`${API}/api/step2/pallets/move`, {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ pallet_id: palletId, new_zone: newZone }),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Move failed');
+      showToast(`Pallet moved → Zone ${newZone}`, '✓');
+      // Refresh zone view and map counts
+      await viewZone(currentZone);
+      fetch(`${API}/api/step2/zone/config`).then(r => r.json()).then(cfg => {
+        if (cfg.pallet_counts) { _config.pallet_counts = cfg.pallet_counts; renderMap(_rec?.recommended_zone || null, _selected?.confirmed_zone || null, false); }
+      }).catch(() => {});
+    } catch (err) {
+      showToast('Error: ' + err.message, '✗');
+      viewZone(currentZone);
+    }
+  }
+
+  // ── Zone contents accordion toggle ────────────────────────────────────────────
+
+  function toggleZcGroup(el) {
+    const key    = el.getAttribute('data-gkey');
+    const isOpen = el.classList.toggle('open');
+    let sib = el.nextElementSibling;
+    while (sib && sib.classList.contains('pz-detail-row')) {
+      sib.style.display = isOpen ? '' : 'none';
+      sib = sib.nextElementSibling;
+    }
+    if (isOpen) _zcOpenGroups.add(key);
+    else _zcOpenGroups.delete(key);
+  }
+
+  // ── Legacy placement (untracked item) delete ──────────────────────────────────
+
+  function showDeleteLegacyRow(invoiceId, lineId, zone) {
+    const actEl = document.getElementById(`untracked-act-${invoiceId}-${lineId}`);
+    if (!actEl) return;
+    actEl.innerHTML = `
+      <span style="font-size:0.72rem;color:#b91c1c;font-weight:600;white-space:nowrap">Remove item?</span>
+      <button class="btn-plt-action btn-plt-confirm" onclick="confirmDeleteLegacy(${invoiceId},${lineId},'${esc(zone)}')">Yes</button>
+      <button class="btn-plt-action btn-plt-cancel"  onclick="viewZone('${esc(zone)}')">Cancel</button>`;
+  }
+
+  async function confirmDeleteLegacy(invoiceId, lineId, zone) {
+    const actEl = document.getElementById(`untracked-act-${invoiceId}-${lineId}`);
+    if (actEl) actEl.innerHTML = '<span style="font-size:0.72rem;color:var(--muted)">Removing…</span>';
+    try {
+      const res  = await fetch(`${API}/api/step2/zone/item/delete`, {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ item_type: 'legacy', invoice_id: invoiceId, line_id: lineId }),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Delete failed');
+      showToast('Item removed from zone', '✓');
+      await viewZone(zone);
+      fetch(`${API}/api/step2/zone/config`).then(r => r.json()).then(cfg => {
+        if (cfg.zone_counts)   _config.zone_counts   = cfg.zone_counts;
+        if (cfg.pallet_counts) _config.pallet_counts = cfg.pallet_counts;
+        renderMap(_rec?.recommended_zone || null, _selected?.confirmed_zone || null, false);
+      }).catch(() => {});
+    } catch (err) {
+      showToast('Error: ' + err.message, '✗');
+      viewZone(zone);
+    }
+  }
+
+  // ── Boot ──────────────────────────────────────────────────────────────────────
+  init();
+  </script>
+
+</body>
+</html>

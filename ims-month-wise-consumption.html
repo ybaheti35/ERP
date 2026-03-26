@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Month Wise Consumption — IMS | Satyam Polyplast ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #f0f4fb; --bg3: #f8fafd; --border: rgba(14,23,38,0.08); --border-md: rgba(14,23,38,0.13);
+      --blue: #1a65f0; --blue-lt: rgba(26,101,240,0.07); --cyan: #0891b2; --steel: #475569;
+      --text: #0e1726; --white: #ffffff; --muted: #64748b; --card-bg: #ffffff;
+      --shadow-sm: 0 1px 3px rgba(14,23,38,0.06), 0 2px 8px rgba(14,23,38,0.04);
+      --font: 'Inter', sans-serif; --font2: 'Space Grotesk', sans-serif;
+    }
+    html { scroll-behavior: smooth; }
+    body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.6; overflow-x: hidden; }
+    a { text-decoration: none; color: inherit; }
+    ::selection { background: rgba(26,101,240,0.15); }
+    ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: var(--bg); } ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+    nav { position: fixed; top: 0; left: 0; right: 0; z-index: 100; display: flex; align-items: center; justify-content: space-between; padding: 0 5%; height: 68px; background: rgba(255,255,255,0.9); backdrop-filter: blur(20px); border-bottom: 1px solid var(--border); box-shadow: 0 1px 8px rgba(14,23,38,0.05); }
+    .nav-logo { font-family: var(--font2); font-size: 1.1rem; font-weight: 700; letter-spacing: 0.02em; display: flex; align-items: center; gap: 10px; color: var(--text); }
+    .nav-logo-mark { width: 32px; height: 32px; background: linear-gradient(135deg, var(--blue), var(--cyan)); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 900; color: #fff; }
+    .nav-right { display: flex; align-items: center; gap: 16px; }
+    .nav-module-badge { display: flex; align-items: center; gap: 7px; padding: 5px 14px; border-radius: 100px; background: rgba(26,101,240,0.07); border: 1px solid rgba(26,101,240,0.2); font-size: 0.75rem; font-weight: 600; color: var(--blue); letter-spacing: 0.06em; text-transform: uppercase; }
+    .module-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 5px rgba(26,101,240,0.5); animation: blink 2s ease-in-out infinite; }
+    @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0.25;} }
+    .btn-ghost { padding: 8px 18px; border-radius: 8px; border: 1px solid var(--border-md); background: transparent; font-size: 0.82rem; font-weight: 500; color: var(--steel); cursor: pointer; transition: all 0.2s; display: inline-flex; align-items: center; gap: 6px; }
+    .btn-ghost:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
+    .page-shell { padding-top: 68px; min-height: 100vh; background: radial-gradient(ellipse 70% 35% at 50% 0%, rgba(26,101,240,0.06) 0%, transparent 55%); }
+    .breadcrumb-bar { max-width: 1320px; margin: 0 auto; padding: 20px 5% 0; display: flex; align-items: center; gap: 8px; font-size: 0.78rem; color: var(--muted); }
+    .breadcrumb-bar a { color: var(--muted); transition: color 0.2s; } .breadcrumb-bar a:hover { color: var(--blue); }
+    .breadcrumb-sep { color: rgba(14,23,38,0.2); } .breadcrumb-bar .current { color: var(--steel); font-weight: 500; }
+    .page-header { max-width: 1320px; margin: 0 auto; padding: 28px 5% 20px; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+    .page-header-left { display: flex; flex-direction: column; gap: 4px; }
+    .page-title-row { display: flex; align-items: baseline; gap: 16px; }
+    .page-title { font-family: var(--font2); font-size: clamp(2.6rem, 6vw, 4.2rem); font-weight: 700; letter-spacing: -0.03em; line-height: 1; background: linear-gradient(135deg, #0e1726 0%, #1a65f0 55%, #0891b2 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    .page-title-tag { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--blue); background: rgba(26,101,240,0.08); border: 1px solid rgba(26,101,240,0.2); padding: 3px 10px; border-radius: 6px; white-space: nowrap; position: relative; top: -4px; }
+    .page-subtitle { font-size: 0.9rem; color: var(--muted); font-weight: 400; }
+    .module-tab-wrap { max-width: 1320px; margin: 0 auto; padding: 0 5% 28px; }
+    .module-tabs { display: flex; align-items: center; gap: 2px; background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 5px; box-shadow: var(--shadow-sm); overflow-x: auto; scrollbar-width: none; }
+    .module-tabs::-webkit-scrollbar { display: none; }
+    .module-tab { display: inline-flex; align-items: center; gap: 7px; padding: 8px 18px; border-radius: 8px; font-size: 0.8rem; font-weight: 500; color: var(--muted); white-space: nowrap; text-decoration: none; flex-shrink: 0; border: 1px solid transparent; transition: all 0.18s; }
+    .module-tab:hover { background: var(--bg3); color: var(--text); border-color: var(--border); }
+    .module-tab.tab-active { background: rgba(26,101,240,0.07); color: var(--blue); font-weight: 600; border-color: rgba(26,101,240,0.2); }
+    .tab-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--blue); flex-shrink: 0; display: none; }
+    .module-tab.tab-active .tab-dot { display: block; }
+    .page-content { max-width: 1320px; margin: 0 auto; padding: 0 5% 80px; }
+    .placeholder-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; overflow: hidden; position: relative; box-shadow: var(--shadow-sm); }
+    .placeholder-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; z-index: 1; background: linear-gradient(90deg, transparent 5%, var(--blue) 30%, var(--cyan) 65%, transparent 95%); }
+    .placeholder-inner { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 80px 40px; text-align: center; gap: 16px; }
+    .placeholder-icon { width: 64px; height: 64px; border-radius: 16px; background: rgba(26,101,240,0.07); border: 1px solid rgba(26,101,240,0.16); display: flex; align-items: center; justify-content: center; font-size: 1.8rem; margin-bottom: 8px; }
+    .placeholder-title { font-family: var(--font2); font-size: 1.4rem; font-weight: 700; color: var(--text); }
+    .placeholder-sub { font-size: 0.9rem; color: var(--muted); max-width: 440px; line-height: 1.65; }
+    .placeholder-badge { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 8px; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; background: rgba(71,85,105,0.07); border: 1px solid rgba(71,85,105,0.15); color: var(--steel); margin-top: 8px; }
+    @keyframes fade-up { from { opacity:0; transform:translateY(20px); } to { opacity:1; transform:translateY(0); } }
+    .au { animation: fade-up 0.5s ease both; } .au-1 { animation-delay: 0.07s; } .au-2 { animation-delay: 0.14s; } .au-3 { animation-delay: 0.21s; }
+  </style>
+</head>
+<body>
+  <nav>
+    <a class="nav-logo" href="index.html"><div class="nav-logo-mark">SP</div>Satyam Polyplast</a>
+    <div class="nav-right">
+      <div class="nav-module-badge"><span class="module-dot"></span>IMS Active</div>
+      <a href="index.html" class="btn-ghost"><svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M8 2L3 7l5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Back to Home</a>
+    </div>
+  </nav>
+  <div class="page-shell">
+    <div class="breadcrumb-bar au">
+      <a href="index.html">Home</a><span class="breadcrumb-sep">/</span><span>Modules</span><span class="breadcrumb-sep">/</span><a href="ims-grade-wise.html">Inventory</a><span class="breadcrumb-sep">/</span><span class="current">Month Wise Consumption</span>
+    </div>
+    <div class="page-header">
+      <div class="page-header-left au au-1">
+        <div class="page-title-row">
+          <h1 class="page-title">IMS</h1>
+          <span class="page-title-tag">Month Wise</span>
+        </div>
+        <div class="page-subtitle">Inventory Management System — Month Wise Consumption Analysis</div>
+      </div>
+    </div>
+    <div class="module-tab-wrap au au-2">
+      <nav class="module-tabs" role="tablist" aria-label="Inventory Management">
+        <a class="module-tab" href="ims-master.html">Master</a>
+        <a class="module-tab" href="ims-inventory.html">Inventory</a>
+        <a class="module-tab" href="ims-in.html">In</a>
+        <a class="module-tab" href="ims-out.html">Out</a>
+        <a class="module-tab" href="ims-grade-wise.html">Grade Wise Stock</a>
+        <a class="module-tab tab-active" href="ims-month-wise-consumption.html" aria-current="page"><span class="tab-dot"></span>Month Wise Consumption</a>
+      </nav>
+    </div>
+    <div class="page-content">
+      <div class="placeholder-card au au-3">
+        <div class="placeholder-inner">
+          <div class="placeholder-icon">📊</div>
+          <div class="placeholder-title">Month Wise Consumption Analysis</div>
+          <div class="placeholder-sub">The Month Wise Consumption page will present a monthly breakdown of material consumption across all grades and categories — helping identify usage trends, seasonal patterns, and procurement planning signals.</div>
+          <span class="placeholder-badge">Under Development</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

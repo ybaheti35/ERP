@@ -1,0 +1,25 @@
+# Python environment
+.venv/
+__pycache__/
+*.pyc
+
+# Databases
+*.db
+*.sqlite3
+
+# Environment secrets
+.env
+
+# Mac files
+.DS_Store
+
+# Business documents / raw data
+*.pdf
+*.xlsx
+*.csv
+uploads/
+
+# Optional generated folders
+exports/
+
+.claude/

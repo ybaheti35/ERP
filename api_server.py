@@ -1,0 +1,1272 @@
+import os
+import json
+import sqlite3
+import http.server
+import socketserver
+import sys
+import pdfplumber
+from datetime import datetime
+
+# Allow importing sibling modules (po_service, po_parser)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import po_service
+import po_db
+import invoice_db
+import po_fulfillment
+import zone_placement
+
+DIR         = os.path.dirname(os.path.abspath(__file__))
+DB_PATH     = os.path.join(DIR, 'satyam_erp.db')
+UPLOADS_DIR = os.path.join(DIR, 'uploads')
+PORT        = 8083
+
+CORS_HEADERS = {
+    'Access-Control-Allow-Origin':  '*',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+}
+
+def _parse_multipart(body: bytes, boundary: str) -> dict:
+    """
+    Parse a multipart/form-data body.
+    Returns {field_name: (filename_or_None, bytes)}.
+    """
+    sep = b'--' + boundary.encode('latin-1')
+    result = {}
+    for chunk in body.split(sep):
+        chunk = chunk.lstrip(b'\r\n')
+        if not chunk or chunk.startswith(b'--'):
+            continue
+        try:
+            raw_headers, content = chunk.split(b'\r\n\r\n', 1)
+        except ValueError:
+            continue
+        if content.endswith(b'\r\n'):
+            content = content[:-2]
+        name = filename = None
+        for line in raw_headers.decode('utf-8', errors='replace').splitlines():
+            if 'content-disposition' in line.lower():
+                for token in line.split(';'):
+                    token = token.strip()
+                    if token.lower().startswith('name='):
+                        name = token[5:].strip('"\'')
+                    elif token.lower().startswith('filename='):
+                        filename = token[9:].strip('"\'')
+        if name is not None:
+            result[name] = (filename, content)
+    return result
+
+
+API_ROUTES = {
+    '/api/ims/stock',
+    '/api/ims/summary',
+    '/api/ims/master',
+    '/api/ims/in',
+    '/api/ims/out',
+    '/api/ims/inventory',
+    '/api/step2/po-preview',
+    '/api/step2/store-pos',
+    '/api/step2/all-pos',
+    '/api/step2/upload-po',
+    '/api/step2/po',
+    '/api/step2/upload-invoice',
+    '/api/step2/all-invoices',
+    '/api/step2/invoice',
+    '/api/step2/invoice-list',
+    '/api/step2/po-fulfillment',
+    '/api/step2/zone/config',
+    '/api/step2/zone/items',
+    '/api/step2/zone/recommend',
+    '/api/step2/zone/confirm',
+    '/api/step2/zone/contents',
+    '/api/step2/pallets/save',
+    '/api/step2/pallets/saved',
+    '/api/step2/pallets/all',
+    '/api/step2/pallets/delete',
+    '/api/step2/pallets/move',
+    '/api/step2/zone/item/delete',
+}
+
+
+def get_db():
+    con = sqlite3.connect(DB_PATH)
+    con.row_factory = sqlite3.Row
+    return con
+
+
+class ERP_Handler(http.server.SimpleHTTPRequestHandler):
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=DIR, **kwargs)
+
+    # ------------------------------------------------------------------
+    # CORS preflight
+    # ------------------------------------------------------------------
+    def do_OPTIONS(self):
+        self.send_response(204)
+        for k, v in CORS_HEADERS.items():
+            self.send_header(k, v)
+        self.end_headers()
+
+    # ------------------------------------------------------------------
+    # GET
+    # ------------------------------------------------------------------
+    def do_GET(self):
+        path = self.path.split('?')[0]
+
+        if path == '/api/ims/stock':
+            self._get_stock()
+        elif path == '/api/ims/summary':
+            self._get_summary()
+        elif path == '/api/ims/master':
+            self._get_master()
+        elif path == '/api/ims/in':
+            self._get_in()
+        elif path == '/api/ims/out':
+            self._get_out()
+        elif path == '/api/ims/inventory':
+            self._get_inventory()
+        elif path == '/api/step2/po-preview':
+            self._get_po_preview()
+        elif path == '/api/step2/all-pos':
+            self._get_all_pos()
+        elif path == '/api/step2/all-invoices':
+            self._get_all_invoices()
+        elif path == '/api/step2/invoice-list':
+            self._get_invoice_list()
+        elif path.startswith('/api/step2/invoice/'):
+            try:
+                inv_id = int(path.split('/')[-1])
+                self._get_invoice_detail(inv_id)
+            except (ValueError, IndexError):
+                self.send_response(400)
+                self.end_headers()
+        elif path == '/api/step2/po-fulfillment':
+            self._get_po_fulfillment()
+        elif path == '/api/step2/zone/config':
+            self._get_zone_config()
+        elif path == '/api/step2/zone/items':
+            self._get_zone_items()
+        elif path == '/api/step2/zone/recommend':
+            self._get_zone_recommend()
+        elif path == '/api/step2/zone/contents':
+            self._get_zone_contents()
+        elif path == '/api/step2/pallets/saved':
+            self._get_pallets_saved()
+        elif path == '/api/step2/pallets/all':
+            self._get_pallets_all()
+        else:
+            super().do_GET()
+
+    # ------------------------------------------------------------------
+    # POST
+    # ------------------------------------------------------------------
+    def do_POST(self):
+        path = self.path.split('?')[0]
+
+        if path == '/api/ims/stock':
+            self._post_stock()
+        elif path == '/api/ims/master':
+            self._post_master()
+        elif path == '/api/ims/in':
+            self._post_in()
+        elif path == '/api/ims/out':
+            self._post_out()
+        elif path == '/api/step2/store-pos':
+            self._post_store_pos()
+        elif path == '/api/step2/upload-po':
+            self._post_upload_po()
+        elif path == '/api/step2/po':
+            self._post_create_po()
+        elif path == '/api/step2/upload-invoice':
+            self._post_upload_invoice()
+        elif path == '/api/step2/invoice':
+            self._post_create_invoice()
+        elif path == '/api/step2/zone/confirm':
+            self._post_zone_confirm()
+        elif path == '/api/step2/pallets/save':
+            self._post_pallets_save()
+        elif path == '/api/step2/pallets/delete':
+            self._post_pallets_delete()
+        elif path == '/api/step2/pallets/move':
+            self._post_pallets_move()
+        elif path == '/api/step2/zone/item/delete':
+            self._post_zone_item_delete()
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+    # ------------------------------------------------------------------
+    # PUT
+    # ------------------------------------------------------------------
+    def do_PUT(self):
+        path = self.path.split('?')[0]
+
+        if path.startswith('/api/ims/stock/'):
+            try:
+                item_id = int(path.split('/')[-1])
+                self._put_stock(item_id)
+            except (ValueError, IndexError):
+                self.send_response(400)
+                self.end_headers()
+        elif path.startswith('/api/ims/master/'):
+            try:
+                item_id = int(path.split('/')[-1])
+                self._put_master(item_id)
+            except (ValueError, IndexError):
+                self.send_response(400)
+                self.end_headers()
+        elif path.startswith('/api/ims/in/'):
+            try:
+                item_id = int(path.split('/')[-1])
+                self._put_in(item_id)
+            except (ValueError, IndexError):
+                self.send_response(400)
+                self.end_headers()
+        elif path.startswith('/api/ims/out/'):
+            try:
+                item_id = int(path.split('/')[-1])
+                self._put_out(item_id)
+            except (ValueError, IndexError):
+                self.send_response(400)
+                self.end_headers()
+        elif path.startswith('/api/step2/po/'):
+            try:
+                po_id = int(path.split('/')[-1])
+                self._put_po(po_id)
+            except (ValueError, IndexError):
+                self.send_response(400)
+                self.end_headers()
+        elif path.startswith('/api/step2/invoice/'):
+            try:
+                inv_id = int(path.split('/')[-1])
+                self._put_invoice(inv_id)
+            except (ValueError, IndexError):
+                self.send_response(400)
+                self.end_headers()
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+    # ------------------------------------------------------------------
+    # DELETE
+    # ------------------------------------------------------------------
+    def do_DELETE(self):
+        path = self.path.split('?')[0]
+
+        if path.startswith('/api/ims/stock/'):
+            try:
+                item_id = int(path.split('/')[-1])
+                self._delete_stock(item_id)
+            except (ValueError, IndexError):
+                self.send_response(400)
+                self.end_headers()
+        elif path.startswith('/api/ims/master/'):
+            try:
+                item_id = int(path.split('/')[-1])
+                self._delete_master(item_id)
+            except (ValueError, IndexError):
+                self.send_response(400)
+                self.end_headers()
+        elif path.startswith('/api/ims/in/'):
+            try:
+                item_id = int(path.split('/')[-1])
+                self._delete_in(item_id)
+            except (ValueError, IndexError):
+                self.send_response(400)
+                self.end_headers()
+        elif path.startswith('/api/ims/out/'):
+            try:
+                item_id = int(path.split('/')[-1])
+                self._delete_out(item_id)
+            except (ValueError, IndexError):
+                self.send_response(400)
+                self.end_headers()
+        elif path.startswith('/api/step2/po/'):
+            try:
+                po_id = int(path.split('/')[-1])
+                self._delete_po(po_id)
+            except (ValueError, IndexError):
+                self.send_response(400)
+                self.end_headers()
+        elif path.startswith('/api/step2/invoice/'):
+            try:
+                inv_id = int(path.split('/')[-1])
+                self._delete_invoice(inv_id)
+            except (ValueError, IndexError):
+                self.send_response(400)
+                self.end_headers()
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+    # ------------------------------------------------------------------
+    # API handlers
+    # ------------------------------------------------------------------
+    def _get_stock(self):
+        try:
+            con = get_db()
+            cur = con.execute("""
+                SELECT
+                    s.id,
+                    s.product,
+                    s.grade,
+                    s.qty_unit,
+                    COALESCE(o.opening_stock,   0)
+                    + COALESCE(in_sum.total_in,  0)
+                    - COALESCE(out_sum.total_out, 0)                                AS total_available,
+                    s.price_per_kg,
+                    (COALESCE(o.opening_stock,   0)
+                     + COALESCE(in_sum.total_in,  0)
+                     - COALESCE(out_sum.total_out, 0)) * COALESCE(s.price_per_kg, 0) AS rm_cost,
+                    s.last_stock_update,
+                    s.status
+                FROM inventory_stock s
+                LEFT JOIN inventory_opening_stock o
+                    ON o.item_name = s.product
+                LEFT JOIN (
+                    SELECT product_name, SUM(qty) AS total_in
+                    FROM inventory_in
+                    WHERE import_run_id = (
+                        SELECT MAX(id) FROM import_runs WHERE module = 'ims_in'
+                    )
+                    GROUP BY product_name
+                ) in_sum  ON in_sum.product_name  = s.product
+                LEFT JOIN (
+                    SELECT product_name, SUM(dispatch_qty) AS total_out
+                    FROM inventory_out
+                    WHERE import_run_id = (
+                        SELECT MAX(id) FROM import_runs WHERE module = 'ims_out'
+                    )
+                    GROUP BY product_name
+                ) out_sum ON out_sum.product_name = s.product
+                WHERE s.import_run_id = (
+                    SELECT MAX(id) FROM import_runs WHERE module = 'ims'
+                )
+                ORDER BY s.grade, s.product
+            """)
+            rows = [dict(r) for r in cur.fetchall()]
+            con.close()
+            self.send_json(rows)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_summary(self):
+        try:
+            con = get_db()
+            cur = con.execute("""
+                SELECT
+                    SUM(rm_cost)                                          AS total_stock_cost,
+                    SUM(total_available)                                  AS total_qty,
+                    SUM(CASE WHEN status='active' THEN total_available ELSE 0 END) AS active_qty,
+                    SUM(CASE WHEN status='active' THEN rm_cost         ELSE 0 END) AS active_value,
+                    SUM(CASE WHEN status='slow'   THEN total_available ELSE 0 END) AS slow_qty,
+                    SUM(CASE WHEN status='slow'   THEN rm_cost         ELSE 0 END) AS slow_value,
+                    SUM(CASE WHEN status='dead'   THEN total_available ELSE 0 END) AS dead_qty,
+                    SUM(CASE WHEN status='dead'   THEN rm_cost         ELSE 0 END) AS dead_value,
+                    COUNT(*)                                              AS total_count,
+                    COUNT(CASE WHEN status='active' THEN 1 END)          AS active_count,
+                    COUNT(CASE WHEN status='slow'   THEN 1 END)          AS slow_count,
+                    COUNT(CASE WHEN status='dead'   THEN 1 END)          AS dead_count
+                FROM inventory_stock
+                WHERE import_run_id = (
+                    SELECT MAX(id) FROM import_runs WHERE module = 'ims'
+                )
+            """)
+            row = cur.fetchone()
+            con.close()
+            self.send_json(dict(row) if row else {})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_stock(self):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body   = self.rfile.read(length)
+            data   = json.loads(body)
+
+            product           = data.get('product')
+            grade             = data.get('grade')
+            qty_unit          = data.get('qty_unit')
+            total_available   = data.get('total_available')
+            price_per_kg      = data.get('price_per_kg')
+            rm_cost           = data.get('rm_cost')
+            last_stock_update = data.get('last_stock_update')
+            status            = data.get('status')
+
+            con = get_db()
+            # Assign to the current import run so the row appears on GET
+            run_cur = con.execute(
+                "SELECT MAX(id) FROM import_runs WHERE module = 'ims'"
+            )
+            run_id = run_cur.fetchone()[0]
+
+            cur = con.execute(
+                """INSERT INTO inventory_stock
+                   (product, grade, qty_unit, total_available, price_per_kg,
+                    rm_cost, last_stock_update, status, import_run_id)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (product, grade, qty_unit, total_available, price_per_kg,
+                 rm_cost, last_stock_update, status, run_id)
+            )
+            new_id = cur.lastrowid
+            con.commit()
+            con.close()
+            self.send_json({'ok': True, 'id': new_id})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _put_stock(self, item_id):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body   = self.rfile.read(length)
+            data   = json.loads(body)
+
+            con = get_db()
+            con.execute(
+                """UPDATE inventory_stock SET
+                   grade=?, product=?, qty_unit=?, total_available=?,
+                   price_per_kg=?, rm_cost=?, last_stock_update=?, status=?
+                   WHERE id=?""",
+                (data.get('grade'), data.get('product'), data.get('qty_unit'),
+                 data.get('total_available'), data.get('price_per_kg'),
+                 data.get('rm_cost'), data.get('last_stock_update'),
+                 data.get('status'), item_id)
+            )
+            con.commit()
+            con.close()
+            self.send_json({'ok': True})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_master(self):
+        try:
+            con = get_db()
+            cur = con.execute("""
+                SELECT id, sku_code, item_name, category, qty_unit, grade
+                FROM inventory_master
+                WHERE import_run_id = (
+                    SELECT MAX(id) FROM import_runs WHERE module = 'ims_master'
+                )
+                ORDER BY grade, item_name
+            """)
+            rows = [dict(r) for r in cur.fetchall()]
+            con.close()
+            self.send_json(rows)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _delete_stock(self, item_id):
+        try:
+            con = get_db()
+            con.execute("DELETE FROM inventory_stock WHERE id=?", (item_id,))
+            con.commit()
+            con.close()
+            self.send_json({'ok': True})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_master(self):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body   = self.rfile.read(length)
+            data   = json.loads(body)
+
+            con = get_db()
+            run_cur = con.execute(
+                "SELECT MAX(id) FROM import_runs WHERE module = 'ims_master'"
+            )
+            run_id = run_cur.fetchone()[0]
+
+            cur = con.execute(
+                """INSERT INTO inventory_master
+                   (sku_code, item_name, category, qty_unit, grade, import_run_id)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (data.get('sku_code'), data.get('item_name'),
+                 data.get('category'), data.get('qty_unit'),
+                 data.get('grade'), run_id)
+            )
+            new_id = cur.lastrowid
+            con.commit()
+            con.close()
+            self.send_json({'ok': True, 'id': new_id})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _put_master(self, item_id):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body   = self.rfile.read(length)
+            data   = json.loads(body)
+
+            con = get_db()
+            con.execute(
+                """UPDATE inventory_master SET
+                   sku_code=?, item_name=?, category=?, qty_unit=?, grade=?
+                   WHERE id=?""",
+                (data.get('sku_code'), data.get('item_name'),
+                 data.get('category'), data.get('qty_unit'),
+                 data.get('grade'), item_id)
+            )
+            con.commit()
+            con.close()
+            self.send_json({'ok': True})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _delete_master(self, item_id):
+        try:
+            con = get_db()
+            con.execute("DELETE FROM inventory_master WHERE id=?", (item_id,))
+            con.commit()
+            con.close()
+            self.send_json({'ok': True})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    # ------------------------------------------------------------------
+    # IMS Out handlers
+    # ------------------------------------------------------------------
+    def _get_out(self):
+        try:
+            con = get_db()
+            cur = con.execute("""
+                SELECT id, product_name, sku_code, dispatch_qty, handover_to,
+                       indent_no, output_product, date, is_valid_master, source_row
+                FROM inventory_out
+                WHERE import_run_id = (
+                    SELECT MAX(id) FROM import_runs WHERE module = 'ims_out'
+                )
+                ORDER BY
+                    CASE WHEN date IS NOT NULL AND date != ''
+                         THEN substr(date,7,4)||substr(date,4,2)||substr(date,1,2)
+                         ELSE '' END DESC,
+                    COALESCE(source_row, 9999999) ASC,
+                    id ASC
+            """)
+            rows = [dict(r) for r in cur.fetchall()]
+            con.close()
+            self.send_json(rows)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_out(self):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body   = self.rfile.read(length)
+            data   = json.loads(body)
+
+            con    = get_db()
+            run_id = con.execute(
+                "SELECT MAX(id) FROM import_runs WHERE module = 'ims_out'"
+            ).fetchone()[0]
+
+            product_name = data.get('product_name')
+            is_valid     = self._check_master_sku(con, product_name)
+
+            cur = con.execute(
+                """INSERT INTO inventory_out
+                   (product_name, sku_code, dispatch_qty, handover_to, indent_no,
+                    output_product, date, is_valid_master, import_run_id)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (product_name, data.get('sku_code'), data.get('dispatch_qty'),
+                 data.get('handover_to'), data.get('indent_no'),
+                 data.get('output_product'), data.get('date'),
+                 is_valid, run_id)
+            )
+            new_id = cur.lastrowid
+            con.commit()
+            con.close()
+            self.send_json({'ok': True, 'id': new_id, 'is_valid_master': is_valid})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _put_out(self, item_id):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body   = self.rfile.read(length)
+            data   = json.loads(body)
+
+            con          = get_db()
+            product_name = data.get('product_name')
+            is_valid     = self._check_master_sku(con, product_name)
+
+            con.execute(
+                """UPDATE inventory_out SET
+                   product_name=?, sku_code=?, dispatch_qty=?, handover_to=?,
+                   indent_no=?, output_product=?, date=?, is_valid_master=?
+                   WHERE id=?""",
+                (product_name, data.get('sku_code'), data.get('dispatch_qty'),
+                 data.get('handover_to'), data.get('indent_no'),
+                 data.get('output_product'), data.get('date'),
+                 is_valid, item_id)
+            )
+            con.commit()
+            con.close()
+            self.send_json({'ok': True, 'is_valid_master': is_valid})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _delete_out(self, item_id):
+        try:
+            con = get_db()
+            con.execute("DELETE FROM inventory_out WHERE id=?", (item_id,))
+            con.commit()
+            con.close()
+            self.send_json({'ok': True})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    # ------------------------------------------------------------------
+    # IMS In handlers
+    # ------------------------------------------------------------------
+    def _check_master_sku(self, con, product_name):
+        """Return 1 if product_name matches item_name in inventory_master, else 0."""
+        if not product_name:
+            return 0
+        cur = con.execute(
+            """SELECT 1 FROM inventory_master
+               WHERE item_name = ?
+                 AND import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_master')
+               LIMIT 1""",
+            (product_name,)
+        )
+        return 1 if cur.fetchone() else 0
+
+    def _get_in(self):
+        try:
+            con = get_db()
+            cur = con.execute("""
+                SELECT id, product_name, product, qty, party_name,
+                       invoice_number, inc_date, received_date, is_valid_master
+                FROM inventory_in
+                WHERE import_run_id = (
+                    SELECT MAX(id) FROM import_runs WHERE module = 'ims_in'
+                )
+                ORDER BY id DESC
+            """)
+            rows = [dict(r) for r in cur.fetchall()]
+            con.close()
+            self.send_json(rows)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_in(self):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body   = self.rfile.read(length)
+            data   = json.loads(body)
+
+            con    = get_db()
+            run_id = con.execute(
+                "SELECT MAX(id) FROM import_runs WHERE module = 'ims_in'"
+            ).fetchone()[0]
+
+            product_name = data.get('product_name')
+            is_valid     = self._check_master_sku(con, product_name)
+
+            cur = con.execute(
+                """INSERT INTO inventory_in
+                   (product_name, product, qty, party_name, invoice_number,
+                    inc_date, received_date, is_valid_master, import_run_id)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (product_name, data.get('product'), data.get('qty'),
+                 data.get('party_name'), data.get('invoice_number'),
+                 data.get('inc_date'), data.get('received_date'),
+                 is_valid, run_id)
+            )
+            new_id = cur.lastrowid
+            con.commit()
+            con.close()
+            self.send_json({'ok': True, 'id': new_id, 'is_valid_master': is_valid})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _put_in(self, item_id):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body   = self.rfile.read(length)
+            data   = json.loads(body)
+
+            con          = get_db()
+            product_name = data.get('product_name')
+            is_valid     = self._check_master_sku(con, product_name)
+
+            con.execute(
+                """UPDATE inventory_in SET
+                   product_name=?, product=?, qty=?, party_name=?,
+                   invoice_number=?, inc_date=?, received_date=?, is_valid_master=?
+                   WHERE id=?""",
+                (product_name, data.get('product'), data.get('qty'),
+                 data.get('party_name'), data.get('invoice_number'),
+                 data.get('inc_date'), data.get('received_date'),
+                 is_valid, item_id)
+            )
+            con.commit()
+            con.close()
+            self.send_json({'ok': True, 'is_valid_master': is_valid})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _delete_in(self, item_id):
+        try:
+            con = get_db()
+            con.execute("DELETE FROM inventory_in WHERE id=?", (item_id,))
+            con.commit()
+            con.close()
+            self.send_json({'ok': True})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    # ------------------------------------------------------------------
+    # Step 2 — PO preview (parse-only, no DB write)
+    # ------------------------------------------------------------------
+    def _get_po_preview(self):
+        try:
+            data = po_service.get_sample_po_data()
+            self.send_json(data)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    # ------------------------------------------------------------------
+    # Step 2 — Store POs in DB
+    # ------------------------------------------------------------------
+    def _post_store_pos(self):
+        try:
+            pos = po_service.get_sample_po_data()
+            result = po_db.store_pos(pos)
+            self.send_json(result)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    # ------------------------------------------------------------------
+    # Step 2 — Create / Update / Delete PO
+    # ------------------------------------------------------------------
+    def _post_create_po(self):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            data   = json.loads(self.rfile.read(length))
+            result = po_db.create_po(data)
+            self.send_json({'ok': True, **result})
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=409)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _put_po(self, po_id):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            data   = json.loads(self.rfile.read(length))
+            po_db.update_po(po_id, data)
+            self.send_json({'ok': True})
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=404)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _delete_po(self, po_id):
+        try:
+            po_db.delete_po(po_id)
+            self.send_json({'ok': True})
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=404)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    # ------------------------------------------------------------------
+    # Step 2 — fetch all stored POs
+    # ------------------------------------------------------------------
+    def _get_all_pos(self):
+        try:
+            self.send_json(po_db.get_all_pos())
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    # ------------------------------------------------------------------
+    # Step 2 — fetch all stored invoices
+    # ------------------------------------------------------------------
+    def _get_all_invoices(self):
+        try:
+            self.send_json(invoice_db.get_all_invoices())
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    # ------------------------------------------------------------------
+    # Step 2 — lightweight invoice list (for selector)
+    # ------------------------------------------------------------------
+    def _get_invoice_list(self):
+        try:
+            self.send_json(invoice_db.get_invoice_list())
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    # ------------------------------------------------------------------
+    # Step 2 — single invoice detail (for palletization)
+    # ------------------------------------------------------------------
+    def _get_invoice_detail(self, inv_id: int):
+        try:
+            inv = invoice_db.get_invoice_by_id(inv_id)
+            if inv is None:
+                self.send_json({'error': f'Invoice {inv_id} not found'}, status=404)
+            else:
+                self.send_json(inv)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    # ------------------------------------------------------------------
+    # Step 2 — PO fulfillment (PO vs invoice matching)
+    # ------------------------------------------------------------------
+    def _get_po_fulfillment(self):
+        try:
+            self.send_json(po_fulfillment.compute_fulfillment())
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    # ------------------------------------------------------------------
+    # Step 2 — Zone Placement
+    # ------------------------------------------------------------------
+    def _get_zone_config(self):
+        try:
+            self.send_json(zone_placement.get_config())
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_zone_items(self):
+        try:
+            self.send_json(zone_placement.get_pallet_items())
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_zone_recommend(self):
+        try:
+            from urllib.parse import urlparse, parse_qs
+            qs       = parse_qs(urlparse(self.path).query)
+            inv_id   = int(qs.get('invoice_id', [0])[0])
+            line_id  = int(qs.get('line_id',    [0])[0])
+            self.send_json(zone_placement.get_recommendation(inv_id, line_id))
+        except (ValueError, KeyError):
+            self.send_json({'error': 'invoice_id and line_id required'}, status=400)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_zone_contents(self):
+        try:
+            from urllib.parse import urlparse, parse_qs
+            qs   = parse_qs(urlparse(self.path).query)
+            zone = qs.get('zone', [None])[0]
+            if not zone:
+                self.send_json({'error': 'zone parameter required'}, status=400)
+                return
+            self.send_json(zone_placement.get_zone_contents(zone.upper()))
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_pallets_saved(self):
+        try:
+            from urllib.parse import urlparse, parse_qs
+            qs         = parse_qs(urlparse(self.path).query)
+            invoice_id = int(qs.get('invoice_id', [0])[0])
+            self.send_json(zone_placement.get_saved_pallets_for_invoice(invoice_id))
+        except (ValueError, KeyError):
+            self.send_json({'error': 'invoice_id required'}, status=400)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_pallets_all(self):
+        try:
+            from urllib.parse import urlparse, parse_qs
+            qs     = parse_qs(urlparse(self.path).query)
+            status = qs.get('status', ['all'])[0]
+            zone   = qs.get('zone',   ['all'])[0]
+            self.send_json(zone_placement.get_all_pallets(status=status, zone=zone))
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_pallets_save(self):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            data   = json.loads(self.rfile.read(length))
+            result = zone_placement.save_pallets_for_invoice(
+                invoice_id      = int(data['invoice_id']),
+                invoice_number  = data.get('invoice_number'),
+                po_number       = data.get('po_number'),
+                lines           = data.get('lines', []),
+            )
+            self.send_json(result)
+        except (KeyError, ValueError) as exc:
+            self.send_json({'error': f'Bad request: {exc}'}, status=400)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_pallets_delete(self):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            data   = json.loads(self.rfile.read(length))
+            result = zone_placement.delete_pallet(str(data['pallet_id']))
+            status = 200 if result.get('ok') else 404
+            self.send_json(result, status=status)
+        except (KeyError, ValueError) as exc:
+            self.send_json({'error': f'Bad request: {exc}'}, status=400)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_pallets_move(self):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            data   = json.loads(self.rfile.read(length))
+            result = zone_placement.move_pallet(str(data['pallet_id']), str(data['new_zone']))
+            status = 200 if result.get('ok') else 404
+            self.send_json(result, status=status)
+        except (KeyError, ValueError) as exc:
+            self.send_json({'error': f'Bad request: {exc}'}, status=400)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_zone_item_delete(self):
+        """Unified delete for zone items — routes to pallet or legacy placement delete."""
+        try:
+            length    = int(self.headers.get('Content-Length', 0))
+            data      = json.loads(self.rfile.read(length))
+            item_type = data.get('item_type', 'pallet')
+            if item_type == 'legacy':
+                result = zone_placement.delete_zone_placement(
+                    int(data['invoice_id']), int(data['line_id'])
+                )
+            else:
+                result = zone_placement.delete_pallet(str(data['pallet_id']))
+            status = 200 if result.get('ok') else (404 if 'not found' in result.get('error', '').lower() else 400)
+            self.send_json(result, status=status)
+        except (KeyError, ValueError) as exc:
+            self.send_json({'error': f'Bad request: {exc}'}, status=400)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_zone_confirm(self):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            data   = json.loads(self.rfile.read(length))
+            result = zone_placement.confirm_placement(
+                invoice_id       = int(data['invoice_id']),
+                line_id          = int(data['line_id']),
+                confirmed_zone   = str(data['confirmed_zone']),
+                product_name     = data.get('product_name'),
+                invoice_number   = data.get('invoice_number'),
+                po_number        = data.get('po_number'),
+                grade            = data.get('grade'),
+                recommended_zone = data.get('recommended_zone'),
+            )
+            self.send_json(result)
+        except (KeyError, ValueError) as exc:
+            self.send_json({'error': f'Bad request: {exc}'}, status=400)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    # ------------------------------------------------------------------
+    # Step 2 — upload an invoice PDF, parse (AI or regex), and store
+    # ------------------------------------------------------------------
+    def _post_upload_invoice(self):
+        try:
+            ct = self.headers.get('Content-Type', '')
+            if 'multipart/form-data' not in ct:
+                self.send_json({'error': 'Expected multipart/form-data'}, status=400)
+                return
+
+            boundary = None
+            for part in ct.split(';'):
+                part = part.strip()
+                if part.lower().startswith('boundary='):
+                    boundary = part[9:].strip('"')
+                    break
+            if not boundary:
+                self.send_json({'error': 'Missing boundary in Content-Type'}, status=400)
+                return
+
+            length = int(self.headers.get('Content-Length', 0))
+            body   = self.rfile.read(length)
+            parts  = _parse_multipart(body, boundary)
+
+            if 'file' not in parts:
+                self.send_json({'error': 'No "file" field in upload'}, status=400)
+                return
+
+            original_name, file_bytes = parts['file']
+            if not original_name:
+                original_name = 'invoice.pdf'
+
+            safe_name = os.path.basename(original_name)
+            stamp     = datetime.now().strftime('%Y%m%d%H%M%S')
+            save_name = f'{stamp}_{safe_name}'
+            save_path = os.path.join(UPLOADS_DIR, save_name)
+            with open(save_path, 'wb') as fh:
+                fh.write(file_bytes)
+            print(f'[upload-invoice] saved {save_name} ({len(file_bytes)} bytes)')
+
+            print(f'[upload-invoice] starting extraction: {save_name}')
+
+            # Image-first extraction for scanned invoices
+            # parse_invoice_pdf raises ValueError if extraction returned empty
+            from invoice_parser import parse_invoice_pdf, is_empty_result
+            try:
+                parsed = parse_invoice_pdf(save_path)
+            except ValueError as extraction_err:
+                # Vision failed AND no text layer — do not store empty invoice
+                err_msg = str(extraction_err)
+                print(f'[upload-invoice] EXTRACTION EMPTY — not storing. Reason: {err_msg}')
+                self.send_json({
+                    'status': 'extraction_failed',
+                    'error':  err_msg,
+                }, status=422)
+                return
+
+            # Extra guard: never silently store a completely blank record
+            if is_empty_result(parsed):
+                print('[upload-invoice] EXTRACTION EMPTY — all fields null, 0 line items. '
+                      'Not storing.')
+                self.send_json({
+                    'status': 'extraction_failed',
+                    'error':  'Extraction returned no usable data (no fields, no line items). '
+                              'Check server logs for details. '
+                              'Verify ANTHROPIC_API_KEY is set.',
+                }, status=422)
+                return
+
+            print(f'[upload-invoice] extraction OK: '
+                  f'supplier={parsed.get("supplier_name")!r}, '
+                  f'inv={parsed.get("supplier_invoice_number")!r}, '
+                  f'date={parsed.get("invoice_date")!r}, '
+                  f'{len(parsed.get("lines", []))} line item(s)')
+
+            # Store in DB — invoice/PO number may still be null, that is fine
+            result = invoice_db.store_invoice(parsed, save_name, save_path)
+            self.send_json({
+                'status':                   'success',
+                'id':                       result['id'],
+                'supplier_invoice_number':  result['supplier_invoice_number'],
+                'line_items':               len(parsed.get('lines', [])),
+            })
+
+        except ValueError as exc:
+            # duplicate invoice (same invoice number + supplier already stored)
+            self.send_json({'status': 'duplicate', 'error': str(exc)}, status=409)
+        except Exception as exc:
+            import traceback
+            print(f'[upload-invoice] UNEXPECTED ERROR: {exc}')
+            print(traceback.format_exc())
+            self.send_json({'error': str(exc)}, status=500)
+
+    # ------------------------------------------------------------------
+    # Step 2 — manually create an invoice
+    # ------------------------------------------------------------------
+    def _post_create_invoice(self):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body   = json.loads(self.rfile.read(length))
+            result = invoice_db.create_invoice(
+                body.get('header', {}),
+                body.get('lines', []),
+            )
+            self.send_json({'status': 'success', 'id': result['id']})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    # ------------------------------------------------------------------
+    # Step 2 — update an existing invoice
+    # ------------------------------------------------------------------
+    def _put_invoice(self, inv_id: int):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body   = json.loads(self.rfile.read(length))
+            invoice_db.update_invoice(
+                inv_id,
+                body.get('header', {}),
+                body.get('lines', []),
+            )
+            self.send_json({'status': 'success'})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    # ------------------------------------------------------------------
+    # Step 2 — delete an invoice
+    # ------------------------------------------------------------------
+    def _delete_invoice(self, inv_id: int):
+        print(f'[delete-invoice] request received: invoice_id={inv_id}')
+        try:
+            invoice_db.delete_invoice(inv_id)
+            print(f'[delete-invoice] success: invoice_id={inv_id}')
+            self.send_json({'status': 'success'})
+        except Exception as exc:
+            import traceback
+            print(f'[delete-invoice] FAILED invoice_id={inv_id}: {exc}')
+            print(traceback.format_exc())
+            self.send_json({'error': str(exc)}, status=500)
+
+    # ------------------------------------------------------------------
+    # Step 2 — upload a PO PDF, parse, and store
+    # ------------------------------------------------------------------
+    def _post_upload_po(self):
+        try:
+            ct = self.headers.get('Content-Type', '')
+            if 'multipart/form-data' not in ct:
+                self.send_json({'error': 'Expected multipart/form-data'}, status=400)
+                return
+
+            boundary = None
+            for part in ct.split(';'):
+                part = part.strip()
+                if part.lower().startswith('boundary='):
+                    boundary = part[9:].strip('"')
+                    break
+            if not boundary:
+                self.send_json({'error': 'Missing boundary in Content-Type'}, status=400)
+                return
+
+            length = int(self.headers.get('Content-Length', 0))
+            body   = self.rfile.read(length)
+            parts  = _parse_multipart(body, boundary)
+
+            if 'file' not in parts:
+                self.send_json({'error': 'No "file" field in upload'}, status=400)
+                return
+
+            original_name, file_bytes = parts['file']
+            if not original_name:
+                original_name = 'upload.pdf'
+
+            # Save to uploads/ with timestamp prefix to avoid collisions
+            safe_name  = os.path.basename(original_name)
+            stamp      = datetime.now().strftime('%Y%m%d%H%M%S')
+            save_name  = f'{stamp}_{safe_name}'
+            save_path  = os.path.join(UPLOADS_DIR, save_name)
+            with open(save_path, 'wb') as fh:
+                fh.write(file_bytes)
+            print(f'[upload] saved {save_name} ({len(file_bytes)} bytes)')
+
+            # Extract text
+            text_pages = []
+            with pdfplumber.open(save_path) as pdf:
+                for page in pdf.pages:
+                    text_pages.append(page.extract_text() or '')
+            text = '\n'.join(text_pages)
+
+            # Parse
+            from po_parser import parse_po_text
+            parsed = parse_po_text(text)
+            parsed['source_file'] = save_name
+
+            voucher_no = parsed.get('voucher_no')
+            if not voucher_no:
+                self.send_json(
+                    {'error': 'Could not extract voucher number from PDF'}, status=422
+                )
+                return
+
+            # Store (handles duplicate check internally)
+            result = po_db.store_pos([parsed])
+
+            if result['stored']:
+                self.send_json({
+                    'status':     'success',
+                    'voucher_no': voucher_no,
+                    'line_items': len(parsed.get('lines', [])),
+                })
+            elif result['duplicates']:
+                self.send_json({'status': 'duplicate', 'voucher_no': voucher_no})
+            else:
+                msg = result['errors'][0] if result['errors'] else 'Unknown error'
+                self.send_json({'error': msg}, status=422)
+
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    # ------------------------------------------------------------------
+    # IMS Inventory (computed: opening + IN - OUT)
+    # ------------------------------------------------------------------
+    def _get_inventory(self):
+        try:
+            con = get_db()
+            cur = con.execute("""
+                SELECT
+                    m.id,
+                    m.sku_code,
+                    m.item_name,
+                    m.qty_unit,
+                    m.category,
+                    m.grade,
+                    COALESCE(o.opening_stock, 0)
+                    + COALESCE(in_sum.total_in,  0)
+                    - COALESCE(out_sum.total_out, 0)
+                    AS total_available
+                FROM inventory_master m
+                LEFT JOIN inventory_opening_stock o
+                    ON o.item_name = m.item_name
+                LEFT JOIN (
+                    SELECT product_name, SUM(qty) AS total_in
+                    FROM inventory_in
+                    WHERE import_run_id = (
+                        SELECT MAX(id) FROM import_runs WHERE module = 'ims_in'
+                    )
+                    GROUP BY product_name
+                ) in_sum ON in_sum.product_name = m.item_name
+                LEFT JOIN (
+                    SELECT product_name, SUM(dispatch_qty) AS total_out
+                    FROM inventory_out
+                    WHERE import_run_id = (
+                        SELECT MAX(id) FROM import_runs WHERE module = 'ims_out'
+                    )
+                    GROUP BY product_name
+                ) out_sum ON out_sum.product_name = m.item_name
+                WHERE m.import_run_id = (
+                    SELECT MAX(id) FROM import_runs WHERE module = 'ims_master'
+                )
+                ORDER BY m.grade, m.item_name
+            """)
+            rows = [dict(r) for r in cur.fetchall()]
+            con.close()
+            self.send_json(rows)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    # ------------------------------------------------------------------
+    # Helpers
+    # ------------------------------------------------------------------
+    def send_json(self, data, status=200):
+        payload = json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(payload)))
+        for k, v in CORS_HEADERS.items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def log_message(self, fmt, *args):
+        # Only print API requests; suppress static-file noise
+        if self.path.startswith('/api/'):
+            super().log_message(fmt, *args)
+
+
+# ----------------------------------------------------------------------
+# Startup
+# ----------------------------------------------------------------------
+if not os.path.exists(DB_PATH):
+    print()
+    print("  WARNING: satyam_erp.db not found.")
+    print("  Run the setup script first:")
+    print("    python satyam_erp_setup.py")
+    print()
+
+po_db.ensure_po_tables()
+invoice_db.ensure_invoice_tables()
+zone_placement.ensure_zone_tables()
+os.makedirs(UPLOADS_DIR, exist_ok=True)
+
+print()
+print("  Satyam Polyplast ERP — API + Static Server")
+print("  ─────────────────────────────────────────")
+print(f"  Server:  http://localhost:{PORT}")
+print(f"  DB:      satyam_erp.db")
+print("  Press Ctrl+C to stop\n")
+
+socketserver.TCPServer.allow_reuse_address = True
+with socketserver.TCPServer(('', PORT), ERP_Handler) as httpd:
+    httpd.serve_forever()

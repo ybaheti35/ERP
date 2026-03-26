@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Step 2 — Incoming Invoices | Satyam Polyplast ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #f0f4fb; --bg3: #f8fafd;
+      --border: rgba(14,23,38,0.08); --border-md: rgba(14,23,38,0.13);
+      --blue: #1a65f0; --blue-dim: #1450cc; --blue-lt: rgba(26,101,240,0.07);
+      --cyan: #0891b2; --steel: #475569;
+      --text: #0e1726; --text-2: #334155; --white: #ffffff; --muted: #64748b;
+      --card-bg: #ffffff;
+      --red: #b91c1c; --red-lt: rgba(185,28,28,0.06); --red-border: rgba(185,28,28,0.2);
+      --green-lt: rgba(5,150,105,0.08); --green-border: rgba(5,150,105,0.25); --green: #065f46;
+      --amber-lt: rgba(234,179,8,0.08); --amber-border: rgba(234,179,8,0.3); --amber: #713f12;
+      --shadow-sm: 0 1px 3px rgba(14,23,38,0.06), 0 2px 8px rgba(14,23,38,0.04);
+      --shadow-md: 0 4px 12px rgba(14,23,38,0.08), 0 8px 24px rgba(14,23,38,0.05);
+      --font: 'Inter', sans-serif; --font2: 'Space Grotesk', sans-serif;
+    }
+    html { scroll-behavior: smooth; }
+    body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.6; overflow-x: hidden; }
+    a { text-decoration: none; color: inherit; }
+    ::selection { background: rgba(26,101,240,0.15); }
+    ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: var(--bg); } ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+
+    /* ── Nav ── */
+    nav { position: fixed; top: 0; left: 0; right: 0; z-index: 100; display: flex; align-items: center; justify-content: space-between; padding: 0 5%; height: 68px; background: rgba(255,255,255,0.9); backdrop-filter: blur(20px); border-bottom: 1px solid var(--border); box-shadow: 0 1px 8px rgba(14,23,38,0.05); }
+    .nav-logo { font-family: var(--font2); font-size: 1.1rem; font-weight: 700; letter-spacing: 0.02em; display: flex; align-items: center; gap: 10px; color: var(--text); }
+    .nav-logo-mark { width: 32px; height: 32px; background: linear-gradient(135deg, var(--blue), var(--cyan)); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 900; color: #fff; }
+    .nav-right { display: flex; align-items: center; gap: 16px; }
+    .nav-module-badge { display: flex; align-items: center; gap: 7px; padding: 5px 14px; border-radius: 100px; background: rgba(26,101,240,0.07); border: 1px solid rgba(26,101,240,0.2); font-size: 0.75rem; font-weight: 600; color: var(--blue); letter-spacing: 0.06em; text-transform: uppercase; }
+    .module-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 5px rgba(26,101,240,0.5); animation: blink 2s ease-in-out infinite; }
+    @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0.25;} }
+    .btn-ghost { padding: 8px 18px; border-radius: 8px; border: 1px solid var(--border-md); background: transparent; font-size: 0.82rem; font-weight: 500; color: var(--steel); cursor: pointer; transition: all 0.2s; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+    .btn-ghost:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
+
+    /* ── Shell ── */
+    .page-shell { padding-top: 68px; min-height: 100vh; background: radial-gradient(ellipse 70% 35% at 50% 0%, rgba(26,101,240,0.06) 0%, transparent 55%); }
+
+    /* ── Breadcrumb ── */
+    .breadcrumb-bar { max-width: 1320px; margin: 0 auto; padding: 20px 5% 0; display: flex; align-items: center; gap: 8px; font-size: 0.78rem; color: var(--muted); }
+    .breadcrumb-bar a { color: var(--muted); transition: color 0.2s; }
+    .breadcrumb-bar a:hover { color: var(--blue); }
+    .breadcrumb-sep { color: rgba(14,23,38,0.2); }
+    .breadcrumb-bar .current { color: var(--steel); font-weight: 500; }
+
+    /* ── Tab strip ── */
+    .tab-strip { max-width: 1320px; margin: 0 auto; padding: 16px 5% 0; display: flex; gap: 0; border-bottom: 2px solid var(--border); }
+    .tab { padding: 10px 22px; font-size: 0.84rem; font-weight: 600; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -2px; transition: color 0.15s, border-color 0.15s; white-space: nowrap; }
+    .tab:hover { color: var(--text); }
+    .tab.active { color: var(--blue); border-bottom-color: var(--blue); }
+
+    /* ── Page header ── */
+    .page-header { max-width: 1320px; margin: 0 auto; padding: 28px 5% 20px; }
+    .page-title-row { display: flex; align-items: baseline; gap: 16px; }
+    .page-title { font-family: var(--font2); font-size: clamp(2.4rem, 5vw, 3.8rem); font-weight: 700; letter-spacing: -0.03em; line-height: 1; background: linear-gradient(135deg, #0e1726 0%, #1a65f0 55%, #0891b2 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    .page-title-tag { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--blue); background: rgba(26,101,240,0.08); border: 1px solid rgba(26,101,240,0.2); padding: 3px 10px; border-radius: 6px; white-space: nowrap; position: relative; top: -4px; }
+    .page-subtitle { font-size: 0.9rem; color: var(--muted); margin-top: 6px; }
+
+    /* ── Page Content ── */
+    .page-content { max-width: 1320px; margin: 0 auto; padding: 24px 5% 80px; display: flex; flex-direction: column; gap: 28px; }
+
+    /* ── Action bar ── */
+    .action-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .btn-primary { padding: 10px 20px; border-radius: 9px; border: none; background: var(--blue); color: #fff; font-size: 0.84rem; font-weight: 600; cursor: pointer; transition: background 0.18s, transform 0.12s; display: inline-flex; align-items: center; gap: 7px; }
+    .btn-primary:hover:not(:disabled) { background: var(--blue-dim); }
+    .btn-primary:active:not(:disabled) { transform: scale(0.97); }
+    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-outline { padding: 9px 18px; border-radius: 9px; border: 1px solid var(--border-md); background: var(--white); color: var(--steel); font-size: 0.84rem; font-weight: 600; cursor: pointer; transition: all 0.18s; display: inline-flex; align-items: center; gap: 7px; }
+    .btn-outline:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-lt); }
+    .store-msg { font-size: 0.84rem; font-weight: 500; padding: 8px 16px; border-radius: 8px; display: none; }
+    .store-msg.success  { background: var(--green-lt);  border: 1px solid var(--green-border);  color: var(--green); display: inline-block; }
+    .store-msg.duplicate{ background: var(--amber-lt);  border: 1px solid var(--amber-border);  color: var(--amber); display: inline-block; }
+    .store-msg.error    { background: var(--red-lt);    border: 1px solid var(--red-border);    color: var(--red);   display: inline-block; }
+    .store-msg.uploading{ background: var(--blue-lt);  border: 1px solid rgba(26,101,240,0.2); color: var(--blue);  display: inline-block; }
+
+    /* ── AI badge ── */
+    .ai-badge { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 7px; font-size: 0.75rem; font-weight: 600; color: #5b21b6; background: rgba(91,33,182,0.06); border: 1px solid rgba(91,33,182,0.2); letter-spacing: 0.02em; }
+
+    /* ── Invoice list ── */
+    #pageContent { display: flex; flex-direction: column; gap: 36px; }
+
+    /* ── Invoice card ── */
+    .inv-section { display: flex; flex-direction: column; gap: 0; }
+    .inv-header { background: var(--white); border: 1px solid var(--border); border-bottom: none; border-radius: 14px 14px 0 0; padding: 14px 20px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .inv-badge { display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px; border-radius: 6px; background: rgba(8,145,178,0.07); border: 1px solid rgba(8,145,178,0.2); font-size: 0.72rem; font-weight: 700; color: var(--cyan); letter-spacing: 0.05em; font-family: var(--font2); white-space: nowrap; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+    .inv-badge.manual { background: rgba(71,85,105,0.07); border-color: rgba(71,85,105,0.2); color: var(--steel); }
+    .inv-number { font-family: var(--font2); font-size: 0.95rem; font-weight: 700; color: var(--text); }
+    .inv-meta { display: flex; gap: 20px; flex-wrap: wrap; }
+    .inv-meta-item { display: flex; flex-direction: column; gap: 1px; }
+    .inv-meta-label { font-size: 0.68rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+    .inv-meta-value { font-size: 0.84rem; font-weight: 500; color: var(--text-2); }
+    .inv-spacer { flex: 1; }
+    .inv-po-tag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 6px; background: var(--green-lt); border: 1px solid var(--green-border); font-size: 0.73rem; font-weight: 600; color: var(--green); white-space: nowrap; }
+    .inv-actions { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
+    .btn-icon { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: 7px; border: 1px solid var(--border-md); background: transparent; font-size: 0.76rem; font-weight: 600; color: var(--steel); cursor: pointer; transition: all 0.15s; }
+    .btn-icon:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-lt); }
+    .btn-icon.danger:hover { border-color: var(--red); color: var(--red); background: var(--red-lt); }
+
+    /* ── Table Card ── */
+    .table-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 0 0 14px 14px; overflow: hidden; position: relative; box-shadow: var(--shadow-sm); }
+    .table-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; z-index: 1; background: linear-gradient(90deg, transparent 5%, var(--cyan) 30%, var(--blue) 65%, transparent 95%); }
+    .table-scroll { overflow-x: auto; }
+    .table-scroll::-webkit-scrollbar { height: 5px; } .table-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    thead th { background: var(--bg3); padding: 10px 14px; text-align: left; font-size: 0.67rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
+    thead th.right { text-align: right; }
+    thead th:first-child { padding-left: 20px; }
+    thead th:last-child  { padding-right: 20px; }
+    tbody tr { border-bottom: 1px solid var(--border); transition: background 0.12s; }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: var(--bg3); }
+    tbody td { padding: 11px 14px; vertical-align: middle; color: var(--text-2); }
+    tbody td:first-child { padding-left: 20px; }
+    tbody td:last-child  { padding-right: 20px; }
+    .cell-idx  { color: var(--muted); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+    .cell-code { font-family: var(--font2); font-size: 0.78rem; color: var(--steel); }
+    .cell-desc { font-weight: 500; color: var(--text); }
+    .cell-unit { display: inline-block; padding: 2px 7px; border-radius: 5px; font-size: 0.68rem; font-weight: 600; background: rgba(71,85,105,0.07); color: var(--steel); border: 1px solid rgba(71,85,105,0.16); }
+    .cell-num  { text-align: right; font-variant-numeric: tabular-nums; }
+    .cell-amt  { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text); }
+
+    /* ── Loading / empty ── */
+    .state-overlay { display: flex; align-items: center; justify-content: center; padding: 80px 40px; gap: 10px; color: var(--muted); font-size: 0.9rem; }
+    .spinner { width: 20px; height: 20px; border: 2px solid var(--border-md); border-top-color: var(--blue); border-radius: 50%; animation: spin 0.7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Modal ── */
+    .modal-overlay { display: none; position: fixed; inset: 0; z-index: 200; background: rgba(14,23,38,0.45); backdrop-filter: blur(4px); align-items: flex-start; justify-content: center; padding: 32px 16px 32px; overflow-y: auto; }
+    .modal-overlay.open { display: flex; }
+    .modal { background: var(--white); border-radius: 18px; width: 100%; max-width: 900px; box-shadow: 0 24px 60px rgba(14,23,38,0.2); display: flex; flex-direction: column; animation: modal-in 0.22s ease both; }
+    @keyframes modal-in { from { opacity:0; transform:translateY(-12px) scale(0.98); } to { opacity:1; transform:none; } }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 20px 28px 16px; border-bottom: 1px solid var(--border); }
+    .modal-title { font-family: var(--font2); font-size: 1.1rem; font-weight: 700; color: var(--text); }
+    .modal-close { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border-md); background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--muted); transition: all 0.15s; }
+    .modal-close:hover { border-color: var(--red); color: var(--red); background: var(--red-lt); }
+    .modal-body { padding: 24px 28px; display: flex; flex-direction: column; gap: 24px; overflow-y: auto; max-height: calc(100vh - 220px); }
+    .modal-body::-webkit-scrollbar { width: 5px; }
+    .modal-foot { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 16px 28px 20px; border-top: 1px solid var(--border); }
+
+    /* ── Form sections ── */
+    .form-section-label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--blue); margin-bottom: 10px; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .form-field { display: flex; flex-direction: column; gap: 5px; }
+    .form-field.full { grid-column: 1 / -1; }
+    .form-label { font-size: 0.74rem; font-weight: 600; color: var(--text-2); letter-spacing: 0.02em; }
+    .form-input { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border-md); background: var(--bg3); font-size: 0.84rem; color: var(--text); font-family: var(--font); transition: border-color 0.15s, box-shadow 0.15s; }
+    .form-input:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(26,101,240,0.1); background: var(--white); }
+
+    /* ── Line items form table ── */
+    .line-items-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .line-table-wrap { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    .line-table-scroll { overflow-x: auto; }
+    .line-table-scroll::-webkit-scrollbar { height: 5px; }
+    .line-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; min-width: 900px; }
+    .line-table thead th { background: var(--bg3); padding: 8px 8px; font-size: 0.65rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; text-align: left; }
+    .line-table thead th:first-child { padding-left: 12px; width: 32px; }
+    .line-table thead th:last-child { padding-right: 10px; width: 32px; }
+    .line-table tbody tr { border-bottom: 1px solid var(--border); }
+    .line-table tbody tr:last-child { border-bottom: none; }
+    .line-table tbody td { padding: 5px 4px; vertical-align: middle; }
+    .line-table tbody td:first-child { padding-left: 10px; color: var(--muted); font-size: 0.72rem; text-align: center; }
+    .line-table tbody td:last-child { padding-right: 8px; text-align: center; }
+    .line-input { width: 100%; padding: 5px 7px; border: 1px solid var(--border); border-radius: 6px; background: var(--white); font-size: 0.78rem; font-family: var(--font); color: var(--text); transition: border-color 0.12s; }
+    .line-input:focus { outline: none; border-color: var(--blue); }
+    .line-input.num { text-align: right; }
+    .btn-del-row { width: 24px; height: 24px; border-radius: 5px; border: 1px solid var(--border-md); background: transparent; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); transition: all 0.12s; }
+    .btn-del-row:hover { border-color: var(--red); color: var(--red); background: var(--red-lt); }
+    .btn-add-row { padding: 6px 14px; border-radius: 7px; border: 1px dashed var(--border-md); background: transparent; font-size: 0.76rem; font-weight: 600; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; gap: 5px; transition: all 0.15s; }
+    .btn-add-row:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-lt); }
+
+    /* ── Confirm overlay ── */
+    .confirm-overlay { display: none; position: fixed; inset: 0; z-index: 300; background: rgba(14,23,38,0.5); backdrop-filter: blur(4px); align-items: center; justify-content: center; }
+    .confirm-overlay.open { display: flex; }
+    .confirm-box { background: var(--white); border-radius: 16px; padding: 28px 32px; max-width: 400px; width: 90%; box-shadow: 0 20px 50px rgba(14,23,38,0.2); text-align: center; display: flex; flex-direction: column; gap: 16px; animation: modal-in 0.18s ease both; }
+    .confirm-icon { width: 48px; height: 48px; border-radius: 12px; background: var(--red-lt); border: 1px solid var(--red-border); margin: 0 auto; display: flex; align-items: center; justify-content: center; color: var(--red); }
+    .confirm-title { font-family: var(--font2); font-size: 1rem; font-weight: 700; color: var(--text); }
+    .confirm-body { font-size: 0.85rem; color: var(--muted); line-height: 1.5; }
+    .confirm-foot { display: flex; gap: 10px; justify-content: center; }
+    .btn-danger { padding: 9px 20px; border-radius: 8px; border: none; background: var(--red); color: #fff; font-size: 0.84rem; font-weight: 600; cursor: pointer; transition: opacity 0.15s; }
+    .btn-danger:hover { opacity: 0.88; }
+
+    /* ── Animations ── */
+    @keyframes fade-up { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:translateY(0); } }
+    .au { animation: fade-up 0.45s ease both; }
+  </style>
+</head>
+<body>
+
+  <nav>
+    <a class="nav-logo" href="index.html">
+      <div class="nav-logo-mark">SP</div>
+      Satyam Polyplast
+    </a>
+    <div class="nav-right">
+      <div class="nav-module-badge"><span class="module-dot"></span>Step 2</div>
+      <a href="index.html" class="btn-ghost">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path d="M8 2L3 7l5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Back to Home
+      </a>
+    </div>
+  </nav>
+
+  <div class="page-shell">
+
+    <div class="breadcrumb-bar">
+      <a href="index.html">Home</a>
+      <span class="breadcrumb-sep">›</span>
+      <span class="current">Step 2</span>
+    </div>
+
+    <div class="tab-strip">
+      <a class="tab" href="step2.html">Purchase Orders</a>
+      <a class="tab active" href="invoice_incoming.html">Incoming Invoices</a>
+      <a class="tab" href="po_remaining.html">Remaining PO Quantities</a>
+      <a class="tab" href="palletization.html">Palletization</a>
+      <a class="tab" href="zone_placement.html">Zone Placement</a>
+    </div>
+
+    <div class="page-header">
+      <div class="page-title-row">
+        <h1 class="page-title">Step 2</h1>
+        <span class="page-title-tag">Incoming Invoices</span>
+      </div>
+      <p class="page-subtitle">Supplier invoices — upload a PDF for AI extraction or create manually</p>
+    </div>
+
+    <div class="page-content">
+
+      <div class="action-bar">
+        <!-- Create manually -->
+        <button class="btn-primary" onclick="openCreate()">
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
+            <path d="M6.5 1v11M1 6.5h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+          Create Invoice
+        </button>
+
+        <!-- Upload PDF for AI extraction -->
+        <button class="btn-outline" id="uploadBtn" onclick="document.getElementById('invFileInput').click()">
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
+            <path d="M6.5 8.5V2m0 0L4 4.5M6.5 2l2.5 2.5M1.5 9.5v.5a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Upload Invoice PDF
+        </button>
+        <input type="file" id="invFileInput" accept=".pdf" style="display:none" onchange="uploadInvoice(this)">
+
+        <div class="ai-badge">
+          <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
+            <circle cx="5.5" cy="5.5" r="4.5" stroke="currentColor" stroke-width="1.2"/>
+            <path d="M3.5 5.5l1.4 1.4L7.5 4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          AI-assisted extraction
+        </div>
+
+        <span class="store-msg" id="storeMsg"></span>
+      </div>
+
+      <div id="pageContent">
+        <div class="state-overlay"><div class="spinner"></div> Loading invoices…</div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════
+       Create / Edit Invoice Modal
+  ══════════════════════════════════════════════ -->
+  <div class="modal-overlay" id="modalOverlay" onclick="overlayClick(event)">
+    <div class="modal" id="modalBox">
+
+      <div class="modal-head">
+        <span class="modal-title" id="modalTitle">Create Invoice</span>
+        <button class="modal-close" onclick="closeModal()" title="Close">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+
+        <!-- Header fields -->
+        <div>
+          <div class="form-section-label">Invoice Header</div>
+          <div class="form-grid">
+            <div class="form-field">
+              <label class="form-label" for="fSupplier">Supplier Name</label>
+              <input class="form-input" id="fSupplier" type="text" placeholder="Supplier company name">
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="fInvNo">Invoice Number</label>
+              <input class="form-input" id="fInvNo" type="text" placeholder="e.g. INV/2024/001">
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="fDate">Invoice Date</label>
+              <input class="form-input" id="fDate" type="date">
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="fPO">Our PO Number <span style="font-weight:400;color:var(--muted)">(if present)</span></label>
+              <input class="form-input" id="fPO" type="text" placeholder="e.g. SS/PO/2024/15">
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="fTotal">Total Amount <span style="font-weight:400;color:var(--muted)">(₹)</span></label>
+              <input class="form-input num" id="fTotal" type="number" step="0.01" placeholder="0.00">
+            </div>
+          </div>
+        </div>
+
+        <!-- Line items -->
+        <div>
+          <div class="line-items-header">
+            <div class="form-section-label" style="margin:0">Line Items</div>
+            <button class="btn-add-row" onclick="addLineRow()">
+              <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
+                <path d="M5.5 1v9M1 5.5h9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              </svg>
+              Add Row
+            </button>
+          </div>
+          <div class="line-table-wrap">
+            <div class="line-table-scroll">
+              <table class="line-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Product No</th>
+                    <th style="min-width:160px">Description of Goods</th>
+                    <th>HSN/SAC</th>
+                    <th>Batch No</th>
+                    <th>No. of Packs</th>
+                    <th>Pack Unit</th>
+                    <th>Total Qty</th>
+                    <th>UOM</th>
+                    <th>Price/UOM</th>
+                    <th>Amount</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="lineItemsBody">
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+      </div><!-- /modal-body -->
+
+      <div class="modal-foot">
+        <button class="btn-ghost" onclick="closeModal()">Cancel</button>
+        <button class="btn-primary" id="modalSaveBtn" onclick="saveInvoice()">
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
+            <path d="M2 7l3.5 3.5L11 3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Save Invoice
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════
+       Delete Confirm Dialog
+  ══════════════════════════════════════════════ -->
+  <div class="confirm-overlay" id="confirmOverlay">
+    <div class="confirm-box">
+      <div class="confirm-icon">
+        <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
+          <path d="M8 3h6M3 6h16M5 6l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 10v5M13 10v5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div class="confirm-title">Delete Invoice?</div>
+      <div class="confirm-body" id="confirmBody">This will permanently delete this invoice and all its line items.</div>
+      <div class="confirm-foot">
+        <button class="btn-ghost" onclick="closeConfirm()">Cancel</button>
+        <button class="btn-danger" id="confirmDeleteBtn">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const BASE = 'http://localhost:8083';
+
+    /* ─────────────────────────────────────────────
+       State
+    ───────────────────────────────────────────── */
+    let _invoiceMap = {};  // id → invoice object (for edit pre-population)
+    let _editingId  = null; // null = create mode, number = edit mode
+
+    /* ─────────────────────────────────────────────
+       Formatters
+    ───────────────────────────────────────────── */
+    function fmt(n) {
+      if (n == null || n === '') return '—';
+      return Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    function fmtQty(n) {
+      if (n == null || n === '') return '—';
+      const v = Number(n);
+      return isNaN(v) ? '—' : v.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 3 });
+    }
+    function d(v) {
+      // display value: null/empty → em dash
+      return (v == null || v === '') ? '—' : String(v);
+    }
+    function esc(s) {
+      return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    /* ─────────────────────────────────────────────
+       Build invoice card
+    ───────────────────────────────────────────── */
+    function buildInvSection(inv, idx) {
+      _invoiceMap[inv.id] = inv;
+
+      const rows = (inv.lines || []).map((r, i) => `
+        <tr>
+          <td class="cell-idx">${i + 1}</td>
+          <td class="cell-code">${esc(d(r.product_no))}</td>
+          <td class="cell-desc">${esc(d(r.description_of_goods))}</td>
+          <td class="cell-code">${esc(d(r.hsn_sac_code))}</td>
+          <td class="cell-code">${esc(d(r.batch_no))}</td>
+          <td class="cell-num">${fmtQty(r.no_of_packs)}</td>
+          <td>${r.pack_unit ? `<span class="cell-unit">${esc(r.pack_unit)}</span>` : '—'}</td>
+          <td class="cell-num">${fmtQty(r.total_qty)}</td>
+          <td>${r.uom ? `<span class="cell-unit">${esc(r.uom)}</span>` : '—'}</td>
+          <td class="cell-num">₹&thinsp;${fmt(r.price_per_uom)}</td>
+          <td class="cell-amt">₹&thinsp;${fmt(r.amount)}</td>
+        </tr>`).join('');
+
+      const noRows = !inv.lines || inv.lines.length === 0
+        ? `<tr><td colspan="11" style="padding:32px 20px;text-align:center;color:var(--muted);font-size:0.82rem;">No line items.</td></tr>`
+        : '';
+
+      const poTag = inv.our_po_number
+        ? `<span class="inv-po-tag">
+             <svg width="9" height="9" viewBox="0 0 9 9" fill="none">
+               <path d="M1 2h7M1 4.5h7M1 7h4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+             </svg>
+             PO: ${esc(inv.our_po_number)}
+           </span>` : '';
+
+      const srcBadge = inv.source_file
+        ? `<span class="inv-badge" title="${esc(inv.source_file)}">${esc(inv.source_file)}</span>`
+        : `<span class="inv-badge manual">Manual Entry</span>`;
+
+      return `
+        <div class="inv-section au" style="animation-delay:${idx * 0.07}s" id="inv-${inv.id}">
+          <div class="inv-header">
+            ${srcBadge}
+            <span class="inv-number">${esc(inv.supplier_invoice_number || '— No Invoice No. —')}</span>
+            <div class="inv-meta">
+              <div class="inv-meta-item">
+                <span class="inv-meta-label">Supplier</span>
+                <span class="inv-meta-value">${esc(d(inv.supplier_name))}</span>
+              </div>
+              <div class="inv-meta-item">
+                <span class="inv-meta-label">Date</span>
+                <span class="inv-meta-value">${esc(d(inv.invoice_date))}</span>
+              </div>
+              <div class="inv-meta-item">
+                <span class="inv-meta-label">Total</span>
+                <span class="inv-meta-value" style="font-weight:700;color:var(--cyan);">₹&thinsp;${fmt(inv.total_amount)}</span>
+              </div>
+            </div>
+            ${poTag}
+            <div class="inv-spacer"></div>
+            <div class="inv-actions">
+              <button class="btn-icon" onclick="openEdit(${inv.id})">
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                  <path d="M8 2l2 2-6 6H2V8l6-6z" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                Edit
+              </button>
+              <button class="btn-icon danger" onclick="askDelete(${inv.id})">
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                  <path d="M2 3h8M4 3V2h4v1M5 5v4M7 5v4M3 3l.7 7a1 1 0 0 0 1 .9h2.6a1 1 0 0 0 1-.9L9 3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                Delete
+              </button>
+            </div>
+          </div>
+          <div class="table-card">
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Product No</th>
+                    <th>Description of Goods</th>
+                    <th>HSN/SAC</th>
+                    <th>Batch No</th>
+                    <th class="right">No. of Packs</th>
+                    <th>Unit</th>
+                    <th class="right">Total Qty</th>
+                    <th>UOM</th>
+                    <th class="right">Price/UOM</th>
+                    <th class="right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody>${rows}${noRows}</tbody>
+              </table>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    /* ─────────────────────────────────────────────
+       Load all invoices
+    ───────────────────────────────────────────── */
+    async function load() {
+      const container = document.getElementById('pageContent');
+      container.innerHTML = '<div class="state-overlay"><div class="spinner"></div> Loading…</div>';
+      _invoiceMap = {};
+      try {
+        const res  = await fetch(BASE + '/api/step2/all-invoices');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+
+        if (data.length === 0) {
+          container.innerHTML = `
+            <div style="background:var(--card-bg);border:1px solid var(--border);border-radius:14px;padding:56px 28px;text-align:center;color:var(--muted);">
+              No invoices yet. Click <strong>Create Invoice</strong> or <strong>Upload Invoice PDF</strong> to get started.
+            </div>`;
+          return;
+        }
+        container.innerHTML = data.map(buildInvSection).join('');
+      } catch (err) {
+        console.error('[invoices]', err);
+        container.innerHTML = `
+          <div style="background:#fef2f2;border:1px solid var(--red-border);border-radius:14px;padding:32px 28px;color:var(--red);">
+            <strong>Could not load invoice data.</strong><br>${esc(err.message)}<br><br>
+            <span style="font-size:0.82rem;color:#9b1c1c;">Make sure api_server.py is running on port 8083.</span>
+          </div>`;
+      }
+    }
+
+    load();
+
+    /* ─────────────────────────────────────────────
+       Upload Invoice PDF (AI extraction)
+    ───────────────────────────────────────────── */
+    async function uploadInvoice(input) {
+      const btn  = document.getElementById('uploadBtn');
+      const file = input.files[0];
+      if (!file) return;
+
+      btn.disabled = true;
+      showMsg('Uploading… rendering pages… AI extraction in progress (~10–30s)…', 'uploading');
+
+      try {
+        const fd = new FormData();
+        fd.append('file', file, file.name);
+        const res  = await fetch(BASE + '/api/step2/upload-invoice', { method: 'POST', body: fd });
+        const data = await res.json();
+
+        if (res.status === 409 || data.status === 'duplicate') {
+          showMsg(`Duplicate: ${data.error || 'This invoice is already stored.'}`, 'duplicate');
+        } else if (res.status === 422 || data.status === 'extraction_failed') {
+          showMsg(`Not stored — extraction failed: ${data.error || 'Unknown error.'}`, 'error');
+        } else if (!res.ok) {
+          showMsg(`Upload failed (HTTP ${res.status}): ${data.error || 'Unknown error.'}`, 'error');
+        } else {
+          const inv = data.supplier_invoice_number || '(no invoice number)';
+          showMsg(`Stored: ${inv} — ${data.line_items} line item(s).`, 'success');
+          load();
+        }
+      } catch (err) {
+        showMsg(`Upload failed: ${err.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+        input.value  = '';
+      }
+    }
+
+    function showMsg(text, cls) {
+      const el = document.getElementById('storeMsg');
+      el.textContent = text;
+      el.className   = 'store-msg ' + cls;
+    }
+
+    /* ─────────────────────────────────────────────
+       Modal: Open / Close
+    ───────────────────────────────────────────── */
+    function openCreate() {
+      _editingId = null;
+      document.getElementById('modalTitle').textContent = 'Create Invoice';
+      clearForm();
+      addLineRow(); // start with one blank row
+      document.getElementById('modalOverlay').classList.add('open');
+    }
+
+    function openEdit(invId) {
+      _editingId = invId;
+      const inv  = _invoiceMap[invId];
+      if (!inv) return;
+      document.getElementById('modalTitle').textContent = 'Edit Invoice';
+      populateForm(inv);
+      document.getElementById('modalOverlay').classList.add('open');
+    }
+
+    function closeModal() {
+      document.getElementById('modalOverlay').classList.remove('open');
+    }
+
+    function overlayClick(e) {
+      if (e.target === document.getElementById('modalOverlay')) closeModal();
+    }
+
+    /* ─────────────────────────────────────────────
+       Form: Clear / Populate
+    ───────────────────────────────────────────── */
+    function clearForm() {
+      document.getElementById('fSupplier').value = '';
+      document.getElementById('fInvNo').value    = '';
+      document.getElementById('fDate').value     = '';
+      document.getElementById('fPO').value       = '';
+      document.getElementById('fTotal').value    = '';
+      document.getElementById('lineItemsBody').innerHTML = '';
+    }
+
+    function populateForm(inv) {
+      clearForm();
+      document.getElementById('fSupplier').value = inv.supplier_name || '';
+      document.getElementById('fInvNo').value    = inv.supplier_invoice_number || '';
+      document.getElementById('fDate').value     = inv.invoice_date || '';
+      document.getElementById('fPO').value       = inv.our_po_number || '';
+      document.getElementById('fTotal').value    = inv.total_amount != null ? inv.total_amount : '';
+
+      const lines = inv.lines || [];
+      if (lines.length === 0) {
+        addLineRow();
+      } else {
+        lines.forEach(ln => addLineRow(ln));
+      }
+    }
+
+    /* ─────────────────────────────────────────────
+       Line items: Add row
+    ───────────────────────────────────────────── */
+    let _rowSeq = 0;
+    function addLineRow(data = {}) {
+      const id  = ++_rowSeq;
+      const tb  = document.getElementById('lineItemsBody');
+      const idx = tb.rows.length + 1;
+      const tr  = document.createElement('tr');
+      tr.id = 'lr-' + id;
+      tr.innerHTML = `
+        <td>${idx}</td>
+        <td><input class="line-input" data-field="product_no" value="${escVal(data.product_no)}" placeholder="-"></td>
+        <td><input class="line-input" data-field="description_of_goods" value="${escVal(data.description_of_goods)}" placeholder="Description of goods" style="min-width:140px"></td>
+        <td><input class="line-input" data-field="hsn_sac_code" value="${escVal(data.hsn_sac_code)}" placeholder="-"></td>
+        <td><input class="line-input" data-field="batch_no" value="${escVal(data.batch_no)}" placeholder="-"></td>
+        <td><input class="line-input num" data-field="no_of_packs" type="number" step="any" value="${numVal(data.no_of_packs)}" placeholder="-"></td>
+        <td><input class="line-input" data-field="pack_unit" value="${escVal(data.pack_unit)}" placeholder="-"></td>
+        <td><input class="line-input num" data-field="total_qty" type="number" step="any" value="${numVal(data.total_qty)}" placeholder="-"></td>
+        <td><input class="line-input" data-field="uom" value="${escVal(data.uom)}" placeholder="-"></td>
+        <td><input class="line-input num" data-field="price_per_uom" type="number" step="any" value="${numVal(data.price_per_uom)}" placeholder="-"></td>
+        <td><input class="line-input num" data-field="amount" type="number" step="any" value="${numVal(data.amount)}" placeholder="-"></td>
+        <td><button class="btn-del-row" onclick="removeLineRow(this)" title="Remove row">
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+            <path d="M1 1l8 8M9 1L1 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          </svg></button></td>`;
+      tb.appendChild(tr);
+      renumberRows();
+    }
+
+    function removeLineRow(btn) {
+      btn.closest('tr').remove();
+      renumberRows();
+    }
+
+    function renumberRows() {
+      const rows = document.getElementById('lineItemsBody').rows;
+      for (let i = 0; i < rows.length; i++) rows[i].cells[0].textContent = i + 1;
+    }
+
+    function escVal(v) {
+      return String(v ?? '').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+    function numVal(v) {
+      return (v != null && v !== '') ? v : '';
+    }
+
+    /* ─────────────────────────────────────────────
+       Form: Collect data
+    ───────────────────────────────────────────── */
+    function collectHeader() {
+      const tot = document.getElementById('fTotal').value.trim();
+      return {
+        supplier_name:           document.getElementById('fSupplier').value.trim() || null,
+        supplier_invoice_number: document.getElementById('fInvNo').value.trim()    || null,
+        invoice_date:            document.getElementById('fDate').value.trim()     || null,
+        our_po_number:           document.getElementById('fPO').value.trim()       || null,
+        total_amount:            tot !== '' ? parseFloat(tot) : null,
+      };
+    }
+
+    function collectLines() {
+      const lines = [];
+      for (const tr of document.getElementById('lineItemsBody').rows) {
+        const get = f => {
+          const inp = tr.querySelector(`[data-field="${f}"]`);
+          return inp ? inp.value.trim() || null : null;
+        };
+        const getNum = f => {
+          const inp = tr.querySelector(`[data-field="${f}"]`);
+          if (!inp || inp.value.trim() === '') return null;
+          const n = parseFloat(inp.value);
+          return isNaN(n) ? null : n;
+        };
+        const desc = get('description_of_goods');
+        // skip completely blank rows
+        const hasContent = desc || get('product_no') || getNum('amount') || getNum('total_qty');
+        if (!hasContent) continue;
+        lines.push({
+          product_no:           get('product_no'),
+          description_of_goods: desc,
+          hsn_sac_code:         get('hsn_sac_code'),
+          batch_no:             get('batch_no'),
+          no_of_packs:          getNum('no_of_packs'),
+          pack_unit:            get('pack_unit'),
+          total_qty:            getNum('total_qty'),
+          uom:                  get('uom'),
+          price_per_uom:        getNum('price_per_uom'),
+          amount:               getNum('amount'),
+        });
+      }
+      return lines;
+    }
+
+    /* ─────────────────────────────────────────────
+       Save (Create or Update)
+    ───────────────────────────────────────────── */
+    async function saveInvoice() {
+      const btn     = document.getElementById('modalSaveBtn');
+      const payload = { header: collectHeader(), lines: collectLines() };
+
+      btn.disabled        = true;
+      btn.textContent     = 'Saving…';
+
+      try {
+        let res;
+        if (_editingId) {
+          res = await fetch(BASE + '/api/step2/invoice/' + _editingId, {
+            method:  'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body:    JSON.stringify(payload),
+          });
+        } else {
+          res = await fetch(BASE + '/api/step2/invoice', {
+            method:  'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body:    JSON.stringify(payload),
+          });
+        }
+
+        const data = await res.json();
+        if (!res.ok) {
+          alert(`Save failed: ${data.error || 'Unknown error.'}`);
+          return;
+        }
+
+        closeModal();
+        showMsg(_editingId ? 'Invoice updated.' : 'Invoice created.', 'success');
+        load();
+      } catch (err) {
+        alert(`Save failed: ${err.message}`);
+      } finally {
+        btn.disabled    = false;
+        btn.innerHTML   = `<svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2 7l3.5 3.5L11 3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg> Save Invoice`;
+      }
+    }
+
+    /* ─────────────────────────────────────────────
+       Delete
+    ───────────────────────────────────────────── */
+    let _pendingDeleteId = null;
+
+    function askDelete(invId) {
+      _pendingDeleteId = invId;
+      const inv   = _invoiceMap[invId];
+      const label = inv ? (inv.supplier_invoice_number || inv.supplier_name || `#${invId}`) : `#${invId}`;
+      document.getElementById('confirmBody').textContent =
+        `Delete invoice "${label}" and all its line items? This cannot be undone.`;
+      document.getElementById('confirmOverlay').classList.add('open');
+      document.getElementById('confirmDeleteBtn').onclick = doDelete;
+    }
+
+    function closeConfirm() {
+      _pendingDeleteId = null;
+      document.getElementById('confirmOverlay').classList.remove('open');
+    }
+
+    async function doDelete() {
+      const id  = _pendingDeleteId;
+      if (!id) return;
+      closeConfirm();
+
+      try {
+        const res  = await fetch(BASE + '/api/step2/invoice/' + id, { method: 'DELETE' });
+        const data = await res.json();
+        if (!res.ok) {
+          showMsg(`Delete failed: ${data.error || 'Unknown error.'}`, 'error');
+          return;
+        }
+        showMsg('Invoice deleted.', 'success');
+        // Remove card immediately for snappy UX, then reload to sync
+        const card = document.getElementById('inv-' + id);
+        if (card) card.remove();
+        load();
+      } catch (err) {
+        showMsg(`Delete failed: ${err.message}`, 'error');
+      }
+    }
+  </script>
+
+</body>
+</html>

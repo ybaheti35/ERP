@@ -1,0 +1,1286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Grade Wise Stock — IMS | Satyam Polyplast ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* ─── Design Tokens — Light Premium Theme (mirrors index.html) ─ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:        #f0f4fb;
+      --bg2:       #ffffff;
+      --bg3:       #f8fafd;
+      --border:    rgba(14,23,38,0.08);
+      --border-md: rgba(14,23,38,0.13);
+
+      --blue:      #1a65f0;
+      --blue-dim:  #1450cc;
+      --blue-lt:   rgba(26,101,240,0.07);
+      --cyan:      #0891b2;
+      --steel:     #475569;
+      --orange:    #c96d1e;
+
+      --text:      #0e1726;
+      --text-2:    #334155;
+      --white:     #ffffff;
+      --muted:     #64748b;
+
+      --green:     #15803d;
+      --yellow:    #b45309;
+      --red:       #b91c1c;
+
+      --card-bg:   #ffffff;
+      --shadow-sm: 0 1px 3px rgba(14,23,38,0.06), 0 2px 8px rgba(14,23,38,0.04);
+      --shadow-md: 0 4px 12px rgba(14,23,38,0.08), 0 8px 24px rgba(14,23,38,0.05);
+      --shadow-lg: 0 8px 24px rgba(14,23,38,0.10), 0 16px 48px rgba(14,23,38,0.07);
+
+      --radius: 14px;
+      --font:   'Inter', sans-serif;
+      --font2:  'Space Grotesk', sans-serif;
+    }
+
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      overflow-x: hidden;
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+    ::selection { background: rgba(26,101,240,0.15); }
+    a { text-decoration: none; color: inherit; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+
+    /* ─── Nav ───────────────────────────────────────────────────── */
+    nav {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 5%; height: 68px;
+      background: rgba(255,255,255,0.9);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+      box-shadow: 0 1px 8px rgba(14,23,38,0.05);
+    }
+    .nav-logo {
+      font-family: var(--font2); font-size: 1.1rem; font-weight: 700;
+      letter-spacing: 0.02em; display: flex; align-items: center; gap: 10px;
+      color: var(--text);
+    }
+    .nav-logo-mark {
+      width: 32px; height: 32px;
+      background: linear-gradient(135deg, var(--blue), var(--cyan));
+      border-radius: 8px; display: flex; align-items: center; justify-content: center;
+      font-size: 0.8rem; font-weight: 900; color: #fff;
+    }
+    .nav-right { display: flex; align-items: center; gap: 16px; }
+    .nav-module-badge {
+      display: flex; align-items: center; gap: 7px;
+      padding: 5px 14px; border-radius: 100px;
+      background: rgba(26,101,240,0.07);
+      border: 1px solid rgba(26,101,240,0.2);
+      font-size: 0.75rem; font-weight: 600; color: var(--blue);
+      letter-spacing: 0.06em; text-transform: uppercase;
+    }
+    .module-dot {
+      width: 5px; height: 5px; border-radius: 50%;
+      background: var(--blue); box-shadow: 0 0 5px rgba(26,101,240,0.5);
+      animation: blink 2s ease-in-out infinite;
+    }
+    @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0.25;} }
+    .btn-ghost {
+      padding: 8px 18px; border-radius: 8px;
+      border: 1px solid var(--border-md); background: transparent;
+      font-size: 0.82rem; font-weight: 500; color: var(--steel); cursor: pointer;
+      transition: all 0.2s; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .btn-ghost:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
+
+    /* ─── Page Shell ─────────────────────────────────────────────── */
+    .page-shell {
+      padding-top: 68px; min-height: 100vh;
+      background:
+        radial-gradient(ellipse 70% 35% at 50% 0%, rgba(26,101,240,0.06) 0%, transparent 55%);
+    }
+
+    /* ─── Breadcrumb ─────────────────────────────────────────────── */
+    .breadcrumb-bar {
+      max-width: 1320px; margin: 0 auto; padding: 20px 5% 0;
+      display: flex; align-items: center; gap: 8px;
+      font-size: 0.78rem; color: var(--muted);
+    }
+    .breadcrumb-bar a { color: var(--muted); transition: color 0.2s; }
+    .breadcrumb-bar a:hover { color: var(--blue); }
+    .breadcrumb-sep { color: rgba(14,23,38,0.2); }
+    .breadcrumb-bar .current { color: var(--steel); font-weight: 500; }
+
+    /* ─── Page Header ────────────────────────────────────────────── */
+    .page-header {
+      max-width: 1320px; margin: 0 auto; padding: 28px 5% 32px;
+      display: flex; align-items: flex-end; justify-content: space-between;
+      gap: 24px; flex-wrap: wrap;
+    }
+    .page-header-left { display: flex; flex-direction: column; gap: 4px; }
+    .page-title-row { display: flex; align-items: baseline; gap: 16px; }
+    .page-title {
+      font-family: var(--font2); font-size: clamp(2.6rem, 6vw, 4.2rem);
+      font-weight: 700; letter-spacing: -0.03em; line-height: 1;
+      background: linear-gradient(135deg, #0e1726 0%, #1a65f0 55%, #0891b2 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    .page-title-tag {
+      font-size: 0.72rem; font-weight: 600; letter-spacing: 0.1em;
+      text-transform: uppercase; color: var(--blue);
+      background: rgba(26,101,240,0.08); border: 1px solid rgba(26,101,240,0.2);
+      padding: 3px 10px; border-radius: 6px; white-space: nowrap;
+      position: relative; top: -4px;
+    }
+    .page-subtitle { font-size: 0.9rem; color: var(--muted); font-weight: 400; }
+
+    /* Date pill */
+    .date-pill {
+      display: flex; align-items: center; gap: 10px;
+      background: var(--white); border: 1px solid var(--border);
+      border-radius: 12px; padding: 12px 20px;
+      position: relative; overflow: hidden; flex-shrink: 0;
+      box-shadow: var(--shadow-sm);
+    }
+    .date-pill::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+      background: linear-gradient(90deg, transparent, var(--blue), var(--cyan), transparent);
+    }
+    .date-pill-icon {
+      width: 32px; height: 32px; border-radius: 8px;
+      background: rgba(26,101,240,0.08); border: 1px solid rgba(26,101,240,0.16);
+      display: flex; align-items: center; justify-content: center; font-size: 0.95rem;
+    }
+    .date-pill-text { display: flex; flex-direction: column; gap: 1px; }
+    .date-pill-label { font-size: 0.65rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+    .date-pill-value { font-family: var(--font2); font-size: 0.95rem; font-weight: 600; color: var(--text); }
+    .date-pill-time { font-size: 0.75rem; color: var(--blue); font-weight: 500; }
+
+    /* ─── Main content ───────────────────────────────────────────── */
+    .page-content { max-width: 1320px; margin: 0 auto; padding: 28px 5% 80px; }
+
+    /* ─── KPI Strip ──────────────────────────────────────────────── */
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 24px; }
+    .kpi-tile {
+      background: var(--card-bg); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 18px 20px;
+      position: relative; overflow: hidden;
+      box-shadow: var(--shadow-sm); transition: box-shadow 0.2s, transform 0.2s;
+    }
+    .kpi-tile::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+      border-radius: var(--radius) var(--radius) 0 0;
+    }
+    .kpi-tile.blue::before  { background: linear-gradient(90deg, var(--blue), var(--cyan)); }
+    .kpi-tile.green::before { background: linear-gradient(90deg, #15803d, #22c55e); }
+    .kpi-tile.yellow::before{ background: linear-gradient(90deg, #92400e, var(--yellow)); }
+    .kpi-tile.red::before   { background: linear-gradient(90deg, #991b1b, var(--red)); }
+    .kpi-tile:hover { box-shadow: var(--shadow-md); transform: translateY(-2px); }
+    .kpi-tile-label {
+      font-size: 0.72rem; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase;
+      color: var(--muted); margin-bottom: 10px; display: flex; align-items: center; gap: 6px;
+    }
+    .kpi-tile-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+    .dot-blue   { background: var(--blue); }
+    .dot-green  { background: #15803d; }
+    .dot-yellow { background: var(--yellow); }
+    .dot-red    { background: var(--red); }
+    .kpi-tile-value {
+      font-family: var(--font2); font-size: 1.5rem; font-weight: 700;
+      color: var(--text); line-height: 1.1; margin-bottom: 3px;
+    }
+    .kpi-tile-sub { font-size: 0.75rem; color: var(--muted); }
+
+    /* ─── Ledger Card ─────────────────────────────────────────────── */
+    .ledger-card {
+      background: var(--card-bg); border: 1px solid var(--border);
+      border-radius: 18px; overflow: hidden; position: relative;
+      box-shadow: var(--shadow-sm);
+    }
+    .ledger-card::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; z-index: 1;
+      background: linear-gradient(90deg, transparent 5%, var(--blue) 30%, var(--cyan) 65%, transparent 95%);
+    }
+
+    /* Card header */
+    .ledger-header {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+      gap: 12px; padding: 18px 24px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg3);
+    }
+    .ledger-title-group { display: flex; align-items: center; gap: 12px; }
+    .ledger-icon {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: rgba(26,101,240,0.08); border: 1px solid rgba(26,101,240,0.16);
+      display: flex; align-items: center; justify-content: center; font-size: 1.05rem; flex-shrink: 0;
+    }
+    .ledger-title { font-family: var(--font2); font-size: 1rem; font-weight: 600; color: var(--text); }
+    .ledger-subtitle { font-size: 0.75rem; color: var(--muted); margin-top: 1px; }
+    .ledger-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 5px 12px; border-radius: 7px;
+      font-size: 0.72rem; font-weight: 600; cursor: default; white-space: nowrap;
+    }
+    .chip-ghost { background: transparent; border: 1px solid var(--border-md); color: var(--steel); }
+    .chip-blue  { background: rgba(26,101,240,0.08); border: 1px solid rgba(26,101,240,0.18); color: var(--blue); }
+    .chip-live  { background: rgba(21,128,61,0.08); border: 1px solid rgba(21,128,61,0.2); color: #15803d; }
+    .live-dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: #15803d; box-shadow: 0 0 5px rgba(21,128,61,0.5);
+      animation: blink 2s ease-in-out infinite;
+    }
+
+    /* ─── Toolbar ─────────────────────────────────────────────────── */
+    .ledger-toolbar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; padding: 12px 24px;
+      border-bottom: 1px solid var(--border);
+      background: #fafbfe;
+      flex-wrap: wrap;
+    }
+    .toolbar-left { display: flex; align-items: center; gap: 10px; }
+    .search-wrap { position: relative; display: flex; align-items: center; }
+    .search-icon { position: absolute; left: 11px; pointer-events: none; color: var(--muted); }
+    .search-input {
+      background: var(--white); border: 1px solid var(--border-md);
+      border-radius: 8px; padding: 7px 12px 7px 34px;
+      font-size: 0.82rem; font-family: var(--font); color: var(--text);
+      width: 240px; outline: none; transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .search-input::placeholder { color: var(--muted); }
+    .search-input:focus {
+      border-color: rgba(26,101,240,0.4);
+      box-shadow: 0 0 0 3px rgba(26,101,240,0.07);
+    }
+    .toolbar-right { display: flex; align-items: center; gap: 10px; }
+    .filter-pills { display: flex; gap: 6px; }
+    .f-pill {
+      padding: 5px 13px; border-radius: 7px; font-size: 0.75rem; font-weight: 600;
+      border: 1px solid var(--border-md); background: transparent;
+      color: var(--muted); cursor: pointer; transition: all 0.2s;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .f-pill .pill-count {
+      font-size: 0.65rem; font-weight: 700; padding: 1px 6px; border-radius: 4px;
+      background: rgba(14,23,38,0.06); color: var(--steel);
+    }
+    .f-pill:hover { border-color: rgba(14,23,38,0.22); color: var(--text); }
+    .f-pill.active-pill {
+      border-color: rgba(26,101,240,0.35); background: rgba(26,101,240,0.07); color: var(--blue);
+    }
+    .f-pill.active-pill .pill-count { background: rgba(26,101,240,0.15); color: var(--blue); }
+    .f-pill.pill-active.active-pill  { border-color: rgba(21,128,61,0.35);  background: rgba(21,128,61,0.07);  color: #15803d; }
+    .f-pill.pill-slow.active-pill    { border-color: rgba(180,83,9,0.35);   background: rgba(180,83,9,0.07);   color: var(--yellow); }
+    .f-pill.pill-dead.active-pill    { border-color: rgba(185,28,28,0.35);  background: rgba(185,28,28,0.07);  color: var(--red); }
+    .f-pill.pill-active:hover { border-color: rgba(21,128,61,0.3);  color: #15803d; }
+    .f-pill.pill-slow:hover   { border-color: rgba(180,83,9,0.3);   color: var(--yellow); }
+    .f-pill.pill-dead:hover   { border-color: rgba(185,28,28,0.3);  color: var(--red); }
+    .wh-select {
+      padding: 6px 28px 6px 12px; border-radius: 8px;
+      background: var(--white) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%2364748b' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 10px center;
+      border: 1px solid var(--border-md);
+      font-size: 0.78rem; font-family: var(--font); color: var(--steel);
+      cursor: pointer; outline: none; -webkit-appearance: none; appearance: none;
+      transition: border-color 0.2s;
+    }
+    .wh-select:hover { border-color: var(--blue); color: var(--text); }
+    .wh-select option { background: var(--white); color: var(--text); }
+
+    /* ─── Table ───────────────────────────────────────────────────── */
+    .table-scroll { overflow-x: auto; overflow-y: auto; max-height: 540px; }
+    .s-none { background: rgba(100,116,139,0.08); color: #64748b; border: 1px solid rgba(100,116,139,0.18); }
+    .s-none .s-dot { background: #94a3b8; }
+    .ledger-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.83rem; }
+
+    .ledger-table thead tr { background: #f4f7fc; }
+    .ledger-table thead th {
+      padding: 11px 14px; text-align: left;
+      font-size: 0.68rem; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase;
+      color: var(--muted); white-space: nowrap;
+      border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 2;
+      background: #f4f7fc;
+    }
+    .ledger-table thead th.num { text-align: right; }
+    .ledger-table thead th:first-child { padding-left: 24px; }
+    .ledger-table thead th:last-child  { padding-right: 24px; }
+    .th-inner { display: inline-flex; align-items: center; gap: 5px; }
+    .sort-icon { opacity: 0.35; font-size: 0.6rem; }
+
+    .ledger-table tbody tr {
+      border-bottom: 1px solid rgba(14,23,38,0.05);
+      background: #ffffff;
+      transition: background 0.13s;
+    }
+    .ledger-table tbody tr:hover { background: rgba(26,101,240,0.025); }
+    .ledger-table tbody tr:last-child { border-bottom: none; }
+    .ledger-table tbody td { padding: 13px 14px; vertical-align: middle; color: var(--text); }
+    .ledger-table tbody td:first-child { padding-left: 24px; }
+    .ledger-table tbody td:last-child  { padding-right: 24px; }
+
+    td.num     { text-align: right; font-variant-numeric: tabular-nums; font-size: 0.82rem; font-weight: 500; }
+    td.num-bold{ text-align: right; font-variant-numeric: tabular-nums; font-family: var(--font2); font-weight: 600; font-size: 0.85rem; color: var(--text); }
+    td.num-accent { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--font2); font-weight: 600; font-size: 0.85rem; color: var(--blue); }
+
+    .row-idx { font-size: 0.7rem; color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+    .grade-badge {
+      display: inline-block; padding: 3px 8px; border-radius: 5px;
+      font-size: 0.68rem; font-weight: 700; letter-spacing: 0.04em;
+      background: rgba(71,85,105,0.07); border: 1px solid rgba(71,85,105,0.14);
+      color: var(--steel); white-space: nowrap; font-family: 'Courier New', monospace;
+    }
+
+    .prod-name { font-weight: 600; color: var(--text); line-height: 1.2; }
+    .prod-sub  { font-size: 0.68rem; color: var(--muted); margin-top: 2px; }
+    .unit-cell { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; color: var(--muted); text-transform: uppercase; }
+    .date-cell { font-size: 0.78rem; color: var(--steel); white-space: nowrap; }
+
+    /* Status badges — tuned for light background */
+    .s-badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 10px; border-radius: 6px; white-space: nowrap;
+      font-size: 0.71rem; font-weight: 600; letter-spacing: 0.02em;
+    }
+    .s-dot { width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0; }
+    .s-active { background: rgba(21,128,61,0.09);  color: #15803d; border: 1px solid rgba(21,128,61,0.22); }
+    .s-active .s-dot { background: #15803d; animation: blink 2.5s ease-in-out infinite; }
+    .s-slow   { background: rgba(180,83,9,0.09);  color: #92400e; border: 1px solid rgba(180,83,9,0.22); }
+    .s-slow .s-dot { background: var(--yellow); }
+    .s-dead   { background: rgba(185,28,28,0.08); color: #991b1b; border: 1px solid rgba(185,28,28,0.2); }
+    .s-dead .s-dot { background: var(--red); }
+
+    .ledger-table tbody tr.hidden { display: none; }
+    .empty-row td { text-align: center; padding: 48px 24px; color: var(--muted); font-size: 0.85rem; }
+
+    /* ─── Table Footer ────────────────────────────────────────────── */
+    .ledger-footer {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 13px 24px; border-top: 1px solid var(--border);
+      background: var(--bg3); flex-wrap: wrap; gap: 10px;
+    }
+    .footer-note { font-size: 0.72rem; color: var(--muted); display: flex; align-items: center; gap: 7px; }
+    .footer-note strong { color: var(--steel); }
+    .live-indicator { display: flex; align-items: center; gap: 5px; font-size: 0.72rem; color: #15803d; }
+
+    /* ─── Bottom info row ─────────────────────────────────────────── */
+    .bottom-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+    .info-card {
+      background: var(--card-bg); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 22px 24px;
+      position: relative; overflow: hidden;
+      box-shadow: var(--shadow-sm);
+    }
+    .info-card::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+      background: linear-gradient(90deg, transparent, rgba(26,101,240,0.3), var(--cyan), transparent);
+    }
+    .info-card-title {
+      font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+      color: var(--muted); margin-bottom: 18px; display: flex; align-items: center; gap: 7px;
+    }
+    .health-bar-row { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+    .health-bar-label { font-size: 0.78rem; color: var(--steel); width: 52px; flex-shrink: 0; }
+    .health-bar-track { flex: 1; height: 7px; background: rgba(14,23,38,0.08); border-radius: 4px; overflow: hidden; }
+    .health-bar-fill { height: 100%; border-radius: 4px; animation: bar-grow 1s cubic-bezier(0.4,0,0.2,1) both; }
+    .hb-green  { background: linear-gradient(90deg, #15803d, #22c55e); }
+    .hb-yellow { background: linear-gradient(90deg, #92400e, #d97706); }
+    .hb-red    { background: linear-gradient(90deg, #991b1b, #ef4444); }
+    @keyframes bar-grow { from { transform: scaleX(0); transform-origin: left; } to { transform: scaleX(1); } }
+    .health-bar-pct { font-size: 0.75rem; font-weight: 600; width: 38px; text-align: right; }
+    .pct-green { color: #15803d; } .pct-yellow { color: #92400e; } .pct-red { color: #991b1b; }
+    .inorder-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 0; border-bottom: 1px solid rgba(14,23,38,0.06); font-size: 0.82rem;
+    }
+    .inorder-row:last-child { border-bottom: none; }
+    .inorder-label { color: var(--steel); display: flex; align-items: center; gap: 8px; }
+    .inorder-val { font-family: var(--font2); font-weight: 600; color: var(--text); }
+    .inorder-val.zero { color: var(--muted); }
+
+    /* ─── Input Button ───────────────────────────────────────────── */
+    .btn-input {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 14px; border-radius: 7px;
+      font-size: 0.75rem; font-weight: 700; letter-spacing: 0.01em;
+      background: linear-gradient(135deg, var(--blue), var(--blue-dim));
+      color: #fff; border: none; cursor: pointer;
+      box-shadow: 0 2px 8px rgba(26,101,240,0.28);
+      transition: all 0.2s; font-family: var(--font);
+    }
+    .btn-input:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 14px rgba(26,101,240,0.4);
+    }
+    .btn-input:active { transform: translateY(0); }
+
+    /* ─── Modal ───────────────────────────────────────────────────── */
+    .modal-overlay {
+      position: fixed; inset: 0; z-index: 1000;
+      background: rgba(14,23,38,0.42);
+      backdrop-filter: blur(6px);
+      display: flex; align-items: center; justify-content: center;
+      padding: 24px;
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .modal-overlay.open { opacity: 1; pointer-events: all; }
+    .modal-box {
+      background: var(--white);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      width: 100%; max-width: 520px;
+      box-shadow: var(--shadow-lg), 0 0 0 1px rgba(26,101,240,0.06);
+      transform: translateY(20px) scale(0.97);
+      transition: transform 0.26s cubic-bezier(0.34,1.2,0.64,1);
+      overflow: hidden; position: relative;
+    }
+    .modal-overlay.open .modal-box { transform: translateY(0) scale(1); }
+    .modal-box::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+      background: linear-gradient(90deg, transparent 5%, var(--blue) 30%, var(--cyan) 70%, transparent 95%);
+    }
+    .modal-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 20px 24px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .modal-head-left { display: flex; align-items: center; gap: 12px; }
+    .modal-icon {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: rgba(26,101,240,0.08); border: 1px solid rgba(26,101,240,0.16);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.05rem; flex-shrink: 0;
+    }
+    .modal-title  { font-family: var(--font2); font-size: 1rem; font-weight: 600; color: var(--text); }
+    .modal-subtitle { font-size: 0.73rem; color: var(--muted); margin-top: 1px; }
+    .modal-close {
+      width: 30px; height: 30px; border-radius: 8px;
+      background: transparent; border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; color: var(--muted); font-size: 1rem; line-height: 1;
+      transition: all 0.18s; flex-shrink: 0;
+    }
+    .modal-close:hover { background: rgba(14,23,38,0.06); color: var(--text); border-color: var(--border-md); }
+    .modal-body { padding: 22px 24px; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
+    .form-field { display: flex; flex-direction: column; gap: 5px; }
+    .form-field.full { grid-column: 1 / -1; }
+    .form-label {
+      font-size: 0.7rem; font-weight: 600; letter-spacing: 0.06em;
+      text-transform: uppercase; color: var(--steel);
+    }
+    .form-label .req { color: var(--blue); margin-left: 2px; }
+    .form-input, .form-select {
+      padding: 9px 12px; border: 1px solid var(--border-md);
+      border-radius: 8px; background: var(--bg3);
+      font-family: var(--font); font-size: 0.85rem; color: var(--text);
+      outline: none; width: 100%;
+      transition: border-color 0.18s, box-shadow 0.18s, background 0.18s;
+    }
+    .form-input::placeholder { color: #94a3b8; }
+    .form-input:focus, .form-select:focus {
+      border-color: rgba(26,101,240,0.45); background: var(--white);
+      box-shadow: 0 0 0 3px rgba(26,101,240,0.08);
+    }
+    .form-field.has-error .form-input,
+    .form-field.has-error .form-select {
+      border-color: rgba(185,28,28,0.45);
+      box-shadow: 0 0 0 3px rgba(185,28,28,0.07);
+    }
+    .form-error { font-size: 0.68rem; color: #b91c1c; display: none; }
+    .form-field.has-error .form-error { display: block; }
+    .form-select {
+      cursor: pointer; -webkit-appearance: none; appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%2364748b' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+      background-repeat: no-repeat; background-position: right 10px center;
+      padding-right: 30px;
+    }
+    .modal-foot {
+      display: flex; align-items: center; justify-content: flex-end;
+      gap: 10px; padding: 16px 24px;
+      border-top: 1px solid var(--border); background: var(--bg3);
+    }
+    .btn-modal-cancel {
+      padding: 9px 20px; border-radius: 8px;
+      border: 1px solid var(--border-md); background: transparent;
+      font-size: 0.83rem; font-weight: 500; color: var(--steel); cursor: pointer;
+      transition: all 0.18s; font-family: var(--font);
+    }
+    .btn-modal-cancel:hover { background: rgba(14,23,38,0.04); color: var(--text); }
+    .btn-modal-submit {
+      padding: 9px 22px; border-radius: 8px;
+      background: linear-gradient(135deg, var(--blue), var(--blue-dim));
+      color: #fff; font-size: 0.83rem; font-weight: 600;
+      border: none; cursor: pointer; font-family: var(--font);
+      box-shadow: 0 2px 8px rgba(26,101,240,0.28); transition: all 0.2s;
+    }
+    .btn-modal-submit:hover { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(26,101,240,0.4); }
+
+    /* ─── Toast ───────────────────────────────────────────────────── */
+    .toast {
+      position: fixed; bottom: 28px; right: 28px; z-index: 2000;
+      display: flex; align-items: center; gap: 10px;
+      padding: 12px 20px; border-radius: 10px;
+      background: #0e1726; border: 1px solid rgba(255,255,255,0.1);
+      color: #f1f5f9; font-size: 0.82rem; font-weight: 500;
+      box-shadow: 0 8px 28px rgba(14,23,38,0.35);
+      transform: translateY(12px); opacity: 0; pointer-events: none;
+      transition: transform 0.3s ease, opacity 0.3s ease;
+    }
+    .toast.show { transform: translateY(0); opacity: 1; }
+    .toast-icon { font-size: 1rem; }
+
+    /* ─── Action buttons (edit / delete per row) ─────────────────── */
+    .action-btns { display: flex; gap: 4px; align-items: center; }
+    .btn-action {
+      width: 28px; height: 28px; border-radius: 6px;
+      border: 1px solid var(--border); background: transparent;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; font-size: 0.8rem; line-height: 1;
+      color: var(--muted); transition: all 0.15s;
+    }
+    .btn-action:hover { border-color: var(--border-md); color: var(--text); background: rgba(14,23,38,0.05); }
+    .btn-edit:hover   { border-color: rgba(26,101,240,0.35); background: rgba(26,101,240,0.07); color: var(--blue); }
+    .btn-delete:hover { border-color: rgba(185,28,28,0.3);   background: rgba(185,28,28,0.07);  color: var(--red); }
+
+    /* ─── Module Sub-Navigation (Tab Bar) ──────────────────────── */
+    .module-tab-wrap {
+      max-width: 1320px; margin: 0 auto; padding: 0 5%;
+    }
+    .module-tabs {
+      display: flex; align-items: center; gap: 2px;
+      background: var(--white);
+      border: 1px solid var(--border);
+      border-radius: 12px; padding: 5px;
+      box-shadow: var(--shadow-sm);
+      overflow-x: auto; scrollbar-width: none;
+    }
+    .module-tabs::-webkit-scrollbar { display: none; }
+    .module-tab {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 8px 18px; border-radius: 8px;
+      font-size: 0.8rem; font-weight: 500; letter-spacing: 0.01em;
+      color: var(--muted); white-space: nowrap;
+      text-decoration: none; flex-shrink: 0;
+      border: 1px solid transparent;
+      transition: all 0.18s;
+    }
+    .module-tab:hover { background: var(--bg3); color: var(--text); border-color: var(--border); }
+    .module-tab.tab-active {
+      background: rgba(26,101,240,0.07);
+      color: var(--blue); font-weight: 600;
+      border-color: rgba(26,101,240,0.2);
+    }
+    .tab-dot {
+      width: 5px; height: 5px; border-radius: 50%;
+      background: var(--blue); flex-shrink: 0; display: none;
+    }
+    .module-tab.tab-active .tab-dot { display: block; }
+
+    /* ─── Animations ─────────────────────────────────────────────── */
+    @keyframes fade-up { from { opacity:0; transform:translateY(20px); } to { opacity:1; transform:translateY(0); } }
+    .au   { animation: fade-up 0.5s ease both; }
+    .au-1 { animation-delay: 0.07s; } .au-2 { animation-delay: 0.14s; }
+    .au-3 { animation-delay: 0.21s; } .au-4 { animation-delay: 0.28s; }
+    .au-5 { animation-delay: 0.35s; } .au-6 { animation-delay: 0.42s; }
+
+    /* ─── Responsive ─────────────────────────────────────────────── */
+    @media (max-width: 1024px) {
+      .kpi-strip { grid-template-columns: repeat(2, 1fr); }
+      .bottom-row { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 768px) {
+      .kpi-strip { grid-template-columns: 1fr 1fr; }
+      .page-header { flex-direction: column; align-items: flex-start; }
+      .ledger-toolbar { flex-direction: column; align-items: flex-start; }
+      .search-input { width: 200px; }
+      .toolbar-right { flex-wrap: wrap; }
+    }
+    @media (max-width: 480px) {
+      .kpi-strip { grid-template-columns: 1fr; }
+      .search-input { width: 160px; }
+      .filter-pills { flex-wrap: wrap; }
+      .ledger-actions .chip-ghost { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ══ NAV ══════════════════════════════════════════════════════ -->
+  <nav>
+    <a class="nav-logo" href="index.html">
+      <div class="nav-logo-mark">SP</div>
+      Satyam Polyplast
+    </a>
+    <div class="nav-right">
+      <div class="nav-module-badge"><span class="module-dot"></span>IMS Active</div>
+      <a href="index.html" class="btn-ghost">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path d="M8 2L3 7l5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Back to Home
+      </a>
+    </div>
+  </nav>
+
+  <!-- ══ PAGE SHELL ════════════════════════════════════════════ -->
+  <div class="page-shell">
+
+    <div class="breadcrumb-bar au">
+      <a href="index.html">Home</a>
+      <span class="breadcrumb-sep">/</span>
+      <span>Modules</span>
+      <span class="breadcrumb-sep">/</span>
+      <a href="ims-grade-wise.html">Inventory</a>
+      <span class="breadcrumb-sep">/</span>
+      <span class="current">Grade Wise Stock</span>
+    </div>
+
+    <div class="page-header" style="padding-bottom: 20px;">
+      <div class="page-header-left au au-1">
+        <div class="page-title-row">
+          <h1 class="page-title">IMS</h1>
+          <span class="page-title-tag">Grade Wise Stock</span>
+        </div>
+        <div class="page-subtitle">Inventory Management System — Grade Wise Material Stock Register</div>
+      </div>
+      <div class="date-pill au au-2">
+        <div class="date-pill-icon">📅</div>
+        <div class="date-pill-text">
+          <span class="date-pill-label">Report Date</span>
+          <span class="date-pill-value" id="date-value">—</span>
+          <span class="date-pill-time" id="time-value">—</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ MODULE TAB BAR ══════════════════════════════════════════ -->
+    <div class="module-tab-wrap">
+      <nav class="module-tabs" role="tablist" aria-label="Inventory Management">
+        <a class="module-tab" href="ims-master.html">Master</a>
+        <a class="module-tab" href="ims-inventory.html">Inventory</a>
+        <a class="module-tab" href="ims-in.html">In</a>
+        <a class="module-tab" href="ims-out.html">Out</a>
+        <a class="module-tab tab-active" href="ims-grade-wise.html" aria-current="page">
+          <span class="tab-dot"></span>Grade Wise Stock
+        </a>
+        <a class="module-tab" href="ims-month-wise-consumption.html">Month Wise Consumption</a>
+      </nav>
+    </div>
+
+    <div class="page-content">
+
+      <!-- KPI Strip -->
+      <div class="kpi-strip">
+        <div class="kpi-tile blue au au-2">
+          <div class="kpi-tile-label"><span class="kpi-tile-dot dot-blue"></span>Total Stock Value</div>
+          <div class="kpi-tile-value" id="kpi-total-val">—</div>
+          <div class="kpi-tile-sub" id="kpi-total-sub">—</div>
+        </div>
+        <div class="kpi-tile green au au-3">
+          <div class="kpi-tile-label"><span class="kpi-tile-dot dot-green"></span>Active Stock</div>
+          <div class="kpi-tile-value" id="kpi-active-val">—</div>
+          <div class="kpi-tile-sub" id="kpi-active-sub">—</div>
+        </div>
+        <div class="kpi-tile yellow au au-4">
+          <div class="kpi-tile-label"><span class="kpi-tile-dot dot-yellow"></span>Slow-Moving</div>
+          <div class="kpi-tile-value" id="kpi-slow-val">—</div>
+          <div class="kpi-tile-sub" id="kpi-slow-sub">—</div>
+        </div>
+        <div class="kpi-tile red au au-5">
+          <div class="kpi-tile-label"><span class="kpi-tile-dot dot-red"></span>Dead Stock</div>
+          <div class="kpi-tile-value" id="kpi-dead-val">—</div>
+          <div class="kpi-tile-sub" id="kpi-dead-sub">—</div>
+        </div>
+      </div>
+
+      <!-- Material Stock Register -->
+      <div class="ledger-card au au-3">
+        <div class="ledger-header">
+          <div class="ledger-title-group">
+            <div class="ledger-icon">🗂️</div>
+            <div>
+              <div class="ledger-title">Material Stock Register</div>
+              <div class="ledger-subtitle">Product-level inventory across all warehouse locations</div>
+            </div>
+          </div>
+          <div class="ledger-actions">
+            <span class="chip chip-live"><span class="live-dot"></span> Live</span>
+            <span class="chip chip-ghost">↓ Export</span>
+            <span class="chip chip-blue">All Warehouses</span>
+            <button class="btn-input" id="btnInput">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                <path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+              Add Item
+            </button>
+          </div>
+        </div>
+
+        <div class="ledger-toolbar">
+          <div class="toolbar-left">
+            <div class="search-wrap">
+              <svg class="search-icon" width="14" height="14" viewBox="0 0 14 14" fill="none">
+                <circle cx="6" cy="6" r="4.5" stroke="currentColor" stroke-width="1.3"/>
+                <path d="M9.5 9.5l2.5 2.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+              </svg>
+              <input class="search-input" id="searchInput" type="text" placeholder="Search product or grade…" autocomplete="off" />
+            </div>
+          </div>
+          <div class="toolbar-right">
+            <div class="filter-pills">
+              <button class="f-pill active-pill" data-filter="all">All <span class="pill-count" id="cnt-all">13</span></button>
+              <button class="f-pill pill-active" data-filter="active">Active <span class="pill-count" id="cnt-active">7</span></button>
+              <button class="f-pill pill-slow"   data-filter="slow">Slow <span class="pill-count" id="cnt-slow">3</span></button>
+              <button class="f-pill pill-dead"   data-filter="dead">Dead <span class="pill-count" id="cnt-dead">3</span></button>
+            </div>
+            <select class="wh-select" id="whSelect">
+              <option>All Warehouses</option>
+              <option>WH-01 — Main Store</option>
+              <option>WH-02 — Dispatch Bay</option>
+              <option>WH-03 — RM Store</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table class="ledger-table" id="ledgerTable">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th><span class="th-inner">Grade <span class="sort-icon">↕</span></span></th>
+                <th><span class="th-inner">Product <span class="sort-icon">↕</span></span></th>
+                <th>Qty. Unit</th>
+                <th class="num"><span class="th-inner" style="justify-content:flex-end;">Total Available <span class="sort-icon">↕</span></span></th>
+                <th class="num"><span class="th-inner" style="justify-content:flex-end;">Price / Kg <span class="sort-icon">↕</span></span></th>
+                <th class="num"><span class="th-inner" style="justify-content:flex-end;">RM Cost <span class="sort-icon">↕</span></span></th>
+                <th>Last Stock Update</th>
+                <th>Status</th>
+                <th style="width:72px;"></th>
+              </tr>
+            </thead>
+            <tbody id="ledgerBody"></tbody>
+          </table>
+        </div>
+
+        <div class="ledger-footer">
+          <div class="footer-note">
+            <svg width="13" height="13" viewBox="0 0 14 14" fill="none">
+              <circle cx="7" cy="7" r="6" stroke="var(--muted)" stroke-width="1.2"/>
+              <path d="M7 6v4M7 4.5v.5" stroke="var(--muted)" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+            Showing <strong id="visible-count">13</strong> of <strong>847 SKUs</strong> — RM Cost in ₹. Qty in KG unless noted.
+          </div>
+          <div class="live-indicator">
+            <span class="live-dot"></span>
+            Last synced: just now
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom panels -->
+      <div class="bottom-row">
+        <div class="info-card au au-4">
+          <div class="info-card-title">
+            <svg width="13" height="13" viewBox="0 0 14 14" fill="none">
+              <rect x="1" y="8" width="3" height="5" rx="1" fill="var(--blue)" opacity="0.6"/>
+              <rect x="5.5" y="5" width="3" height="8" rx="1" fill="var(--cyan)" opacity="0.7"/>
+              <rect x="10" y="2" width="3" height="11" rx="1" fill="var(--blue)" opacity="0.5"/>
+            </svg>
+            Stock Composition by RM Cost
+          </div>
+          <div class="health-bar-row">
+            <div class="health-bar-label" style="color:#15803d;">Active</div>
+            <div class="health-bar-track"><div class="health-bar-fill hb-green" id="bar-active" style="width:0%; animation-delay:0.1s;"></div></div>
+            <div class="health-bar-pct pct-green" id="bar-active-pct">—</div>
+          </div>
+          <div class="health-bar-row">
+            <div class="health-bar-label" style="color:#92400e;">Slow</div>
+            <div class="health-bar-track"><div class="health-bar-fill hb-yellow" id="bar-slow" style="width:0%; animation-delay:0.2s;"></div></div>
+            <div class="health-bar-pct pct-yellow" id="bar-slow-pct">—</div>
+          </div>
+          <div class="health-bar-row" style="margin-bottom:0;">
+            <div class="health-bar-label" style="color:#991b1b;">Dead</div>
+            <div class="health-bar-track"><div class="health-bar-fill hb-red" id="bar-dead" style="width:0%; animation-delay:0.3s;"></div></div>
+            <div class="health-bar-pct pct-red" id="bar-dead-pct">—</div>
+          </div>
+          <div id="dead-advisory" style="margin-top:18px; padding-top:16px; border-top:1px solid var(--border); font-size:0.75rem; color:var(--muted); line-height:1.6;"></div>
+        </div>
+
+        <div class="info-card au au-5">
+          <div class="info-card-title">
+            <svg width="13" height="13" viewBox="0 0 14 14" fill="none">
+              <path d="M2 7h10M9 4l3 3-3 3" stroke="var(--blue)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            In-Order Stock Breakdown
+          </div>
+          <div class="inorder-row">
+            <div class="inorder-label">
+              <span class="s-badge s-active" style="padding:2px 7px;font-size:0.65rem;"><span class="s-dot"></span>Active</span>
+              Incoming — Active
+            </div>
+            <div class="inorder-val zero">0.00</div>
+          </div>
+          <div class="inorder-row">
+            <div class="inorder-label">
+              <span class="s-badge s-slow" style="padding:2px 7px;font-size:0.65rem;"><span class="s-dot"></span>Slow</span>
+              Incoming — Slow
+            </div>
+            <div class="inorder-val zero">0.00</div>
+          </div>
+          <div class="inorder-row">
+            <div class="inorder-label">
+              <span class="s-badge s-dead" style="padding:2px 7px;font-size:0.65rem;"><span class="s-dot"></span>Dead</span>
+              Incoming — Dead
+            </div>
+            <div class="inorder-val" style="color:var(--blue);">24,875.00</div>
+          </div>
+          <div class="inorder-row" style="border-bottom:none; padding-top:14px; margin-top:4px; border-top:1px solid var(--border);">
+            <div class="inorder-label" style="font-weight:700; color:var(--text);">Total In-Order</div>
+            <div class="inorder-val" style="font-family:var(--font2);font-size:1rem;">24,875.00</div>
+          </div>
+          <div style="margin-top:16px; padding-top:14px; border-top:1px solid var(--border); font-size:0.75rem; color:var(--muted); line-height:1.6;">
+            Active and Slow incoming orders are fully cleared.
+            <span style="color:var(--yellow);font-weight:600;">24,875 KG</span> on order for dead-category items — flagged for review.
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ══ ADD ITEM MODAL ════════════════════════════════════════ -->
+  <div class="modal-overlay" id="modalOverlay" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-box">
+      <div class="modal-head">
+        <div class="modal-head-left">
+          <div class="modal-icon">📦</div>
+          <div>
+            <div class="modal-title" id="modalTitle">Add Inventory Item</div>
+            <div class="modal-subtitle">New entry will appear in the Material Stock Register</div>
+          </div>
+        </div>
+        <button class="modal-close" id="btnModalClose" aria-label="Close">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <form id="addItemForm" novalidate autocomplete="off">
+          <div class="form-grid">
+
+            <div class="form-field" id="field-grade">
+              <label class="form-label" for="inp-grade">Grade <span class="req">*</span></label>
+              <input class="form-input" id="inp-grade" type="text" placeholder="e.g. PP-CR-01" />
+              <span class="form-error">Grade is required.</span>
+            </div>
+
+            <div class="form-field" id="field-unit">
+              <label class="form-label" for="inp-unit">Qty. Unit <span class="req">*</span></label>
+              <input class="form-input" id="inp-unit" type="text" placeholder="e.g. KG, MT, BAG" />
+              <span class="form-error">Unit is required.</span>
+            </div>
+
+            <div class="form-field full" id="field-product">
+              <label class="form-label" for="inp-product">Product Name <span class="req">*</span></label>
+              <input class="form-input" id="inp-product" type="text" placeholder="e.g. PPCP Natural" />
+              <span class="form-error">Product name is required.</span>
+            </div>
+
+            <div class="form-field" id="field-qty">
+              <label class="form-label" for="inp-qty">Total Available <span class="req">*</span></label>
+              <input class="form-input" id="inp-qty" type="number" min="0" step="0.01" placeholder="0.00" />
+              <span class="form-error">Enter a valid quantity.</span>
+            </div>
+
+            <div class="form-field" id="field-price">
+              <label class="form-label" for="inp-price">Price / Kg (₹) <span class="req">*</span></label>
+              <input class="form-input" id="inp-price" type="number" min="0" step="0.01" placeholder="0.00" />
+              <span class="form-error">Enter a valid price.</span>
+            </div>
+
+            <div class="form-field" id="field-updated">
+              <label class="form-label" for="inp-updated">Last Stock Update <span class="req">*</span></label>
+              <input class="form-input" id="inp-updated" type="date" />
+              <span class="form-error">Date is required.</span>
+            </div>
+
+            <div class="form-field" id="field-status">
+              <label class="form-label" for="inp-status">Status <span class="req">*</span></label>
+              <select class="form-select" id="inp-status">
+                <option value="" disabled selected>Select status…</option>
+                <option value="active">Active</option>
+                <option value="slow">Slow</option>
+                <option value="dead">Dead</option>
+              </select>
+              <span class="form-error">Select a status.</span>
+            </div>
+
+          </div>
+        </form>
+      </div>
+
+      <div class="modal-foot">
+        <button class="btn-modal-cancel" id="btnModalCancel">Cancel</button>
+        <button class="btn-modal-submit" id="btnModalSubmit">Add to Register</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ TOAST ══════════════════════════════════════════════════ -->
+  <div class="toast" id="toast" role="status" aria-live="polite">
+    <span class="toast-icon">✓</span>
+    <span class="toast-msg" id="toastMsg">Item added successfully.</span>
+  </div>
+
+  <script>
+    /* ─── Working inventory (loaded from API) ───────────────── */
+    let INVENTORY = [];
+    let SUMMARY   = {};
+
+    /* ─── Formatters ───────────────────────────────────────── */
+    const fmtNum = n => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(n ?? 0);
+    const fmtCr  = n => {
+      n = n ?? 0;
+      if (n >= 1e7) return '₹' + (n / 1e7).toFixed(2) + ' Cr';
+      if (n >= 1e5) return '₹' + (n / 1e5).toFixed(2) + ' L';
+      return '₹' + fmtNum(n);
+    };
+
+    /* ─── Render table rows ────────────────────────────────── */
+    function renderRows(data) {
+      const tbody = document.getElementById('ledgerBody');
+      tbody.innerHTML = '';
+      if (!data.length) {
+        tbody.innerHTML = `<tr class="empty-row"><td colspan="10">No items match the current filter.</td></tr>`;
+        return;
+      }
+      data.forEach((r, i) => {
+        const st = (r.status || '').toLowerCase();
+        const badgeCls  = st === 'active' ? 's-active' : st === 'slow' ? 's-slow' : st === 'dead' ? 's-dead' : 's-none';
+        const badgeText = st === 'active' ? 'Active'   : st === 'slow' ? 'Slow Moving' : st === 'dead' ? 'Dead' : '—';
+        const tr = document.createElement('tr');
+        tr.dataset.status = st;
+        tr.dataset.id = r.id;
+        if (r._new) tr.style.animation = 'fade-up 0.45s ease both';
+        tr.innerHTML = `
+          <td><span class="row-idx">${String(i+1).padStart(2,'0')}</span></td>
+          <td><span class="grade-badge">${r.grade || '—'}</span></td>
+          <td><div class="prod-name">${r.product}</div></td>
+          <td><span class="unit-cell">${r.qty_unit || '—'}</span></td>
+          <td class="num-bold">${fmtNum(r.total_available)}</td>
+          <td class="num">₹&thinsp;${fmtNum(r.price_per_kg)}</td>
+          <td class="num-accent">₹&thinsp;${fmtNum(r.rm_cost)}</td>
+          <td><span class="date-cell">${r.last_stock_update || '—'}</span></td>
+          <td><span class="s-badge ${badgeCls}"><span class="s-dot"></span>${badgeText}</span></td>
+          <td>
+            <div class="action-btns">
+              <button class="btn-action btn-edit"   title="Edit"   data-id="${r.id}">✏️</button>
+              <button class="btn-action btn-delete" title="Delete" data-id="${r.id}">🗑️</button>
+            </div>
+          </td>`;
+        tbody.appendChild(tr);
+      });
+    }
+
+    /* ─── KPI + health bars ────────────────────────────────── */
+    function updateKPIs(data) {
+      const sum = (arr, key) => arr.reduce((s, r) => s + (r[key] || 0), 0);
+      const active = data.filter(r => (r.status || '').toLowerCase() === 'active');
+      const slow   = data.filter(r => (r.status || '').toLowerCase() === 'slow');
+      const dead   = data.filter(r => (r.status || '').toLowerCase() === 'dead');
+
+      // Always compute live from the current INVENTORY rows (includes adds, edits, deletes)
+      const totalCost  = sum(data,   'rm_cost');
+      const activeCost = sum(active, 'rm_cost');
+      const slowCost   = sum(slow,   'rm_cost');
+      const deadCost   = sum(dead,   'rm_cost');
+      const activeQty  = sum(active, 'total_available');
+      const slowQty    = sum(slow,   'total_available');
+      const deadQty    = sum(dead,   'total_available');
+      const totalQty   = activeQty + slowQty + deadQty;
+
+      document.getElementById('kpi-total-val').textContent  = fmtCr(totalCost);
+      document.getElementById('kpi-active-val').textContent = fmtCr(activeCost);
+      document.getElementById('kpi-slow-val').textContent   = fmtCr(slowCost);
+      document.getElementById('kpi-dead-val').textContent   = fmtCr(deadCost);
+      const pctA = totalQty ? ((activeQty/totalQty)*100).toFixed(1) : 0;
+      const pctS = totalQty ? ((slowQty/totalQty)*100).toFixed(1)   : 0;
+      document.getElementById('kpi-total-sub').textContent  = fmtNum(totalQty)  + ' total KG';
+      document.getElementById('kpi-active-sub').textContent = fmtNum(activeQty) + ' KG · ' + pctA + '% of total';
+      document.getElementById('kpi-slow-sub').textContent   = fmtNum(slowQty)   + ' KG · ' + pctS + '% of total';
+      document.getElementById('kpi-dead-sub').textContent   = fmtNum(deadQty)   + ' KG in ' + dead.length + ' SKUs';
+      const bA = totalCost ? (activeCost/totalCost*100).toFixed(1) : 0;
+      const bS = totalCost ? (slowCost/totalCost*100).toFixed(1)   : 0;
+      const bD = totalCost ? (deadCost/totalCost*100).toFixed(1)   : 0;
+      document.getElementById('bar-active').style.width = bA + '%';
+      document.getElementById('bar-slow').style.width   = bS + '%';
+      document.getElementById('bar-dead').style.width   = bD + '%';
+      document.getElementById('bar-active-pct').textContent = bA + '%';
+      document.getElementById('bar-slow-pct').textContent   = bS + '%';
+      document.getElementById('bar-dead-pct').textContent   = bD + '%';
+      const adv = document.getElementById('dead-advisory');
+      adv.innerHTML = dead.length
+        ? `Dead stock represents <span style="color:#991b1b;font-weight:600;">${fmtCr(deadCost)}</span> in locked capital across ${dead.length} SKUs. Consider a clearance or write-off review.`
+        : 'No dead stock in the current view.';
+    }
+
+    /* ─── Filter pill counts ───────────────────────────────── */
+    function updatePillCounts() {
+      document.getElementById('cnt-all').textContent    = INVENTORY.length;
+      document.getElementById('cnt-active').textContent = INVENTORY.filter(r => (r.status||'').toLowerCase() === 'active').length;
+      document.getElementById('cnt-slow').textContent   = INVENTORY.filter(r => (r.status||'').toLowerCase() === 'slow').length;
+      document.getElementById('cnt-dead').textContent   = INVENTORY.filter(r => (r.status||'').toLowerCase() === 'dead').length;
+    }
+
+    /* ─── Apply filters + re-render ────────────────────────── */
+    let activeFilter = 'all', searchTerm = '';
+    function applyFilters() {
+      const filtered = INVENTORY.filter(r => {
+        const st = (r.status || '').toLowerCase();
+        const ms = activeFilter === 'all' || st === activeFilter;
+        const mt = !searchTerm || [r.product, r.grade || '', r.qty_unit || ''].some(s => s.toLowerCase().includes(searchTerm));
+        return ms && mt;
+      }).sort((a, b) => {
+        const g = (a.grade || '').localeCompare(b.grade || '', undefined, { sensitivity: 'base' });
+        return g !== 0 ? g : (a.product || '').localeCompare(b.product || '', undefined, { sensitivity: 'base' });
+      });
+      renderRows(filtered);
+      updateKPIs(filtered);
+      document.getElementById('visible-count').textContent = filtered.length;
+    }
+
+    /* ─── Filter pill interaction ───────────────────────────── */
+    document.querySelectorAll('.f-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.f-pill').forEach(b => b.classList.remove('active-pill'));
+        btn.classList.add('active-pill');
+        activeFilter = btn.dataset.filter;
+        applyFilters();
+      });
+    });
+    document.getElementById('searchInput').addEventListener('input', e => {
+      searchTerm = e.target.value.trim().toLowerCase();
+      applyFilters();
+    });
+
+    /* ─── Live date/time ────────────────────────────────────── */
+    function updateDateTime() {
+      const now = new Date();
+      document.getElementById('date-value').textContent =
+        now.toLocaleDateString('en-IN', { weekday:'short', day:'2-digit', month:'short', year:'numeric' });
+      document.getElementById('time-value').textContent =
+        now.toLocaleTimeString('en-IN', { hour:'2-digit', minute:'2-digit', hour12:true }) + ' IST';
+    }
+
+    /* ─── Toast ─────────────────────────────────────────────── */
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      document.getElementById('toastMsg').textContent = msg;
+      el.classList.add('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+    }
+
+    /* ─── Modal open / close ────────────────────────────────── */
+    const overlay   = document.getElementById('modalOverlay');
+    const form      = document.getElementById('addItemForm');
+    let editId = null;  // null = add mode, number = edit mode
+
+    function openModal(item) {
+      editId = item ? item.id : null;
+      const isEdit = editId !== null;
+
+      document.getElementById('modalTitle').textContent    = isEdit ? 'Edit Inventory Item' : 'Add Inventory Item';
+      document.getElementById('btnModalSubmit').textContent = isEdit ? 'Save Changes' : 'Add to Register';
+
+      form.reset();
+      clearErrors();
+
+      if (isEdit) {
+        document.getElementById('inp-grade').value   = item.grade || '';
+        document.getElementById('inp-unit').value    = item.qty_unit || '';
+        document.getElementById('inp-product').value = item.product || '';
+        document.getElementById('inp-qty').value     = item.total_available ?? '';
+        document.getElementById('inp-price').value   = item.price_per_kg ?? '';
+        document.getElementById('inp-updated').value = item.last_stock_update || '';
+        document.getElementById('inp-status').value  = item.status || '';
+      } else {
+        document.getElementById('inp-updated').value = new Date().toISOString().split('T')[0];
+      }
+
+      overlay.classList.add('open');
+      document.getElementById('inp-grade').focus();
+    }
+    function closeModal() {
+      overlay.classList.remove('open');
+      form.reset();
+      clearErrors();
+      editId = null;
+    }
+
+    document.getElementById('btnInput').addEventListener('click', () => openModal(null));
+    document.getElementById('btnModalClose').addEventListener('click', closeModal);
+    document.getElementById('btnModalCancel').addEventListener('click', closeModal);
+    overlay.addEventListener('click', e => { if (e.target === overlay) closeModal(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+    /* ─── Form validation helpers ───────────────────────────── */
+    function clearErrors() {
+      document.querySelectorAll('.form-field.has-error').forEach(f => f.classList.remove('has-error'));
+    }
+    function markError(fieldId) {
+      document.getElementById(fieldId).classList.add('has-error');
+    }
+    function validateForm() {
+      clearErrors();
+      let ok = true;
+      const grade   = document.getElementById('inp-grade').value.trim();
+      const product = document.getElementById('inp-product').value.trim();
+      const unit    = document.getElementById('inp-unit').value.trim();
+      const qty     = parseFloat(document.getElementById('inp-qty').value);
+      const price   = parseFloat(document.getElementById('inp-price').value);
+      const updated = document.getElementById('inp-updated').value;
+      const status  = document.getElementById('inp-status').value;
+      if (!grade)              { markError('field-grade');   ok = false; }
+      if (!product)            { markError('field-product'); ok = false; }
+      if (!unit)               { markError('field-unit');    ok = false; }
+      if (isNaN(qty) || qty < 0)   { markError('field-qty');    ok = false; }
+      if (isNaN(price) || price < 0){ markError('field-price');  ok = false; }
+      if (!updated)            { markError('field-updated'); ok = false; }
+      if (!status)             { markError('field-status');  ok = false; }
+      return ok;
+    }
+
+    /* ─── Form submit — POST (add) or PUT (edit) ───────────── */
+    document.getElementById('btnModalSubmit').addEventListener('click', async () => {
+      if (!validateForm()) return;
+
+      const qty   = parseFloat(document.getElementById('inp-qty').value);
+      const price = parseFloat(document.getElementById('inp-price').value);
+      const payload = {
+        grade:             document.getElementById('inp-grade').value.trim(),
+        product:           document.getElementById('inp-product').value.trim(),
+        qty_unit:          document.getElementById('inp-unit').value.trim().toUpperCase(),
+        total_available:   qty,
+        price_per_kg:      price,
+        rm_cost:           qty * price,
+        last_stock_update: document.getElementById('inp-updated').value,
+        status:            document.getElementById('inp-status').value,
+      };
+
+      try {
+        if (editId !== null) {
+          // ── Edit mode: PUT ──────────────────────────────────
+          const res = await fetch(`/api/ims/stock/${editId}`, {
+            method:  'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body:    JSON.stringify(payload),
+          });
+          if (!res.ok) throw new Error('API error ' + res.status);
+          // Update in-memory INVENTORY
+          const idx = INVENTORY.findIndex(r => r.id === editId);
+          if (idx !== -1) Object.assign(INVENTORY[idx], payload);
+          updatePillCounts();
+          applyFilters();
+          closeModal();
+          showToast(`"${payload.product}" updated.`);
+        } else {
+          // ── Add mode: POST ──────────────────────────────────
+          const res = await fetch('/api/ims/stock', {
+            method:  'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body:    JSON.stringify(payload),
+          });
+          if (!res.ok) throw new Error('API error ' + res.status);
+          const json = await res.json();
+          INVENTORY.push({ ...payload, id: json.id, _new: true });
+          updatePillCounts();
+          applyFilters();
+          closeModal();
+          showToast(`"${payload.product}" added to register.`);
+        }
+      } catch (err) {
+        showToast('⚠ Could not save — is api_server.py running?');
+      }
+    });
+
+    /* ─── Edit / Delete button delegation ──────────────────── */
+    document.getElementById('ledgerBody').addEventListener('click', async e => {
+      const editBtn   = e.target.closest('.btn-edit');
+      const deleteBtn = e.target.closest('.btn-delete');
+
+      if (editBtn) {
+        const id   = parseInt(editBtn.dataset.id, 10);
+        const item = INVENTORY.find(r => r.id === id);
+        if (item) openModal(item);
+      }
+
+      if (deleteBtn) {
+        const id   = parseInt(deleteBtn.dataset.id, 10);
+        const item = INVENTORY.find(r => r.id === id);
+        if (!item) return;
+        if (!confirm(`Delete "${item.product}"?\nThis cannot be undone.`)) return;
+        try {
+          const res = await fetch(`/api/ims/stock/${id}`, { method: 'DELETE' });
+          if (!res.ok) throw new Error('API error ' + res.status);
+          INVENTORY = INVENTORY.filter(r => r.id !== id);
+          updatePillCounts();
+          applyFilters();
+          showToast(`"${item.product}" deleted.`);
+        } catch (err) {
+          showToast('⚠ Could not delete — is api_server.py running?');
+        }
+      }
+    });
+
+    /* ─── Load data from API ────────────────────────────────── */
+    async function loadData() {
+      try {
+        const [stockRes, summaryRes] = await Promise.all([
+          fetch('/api/ims/stock'),
+          fetch('/api/ims/summary'),
+        ]);
+        if (!stockRes.ok) throw new Error('Stock API ' + stockRes.status);
+        INVENTORY = await stockRes.json();
+        SUMMARY   = summaryRes.ok ? (await summaryRes.json()) : {};
+        updatePillCounts();
+        applyFilters();
+        // Update the "X of N SKUs" footer text
+        const footerNote = document.querySelector('.ledger-footer .footer-note');
+        if (footerNote) {
+          footerNote.innerHTML = `
+            <svg width="13" height="13" viewBox="0 0 14 14" fill="none">
+              <circle cx="7" cy="7" r="6" stroke="var(--muted)" stroke-width="1.2"/>
+              <path d="M7 6v4M7 4.5v.5" stroke="var(--muted)" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+            Showing <strong id="visible-count">${INVENTORY.length}</strong> of <strong>${INVENTORY.length} SKUs</strong>
+            — RM Cost in ₹. Qty in KG unless noted.
+            ${SUMMARY.stock_date ? '<span style="margin-left:8px;color:var(--blue);font-weight:600;">Stock date: ' + SUMMARY.stock_date + '</span>' : ''}`;
+        }
+      } catch (err) {
+        console.error('Failed to load inventory:', err);
+        document.getElementById('ledgerBody').innerHTML =
+          `<tr class="empty-row"><td colspan="10">⚠ Could not connect to API — make sure api_server.py is running on port 8083.</td></tr>`;
+      }
+    }
+
+    /* ─── Init ──────────────────────────────────────────────── */
+    updateDateTime();
+    setInterval(updateDateTime, 60000);
+    loadData();
+  </script>
+</body>
+</html>

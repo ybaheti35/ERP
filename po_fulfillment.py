@@ -1,0 +1,347 @@
+"""
+po_fulfillment.py
+=================
+Matching logic for comparing stored Purchase Orders against Incoming Invoices
+to compute PO fulfillment (ordered vs delivered vs remaining quantities).
+
+Matching priority
+-----------------
+1. Exact PO number match
+   If invoice_headers.our_po_number matches a stored po_headers.voucher_no,
+   every invoice line for that invoice is attributed to that PO.
+
+2. Supplier + product similarity fallback
+   If the invoice has no our_po_number (or it doesn't match), find candidate
+   POs for the same supplier and match lines by product description similarity.
+
+3. Unmatched
+   Invoice lines that couldn't be attributed to any PO.
+
+Public API
+----------
+  compute_fulfillment() -> dict
+"""
+
+import os
+import re
+import sqlite3
+from difflib import SequenceMatcher
+
+DIR     = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = os.path.join(DIR, 'satyam_erp.db')
+
+# Minimum description similarity (0–1) to count as a product match
+SIMILARITY_THRESHOLD = 0.50
+
+
+# ── Helpers ────────────────────────────────────────────────────────────────────
+
+def _norm_desc(s: str) -> str:
+    """Normalise a product description for comparison."""
+    if not s:
+        return ''
+    s = s.upper().strip()
+    s = re.sub(r'[/\-_,.()]+', ' ', s)
+    s = re.sub(r'\s+', ' ', s)
+    return s
+
+
+def _norm_supplier(s: str) -> str:
+    if not s:
+        return ''
+    s = s.upper().strip()
+    # strip common suffixes that differ between PO and invoice
+    for suffix in (' PVT LTD', ' PVT. LTD.', ' LTD', ' LTD.', ' INC', ' CO.', ' CO'):
+        if s.endswith(suffix):
+            s = s[: -len(suffix)].strip()
+    return re.sub(r'\s+', ' ', s)
+
+
+def _similarity(a: str, b: str) -> float:
+    """Return SequenceMatcher ratio on normalised strings."""
+    na, nb = _norm_desc(a), _norm_desc(b)
+    if not na or not nb:
+        return 0.0
+    return SequenceMatcher(None, na, nb).ratio()
+
+
+# ── Main computation ───────────────────────────────────────────────────────────
+
+def compute_fulfillment() -> dict:
+    """
+    Compute PO fulfillment status.
+
+    Returns:
+        {
+          "po_fulfillment": [
+            {
+              "po_id", "voucher_no", "supplier_name", "po_date",
+              "lines": [
+                {
+                  "description_of_goods", "ordered_qty", "unit",
+                  "delivered_qty", "remaining_qty",
+                  "match_source",          # label for the whole line
+                  "matched_invoices": [
+                    {"invoice_number", "invoice_date", "qty", "match_source", "similarity"}
+                  ]
+                }, ...
+              ]
+            }, ...
+          ],
+          "unmatched_invoice_lines": [
+            {
+              "inv_id", "supplier_invoice_number", "invoice_date", "supplier_name",
+              "our_po_number", "description_of_goods", "total_qty", "uom", "match_source"
+            }, ...
+          ],
+          "summary": {
+            "total_pos", "total_po_lines",
+            "total_matched_po_lines", "total_unmatched_invoice_lines"
+          }
+        }
+    """
+    con = sqlite3.connect(DB_PATH)
+    con.row_factory = sqlite3.Row
+    try:
+        return _run(con)
+    finally:
+        con.close()
+
+
+def _run(con) -> dict:
+    # ── Load POs ──────────────────────────────────────────────────────────────
+    po_rows = con.execute("""
+        SELECT
+            h.id            AS po_id,
+            h.voucher_no,
+            h.supplier_name,
+            h.po_date,
+            l.id            AS line_id,
+            l.description_of_goods,
+            l.quantity,
+            l.unit,
+            l.sort_order
+        FROM po_headers h
+        LEFT JOIN po_line_items l ON l.po_id = h.id
+        ORDER BY h.id ASC, l.sort_order ASC
+    """).fetchall()
+
+    pos      = {}   # po_id  -> po dict
+    po_order = []   # insertion sequence
+
+    for row in po_rows:
+        pid = row['po_id']
+        if pid not in pos:
+            pos[pid] = {
+                'po_id':        pid,
+                'voucher_no':   row['voucher_no'],
+                'supplier_name': row['supplier_name'],
+                'po_date':      row['po_date'],
+                'lines':        [],
+            }
+            po_order.append(pid)
+        if row['line_id'] is not None:
+            pos[pid]['lines'].append({
+                'line_id':              row['line_id'],
+                'description_of_goods': row['description_of_goods'],
+                'quantity':             row['quantity'],
+                'unit':                 row['unit'],
+                '_deliveries':          [],   # matched invoice line refs
+            })
+
+    # Exact PO number index: UPPER(voucher_no) -> po_id
+    voucher_index = {
+        (po['voucher_no'] or '').strip().upper(): pid
+        for pid, po in pos.items()
+        if po['voucher_no']
+    }
+
+    # Supplier index: normalised supplier -> [po_id, ...]
+    supplier_index = {}
+    for pid, po in pos.items():
+        sn = _norm_supplier(po['supplier_name'])
+        if sn:
+            supplier_index.setdefault(sn, []).append(pid)
+
+    # ── Load invoices ─────────────────────────────────────────────────────────
+    inv_rows = con.execute("""
+        SELECT
+            h.id                                                    AS inv_id,
+            h.supplier_invoice_number,
+            h.invoice_date,
+            h.supplier_name,
+            h.our_po_number,
+            l.id                                                    AS inv_line_id,
+            COALESCE(l.description_of_goods, l.product_name)       AS description_of_goods,
+            COALESCE(l.total_qty, l.quantity)                       AS total_qty,
+            COALESCE(l.uom, l.unit)                                 AS uom
+        FROM invoice_headers h
+        LEFT JOIN invoice_line_items l ON l.invoice_id = h.id
+        ORDER BY h.id ASC, l.sort_order ASC
+    """).fetchall()
+
+    invs      = {}
+    inv_order = []
+
+    for row in inv_rows:
+        iid = row['inv_id']
+        if iid not in invs:
+            invs[iid] = {
+                'inv_id':                  iid,
+                'supplier_invoice_number': row['supplier_invoice_number'],
+                'invoice_date':            row['invoice_date'],
+                'supplier_name':           row['supplier_name'],
+                'our_po_number':           row['our_po_number'],
+                'lines':                   [],
+            }
+            inv_order.append(iid)
+        if row['inv_line_id'] is not None:
+            invs[iid]['lines'].append({
+                'inv_line_id':          row['inv_line_id'],
+                'description_of_goods': row['description_of_goods'],
+                'total_qty':            row['total_qty'],
+                'uom':                  row['uom'],
+                '_matched':             False,
+                '_match_source':        'Unmatched',
+            })
+
+    # ── Match invoices to POs ─────────────────────────────────────────────────
+    for iid in inv_order:
+        inv = invs[iid]
+
+        # Step 1: exact PO number match
+        po_number    = (inv['our_po_number'] or '').strip().upper()
+        matched_po_id    = None
+        match_source_pfx = None
+
+        if po_number and po_number in voucher_index:
+            matched_po_id    = voucher_index[po_number]
+            match_source_pfx = 'Exact PO match'
+        else:
+            # Step 2: supplier + product similarity fallback
+            inv_supplier = _norm_supplier(inv['supplier_name'])
+            if inv_supplier and inv_supplier in supplier_index:
+                candidates = supplier_index[inv_supplier]
+                best_po    = None
+                best_score = 0.0
+
+                for cand_pid in candidates:
+                    cand_po = pos[cand_pid]
+                    score   = 0.0
+                    for inv_line in inv['lines']:
+                        for po_line in cand_po['lines']:
+                            s = _similarity(
+                                inv_line['description_of_goods'],
+                                po_line['description_of_goods']
+                            )
+                            if s >= SIMILARITY_THRESHOLD:
+                                score += s
+                    if score > best_score:
+                        best_score = score
+                        best_po    = cand_pid
+
+                if best_po is not None and best_score > 0:
+                    matched_po_id    = best_po
+                    match_source_pfx = 'Supplier+product inferred'
+
+        if matched_po_id is None:
+            # All lines stay unmatched
+            continue
+
+        # Match each invoice line to the best PO line in that PO
+        target_po = pos[matched_po_id]
+
+        for inv_line in inv['lines']:
+            best_po_line = None
+            best_sim     = 0.0
+
+            for po_line in target_po['lines']:
+                s = _similarity(
+                    inv_line['description_of_goods'],
+                    po_line['description_of_goods']
+                )
+                if s > best_sim:
+                    best_sim     = s
+                    best_po_line = po_line
+
+            if best_po_line is not None and best_sim >= SIMILARITY_THRESHOLD:
+                qty = inv_line['total_qty'] or 0.0
+                best_po_line['_deliveries'].append({
+                    'invoice_number': inv['supplier_invoice_number'],
+                    'invoice_date':   inv['invoice_date'],
+                    'qty':            float(qty),
+                    'match_source':   match_source_pfx,
+                    'similarity':     round(best_sim, 2),
+                })
+                inv_line['_matched']      = True
+                inv_line['_match_source'] = match_source_pfx
+            # else: line stays unmatched even though invoice header was matched
+
+    # ── Build output ──────────────────────────────────────────────────────────
+    po_fulfillment       = []
+    total_po_lines       = 0
+    total_matched_lines  = 0
+
+    for pid in po_order:
+        po           = pos[pid]
+        result_lines = []
+
+        for line in po['lines']:
+            total_po_lines += 1
+            deliveries    = line['_deliveries']
+            delivered_qty = sum(d['qty'] for d in deliveries)
+            ordered_qty   = float(line['quantity'] or 0.0)
+            remaining_qty = ordered_qty - delivered_qty
+
+            if deliveries:
+                total_matched_lines += 1
+                line_source = deliveries[0]['match_source']
+            else:
+                line_source = 'Unmatched'
+
+            result_lines.append({
+                'description_of_goods': line['description_of_goods'],
+                'ordered_qty':          ordered_qty,
+                'unit':                 line['unit'],
+                'delivered_qty':        round(delivered_qty, 3),
+                'remaining_qty':        round(remaining_qty, 3),
+                'match_source':         line_source,
+                'matched_invoices':     deliveries,
+            })
+
+        po_fulfillment.append({
+            'po_id':         po['po_id'],
+            'voucher_no':    po['voucher_no'],
+            'supplier_name': po['supplier_name'],
+            'po_date':       po['po_date'],
+            'lines':         result_lines,
+        })
+
+    # Unmatched invoice lines
+    unmatched_invoice_lines = []
+    for iid in inv_order:
+        inv = invs[iid]
+        for inv_line in inv['lines']:
+            if not inv_line['_matched']:
+                unmatched_invoice_lines.append({
+                    'inv_id':                  inv['inv_id'],
+                    'supplier_invoice_number': inv['supplier_invoice_number'],
+                    'invoice_date':            inv['invoice_date'],
+                    'supplier_name':           inv['supplier_name'],
+                    'our_po_number':           inv['our_po_number'],
+                    'description_of_goods':    inv_line['description_of_goods'],
+                    'total_qty':               inv_line['total_qty'],
+                    'uom':                     inv_line['uom'],
+                    'match_source':            inv_line['_match_source'],
+                })
+
+    return {
+        'po_fulfillment':          po_fulfillment,
+        'unmatched_invoice_lines': unmatched_invoice_lines,
+        'summary': {
+            'total_pos':                     len(po_order),
+            'total_po_lines':                total_po_lines,
+            'total_matched_po_lines':        total_matched_lines,
+            'total_unmatched_invoice_lines': len(unmatched_invoice_lines),
+        },
+    }

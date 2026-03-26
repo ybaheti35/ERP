@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Step 2 — Purchase Orders | Satyam Polyplast ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #f0f4fb; --bg3: #f8fafd;
+      --border: rgba(14,23,38,0.08); --border-md: rgba(14,23,38,0.13);
+      --blue: #1a65f0; --blue-dim: #1450cc; --blue-lt: rgba(26,101,240,0.07);
+      --cyan: #0891b2; --steel: #475569;
+      --text: #0e1726; --text-2: #334155; --white: #ffffff; --muted: #64748b;
+      --card-bg: #ffffff;
+      --red: #b91c1c; --red-lt: rgba(185,28,28,0.06); --red-border: rgba(185,28,28,0.2);
+      --green-lt: rgba(5,150,105,0.08); --green-border: rgba(5,150,105,0.25); --green: #065f46;
+      --amber-lt: rgba(234,179,8,0.08); --amber-border: rgba(234,179,8,0.3); --amber: #713f12;
+      --shadow-sm: 0 1px 3px rgba(14,23,38,0.06), 0 2px 8px rgba(14,23,38,0.04);
+      --shadow-md: 0 4px 12px rgba(14,23,38,0.08), 0 8px 24px rgba(14,23,38,0.05);
+      --font: 'Inter', sans-serif; --font2: 'Space Grotesk', sans-serif;
+    }
+    html { scroll-behavior: smooth; }
+    body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.6; overflow-x: hidden; }
+    a { text-decoration: none; color: inherit; }
+    ::selection { background: rgba(26,101,240,0.15); }
+    ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: var(--bg); } ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+
+    /* ── Nav ── */
+    nav { position: fixed; top: 0; left: 0; right: 0; z-index: 100; display: flex; align-items: center; justify-content: space-between; padding: 0 5%; height: 68px; background: rgba(255,255,255,0.9); backdrop-filter: blur(20px); border-bottom: 1px solid var(--border); box-shadow: 0 1px 8px rgba(14,23,38,0.05); }
+    .nav-logo { font-family: var(--font2); font-size: 1.1rem; font-weight: 700; letter-spacing: 0.02em; display: flex; align-items: center; gap: 10px; color: var(--text); }
+    .nav-logo-mark { width: 32px; height: 32px; background: linear-gradient(135deg, var(--blue), var(--cyan)); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 900; color: #fff; }
+    .nav-right { display: flex; align-items: center; gap: 16px; }
+    .nav-module-badge { display: flex; align-items: center; gap: 7px; padding: 5px 14px; border-radius: 100px; background: rgba(26,101,240,0.07); border: 1px solid rgba(26,101,240,0.2); font-size: 0.75rem; font-weight: 600; color: var(--blue); letter-spacing: 0.06em; text-transform: uppercase; }
+    .module-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 5px rgba(26,101,240,0.5); animation: blink 2s ease-in-out infinite; }
+    @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0.25;} }
+    .btn-ghost { padding: 8px 18px; border-radius: 8px; border: 1px solid var(--border-md); background: transparent; font-size: 0.82rem; font-weight: 500; color: var(--steel); cursor: pointer; transition: all 0.2s; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+    .btn-ghost:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
+
+    /* ── Shell ── */
+    .page-shell { padding-top: 68px; min-height: 100vh; background: radial-gradient(ellipse 70% 35% at 50% 0%, rgba(26,101,240,0.06) 0%, transparent 55%); }
+
+    /* ── Breadcrumb ── */
+    .breadcrumb-bar { max-width: 1320px; margin: 0 auto; padding: 20px 5% 0; display: flex; align-items: center; gap: 8px; font-size: 0.78rem; color: var(--muted); }
+    .breadcrumb-bar a { color: var(--muted); transition: color 0.2s; }
+    .breadcrumb-bar a:hover { color: var(--blue); }
+    .breadcrumb-sep { color: rgba(14,23,38,0.2); }
+    .breadcrumb-bar .current { color: var(--steel); font-weight: 500; }
+
+    /* ── Page header ── */
+    .page-header { max-width: 1320px; margin: 0 auto; padding: 28px 5% 20px; }
+    .page-title-row { display: flex; align-items: baseline; gap: 16px; }
+    .page-title { font-family: var(--font2); font-size: clamp(2.4rem, 5vw, 3.8rem); font-weight: 700; letter-spacing: -0.03em; line-height: 1; background: linear-gradient(135deg, #0e1726 0%, #1a65f0 55%, #0891b2 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    .page-title-tag { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--blue); background: rgba(26,101,240,0.08); border: 1px solid rgba(26,101,240,0.2); padding: 3px 10px; border-radius: 6px; white-space: nowrap; position: relative; top: -4px; }
+    .page-subtitle { font-size: 0.9rem; color: var(--muted); margin-top: 6px; }
+
+    /* ── Page Content ── */
+    .page-content { max-width: 1320px; margin: 0 auto; padding: 24px 5% 80px; display: flex; flex-direction: column; gap: 28px; }
+
+    /* ── Action bar ── */
+    .action-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .btn-primary { padding: 10px 20px; border-radius: 9px; border: none; background: var(--blue); color: #fff; font-size: 0.84rem; font-weight: 600; cursor: pointer; transition: background 0.18s, transform 0.12s; display: inline-flex; align-items: center; gap: 7px; }
+    .btn-primary:hover:not(:disabled) { background: var(--blue-dim); }
+    .btn-primary:active:not(:disabled) { transform: scale(0.97); }
+    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+    .store-msg { font-size: 0.84rem; font-weight: 500; padding: 8px 16px; border-radius: 8px; display: none; }
+    .store-msg.success  { background: var(--green-lt);  border: 1px solid var(--green-border);  color: var(--green); }
+    .store-msg.duplicate{ background: var(--amber-lt);  border: 1px solid var(--amber-border);  color: var(--amber); }
+    .store-msg.error    { background: var(--red-lt);    border: 1px solid var(--red-border);    color: var(--red);   }
+
+    /* ── PO list container ── */
+    #pageContent { display: flex; flex-direction: column; gap: 36px; }
+
+    /* ── PO Section ── */
+    .po-section { display: flex; flex-direction: column; gap: 0; }
+    .po-header { background: var(--white); border: 1px solid var(--border); border-bottom: none; border-radius: 14px 14px 0 0; padding: 16px 24px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .po-badge { display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px; border-radius: 6px; background: var(--blue-lt); border: 1px solid rgba(26,101,240,0.2); font-size: 0.75rem; font-weight: 700; color: var(--blue); letter-spacing: 0.05em; font-family: var(--font2); white-space: nowrap; }
+    .po-voucher { font-family: var(--font2); font-size: 0.95rem; font-weight: 700; color: var(--text); }
+    .po-meta { display: flex; gap: 20px; flex-wrap: wrap; }
+    .po-meta-item { display: flex; flex-direction: column; gap: 1px; }
+    .po-meta-label { font-size: 0.68rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+    .po-meta-value { font-size: 0.84rem; font-weight: 500; color: var(--text-2); }
+    .po-spacer { flex: 1; }
+    .po-actions { display: flex; gap: 8px; align-items: center; }
+    .btn-sm { padding: 5px 13px; border-radius: 7px; font-size: 0.76rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; transition: all 0.15s; white-space: nowrap; }
+    .btn-edit { background: transparent; border: 1px solid var(--border-md); color: var(--steel); }
+    .btn-edit:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-lt); }
+    .btn-del { background: transparent; border: 1px solid var(--red-border); color: var(--red); }
+    .btn-del:hover { background: var(--red-lt); border-color: rgba(185,28,28,0.35); }
+    .po-error { background: #fef2f2; border: 1px solid var(--red-border); border-radius: 14px; padding: 20px 24px; color: var(--red); font-size: 0.88rem; }
+
+    /* ── Table Card ── */
+    .table-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 0 0 14px 14px; overflow: hidden; position: relative; box-shadow: var(--shadow-sm); }
+    .table-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; z-index: 1; background: linear-gradient(90deg, transparent 5%, var(--blue) 30%, var(--cyan) 65%, transparent 95%); }
+    .table-scroll { overflow-x: auto; }
+    .table-scroll::-webkit-scrollbar { height: 5px; } .table-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
+    thead th { background: var(--bg3); padding: 11px 16px; text-align: left; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
+    thead th.right { text-align: right; }
+    thead th:first-child { padding-left: 24px; }
+    thead th:last-child  { padding-right: 24px; }
+    tbody tr { border-bottom: 1px solid var(--border); transition: background 0.12s; }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: var(--bg3); }
+    tbody td { padding: 12px 16px; vertical-align: middle; color: var(--text-2); }
+    tbody td:first-child { padding-left: 24px; }
+    tbody td:last-child  { padding-right: 24px; }
+    .cell-idx  { color: var(--muted); font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+    .cell-desc { font-weight: 500; color: var(--text); }
+    .cell-unit { display: inline-block; padding: 2px 8px; border-radius: 5px; font-size: 0.71rem; font-weight: 600; background: rgba(71,85,105,0.07); color: var(--steel); border: 1px solid rgba(71,85,105,0.16); }
+    .cell-num  { text-align: right; font-variant-numeric: tabular-nums; font-size: 0.84rem; }
+    .cell-amt  { text-align: right; font-variant-numeric: tabular-nums; font-size: 0.84rem; font-weight: 600; color: var(--text); }
+
+    /* ── Loading ── */
+    .state-overlay { display: flex; align-items: center; justify-content: center; padding: 80px 40px; gap: 10px; color: var(--muted); font-size: 0.9rem; }
+    .spinner { width: 20px; height: 20px; border: 2px solid var(--border-md); border-top-color: var(--blue); border-radius: 50%; animation: spin 0.7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Animations ── */
+    @keyframes fade-up { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:translateY(0); } }
+    .au { animation: fade-up 0.45s ease both; }
+
+    /* ── Modal ── */
+    .modal-overlay { position: fixed; inset: 0; background: rgba(14,23,38,0.42); backdrop-filter: blur(4px); z-index: 200; display: flex; align-items: center; justify-content: center; padding: 20px; }
+    .modal-card { background: #fff; border-radius: 16px; width: 100%; max-width: 780px; max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 24px 64px rgba(14,23,38,0.2); }
+    .modal-head { padding: 20px 24px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+    .modal-title { font-family: var(--font2); font-size: 1.08rem; font-weight: 700; color: var(--text); }
+    .modal-close { width: 30px; height: 30px; border-radius: 7px; border: 1px solid var(--border-md); background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--steel); font-size: 1.15rem; line-height: 1; transition: all 0.15s; }
+    .modal-close:hover { background: var(--bg3); color: var(--text); }
+    .modal-body { overflow-y: auto; padding: 22px 24px; flex: 1; display: flex; flex-direction: column; gap: 22px; }
+    .modal-footer { padding: 16px 24px; border-top: 1px solid var(--border); display: flex; gap: 10px; justify-content: flex-end; flex-shrink: 0; }
+
+    /* ── Modal form ── */
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .field-group { display: flex; flex-direction: column; gap: 5px; }
+    .field-label { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+    .field-input { padding: 8px 12px; border: 1px solid var(--border-md); border-radius: 8px; font-size: 0.84rem; font-family: var(--font); color: var(--text); background: #fff; transition: border-color 0.15s, box-shadow 0.15s; outline: none; width: 100%; }
+    .field-input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(26,101,240,0.08); }
+
+    /* ── Line items edit table ── */
+    .section-label { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+    .edit-table-wrap { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    .edit-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    .edit-table thead th { background: var(--bg3); padding: 8px 8px 8px 10px; text-align: left; font-size: 0.67rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
+    .edit-table thead th.r { text-align: right; }
+    .edit-table tbody tr { border-bottom: 1px solid var(--border); }
+    .edit-table tbody tr:last-child { border-bottom: none; }
+    .edit-table tbody td { padding: 5px 4px; vertical-align: middle; }
+    .edit-table tbody td:first-child { padding-left: 10px; }
+    .cell-input { width: 100%; border: 1px solid transparent; border-radius: 6px; padding: 5px 7px; font-size: 0.8rem; font-family: var(--font); background: transparent; color: var(--text); outline: none; transition: border-color 0.15s, background 0.15s; }
+    .cell-input:focus { border-color: var(--blue); background: #fff; box-shadow: 0 0 0 2px rgba(26,101,240,0.07); }
+    .btn-row-del { width: 26px; height: 26px; border-radius: 6px; border: 1px solid transparent; background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--red); font-size: 1rem; line-height: 1; transition: all 0.15s; }
+    .btn-row-del:hover { background: var(--red-lt); border-color: var(--red-border); }
+    .btn-add-row { padding: 7px 14px; border-radius: 7px; border: 1px dashed var(--border-md); background: transparent; font-size: 0.78rem; font-weight: 500; color: var(--steel); cursor: pointer; transition: all 0.15s; display: inline-flex; align-items: center; gap: 5px; margin-top: 8px; }
+    .btn-add-row:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-lt); }
+
+    /* ── Tab strip ── */
+    .tab-strip { max-width: 1320px; margin: 0 auto; padding: 16px 5% 0; display: flex; gap: 0; border-bottom: 2px solid var(--border); }
+    .tab { padding: 10px 22px; font-size: 0.84rem; font-weight: 600; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -2px; transition: color 0.15s, border-color 0.15s; white-space: nowrap; }
+    .tab:hover { color: var(--text); }
+    .tab.active { color: var(--blue); border-bottom-color: var(--blue); }
+
+    /* ── Modal buttons ── */
+    .btn-cancel { padding: 9px 20px; border-radius: 8px; border: 1px solid var(--border-md); background: transparent; font-size: 0.84rem; font-weight: 500; color: var(--steel); cursor: pointer; transition: all 0.18s; }
+    .btn-cancel:hover { background: var(--bg3); }
+    .btn-save { padding: 9px 24px; border-radius: 8px; border: none; background: var(--blue); color: #fff; font-size: 0.84rem; font-weight: 600; cursor: pointer; transition: background 0.18s; }
+    .btn-save:hover:not(:disabled) { background: var(--blue-dim); }
+    .btn-save:disabled { opacity: 0.55; cursor: not-allowed; }
+    .modal-err { font-size: 0.82rem; color: var(--red); background: var(--red-lt); border: 1px solid var(--red-border); border-radius: 8px; padding: 9px 14px; display: none; }
+  </style>
+</head>
+<body>
+
+  <nav>
+    <a class="nav-logo" href="index.html">
+      <div class="nav-logo-mark">SP</div>
+      Satyam Polyplast
+    </a>
+    <div class="nav-right">
+      <div class="nav-module-badge"><span class="module-dot"></span>Step 2</div>
+      <a href="index.html" class="btn-ghost">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path d="M8 2L3 7l5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Back to Home
+      </a>
+    </div>
+  </nav>
+
+  <div class="page-shell">
+
+    <div class="breadcrumb-bar">
+      <a href="index.html">Home</a>
+      <span class="breadcrumb-sep">›</span>
+      <span class="current">Step 2</span>
+    </div>
+
+    <!-- ── Tab strip ── -->
+    <div class="tab-strip">
+      <a class="tab active" href="step2.html">Purchase Orders</a>
+      <a class="tab" href="invoice_incoming.html">Incoming Invoices</a>
+      <a class="tab" href="po_remaining.html">Remaining PO Quantities</a>
+      <a class="tab" href="palletization.html">Palletization</a>
+      <a class="tab" href="zone_placement.html">Zone Placement</a>
+    </div>
+
+    <div class="page-header">
+      <div class="page-title-row">
+        <h1 class="page-title">Step 2</h1>
+        <span class="page-title-tag">Purchase Orders</span>
+      </div>
+      <p class="page-subtitle">All stored purchase orders — create manually or upload a PDF</p>
+    </div>
+
+    <div class="page-content">
+
+      <div class="action-bar">
+        <!-- Create -->
+        <button class="btn-primary" onclick="openCreate()">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+          Create PO
+        </button>
+
+        <!-- Upload PDF -->
+        <button class="btn-ghost" id="uploadBtn" onclick="document.getElementById('poFileInput').click()">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <path d="M7 9V2m0 0L4.5 4.5M7 2l2.5 2.5M2 10.5v.5a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Upload PDF
+        </button>
+        <input type="file" id="poFileInput" accept=".pdf" style="display:none" onchange="uploadPO(this)">
+
+        <span class="store-msg" id="storeMsg"></span>
+      </div>
+
+      <div id="pageContent">
+        <div class="state-overlay">
+          <div class="spinner"></div> Loading purchase orders…
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- ── Modal (Create / Edit) ── -->
+  <div id="poModal" class="modal-overlay" style="display:none" onclick="modalBgClick(event)">
+    <div class="modal-card">
+
+      <div class="modal-head">
+        <span class="modal-title" id="modalTitle">Create PO</span>
+        <button class="modal-close" onclick="closeModal()">&#215;</button>
+      </div>
+
+      <div class="modal-body">
+
+        <div id="modalErr" class="modal-err"></div>
+
+        <!-- Header fields -->
+        <div class="form-grid">
+          <div class="field-group">
+            <label class="field-label" for="f_voucher">Voucher No</label>
+            <input class="field-input" id="f_voucher" placeholder="SS/PO/…" autocomplete="off">
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="f_supplier">Supplier Name</label>
+            <input class="field-input" id="f_supplier" placeholder="Supplier name" autocomplete="off">
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="f_date">PO Date</label>
+            <input class="field-input" id="f_date" type="date">
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="f_terms">Terms of Payment</label>
+            <input class="field-input" id="f_terms" placeholder="e.g. 30 Days" autocomplete="off">
+          </div>
+        </div>
+
+        <!-- Line items -->
+        <div>
+          <div class="section-label">Line Items</div>
+          <div class="edit-table-wrap">
+            <table class="edit-table">
+              <thead>
+                <tr>
+                  <th style="width:38%">Description of Goods</th>
+                  <th class="r" style="width:13%">Qty</th>
+                  <th style="width:9%">Unit</th>
+                  <th class="r" style="width:13%">Rate (₹)</th>
+                  <th class="r" style="width:15%">Amount (₹)</th>
+                  <th style="width:36px"></th>
+                </tr>
+              </thead>
+              <tbody id="lineRows"></tbody>
+            </table>
+          </div>
+          <button class="btn-add-row" onclick="addLineRow()">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M6 1v10M1 6h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+            Add Row
+          </button>
+        </div>
+
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+        <button class="btn-save" id="saveBtn" onclick="savePO()">Save PO</button>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    const BASE = 'http://localhost:8083';
+
+    /* ── Formatters ── */
+    function fmt(n) {
+      if (n == null) return '—';
+      return Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    function fmtQty(n) {
+      if (n == null) return '—';
+      return Number(n).toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+    }
+    function esc(s) {
+      return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    /* ── PO data cache (keyed by po_id) ── */
+    window._poCache = {};
+
+    /* ── Build a PO card ── */
+    function buildPoSection(po, idx) {
+      if (po.error) {
+        return `
+          <div class="po-section au" style="animation-delay:${idx * 0.08}s">
+            <div class="po-error"><strong>${esc(po.source_file)}</strong> — ${esc(po.error)}</div>
+          </div>`;
+      }
+
+      window._poCache[po.id] = po;
+      const totalAmt = (po.lines || []).reduce((s, r) => s + (r.amount || 0), 0);
+
+      const rows = (po.lines || []).map((r, i) => `
+        <tr>
+          <td class="cell-idx">${i + 1}</td>
+          <td class="cell-desc">${esc(r.description_of_goods || '—')}</td>
+          <td class="cell-num">${fmtQty(r.quantity)}</td>
+          <td><span class="cell-unit">${esc(r.unit || '—')}</span></td>
+          <td class="cell-num">₹&thinsp;${fmt(r.rate)}</td>
+          <td class="cell-amt">₹&thinsp;${fmt(r.amount)}</td>
+        </tr>`).join('');
+
+      const noRows = !po.lines || po.lines.length === 0
+        ? `<tr><td colspan="6" style="padding:36px 24px;text-align:center;color:var(--muted);">No line items.</td></tr>`
+        : '';
+
+      return `
+        <div class="po-section au" style="animation-delay:${idx * 0.08}s">
+          <div class="po-header">
+            <span class="po-badge">${esc(po.source_file)}</span>
+            <span class="po-voucher">${esc(po.voucher_no || '—')}</span>
+            <div class="po-meta">
+              <div class="po-meta-item">
+                <span class="po-meta-label">Supplier</span>
+                <span class="po-meta-value">${esc(po.supplier_name || '—')}</span>
+              </div>
+              <div class="po-meta-item">
+                <span class="po-meta-label">PO Date</span>
+                <span class="po-meta-value">${esc(po.po_date || '—')}</span>
+              </div>
+              <div class="po-meta-item">
+                <span class="po-meta-label">Terms</span>
+                <span class="po-meta-value">${esc(po.terms_of_payment || '—')}</span>
+              </div>
+              <div class="po-meta-item">
+                <span class="po-meta-label">Total Amount</span>
+                <span class="po-meta-value" style="font-weight:700;color:var(--blue);">₹&thinsp;${fmt(totalAmt)}</span>
+              </div>
+            </div>
+            <div class="po-spacer"></div>
+            <div class="po-actions">
+              <button class="btn-sm btn-edit" onclick="openEdit(${po.id})">
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                  <path d="M8.5 1.5 10.5 3.5l-7 7H1.5V8.5l7-7z" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                Edit
+              </button>
+              <button class="btn-sm btn-del" onclick="deletePO(${po.id})">
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                  <path d="M1.5 3h9m-7 0V2a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 .5.5v1m1 0-.5 7a.5.5 0 0 1-.5.5H4a.5.5 0 0 1-.5-.5L3 3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                Delete
+              </button>
+            </div>
+          </div>
+          <div class="table-card">
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Description of Goods</th>
+                    <th class="right">Quantity</th>
+                    <th>Unit</th>
+                    <th class="right">Rate</th>
+                    <th class="right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody>${rows}${noRows}</tbody>
+              </table>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    /* ── Load all POs ── */
+    async function load() {
+      const container = document.getElementById('pageContent');
+      container.innerHTML = '<div class="state-overlay"><div class="spinner"></div> Loading…</div>';
+      try {
+        const res  = await fetch(BASE + '/api/step2/all-pos');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+
+        window._poCache = {};
+
+        if (data.length === 0) {
+          container.innerHTML = `
+            <div style="background:var(--card-bg);border:1px solid var(--border);border-radius:14px;padding:56px 28px;text-align:center;color:var(--muted);">
+              No purchase orders yet. Use <strong>Create PO</strong> or <strong>Upload PDF</strong> to add one.
+            </div>`;
+          return;
+        }
+        container.innerHTML = data.map(buildPoSection).join('');
+      } catch (err) {
+        console.error('[step2]', err);
+        container.innerHTML = `
+          <div style="background:#fef2f2;border:1px solid var(--red-border);border-radius:14px;padding:32px 28px;color:var(--red);">
+            <strong>Could not load PO data.</strong><br>${esc(err.message)}<br><br>
+            <span style="font-size:0.82rem;color:#9b1c1c;">Make sure api_server.py is running on port 8083.</span>
+          </div>`;
+      }
+    }
+
+    load();
+
+    /* ── Upload PDF ── */
+    async function uploadPO(input) {
+      const btn  = document.getElementById('uploadBtn');
+      const msg  = document.getElementById('storeMsg');
+      const file = input.files[0];
+      if (!file) return;
+      btn.disabled = true;
+      msg.style.display = 'none';
+      try {
+        const fd = new FormData();
+        fd.append('file', file, file.name);
+        const res  = await fetch(BASE + '/api/step2/upload-po', { method: 'POST', body: fd });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+        if (data.status === 'success') {
+          showMsg(`Stored ${data.voucher_no} — ${data.line_items} line item(s).`, 'success');
+          load();
+        } else if (data.status === 'duplicate') {
+          showMsg(`${data.voucher_no} is already in the database.`, 'duplicate');
+        }
+      } catch (err) {
+        showMsg(`Upload failed: ${err.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+        input.value = '';
+      }
+    }
+
+    function showMsg(text, cls) {
+      const el = document.getElementById('storeMsg');
+      el.textContent  = text;
+      el.className    = 'store-msg ' + cls;
+      el.style.display = 'inline-block';
+    }
+
+    /* ────────────────────────────────────────────
+       Modal state
+    ──────────────────────────────────────────── */
+    let _mode   = 'create'; // 'create' | 'edit'
+    let _editId = null;
+
+    function openCreate() {
+      _mode   = 'create';
+      _editId = null;
+      document.getElementById('modalTitle').textContent = 'Create PO';
+      document.getElementById('f_voucher').value  = '';
+      document.getElementById('f_supplier').value = '';
+      document.getElementById('f_date').value     = '';
+      document.getElementById('f_terms').value    = '';
+      document.getElementById('lineRows').innerHTML = '';
+      addLineRow();
+      hideModalErr();
+      document.getElementById('poModal').style.display = 'flex';
+      setTimeout(() => document.getElementById('f_voucher').focus(), 60);
+    }
+
+    function openEdit(poId) {
+      const po = window._poCache[poId];
+      if (!po) return;
+      _mode   = 'edit';
+      _editId = poId;
+      document.getElementById('modalTitle').textContent = 'Edit PO';
+      document.getElementById('f_voucher').value  = po.voucher_no       || '';
+      document.getElementById('f_supplier').value = po.supplier_name    || '';
+      document.getElementById('f_date').value     = po.po_date          || '';
+      document.getElementById('f_terms').value    = po.terms_of_payment || '';
+      document.getElementById('lineRows').innerHTML = '';
+      (po.lines && po.lines.length ? po.lines : [{}]).forEach(addLineRow);
+      hideModalErr();
+      document.getElementById('poModal').style.display = 'flex';
+    }
+
+    function closeModal() {
+      document.getElementById('poModal').style.display = 'none';
+    }
+
+    function modalBgClick(e) {
+      if (e.target === document.getElementById('poModal')) closeModal();
+    }
+
+    /* ── Line row helpers ── */
+    function addLineRow(line) {
+      line = line || {};
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><input class="cell-input" data-f="description_of_goods"
+              value="${esc(line.description_of_goods || '')}" placeholder="Description…"></td>
+        <td><input class="cell-input" data-f="quantity" type="number" step="0.001" min="0"
+              value="${line.quantity ?? ''}" placeholder="0.000" style="text-align:right"></td>
+        <td><input class="cell-input" data-f="unit"
+              value="${esc(line.unit || 'kgs')}" placeholder="kgs"></td>
+        <td><input class="cell-input" data-f="rate" type="number" step="0.01" min="0"
+              value="${line.rate ?? ''}" placeholder="0.00" style="text-align:right"></td>
+        <td><input class="cell-input" data-f="amount" type="number" step="0.01" min="0"
+              value="${line.amount ?? ''}" placeholder="0.00" style="text-align:right"></td>
+        <td><button class="btn-row-del" title="Remove row" onclick="this.closest('tr').remove()">&#215;</button></td>`;
+      document.getElementById('lineRows').appendChild(tr);
+    }
+
+    function collectLines() {
+      const lines = [];
+      for (const tr of document.querySelectorAll('#lineRows tr')) {
+        const desc = tr.querySelector('[data-f="description_of_goods"]').value.trim();
+        if (!desc) continue;
+        lines.push({
+          description_of_goods: desc,
+          quantity: parseFloat(tr.querySelector('[data-f="quantity"]').value)  || 0,
+          unit:     tr.querySelector('[data-f="unit"]').value.trim()           || 'kgs',
+          rate:     parseFloat(tr.querySelector('[data-f="rate"]').value)      || 0,
+          amount:   parseFloat(tr.querySelector('[data-f="amount"]').value)    || 0,
+        });
+      }
+      return lines;
+    }
+
+    /* ── Save (create or update) ── */
+    async function savePO() {
+      const voucher = document.getElementById('f_voucher').value.trim();
+      if (!voucher) { showModalErr('Voucher No is required.'); return; }
+
+      const payload = {
+        voucher_no:       voucher,
+        supplier_name:    document.getElementById('f_supplier').value.trim(),
+        po_date:          document.getElementById('f_date').value,
+        terms_of_payment: document.getElementById('f_terms').value.trim(),
+        lines:            collectLines(),
+      };
+
+      const btn = document.getElementById('saveBtn');
+      btn.disabled = true;
+      hideModalErr();
+
+      try {
+        const url    = _mode === 'create' ? `${BASE}/api/step2/po` : `${BASE}/api/step2/po/${_editId}`;
+        const method = _mode === 'create' ? 'POST' : 'PUT';
+        const res    = await fetch(url, {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body:    JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        closeModal();
+        showMsg(_mode === 'create' ? `Created ${voucher}.` : `Updated ${voucher}.`, 'success');
+        load();
+      } catch (err) {
+        showModalErr(err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    /* ── Delete ── */
+    async function deletePO(poId) {
+      const po     = window._poCache[poId];
+      const label  = po ? po.voucher_no : `PO #${poId}`;
+      if (!confirm(`Delete "${label}"?\n\nThis will permanently remove the PO and all its line items.`)) return;
+      try {
+        const res  = await fetch(`${BASE}/api/step2/po/${poId}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        showMsg(`Deleted ${label}.`, 'success');
+        load();
+      } catch (err) {
+        alert(`Delete failed: ${err.message}`);
+      }
+    }
+
+    /* ── Modal error helpers ── */
+    function showModalErr(msg) {
+      const el = document.getElementById('modalErr');
+      el.textContent   = msg;
+      el.style.display = 'block';
+    }
+    function hideModalErr() {
+      document.getElementById('modalErr').style.display = 'none';
+    }
+
+    /* ── Keyboard: Escape closes modal ── */
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeModal();
+    });
+  </script>
+</body>
+</html>

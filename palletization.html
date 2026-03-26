@@ -1,0 +1,1373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Step 2 — Palletization | Satyam Polyplast ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #f0f4fb; --bg3: #f8fafd;
+      --border: rgba(14,23,38,0.08); --border-md: rgba(14,23,38,0.13);
+      --blue: #1a65f0; --blue-dim: #1450cc; --blue-lt: rgba(26,101,240,0.07);
+      --cyan: #0891b2; --steel: #475569;
+      --text: #0e1726; --text-2: #334155; --white: #ffffff; --muted: #64748b;
+      --card-bg: #ffffff;
+      --red: #b91c1c; --red-lt: rgba(185,28,28,0.06); --red-border: rgba(185,28,28,0.2);
+      --green-lt: rgba(5,150,105,0.08); --green-border: rgba(5,150,105,0.25); --green: #065f46;
+      --amber-lt: rgba(234,179,8,0.08); --amber-border: rgba(234,179,8,0.3); --amber: #713f12;
+      --shadow-sm: 0 1px 3px rgba(14,23,38,0.06), 0 2px 8px rgba(14,23,38,0.04);
+      --shadow-md: 0 4px 12px rgba(14,23,38,0.08), 0 8px 24px rgba(14,23,38,0.05);
+      --font: 'Inter', sans-serif; --font2: 'Space Grotesk', sans-serif;
+    }
+    html { scroll-behavior: smooth; }
+    body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.6; overflow-x: hidden; }
+    a { text-decoration: none; color: inherit; }
+    ::selection { background: rgba(26,101,240,0.15); }
+    ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: var(--bg); } ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+
+    /* ── Nav ── */
+    nav { position: fixed; top: 0; left: 0; right: 0; z-index: 100; display: flex; align-items: center; justify-content: space-between; padding: 0 5%; height: 68px; background: rgba(255,255,255,0.9); backdrop-filter: blur(20px); border-bottom: 1px solid var(--border); box-shadow: 0 1px 8px rgba(14,23,38,0.05); }
+    .nav-logo { font-family: var(--font2); font-size: 1.1rem; font-weight: 700; letter-spacing: 0.02em; display: flex; align-items: center; gap: 10px; color: var(--text); }
+    .nav-logo-mark { width: 32px; height: 32px; background: linear-gradient(135deg, var(--blue), var(--cyan)); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 900; color: #fff; }
+    .nav-right { display: flex; align-items: center; gap: 16px; }
+    .nav-module-badge { display: flex; align-items: center; gap: 7px; padding: 5px 14px; border-radius: 100px; background: rgba(26,101,240,0.07); border: 1px solid rgba(26,101,240,0.2); font-size: 0.75rem; font-weight: 600; color: var(--blue); letter-spacing: 0.06em; text-transform: uppercase; }
+    .module-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 5px rgba(26,101,240,0.5); animation: blink 2s ease-in-out infinite; }
+    @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0.25;} }
+    .btn-ghost { padding: 8px 18px; border-radius: 8px; border: 1px solid var(--border-md); background: transparent; font-size: 0.82rem; font-weight: 500; color: var(--steel); cursor: pointer; transition: all 0.2s; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+    .btn-ghost:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
+
+    /* ── Shell ── */
+    .page-shell { padding-top: 68px; min-height: 100vh; background: radial-gradient(ellipse 70% 35% at 50% 0%, rgba(26,101,240,0.06) 0%, transparent 55%); }
+
+    /* ── Breadcrumb ── */
+    .breadcrumb-bar { max-width: 1320px; margin: 0 auto; padding: 20px 5% 0; display: flex; align-items: center; gap: 8px; font-size: 0.78rem; color: var(--muted); }
+    .breadcrumb-bar a { color: var(--muted); transition: color 0.2s; }
+    .breadcrumb-bar a:hover { color: var(--blue); }
+    .breadcrumb-sep { color: rgba(14,23,38,0.2); }
+    .breadcrumb-bar .current { color: var(--steel); font-weight: 500; }
+
+    /* ── Page header ── */
+    .page-header { max-width: 1320px; margin: 0 auto; padding: 28px 5% 20px; }
+    .page-title-row { display: flex; align-items: baseline; gap: 16px; }
+    .page-title { font-family: var(--font2); font-size: clamp(2.4rem, 5vw, 3.8rem); font-weight: 700; letter-spacing: -0.03em; line-height: 1; background: linear-gradient(135deg, #0e1726 0%, #1a65f0 55%, #0891b2 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    .page-title-tag { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--blue); background: rgba(26,101,240,0.08); border: 1px solid rgba(26,101,240,0.2); padding: 3px 10px; border-radius: 6px; white-space: nowrap; position: relative; top: -4px; }
+    .page-subtitle { font-size: 0.9rem; color: var(--muted); margin-top: 6px; }
+
+    /* ── Page Content ── */
+    .page-content { max-width: 1320px; margin: 0 auto; padding: 24px 5% 80px; display: flex; flex-direction: column; gap: 24px; }
+
+    /* ── Tab strip ── */
+    .tab-strip-wrap { position: sticky; top: 68px; z-index: 90; background: rgba(255,255,255,0.97); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-bottom: 2px solid var(--border); box-shadow: 0 2px 8px rgba(14,23,38,0.05); }
+    .tab-strip { max-width: 1320px; margin: 0 auto; padding: 0 5%; display: flex; gap: 0; overflow-x: auto; }
+    .tab { padding: 12px 22px; font-size: 0.84rem; font-weight: 600; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -2px; transition: color 0.15s, border-color 0.15s; white-space: nowrap; }
+    .tab:hover { color: var(--text); }
+    .tab.active { color: var(--blue); border-bottom-color: var(--blue); }
+
+    /* ── All Pallets accordion ── */
+    .ap-group-row { cursor: pointer; }
+    .ap-group-row td { background: var(--bg3); padding: 10px 14px; border-bottom: 1px solid var(--border); font-size: 0.8rem; }
+    .ap-group-row td:first-child { padding-left: 24px; }
+    .ap-group-row td:last-child  { padding-right: 24px; }
+    .ap-group-row:hover td { background: rgba(26,101,240,0.05); }
+    .ap-group-row.open td { background: rgba(26,101,240,0.06); }
+    .ap-chevron { display: inline-block; width: 14px; text-align: center; transition: transform 0.18s; color: var(--muted); font-size: 0.68rem; margin-right: 4px; vertical-align: middle; }
+    .ap-group-row.open .ap-chevron { transform: rotate(90deg); }
+    .ap-group-name { font-weight: 700; color: var(--text); font-size: 0.82rem; }
+    .ap-group-count { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 4px; background: var(--blue-lt); color: var(--blue); font-size: 0.68rem; font-weight: 700; border: 1px solid rgba(26,101,240,0.2); vertical-align: middle; }
+    .ap-detail-row td { padding: 8px 14px; border-bottom: 1px solid var(--border); color: var(--text-2); vertical-align: middle; }
+    .ap-detail-row td:first-child { padding-left: 32px; }
+    .ap-detail-row td:last-child  { padding-right: 24px; }
+
+    /* ── States ── */
+    .state-overlay { display: flex; align-items: center; justify-content: center; padding: 80px 40px; gap: 10px; color: var(--muted); font-size: 0.9rem; }
+    .spinner { width: 20px; height: 20px; border: 2px solid var(--border-md); border-top-color: var(--blue); border-radius: 50%; animation: spin 0.7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .error-box { background: var(--red-lt); border: 1px solid var(--red-border); border-radius: 12px; padding: 18px 22px; color: var(--red); font-size: 0.88rem; }
+
+    /* ── Invoice selector card ── */
+    .selector-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 16px; padding: 24px; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 16px; }
+    .selector-row { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+    .selector-field { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 260px; }
+    .field-label { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+
+    /* Searchable select wrapper */
+    .select-wrap { position: relative; }
+    .select-wrap select {
+      width: 100%; padding: 10px 36px 10px 12px; border: 1px solid var(--border-md);
+      border-radius: 10px; font-size: 0.88rem; font-family: var(--font);
+      color: var(--text); background: #fff; appearance: none; cursor: pointer;
+      outline: none; transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .select-wrap select:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(26,101,240,0.08); }
+    .select-arrow { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--steel); }
+
+    /* Search filter */
+    .search-input { padding: 10px 12px; border: 1px solid var(--border-md); border-radius: 10px; font-size: 0.88rem; font-family: var(--font); color: var(--text); background: #fff; outline: none; transition: border-color 0.15s, box-shadow 0.15s; width: 100%; }
+    .search-input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(26,101,240,0.08); }
+
+    /* ── Invoice summary strip ── */
+    .inv-summary { display: flex; gap: 24px; flex-wrap: wrap; padding: 14px 18px; background: var(--blue-lt); border: 1px solid rgba(26,101,240,0.15); border-radius: 10px; }
+    .inv-summary-item { display: flex; flex-direction: column; gap: 2px; }
+    .inv-summary-label { font-size: 0.67rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--blue); opacity: 0.8; }
+    .inv-summary-value { font-size: 0.88rem; font-weight: 600; color: var(--text); }
+
+    /* ── Palletization table card ── */
+    .pallet-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow-sm); position: relative; }
+    .pallet-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: linear-gradient(90deg, transparent 5%, var(--blue) 30%, var(--cyan) 65%, transparent 95%); }
+    .pallet-card-head { padding: 18px 24px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; }
+    .pallet-card-title { font-family: var(--font2); font-size: 0.95rem; font-weight: 700; color: var(--text); }
+    .pallet-card-hint { font-size: 0.78rem; color: var(--muted); }
+
+    /* ── Table ── */
+    .table-scroll { overflow-x: auto; }
+    .table-scroll::-webkit-scrollbar { height: 5px; } .table-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
+    thead th { background: var(--bg3); padding: 11px 14px; text-align: left; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
+    thead th.right { text-align: right; }
+    thead th.center { text-align: center; }
+    thead th:first-child { padding-left: 24px; }
+    thead th:last-child  { padding-right: 24px; }
+    tbody tr { border-bottom: 1px solid var(--border); }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: var(--bg3); }
+    tbody td { padding: 11px 14px; vertical-align: middle; color: var(--text-2); }
+    tbody td:first-child { padding-left: 24px; }
+    tbody td:last-child  { padding-right: 24px; }
+
+    .cell-desc { font-weight: 500; color: var(--text); max-width: 260px; }
+    .cell-num  { text-align: right; font-variant-numeric: tabular-nums; }
+    .cell-center { text-align: center; }
+    .cell-unit { display: inline-block; padding: 2px 8px; border-radius: 5px; font-size: 0.71rem; font-weight: 600; background: rgba(71,85,105,0.07); color: var(--steel); border: 1px solid rgba(71,85,105,0.16); white-space: nowrap; }
+    .cell-dash { color: var(--muted); font-size: 0.88rem; }
+
+    /* result cells */
+    .cell-result { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--text); }
+    .cell-result.leftover { color: #d97706; }
+    .cell-result.zero { color: #059669; }
+    .cell-result.dash { font-weight: 400; color: var(--muted); }
+
+    /* ── Bags-per-pallet input ── */
+    .bpp-input {
+      width: 80px; padding: 6px 10px; border: 1px solid var(--border-md);
+      border-radius: 8px; font-size: 0.88rem; font-family: var(--font);
+      color: var(--text); background: #fff; text-align: right;
+      outline: none; transition: border-color 0.15s, box-shadow 0.15s;
+      font-variant-numeric: tabular-nums;
+    }
+    .bpp-input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(26,101,240,0.08); }
+    .bpp-input::-webkit-inner-spin-button, .bpp-input::-webkit-outer-spin-button { opacity: 0.4; }
+
+    /* ── Summary row ── */
+    .pallet-summary { padding: 14px 24px; background: var(--bg3); border-top: 1px solid var(--border); display: flex; gap: 28px; flex-wrap: wrap; align-items: center; }
+    .ps-item { display: flex; flex-direction: column; gap: 2px; }
+    .ps-label { font-size: 0.67rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+    .ps-value { font-family: var(--font2); font-size: 1.25rem; font-weight: 700; color: var(--text); }
+    .ps-value.blue  { color: var(--blue); }
+    .ps-value.amber { color: #d97706; }
+
+    /* ── Button group in card head ── */
+    .btn-action-group { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+
+    /* ── Print button ── */
+    .btn-print {
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: 1px solid var(--blue);
+      background: var(--blue);
+      color: #fff;
+      font-size: 0.82rem;
+      font-weight: 600;
+      font-family: var(--font);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: background 0.15s, opacity 0.15s;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .btn-print:hover:not(:disabled) { background: var(--blue-dim); }
+    .btn-print:disabled { opacity: 0.38; cursor: not-allowed; background: var(--steel); border-color: var(--steel); }
+
+    /* ── Save Pallets button ── */
+    .btn-save {
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: 1px solid #059669;
+      background: #059669;
+      color: #fff;
+      font-size: 0.82rem;
+      font-weight: 600;
+      font-family: var(--font);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: background 0.15s, opacity 0.15s;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .btn-save:hover:not(:disabled) { background: #047857; }
+    .btn-save:disabled { opacity: 0.38; cursor: not-allowed; background: var(--steel); border-color: var(--steel); }
+    .btn-save.saved { background: #047857; border-color: #047857; }
+
+    /* ── Save result banner ── */
+    .save-result {
+      padding: 12px 24px;
+      border-top: 1px solid var(--border);
+      font-size: 0.84rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .save-result.success { background: var(--green-lt); color: #065f46; border-color: var(--green-border); }
+    .save-result.error   { background: var(--red-lt);   color: #b91c1c; border-color: var(--red-border); }
+    .save-result.info    { background: var(--blue-lt);  color: var(--blue); border-color: rgba(26,101,240,0.2); }
+
+    /* ── Saved badge in table rows ── */
+    .saved-badge {
+      display: inline-flex; align-items: center; gap: 3px;
+      font-size: 0.65rem; font-weight: 700; letter-spacing: 0.05em;
+      padding: 2px 7px; border-radius: 4px; white-space: nowrap;
+      background: rgba(5,150,105,0.1); color: #065f46;
+    }
+    .unsaved-badge {
+      font-size: 0.65rem; color: var(--muted); font-style: italic;
+    }
+
+    /* ── All Pallets card ── */
+    .all-pallets-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow-sm); position: relative; }
+    .all-pallets-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: linear-gradient(90deg, transparent 5%, #059669 30%, var(--cyan) 65%, transparent 95%); }
+    .all-pallets-head { padding: 16px 24px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .all-pallets-title { font-family: var(--font2); font-size: 0.95rem; font-weight: 700; color: var(--text); }
+    .all-pallets-count { font-size: 0.75rem; color: var(--muted); background: var(--bg3); border: 1px solid var(--border); border-radius: 6px; padding: 2px 8px; }
+    .all-pallets-filters { display: flex; gap: 8px; align-items: center; margin-left: auto; flex-wrap: wrap; }
+    .filter-select { padding: 6px 10px; border: 1px solid var(--border-md); border-radius: 8px; font-size: 0.8rem; font-family: var(--font); color: var(--text); background: #fff; outline: none; cursor: pointer; }
+    .filter-select:focus { border-color: var(--blue); }
+    .filter-search { padding: 6px 10px; border: 1px solid var(--border-md); border-radius: 8px; font-size: 0.8rem; font-family: var(--font); color: var(--text); background: #fff; outline: none; width: 180px; }
+    .filter-search:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(26,101,240,0.06); }
+    .btn-refresh { padding: 6px 13px; border-radius: 8px; border: 1px solid var(--border-md); background: transparent; font-size: 0.78rem; font-weight: 600; color: var(--steel); cursor: pointer; font-family: var(--font); transition: all 0.15s; display: inline-flex; align-items: center; gap: 5px; }
+    .btn-refresh:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-lt); }
+
+    /* All pallets table */
+    .all-plt-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    .all-plt-table thead th { background: var(--bg3); padding: 9px 14px; text-align: left; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
+    .all-plt-table thead th:first-child { padding-left: 24px; }
+    .all-plt-table thead th:last-child  { padding-right: 24px; }
+    .all-plt-table tbody td { padding: 9px 14px; border-bottom: 1px solid var(--border); color: var(--text-2); vertical-align: middle; }
+    .all-plt-table tbody td:first-child { padding-left: 24px; }
+    .all-plt-table tbody td:last-child  { padding-right: 24px; }
+    .all-plt-table tbody tr:last-child td { border-bottom: none; }
+    .all-plt-table tbody tr:hover td { background: var(--bg3); }
+    .status-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 0.65rem; font-weight: 700; padding: 2px 7px; border-radius: 4px; letter-spacing: 0.04em; white-space: nowrap; }
+    .status-placed  { background: rgba(5,150,105,0.1); color: #065f46; }
+    .status-created { background: rgba(71,85,105,0.07); color: var(--steel); }
+    .zone-chip { display: inline-block; padding: 1px 7px; border-radius: 4px; font-size: 0.7rem; font-weight: 700; background: var(--blue-lt); color: var(--blue); border: 1px solid rgba(26,101,240,0.2); }
+    .zone-chip.unassigned { background: var(--bg3); color: var(--muted); border-color: var(--border); font-weight: 400; }
+    .btn-plt-del-sm { padding: 3px 9px; border-radius: 5px; font-size: 0.7rem; font-weight: 600; cursor: pointer; border: 1px solid rgba(185,28,28,0.2); background: rgba(185,28,28,0.06); color: #b91c1c; font-family: var(--font); transition: all 0.13s; }
+    .btn-plt-del-sm:hover { background: #b91c1c; color: #fff; border-color: #b91c1c; }
+    .all-pallets-empty { padding: 48px 24px; text-align: center; color: var(--muted); font-size: 0.88rem; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .all-pallets-footer { padding: 10px 24px; background: var(--bg3); border-top: 1px solid var(--border); font-size: 0.75rem; color: var(--muted); display: flex; gap: 20px; }
+
+    /* ── Animations ── */
+    @keyframes fade-up { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }
+    .au { animation: fade-up 0.38s ease both; }
+
+    /* ── Placeholder state ── */
+    .placeholder-state { padding: 60px 24px; text-align: center; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    .placeholder-icon { font-size: 2.4rem; opacity: 0.35; }
+    .placeholder-text { font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+
+  <nav>
+    <a class="nav-logo" href="index.html">
+      <div class="nav-logo-mark">SP</div>
+      Satyam Polyplast
+    </a>
+    <div class="nav-right">
+      <div class="nav-module-badge"><span class="module-dot"></span>Step 2</div>
+      <a href="index.html" class="btn-ghost">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path d="M8 2L3 7l5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Back to Home
+      </a>
+    </div>
+  </nav>
+
+  <div class="page-shell">
+
+    <div class="breadcrumb-bar">
+      <a href="index.html">Home</a>
+      <span class="breadcrumb-sep">›</span>
+      <span class="current">Step 2</span>
+    </div>
+
+    <!-- ── Tab strip ── -->
+    <div class="tab-strip-wrap">
+      <div class="tab-strip">
+        <a class="tab" href="step2.html">Purchase Orders</a>
+        <a class="tab" href="invoice_incoming.html">Incoming Invoices</a>
+        <a class="tab" href="po_remaining.html">Remaining PO Quantities</a>
+        <a class="tab active" href="palletization.html">Palletization</a>
+        <a class="tab" href="zone_placement.html">Zone Placement</a>
+      </div>
+    </div>
+
+    <div class="page-header">
+      <div class="page-title-row">
+        <h1 class="page-title">Step 2</h1>
+        <span class="page-title-tag">Palletization</span>
+      </div>
+      <p class="page-subtitle">Select an invoice and enter bags per pallet to calculate pallet counts and leftover bags</p>
+    </div>
+
+    <div class="page-content">
+
+      <!-- ── Invoice selector ── -->
+      <div class="selector-card au">
+        <div class="selector-row">
+
+          <div class="selector-field">
+            <label class="field-label" for="searchBox">Filter invoices</label>
+            <input
+              id="searchBox"
+              class="search-input"
+              type="text"
+              placeholder="Type invoice number or supplier name…"
+              oninput="filterOptions()"
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="selector-field">
+            <label class="field-label" for="invoiceSelect">Select invoice</label>
+            <div class="select-wrap">
+              <select id="invoiceSelect" onchange="onInvoiceSelected()">
+                <option value="">— loading invoices… —</option>
+              </select>
+              <svg class="select-arrow" width="14" height="14" viewBox="0 0 14 14" fill="none">
+                <path d="M3 5l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Invoice summary strip (shown after selection) -->
+        <div id="invSummary" style="display:none" class="inv-summary"></div>
+      </div>
+
+      <!-- ── Palletization table (shown after selection) ── -->
+      <div id="palletSection" style="display:none" class="au">
+        <div class="pallet-card">
+          <div class="pallet-card-head">
+            <span class="pallet-card-title">Pallet Plan</span>
+            <span class="pallet-card-hint">Enter bags per pallet for each good — calculations update live</span>
+            <div class="btn-action-group">
+              <button id="saveBtn" class="btn-save" onclick="savePallets()" disabled title="Enter bags per pallet to enable saving">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                  <path d="M2 2h9l3 3v9a1 1 0 01-1 1H2a1 1 0 01-1-1V3a1 1 0 011-1z" stroke="currentColor" stroke-width="1.4"/>
+                  <path d="M5 2v4h6V2M5 9h6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+                </svg>
+                Save Pallets
+              </button>
+              <button id="printBtn" class="btn-print" onclick="printLabels()" disabled title="Enter bags per pallet to enable printing">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                  <rect x="3" y="1" width="10" height="4" rx="1" stroke="currentColor" stroke-width="1.4"/>
+                  <rect x="3" y="10" width="10" height="5" rx="1" stroke="currentColor" stroke-width="1.4"/>
+                  <path d="M3 5v4a1 1 0 001 1h8a1 1 0 001-1V5" stroke="currentColor" stroke-width="1.4"/>
+                  <circle cx="12" cy="7.5" r="0.8" fill="currentColor"/>
+                </svg>
+                Print Labels
+              </button>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table id="palletTable">
+              <thead>
+                <tr>
+                  <th>Description of Goods</th>
+                  <th class="right">Total Qty</th>
+                  <th class="right">No. of Bags</th>
+                  <th class="right">Qty / Bag</th>
+                  <th class="center">Bags / Pallet</th>
+                  <th class="right">Full Pallets</th>
+                  <th class="right">Leftover Bags</th>
+                  <th class="right">Leftover Qty</th>
+                  <th class="right">Qty / Full Pallet</th>
+                  <th class="center">Saved</th>
+                </tr>
+              </thead>
+              <tbody id="palletBody"></tbody>
+            </table>
+          </div>
+          <div class="pallet-summary" id="palletSummary"></div>
+          <div id="saveResult" style="display:none" class="save-result"></div>
+        </div>
+      </div>
+
+      <!-- ── Loading spinner (inline, shown while fetching invoice detail) ── -->
+      <div id="loadingDetail" style="display:none" class="state-overlay">
+        <div class="spinner"></div> Loading invoice…
+      </div>
+
+      <!-- ── Placeholder (shown before any selection) ── -->
+      <div id="placeholder" class="placeholder-state">
+        <div class="placeholder-icon">📦</div>
+        <div class="placeholder-text">Select an invoice above to start palletization planning</div>
+      </div>
+
+      <!-- ── Error ── -->
+      <div id="errorBox" style="display:none" class="error-box"></div>
+
+      <!-- ── All Pallets in System ── -->
+      <div class="all-pallets-card au" style="animation-delay:0.1s">
+        <div class="all-pallets-head">
+          <span class="all-pallets-title">All Pallets in System</span>
+          <span class="all-pallets-count" id="allPalletsCount">—</span>
+          <div class="all-pallets-filters">
+            <input id="apSearch" class="filter-search" type="text" placeholder="Search pallet, product, invoice…" oninput="renderAllPalletsTable()"/>
+            <select id="apStatus" class="filter-select" onchange="renderAllPalletsTable()">
+              <option value="all">All statuses</option>
+              <option value="created">Not placed</option>
+              <option value="placed">Placed</option>
+            </select>
+            <select id="apZone" class="filter-select" onchange="renderAllPalletsTable()">
+              <option value="all">All zones</option>
+            </select>
+            <button class="btn-refresh" onclick="loadAllPallets()">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M10 6a4 4 0 11-1.07-2.72" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M10 2v2.5H7.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Refresh
+            </button>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <div id="allPalletsBody">
+            <div class="all-pallets-empty">
+              <div style="font-size:1.8rem;opacity:0.3">📦</div>
+              <div>Loading pallet records…</div>
+            </div>
+          </div>
+        </div>
+        <div class="all-pallets-footer" id="allPalletsFooter"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+  const API = 'http://localhost:8083';
+
+  // ── State ──────────────────────────────────────────────────────────────────
+
+  let _allInvoices = [];          // full list from /invoice-list
+  let _currentInv  = null;        // full invoice detail from /invoice/{id}
+  let _savedLines  = new Map();   // line_id (int) -> array of saved pallet rows
+
+  // ── Helpers ─────────────────────────────────────────────────────────────────
+
+  function esc(s) {
+    if (!s && s !== 0) return '';
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function fmt(n, decimals = 3) {
+    if (n === null || n === undefined || n === '') return null;
+    const v = parseFloat(n);
+    if (isNaN(v)) return null;
+    // strip unnecessary trailing zeros
+    return parseFloat(v.toFixed(decimals)).toLocaleString('en-IN', {
+      maximumFractionDigits: decimals,
+    });
+  }
+
+  function dash(v) {
+    const f = fmt(v);
+    return f !== null ? f : '<span class="cell-dash">—</span>';
+  }
+
+  /** Build a readable label for one invoice in the selector. */
+  function invoiceLabel(inv) {
+    const parts = [];
+    if (inv.supplier_invoice_number) parts.push(inv.supplier_invoice_number);
+    if (inv.supplier_name)           parts.push(inv.supplier_name);
+    if (inv.invoice_date)            parts.push(inv.invoice_date);
+    if (!parts.length) {
+      if (inv.source_file)           parts.push(inv.source_file);
+      else                           parts.push(`Invoice #${inv.id}`);
+    }
+    return parts.join(' · ');
+  }
+
+  function showEl(id)  { document.getElementById(id).style.display = '';     }
+  function hideEl(id)  { document.getElementById(id).style.display = 'none'; }
+
+  // ── Load invoice list on page load ────────────────────────────────────────
+
+  async function loadInvoiceList() {
+    try {
+      const res  = await fetch(`${API}/api/step2/invoice-list`);
+      const data = await res.json();
+
+      if (data.error) throw new Error(data.error);
+
+      _allInvoices = data;
+      populateSelect(_allInvoices);
+    } catch (err) {
+      document.getElementById('invoiceSelect').innerHTML =
+        `<option value="">— error loading invoices —</option>`;
+      showError('Could not load invoice list: ' + err.message);
+    }
+  }
+
+  function populateSelect(list) {
+    const sel = document.getElementById('invoiceSelect');
+    const prev = sel.value;
+
+    const options = list.map(inv =>
+      `<option value="${inv.id}">${esc(invoiceLabel(inv))}</option>`
+    ).join('');
+
+    sel.innerHTML = `<option value="">— select an invoice —</option>` + options;
+
+    // restore previous selection if still in list
+    if (prev && list.some(i => String(i.id) === prev)) {
+      sel.value = prev;
+    }
+  }
+
+  // ── Filter options as user types ──────────────────────────────────────────
+
+  function filterOptions() {
+    const q = document.getElementById('searchBox').value.trim().toLowerCase();
+    if (!q) {
+      populateSelect(_allInvoices);
+      return;
+    }
+    const filtered = _allInvoices.filter(inv => {
+      const label = invoiceLabel(inv).toLowerCase();
+      return q.split(' ').every(word => label.includes(word));
+    });
+    populateSelect(filtered);
+  }
+
+  // ── Invoice selected ───────────────────────────────────────────────────────
+
+  async function onInvoiceSelected() {
+    const invId = document.getElementById('invoiceSelect').value;
+
+    hideEl('palletSection');
+    hideEl('errorBox');
+    hideEl('invSummary');
+
+    if (!invId) {
+      showEl('placeholder');
+      return;
+    }
+
+    hideEl('placeholder');
+    showEl('loadingDetail');
+
+    try {
+      const res  = await fetch(`${API}/api/step2/invoice/${invId}`);
+      const data = await res.json();
+
+      if (data.error) throw new Error(data.error);
+
+      _currentInv = data;
+      renderInvoice(data);
+    } catch (err) {
+      showError('Could not load invoice: ' + err.message);
+    } finally {
+      hideEl('loadingDetail');
+    }
+  }
+
+  // ── Render invoice summary + pallet table ─────────────────────────────────
+
+  function renderInvoice(inv) {
+    // Summary strip
+    const totalAmt = inv.total_amount != null
+      ? '₹' + parseFloat(inv.total_amount).toLocaleString('en-IN', { maximumFractionDigits: 2 })
+      : '—';
+    const source = inv.source_file
+      ? `<div class="inv-summary-item">
+           <span class="inv-summary-label">Source File</span>
+           <span class="inv-summary-value">${esc(inv.source_file)}</span>
+         </div>`
+      : `<div class="inv-summary-item">
+           <span class="inv-summary-label">Entry Type</span>
+           <span class="inv-summary-value">Manual</span>
+         </div>`;
+
+    document.getElementById('invSummary').innerHTML = `
+      <div class="inv-summary-item">
+        <span class="inv-summary-label">Invoice #</span>
+        <span class="inv-summary-value">${esc(inv.supplier_invoice_number || '—')}</span>
+      </div>
+      <div class="inv-summary-item">
+        <span class="inv-summary-label">Supplier</span>
+        <span class="inv-summary-value">${esc(inv.supplier_name || '—')}</span>
+      </div>
+      <div class="inv-summary-item">
+        <span class="inv-summary-label">Invoice Date</span>
+        <span class="inv-summary-value">${esc(inv.invoice_date || '—')}</span>
+      </div>
+      <div class="inv-summary-item">
+        <span class="inv-summary-label">Total Amount</span>
+        <span class="inv-summary-value">${totalAmt}</span>
+      </div>
+      ${source}
+    `;
+    showEl('invSummary');
+
+    // Build table rows
+    const tbody = document.getElementById('palletBody');
+    if (!inv.lines || inv.lines.length === 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="10" style="text-align:center;color:var(--muted);padding:28px">
+            This invoice has no line items.
+          </td>
+        </tr>`;
+      document.getElementById('palletSummary').innerHTML = '';
+      showEl('palletSection');
+      return;
+    }
+
+    tbody.innerHTML = inv.lines.map((line, idx) => buildRow(line, idx)).join('');
+
+    // attach live calculation to all inputs
+    tbody.querySelectorAll('.bpp-input').forEach(inp => {
+      inp.addEventListener('input', () => recalcRow(inp));
+    });
+
+    recalcAll();
+
+    // Reset saved state and check API
+    _savedLines.clear();
+    document.getElementById('saveResult').style.display = 'none';
+    const saveBtn = document.getElementById('saveBtn');
+    if (saveBtn) { saveBtn.classList.remove('saved'); saveBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M2 2h9l3 3v9a1 1 0 01-1 1H2a1 1 0 01-1-1V3a1 1 0 011-1z" stroke="currentColor" stroke-width="1.4"/><path d="M5 2v4h6V2M5 9h6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg> Save Pallets'; }
+    checkSavedState(inv.id);
+
+    showEl('palletSection');
+  }
+
+  // ── Build one table row ────────────────────────────────────────────────────
+
+  function buildRow(line, idx) {
+    const desc      = esc(line.description_of_goods || '—');
+    const totalQty  = line.total_qty;
+    const uom       = esc(line.uom || '');
+    const noPacks   = line.no_of_packs;
+    const packUnit  = esc(line.pack_unit || '');
+
+    // qty per bag
+    const qtyPerBag = (noPacks != null && noPacks > 0 && totalQty != null)
+      ? totalQty / noPacks
+      : null;
+
+    const qtyCell = totalQty != null
+      ? `${fmt(totalQty, 3)}${uom ? ' <span class="cell-unit">' + uom + '</span>' : ''}`
+      : `<span class="cell-dash">—</span>`;
+
+    const bagsCell = noPacks != null
+      ? `${fmt(noPacks, 0)}${packUnit ? ' <span class="cell-unit">' + packUnit + '</span>' : ''}`
+      : `<span class="cell-dash">—</span>`;
+
+    const qpbCell = qtyPerBag != null
+      ? `${fmt(qtyPerBag, 4)}${uom ? ' <span class="cell-unit">' + uom + '</span>' : ''}`
+      : `<span class="cell-dash">—</span>`;
+
+    return `
+      <tr data-idx="${idx}"
+          data-line-id="${line.id != null ? line.id : ''}"
+          data-no-packs="${noPacks != null ? noPacks : ''}"
+          data-qty-per-bag="${qtyPerBag != null ? qtyPerBag : ''}">
+        <td><span class="cell-desc">${desc}</span></td>
+        <td class="cell-num">${qtyCell}</td>
+        <td class="cell-num">${bagsCell}</td>
+        <td class="cell-num" id="qpb-${idx}">${qpbCell}</td>
+        <td class="cell-center">
+          <input
+            class="bpp-input"
+            type="number"
+            min="1"
+            step="1"
+            placeholder="—"
+            data-idx="${idx}"
+            id="bpp-${idx}"
+          />
+        </td>
+        <td class="cell-result" id="fp-${idx}"><span class="cell-dash">—</span></td>
+        <td class="cell-result" id="lb-${idx}"><span class="cell-dash">—</span></td>
+        <td class="cell-result" id="lq-${idx}"><span class="cell-dash">—</span></td>
+        <td class="cell-result" id="qfp-${idx}"><span class="cell-dash">—</span></td>
+        <td class="cell-center" id="save-${idx}"><span class="unsaved-badge">—</span></td>
+      </tr>`;
+  }
+
+  // ── Recalculate one row ────────────────────────────────────────────────────
+
+  function recalcRow(inp) {
+    const idx       = parseInt(inp.dataset.idx, 10);
+    const row       = inp.closest('tr');
+    const noPacks   = parseFloat(row.dataset.noPacks);
+    const qtyPerBag = parseFloat(row.dataset.qtyPerBag);
+    const bpp       = parseFloat(inp.value);
+
+    const fpEl  = document.getElementById(`fp-${idx}`);
+    const lbEl  = document.getElementById(`lb-${idx}`);
+    const lqEl  = document.getElementById(`lq-${idx}`);
+    const qfpEl = document.getElementById(`qfp-${idx}`);
+
+    if (!isNaN(noPacks) && noPacks > 0 && !isNaN(bpp) && bpp > 0) {
+      const fullPallets   = Math.floor(noPacks / bpp);
+      const leftoverBags  = noPacks % bpp;
+      const leftoverQty   = !isNaN(qtyPerBag) ? leftoverBags * qtyPerBag : null;
+      const qtyPerPallet  = !isNaN(qtyPerBag) ? bpp * qtyPerBag : null;
+
+      const fpClass  = fullPallets  > 0 ? 'cell-result' : 'cell-result zero';
+      const lbClass  = leftoverBags > 0 ? 'cell-result leftover' : 'cell-result zero';
+      const lqClass  = (leftoverQty != null && leftoverQty > 0) ? 'cell-result leftover' : 'cell-result zero';
+
+      fpEl.className  = fpClass;
+      lbEl.className  = lbClass;
+      lqEl.className  = lqClass;
+      qfpEl.className = 'cell-result';
+
+      const uomSpan = `<span class="cell-unit" style="font-weight:400">${esc(_currentInv?.lines?.[idx]?.uom || '')}</span>`;
+
+      fpEl.innerHTML  = fullPallets.toLocaleString('en-IN');
+      lbEl.innerHTML  = leftoverBags.toLocaleString('en-IN');
+      lqEl.innerHTML  = leftoverQty  != null
+        ? `${fmt(leftoverQty, 3)} ${uomSpan}`
+        : `<span class="cell-dash">—</span>`;
+      qfpEl.innerHTML = qtyPerPallet != null
+        ? `${fmt(qtyPerPallet, 3)} ${uomSpan}`
+        : `<span class="cell-dash">—</span>`;
+    } else {
+      fpEl.className  = 'cell-result dash';
+      lbEl.className  = 'cell-result dash';
+      lqEl.className  = 'cell-result dash';
+      qfpEl.className = 'cell-result dash';
+      fpEl.innerHTML  = '<span class="cell-dash">—</span>';
+      lbEl.innerHTML  = '<span class="cell-dash">—</span>';
+      lqEl.innerHTML  = '<span class="cell-dash">—</span>';
+      qfpEl.innerHTML = '<span class="cell-dash">—</span>';
+    }
+
+    updateSummary();
+  }
+
+  // ── Recalculate all rows (e.g. after invoice loads) ───────────────────────
+
+  function recalcAll() {
+    document.querySelectorAll('.bpp-input').forEach(recalcRow);
+  }
+
+  // ── Update summary footer ──────────────────────────────────────────────────
+
+  function updateSummary() {
+    let totalFullPallets = 0;
+    let totalLeftoverBags = 0;
+    let hasAny = false;
+
+    document.querySelectorAll('.bpp-input').forEach(inp => {
+      const idx     = parseInt(inp.dataset.idx, 10);
+      const row     = inp.closest('tr');
+      const noPacks = parseFloat(row.dataset.noPacks);
+      const bpp     = parseFloat(inp.value);
+      if (!isNaN(noPacks) && noPacks > 0 && !isNaN(bpp) && bpp > 0) {
+        totalFullPallets  += Math.floor(noPacks / bpp);
+        totalLeftoverBags += noPacks % bpp;
+        hasAny = true;
+      }
+    });
+
+    const sumEl    = document.getElementById('palletSummary');
+    const printBtn = document.getElementById('printBtn');
+    const saveBtn  = document.getElementById('saveBtn');
+    if (!hasAny) {
+      sumEl.innerHTML = `<span style="font-size:0.82rem;color:var(--muted)">Enter bags per pallet above to see totals</span>`;
+      if (printBtn) printBtn.disabled = true;
+      if (saveBtn && !saveBtn.classList.contains('saved')) saveBtn.disabled = true;
+      return;
+    }
+
+    if (printBtn) printBtn.disabled = false;
+    if (saveBtn) saveBtn.disabled = false;
+
+    sumEl.innerHTML = `
+      <div class="ps-item">
+        <span class="ps-label">Total Full Pallets</span>
+        <span class="ps-value blue">${totalFullPallets.toLocaleString('en-IN')}</span>
+      </div>
+      <div class="ps-item">
+        <span class="ps-label">Total Leftover Bags</span>
+        <span class="ps-value ${totalLeftoverBags > 0 ? 'amber' : ''}">${totalLeftoverBags.toLocaleString('en-IN')}</span>
+      </div>
+    `;
+  }
+
+  // ── Print labels ──────────────────────────────────────────────────────────
+
+  /** Escape HTML in print-window strings (separate from the main esc() helper). */
+  function pe(s) {
+    if (!s && s !== 0) return '';
+    return String(s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function fmtPrint(n, dec) {
+    if (n === null || n === undefined || isNaN(n)) return '—';
+    return parseFloat(n.toFixed(dec)).toLocaleString('en-IN', { maximumFractionDigits: dec });
+  }
+
+  async function printLabels() {
+    if (!_currentInv) return;
+
+    const inv = _currentInv;
+    const now = new Date();
+
+    // Timestamp shown on each label
+    const ts = now.toLocaleString('en-IN', {
+      day: '2-digit', month: 'short', year: 'numeric',
+      hour: '2-digit', minute: '2-digit',
+    });
+
+    const labels = [];
+
+    // Try to use saved pallet records first
+    let usedSaved = false;
+    try {
+      const res = await fetch(`${API}/api/step2/pallets/saved?invoice_id=${inv.id}`);
+      if (res.ok) {
+        const savedData = await res.json();
+        if (!savedData.error && savedData.total_pallets > 0) {
+          // Build label list from saved rows, sorted by line then seq
+          const allPallets = [];
+          for (const pallets of Object.values(savedData.by_line || {})) {
+            allPallets.push(...pallets);
+          }
+          allPallets.sort((a, b) => {
+            if (a.line_id !== b.line_id) return a.line_id - b.line_id;
+            return a.pallet_seq - b.pallet_seq;
+          });
+          for (const p of allPallets) {
+            const line = inv.lines?.find(l => l.id === p.line_id) || {
+              description_of_goods: p.product_name,
+              uom: p.uom,
+              pack_unit: null,
+            };
+            labels.push({
+              pltId:       p.pallet_id,
+              inv,
+              line,
+              bags:        p.bags,
+              qtyPerBag:   p.qty_per_bag,
+              totalQty:    p.total_qty,
+              seq:         p.pallet_seq,
+              totalPallets: p.total_pallets,
+              isLeftover:  !!p.is_leftover,
+            });
+          }
+          usedSaved = true;
+        }
+      }
+    } catch (_) {}
+
+    if (!usedSaved) {
+      // Fallback: generate from BPP inputs (pallets not yet saved)
+      const dateStr = [
+        now.getFullYear(),
+        String(now.getMonth() + 1).padStart(2, '0'),
+        String(now.getDate()).padStart(2, '0'),
+      ].join('');
+
+      document.querySelectorAll('.bpp-input').forEach(inp => {
+        const idx       = parseInt(inp.dataset.idx, 10);
+        const row       = inp.closest('tr');
+        const noPacks   = parseFloat(row.dataset.noPacks);
+        const qtyPerBag = parseFloat(row.dataset.qtyPerBag);
+        const bpp       = parseFloat(inp.value);
+        const line      = inv.lines?.[idx];
+
+        if (!line) return;
+        if (isNaN(noPacks) || noPacks <= 0 || isNaN(bpp) || bpp <= 0) return;
+
+        const lineId       = line.id != null ? line.id : (idx + 1);
+        const fullPallets  = Math.floor(noPacks / bpp);
+        const leftoverBags = noPacks % bpp;
+        const totalPallets = fullPallets + (leftoverBags > 0 ? 1 : 0);
+
+        for (let p = 1; p <= fullPallets; p++) {
+          labels.push({
+            pltId:       `PLT-${dateStr}-${inv.id}-${lineId}-${String(p).padStart(3,'0')}`,
+            inv, line,
+            bags:        bpp,
+            qtyPerBag:   !isNaN(qtyPerBag) ? qtyPerBag : null,
+            totalQty:    !isNaN(qtyPerBag)  ? bpp * qtyPerBag : null,
+            seq:         p,
+            totalPallets,
+            isLeftover:  false,
+          });
+        }
+
+        if (leftoverBags > 0) {
+          const p = fullPallets + 1;
+          labels.push({
+            pltId:       `PLT-${dateStr}-${inv.id}-${lineId}-${String(p).padStart(3,'0')}L`,
+            inv, line,
+            bags:        leftoverBags,
+            qtyPerBag:   !isNaN(qtyPerBag) ? qtyPerBag : null,
+            totalQty:    !isNaN(qtyPerBag)  ? leftoverBags * qtyPerBag : null,
+            seq:         p,
+            totalPallets,
+            isLeftover:  true,
+          });
+        }
+      });
+    }
+
+    if (!labels.length) {
+      alert('No pallets to print.\nPlease enter bags per pallet for at least one line item.');
+      return;
+    }
+
+    const win = window.open('', '_blank', 'width=1000,height=760');
+    if (!win) {
+      alert('Pop-up blocked — please allow pop-ups for this page and try again.');
+      return;
+    }
+
+    win.document.write(buildPrintPage(labels, inv, ts));
+    win.document.close();
+    win.focus();
+    // Short delay so the browser renders fonts before print dialog opens
+    setTimeout(() => win.print(), 350);
+  }
+
+  function buildPrintPage(labels, inv, timestamp) {
+    const labelsHtml = labels.map(lbl => {
+      const border      = lbl.isLeftover ? '2px dashed #d97706'  : '2px solid #1a65f0';
+      const headerBg    = lbl.isLeftover ? '#fff7ed'             : '#eff6ff';
+      const badgeBg     = lbl.isLeftover ? '#fef3c7'             : '#dbeafe';
+      const badgeColor  = lbl.isLeftover ? '#92400e'             : '#1e3a8a';
+      const badgeText   = lbl.isLeftover ? 'LEFTOVER PALLET'     : 'FULL PALLET';
+      const uom         = pe(lbl.line.uom      || '');
+      const packUnit    = pe(lbl.line.pack_unit || '');
+
+      const bagsStr    = fmtPrint(lbl.bags, 0)      + (packUnit ? ' ' + packUnit : '');
+      const totalStr   = lbl.totalQty !== null
+        ? fmtPrint(lbl.totalQty, 3) + (uom ? ' ' + uom : '')
+        : '—';
+      const qpbStr     = lbl.qtyPerBag !== null
+        ? fmtPrint(lbl.qtyPerBag, 4) + (uom ? ' ' + uom : '')
+        : '—';
+
+      return `
+      <div class="lc" style="border:${border}">
+        <div class="lh" style="background:${headerBg};border-bottom:${border}">
+          <span class="plt-id">${pe(lbl.pltId)}</span>
+          <span class="seq-lbl">Pallet ${lbl.seq} of ${lbl.totalPallets}</span>
+          <span class="badge" style="background:${badgeBg};color:${badgeColor}">${badgeText}</span>
+        </div>
+        <div class="product">${pe(lbl.line.description_of_goods || '—')}</div>
+        <div class="grid4">
+          <div class="field"><div class="fkey">Invoice #</div><div class="fval">${pe(lbl.inv.supplier_invoice_number || '—')}</div></div>
+          <div class="field"><div class="fkey">Supplier</div><div class="fval">${pe(lbl.inv.supplier_name || '—')}</div></div>
+          <div class="field"><div class="fkey">Invoice Date</div><div class="fval">${pe(lbl.inv.invoice_date || '—')}</div></div>
+          <div class="field"><div class="fkey">PO Number</div><div class="fval">${pe(lbl.inv.our_po_number || '—')}</div></div>
+          <div class="field hi"><div class="fkey">Bags in Pallet</div><div class="fval big">${bagsStr}</div></div>
+          <div class="field hi"><div class="fkey">Total Qty in Pallet</div><div class="fval big">${totalStr}</div></div>
+          <div class="field"><div class="fkey">Qty per Bag</div><div class="fval">${qpbStr}</div></div>
+        </div>
+        <div class="lf">Printed: ${pe(timestamp)} &nbsp;·&nbsp; Satyam Polyplast ERP</div>
+      </div>`;
+    }).join('');
+
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <title>Pallet Labels — ${pe(inv.supplier_invoice_number || 'Invoice #' + inv.id)}</title>
+  <style>
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:'Segoe UI',Arial,sans-serif;background:#f4f6fa;padding:24px;color:#1e293b}
+    h1{font-size:1.1rem;font-weight:700;margin-bottom:4px;color:#0f172a}
+    .meta{font-size:0.78rem;color:#64748b;margin-bottom:18px}
+    .bar{display:flex;gap:10px;margin-bottom:24px}
+    .bar button{padding:9px 20px;border:none;border-radius:7px;font-size:0.88rem;font-weight:600;cursor:pointer}
+    .bar .bp{background:#1a65f0;color:#fff}
+    .bar .bp:hover{background:#1450cc}
+    .bar .bc{background:#f1f5f9;color:#334155;border:1px solid #cbd5e1}
+    .labels{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+    .lc{background:#fff;border-radius:10px;overflow:hidden;page-break-inside:avoid;break-inside:avoid}
+    .lh{padding:11px 16px 9px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .plt-id{font-family:'Courier New',monospace;font-size:0.82rem;font-weight:700;letter-spacing:0.04em;flex:1;color:#0f172a}
+    .seq-lbl{font-size:0.73rem;font-weight:600;color:#475569;white-space:nowrap}
+    .badge{font-size:0.6rem;font-weight:700;letter-spacing:0.08em;padding:2px 8px;border-radius:4px;text-transform:uppercase;white-space:nowrap}
+    .product{padding:9px 16px 8px;font-size:0.97rem;font-weight:700;color:#0f172a;border-top:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0}
+    .grid4{display:grid;grid-template-columns:1fr 1fr;gap:0;padding:8px 14px 10px}
+    .field{padding:5px 4px}
+    .hi{background:#f0f9ff;border-radius:6px;margin:2px 0}
+    .fkey{font-size:0.6rem;font-weight:700;letter-spacing:0.07em;text-transform:uppercase;color:#64748b;margin-bottom:2px}
+    .fval{font-size:0.82rem;font-weight:600;color:#0f172a}
+    .fval.big{font-size:1.05rem;font-weight:800;color:#1a65f0}
+    .lf{padding:7px 16px;font-size:0.62rem;color:#94a3b8;background:#f8fafc;border-top:1px solid #e2e8f0}
+    @media print{
+      body{background:#fff;padding:0}
+      .no-print{display:none!important}
+      .lc{border-radius:0}
+      @page{margin:10mm}
+    }
+  </style>
+</head>
+<body>
+  <div class="no-print">
+    <h1>Pallet Labels — ${pe(inv.supplier_invoice_number || 'Invoice #' + inv.id)}</h1>
+    <p class="meta">${labels.length} label${labels.length !== 1 ? 's' : ''}&nbsp;·&nbsp;${pe(inv.supplier_name || '')}&nbsp;·&nbsp;${pe(timestamp)}</p>
+    <div class="bar">
+      <button class="bp" onclick="window.print()">🖨&nbsp; Print</button>
+      <button class="bc" onclick="window.close()">Close</button>
+    </div>
+  </div>
+  <div class="labels">${labelsHtml}</div>
+</body>
+</html>`;
+  }
+
+  // ── Save pallets ──────────────────────────────────────────────────────────
+
+  async function savePallets() {
+    if (!_currentInv) return;
+    const inv = _currentInv;
+
+    // Collect lines with valid BPP entries
+    const lines = [];
+    document.querySelectorAll('.bpp-input').forEach(inp => {
+      const idx       = parseInt(inp.dataset.idx, 10);
+      const row       = inp.closest('tr');
+      const noPacks   = parseFloat(row.dataset.noPacks);
+      const qtyPerBag = parseFloat(row.dataset.qtyPerBag);
+      const bpp       = parseFloat(inp.value);
+      const line      = inv.lines?.[idx];
+
+      if (!line || isNaN(bpp) || bpp <= 0 || isNaN(noPacks) || noPacks <= 0) return;
+
+      lines.push({
+        line_id:         line.id,
+        product_name:    line.description_of_goods,
+        bags_per_pallet: bpp,
+        no_of_packs:     noPacks,
+        total_qty:       line.total_qty != null ? line.total_qty : null,
+        uom:             line.uom || null,
+        grade:           line.grade || null,
+      });
+    });
+
+    if (!lines.length) return;
+
+    const saveBtn  = document.getElementById('saveBtn');
+    const origHtml = saveBtn.innerHTML;
+    saveBtn.disabled = true;
+    saveBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.4" stroke-dasharray="28" stroke-dashoffset="10"><animateTransform attributeName="transform" type="rotate" from="0 8 8" to="360 8 8" dur="0.7s" repeatCount="indefinite"/></circle></svg> Saving…';
+
+    try {
+      const res = await fetch(`${API}/api/step2/pallets/save`, {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({
+          invoice_id:     inv.id,
+          invoice_number: inv.supplier_invoice_number,
+          po_number:      inv.our_po_number,
+          lines,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+
+      const replaced = (data.summary || []).filter(s => s.replaced).length;
+      const msg = replaced > 0
+        ? `✓ Saved ${data.pallets_saved} pallet records (${replaced} line${replaced !== 1 ? 's' : ''} replaced)`
+        : `✓ Saved ${data.pallets_saved} pallet records across ${data.lines_processed} line${data.lines_processed !== 1 ? 's' : ''}`;
+
+      showSaveResult(msg, 'success');
+      saveBtn.classList.add('saved');
+      saveBtn.innerHTML = '✓ Saved';
+      saveBtn.disabled = false;
+
+      await checkSavedState(inv.id);
+      loadAllPallets();   // refresh the All Pallets table
+    } catch (err) {
+      showSaveResult('Error saving pallets: ' + err.message, 'error');
+      saveBtn.disabled = false;
+      saveBtn.classList.remove('saved');
+      saveBtn.innerHTML = origHtml;
+    }
+  }
+
+  // ── Check and refresh saved state ─────────────────────────────────────────
+
+  async function checkSavedState(invId) {
+    try {
+      const res = await fetch(`${API}/api/step2/pallets/saved?invoice_id=${invId}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.error) return;
+
+      _savedLines.clear();
+      for (const [lineId, pallets] of Object.entries(data.by_line || {})) {
+        _savedLines.set(parseInt(lineId, 10), pallets);
+      }
+
+      // Update status cells for each row
+      if (_currentInv?.id === invId && _currentInv?.lines) {
+        _currentInv.lines.forEach((line, idx) => {
+          const cell = document.getElementById(`save-${idx}`);
+          if (!cell) return;
+          const pallets = _savedLines.get(line.id);
+          if (pallets && pallets.length > 0) {
+            const allPlaced = pallets.every(p => p.pallet_status === 'placed');
+            cell.innerHTML = allPlaced
+              ? `<span class="saved-badge">✓ Placed</span>`
+              : `<span class="saved-badge">✓ ${pallets.length} saved</span>`;
+          } else {
+            cell.innerHTML = `<span class="unsaved-badge">not saved</span>`;
+          }
+        });
+      }
+    } catch (_) {}
+  }
+
+  // ── Save result banner ────────────────────────────────────────────────────
+
+  function showSaveResult(msg, type) {
+    const el = document.getElementById('saveResult');
+    el.className = 'save-result ' + type;
+    el.innerHTML = msg;
+    el.style.display = '';
+    if (type === 'success') {
+      setTimeout(() => { el.style.display = 'none'; }, 8000);
+    }
+  }
+
+  // ── Error display ──────────────────────────────────────────────────────────
+
+  function showError(msg) {
+    const el = document.getElementById('errorBox');
+    el.textContent = msg;
+    showEl('errorBox');
+  }
+
+  // ── All Pallets in System ─────────────────────────────────────────────────
+
+  let _allPallets = [];   // full unfiltered list from API
+  let _apOpenGroups = new Set(); // keys of expanded accordion groups
+
+  async function loadAllPallets() {
+    const bodyEl  = document.getElementById('allPalletsBody');
+    const countEl = document.getElementById('allPalletsCount');
+    bodyEl.innerHTML = '<div class="all-pallets-empty"><div class="spinner"></div><div>Loading…</div></div>';
+    try {
+      const res  = await fetch(`${API}/api/step2/pallets/all`);
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+      _allPallets = Array.isArray(data) ? data : [];
+      populateZoneFilter();
+      renderAllPalletsTable();
+    } catch (err) {
+      bodyEl.innerHTML = `<div class="all-pallets-empty" style="color:#b91c1c">Failed to load: ${esc(err.message)}</div>`;
+      countEl.textContent = 'error';
+    }
+  }
+
+  function populateZoneFilter() {
+    const sel   = document.getElementById('apZone');
+    const zones = [...new Set(_allPallets.map(p => p.confirmed_zone).filter(Boolean))].sort();
+    const prev  = sel.value;
+    sel.innerHTML = '<option value="all">All zones</option>'
+      + zones.map(z => `<option value="${esc(z)}">Zone ${esc(z)}</option>`).join('');
+    if (zones.includes(prev)) sel.value = prev;
+  }
+
+  function renderAllPalletsTable() {
+    const q       = (document.getElementById('apSearch')?.value || '').trim().toLowerCase();
+    const status  = document.getElementById('apStatus')?.value  || 'all';
+    const zone    = document.getElementById('apZone')?.value    || 'all';
+
+    let filtered = _allPallets;
+    if (status !== 'all') filtered = filtered.filter(p => p.pallet_status === status);
+    if (zone   !== 'all') filtered = filtered.filter(p => p.confirmed_zone === zone);
+    if (q) {
+      filtered = filtered.filter(p =>
+        [p.pallet_id, p.product_name, p.invoice_number, p.po_number, p.confirmed_zone]
+          .some(v => v && String(v).toLowerCase().includes(q))
+      );
+    }
+
+    const countEl  = document.getElementById('allPalletsCount');
+    const footerEl = document.getElementById('allPalletsFooter');
+    const bodyEl   = document.getElementById('allPalletsBody');
+
+    countEl.textContent = `${filtered.length} pallet${filtered.length !== 1 ? 's' : ''}`;
+
+    if (filtered.length === 0) {
+      bodyEl.innerHTML = `<div class="all-pallets-empty"><div style="font-size:1.8rem;opacity:0.3">📦</div><div>${_allPallets.length === 0 ? 'No pallet records yet. Save pallets on this page to get started.' : 'No pallets match your filters.'}</div></div>`;
+      footerEl.innerHTML = '';
+      return;
+    }
+
+    const placed   = filtered.filter(p => p.pallet_status === 'placed').length;
+    const unplaced = filtered.length - placed;
+    const allZones = [...new Set(filtered.map(p => p.confirmed_zone).filter(Boolean))];
+    footerEl.innerHTML = `<span><strong>${placed}</strong> placed</span><span><strong>${unplaced}</strong> not placed</span><span><strong>${allZones.length}</strong> zone${allZones.length !== 1 ? 's' : ''}</span>`;
+
+    // Group by product + invoice
+    const groupMap = new Map();
+    filtered.forEach(p => {
+      const gk = (p.product_name || '—') + '||' + (p.invoice_number || '—');
+      if (!groupMap.has(gk)) {
+        groupMap.set(gk, { key: gk, product_name: p.product_name, invoice_number: p.invoice_number, po_number: p.po_number, uom: p.uom, pallets: [] });
+      }
+      groupMap.get(gk).pallets.push(p);
+    });
+
+    let tbody = '';
+    for (const grp of groupMap.values()) {
+      const isOpen    = _apOpenGroups.has(grp.key);
+      const keyEsc    = esc(grp.key);
+      const totalBags = grp.pallets.reduce((a, p) => a + (p.bags || 0), 0);
+      const totalQty  = grp.pallets.reduce((a, p) => a + (parseFloat(p.total_qty) || 0), 0);
+      const grpZones  = [...new Set(grp.pallets.map(p => p.confirmed_zone).filter(Boolean))];
+      const grpPlaced = grp.pallets.filter(p => p.pallet_status === 'placed').length;
+
+      const zonesHtml  = grpZones.length > 0
+        ? grpZones.map(z => `<span class="zone-chip">Zone ${esc(z)}</span>`).join(' ')
+        : `<span class="zone-chip unassigned">—</span>`;
+      const statusHtml = grpPlaced > 0
+        ? `<span class="status-badge status-placed">✓ ${grpPlaced}/${grp.pallets.length} placed</span>`
+        : `<span class="status-badge status-created">${grp.pallets.length} not placed</span>`;
+
+      tbody += `<tr class="ap-group-row${isOpen ? ' open' : ''}" data-gkey="${keyEsc}" onclick="toggleApGroup(this)">
+        <td><span class="ap-chevron">▶</span><span class="ap-group-count">${grp.pallets.length} plt</span></td>
+        <td class="ap-group-name">${esc(grp.product_name || '—')}</td>
+        <td>${esc(grp.invoice_number || '—')}</td>
+        <td>${esc(grp.po_number || '—')}</td>
+        <td style="text-align:right;font-variant-numeric:tabular-nums">${totalBags.toLocaleString('en-IN', {maximumFractionDigits:1})}</td>
+        <td style="text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap">${totalQty.toLocaleString('en-IN', {maximumFractionDigits:2})}${grp.uom ? ' ' + esc(grp.uom) : ''}</td>
+        <td>${zonesHtml}</td>
+        <td>${statusHtml}</td>
+        <td></td>
+        <td></td>
+      </tr>`;
+
+      grp.pallets.forEach(p => {
+        const isPlaced    = p.pallet_status === 'placed';
+        const statusBadge = isPlaced
+          ? `<span class="status-badge status-placed">✓ Placed</span>`
+          : `<span class="status-badge status-created">Not placed</span>`;
+        const zoneChip    = p.confirmed_zone
+          ? `<span class="zone-chip">Zone ${esc(p.confirmed_zone)}</span>`
+          : `<span class="zone-chip unassigned">—</span>`;
+        const qty         = p.total_qty != null
+          ? parseFloat(p.total_qty).toLocaleString('en-IN', { maximumFractionDigits: 3 }) + (p.uom ? ' ' + p.uom : '')
+          : '—';
+        const loTag       = p.is_leftover ? ' <span class="saved-badge" style="background:rgba(217,119,6,0.1);color:#92400e">leftover</span>' : '';
+        const created     = p.created_at ? p.created_at.slice(0, 10) : '—';
+
+        tbody += `<tr class="ap-detail-row" style="display:${isOpen ? '' : 'none'}" id="ap-row-${esc(p.pallet_id)}">
+          <td><span style="font-family:var(--font2);font-size:0.75rem;font-weight:600;color:var(--steel);white-space:nowrap">${esc(p.pallet_id)}</span>${loTag}</td>
+          <td style="max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(p.product_name || '')}">${esc(p.product_name || '—')}</td>
+          <td style="white-space:nowrap">${esc(p.invoice_number || '—')}</td>
+          <td>${esc(p.po_number || '—')}</td>
+          <td style="text-align:right;font-variant-numeric:tabular-nums">${p.bags != null ? p.bags.toLocaleString('en-IN', {maximumFractionDigits:1}) : '—'}</td>
+          <td style="text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap">${qty}</td>
+          <td>${zoneChip}</td>
+          <td>${statusBadge}</td>
+          <td style="color:var(--muted);font-size:0.75rem;white-space:nowrap">${created}</td>
+          <td><div id="ap-act-${esc(p.pallet_id)}">
+            <button class="btn-plt-del-sm" onclick="apDeleteRow('${esc(p.pallet_id)}')">Delete</button>
+          </div></td>
+        </tr>`;
+      });
+    }
+
+    bodyEl.innerHTML = `
+      <table class="all-plt-table">
+        <thead>
+          <tr>
+            <th>Pallets</th><th>Product</th><th>Invoice #</th><th>PO #</th>
+            <th style="text-align:right">Bags</th><th style="text-align:right">Total Qty</th>
+            <th>Zone</th><th>Status</th><th>Created</th><th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>${tbody}</tbody>
+      </table>`;
+  }
+
+  function toggleApGroup(el) {
+    const key    = el.getAttribute('data-gkey');
+    const isOpen = el.classList.toggle('open');
+    let sib = el.nextElementSibling;
+    while (sib && sib.classList.contains('ap-detail-row')) {
+      sib.style.display = isOpen ? '' : 'none';
+      sib = sib.nextElementSibling;
+    }
+    if (isOpen) _apOpenGroups.add(key);
+    else _apOpenGroups.delete(key);
+  }
+
+  function apDeleteRow(palletId) {
+    const actEl = document.getElementById('ap-act-' + palletId);
+    if (!actEl) return;
+    actEl.innerHTML = `
+      <span style="font-size:0.72rem;color:#b91c1c;font-weight:600;white-space:nowrap">Delete?</span>
+      <button class="btn-plt-del-sm" style="margin-left:4px" onclick="apConfirmDelete('${esc(palletId)}')">Yes</button>
+      <button class="btn-plt-del-sm" style="background:var(--bg3);color:var(--steel);border-color:var(--border-md);margin-left:2px" onclick="renderAllPalletsTable()">No</button>`;
+  }
+
+  async function apConfirmDelete(palletId) {
+    const actEl = document.getElementById('ap-act-' + palletId);
+    if (actEl) actEl.innerHTML = '<span style="font-size:0.72rem;color:var(--muted)">Deleting…</span>';
+    try {
+      const res  = await fetch(`${API}/api/step2/pallets/delete`, {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ pallet_id: palletId }),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Delete failed');
+      // Remove from local list and re-render
+      _allPallets = _allPallets.filter(p => p.pallet_id !== palletId);
+      renderAllPalletsTable();
+      // If this belongs to the currently loaded invoice, refresh its saved state
+      if (_currentInv) checkSavedState(_currentInv.id);
+    } catch (err) {
+      alert('Error deleting pallet: ' + err.message);
+      renderAllPalletsTable();
+    }
+  }
+
+  // ── Init ──────────────────────────────────────────────────────────────────
+
+  loadInvoiceList();
+  loadAllPallets();
+  </script>
+
+</body>
+</html>
