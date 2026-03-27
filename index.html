@@ -220,34 +220,35 @@
       background: var(--card-bg);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 32px 28px;
+      padding: 36px 28px 32px;
       position: relative; overflow: hidden;
-      transition: all 0.3s;
+      transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
       cursor: default;
       box-shadow: var(--shadow-sm);
-      display: block; text-decoration: none; color: inherit;
+      display: flex; flex-direction: column; align-items: flex-start;
+      text-decoration: none; color: inherit;
     }
     .feature-card::before {
       content: '';
       position: absolute; inset: 0;
       background: linear-gradient(135deg, rgba(26,101,240,0.03) 0%, transparent 60%);
-      opacity: 0; transition: opacity 0.3s;
+      opacity: 0; transition: opacity 0.22s;
     }
     .feature-card:hover {
-      border-color: rgba(26,101,240,0.28);
-      transform: translateY(-4px);
-      box-shadow: var(--shadow-md), 0 0 0 1px rgba(26,101,240,0.08);
+      border-color: rgba(26,101,240,0.26);
+      transform: translateY(-3px);
+      box-shadow: var(--shadow-md), 0 0 0 1px rgba(26,101,240,0.07);
     }
     .feature-card:hover::before { opacity: 1; }
     .feature-card.clickable { cursor: pointer; }
     .feature-card.clickable:hover {
-      border-color: rgba(26,101,240,0.40);
-      box-shadow: var(--shadow-lg), 0 0 0 1px rgba(26,101,240,0.10);
+      border-color: rgba(26,101,240,0.36);
+      box-shadow: var(--shadow-lg), 0 0 0 1px rgba(26,101,240,0.09);
     }
     .feature-icon {
       width: 48px; height: 48px; border-radius: 12px;
       display: flex; align-items: center; justify-content: center;
-      margin-bottom: 20px; font-size: 1.4rem; position: relative;
+      margin-bottom: 18px; font-size: 1.4rem; position: relative; flex-shrink: 0;
     }
     .feature-icon-inner {
       position: absolute; inset: 0; border-radius: 12px; opacity: 0.9;
@@ -256,26 +257,19 @@
     .icon-cyan .feature-icon-inner  { background: rgba(8,145,178,0.10);  border: 1px solid rgba(8,145,178,0.16); }
     .icon-orange .feature-icon-inner{ background: rgba(201,109,30,0.10); border: 1px solid rgba(201,109,30,0.16); }
     .feature-title {
-      font-family: var(--font2); font-size: 1.05rem; font-weight: 600;
-      color: var(--text); margin-bottom: 10px;
+      font-family: var(--font2); font-size: 1rem; font-weight: 600;
+      color: var(--text); line-height: 1.3; margin: 0;
     }
-    .feature-desc { font-size: 0.875rem; color: var(--steel); line-height: 1.65; }
-    .feature-tag-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
-    .feature-tag {
-      font-size: 0.72rem; font-weight: 500; padding: 3px 10px; border-radius: 100px;
-      background: rgba(14,23,38,0.05); border: 1px solid rgba(14,23,38,0.09);
-      color: var(--muted);
-    }
-    .card-open-hint {
-      display: inline-flex; align-items: center; gap: 6px;
-      margin-top: 18px; font-size: 0.75rem; font-weight: 600;
-      color: var(--blue); letter-spacing: 0.04em;
+    .card-arrow {
+      margin-top: 20px;
+      width: 28px; height: 28px; border-radius: 7px;
+      background: var(--blue-lt); border: 1px solid rgba(26,101,240,0.16);
+      display: flex; align-items: center; justify-content: center;
+      color: var(--blue);
       opacity: 0; transform: translateX(-4px);
-      transition: opacity 0.25s, transform 0.25s;
+      transition: opacity 0.22s, transform 0.22s;
     }
-    .feature-card.clickable:hover .card-open-hint { opacity: 1; transform: translateX(0); }
-    .card-open-hint svg { transition: transform 0.2s; }
-    .feature-card.clickable:hover .card-open-hint svg { transform: translateX(3px); }
+    .feature-card.clickable:hover .card-arrow { opacity: 1; transform: translateX(0); }
 
     /* ─── Footer ─────────────────────────────────────────────────── */
     .footer-minimal {
@@ -335,7 +329,7 @@
     <ul class="nav-links">
       <li><a href="#modules">Modules</a></li>
       <li><a href="ims-grade-wise.html">Inventory</a></li>
-      <li><a href="step2.html">Step 2</a></li>
+      <li><a href="step2.html">Inbound Ops</a></li>
       <li><a href="exports.html">Exports</a></li>
     </ul>
     <div class="nav-cta">
@@ -385,50 +379,28 @@
 
       <div class="modules-grid">
 
-        <!-- Inventory Management -->
+        <!-- Inventory Management (Legacy) -->
         <a class="feature-card clickable reveal" href="ims-grade-wise.html">
           <div class="feature-icon icon-blue">
             <div class="feature-icon-inner"></div>
             📦
           </div>
-          <div class="feature-title">Inventory Management</div>
-          <div class="feature-desc">
-            Real-time stock tracking across warehouses and production lines.
-            Automated reorder alerts, batch tracking, and expiry management
-            built for high-volume polymer operations.
-          </div>
-          <div class="feature-tag-list">
-            <span class="feature-tag">Stock Ledger</span>
-            <span class="feature-tag">Batch Tracing</span>
-            <span class="feature-tag">Alerts</span>
-          </div>
-          <div class="card-open-hint">
-            Open Module
+          <div class="feature-title">Inventory Management (Legacy)</div>
+          <div class="card-arrow">
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
               <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
           </div>
         </a>
 
-        <!-- Step 2 -->
+        <!-- Receiving and Processing -->
         <a class="feature-card clickable reveal reveal-delay-1" href="step2.html">
           <div class="feature-icon icon-cyan">
             <div class="feature-icon-inner"></div>
             📄
           </div>
-          <div class="feature-title">Step 2</div>
-          <div class="feature-desc">
-            Parse and preview purchase orders extracted from PO-1.pdf and
-            PO-2.pdf. Validate supplier, voucher, dates, and line-item
-            extraction accuracy before committing to the database.
-          </div>
-          <div class="feature-tag-list">
-            <span class="feature-tag">PO Parsing</span>
-            <span class="feature-tag">Extraction Preview</span>
-            <span class="feature-tag">Line Items</span>
-          </div>
-          <div class="card-open-hint">
-            Open Module
+          <div class="feature-title">Receiving and Processing</div>
+          <div class="card-arrow">
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
               <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
@@ -442,16 +414,6 @@
             🛒
           </div>
           <div class="feature-title">Procurement</div>
-          <div class="feature-desc">
-            Manage purchase requisitions, vendor quotes, and PO workflows
-            with full approval chains. Compare supplier pricing and maintain
-            vendor scorecards automatically.
-          </div>
-          <div class="feature-tag-list">
-            <span class="feature-tag">PO Management</span>
-            <span class="feature-tag">Vendor Scorecard</span>
-            <span class="feature-tag">Approvals</span>
-          </div>
         </div>
 
         <!-- Invoicing -->
@@ -461,16 +423,6 @@
             🧾
           </div>
           <div class="feature-title">Invoicing</div>
-          <div class="feature-desc">
-            End-to-end order management from enquiry to dispatch. Generate
-            GST-compliant invoices, track receivables, and maintain customer
-            pricing tiers — all from one screen.
-          </div>
-          <div class="feature-tag-list">
-            <span class="feature-tag">GST Invoicing</span>
-            <span class="feature-tag">Order Tracking</span>
-            <span class="feature-tag">Receivables</span>
-          </div>
         </div>
 
         <!-- Sales (Export) -->
@@ -480,18 +432,7 @@
             🌐
           </div>
           <div class="feature-title">Sales (Export)</div>
-          <div class="feature-desc">
-            Manage international export orders end-to-end — from PI and PO
-            through dispatch, shipping, and payment settlement. Track BL numbers,
-            container details, ETD/ETA, and forex receipts in one register.
-          </div>
-          <div class="feature-tag-list">
-            <span class="feature-tag">Export Register</span>
-            <span class="feature-tag">Dispatch Tracking</span>
-            <span class="feature-tag">Payment Status</span>
-          </div>
-          <div class="card-open-hint">
-            Open Module
+          <div class="card-arrow">
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
               <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
@@ -505,16 +446,6 @@
             📊
           </div>
           <div class="feature-title">Analytics Dashboard</div>
-          <div class="feature-desc">
-            Executive-level visibility into production, sales, and cost data.
-            Pre-built KPI dashboards, exportable reports, and trend analysis
-            that turns factory data into decisions.
-          </div>
-          <div class="feature-tag-list">
-            <span class="feature-tag">KPI Dashboards</span>
-            <span class="feature-tag">Cost Analysis</span>
-            <span class="feature-tag">Trend Reports</span>
-          </div>
         </div>
 
       </div>
@@ -527,7 +458,7 @@
       <span>© 2026 Satyam PlastFab Limited. All rights reserved.</span>
       <nav class="footer-links-row">
         <a href="ims-grade-wise.html">Inventory</a>
-        <a href="step2.html">Step 2</a>
+        <a href="step2.html">Inbound Ops</a>
         <a href="exports.html">Exports</a>
       </nav>
     </div>

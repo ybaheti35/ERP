@@ -127,6 +127,69 @@
     .au-2 { animation-delay: 0.14s; }
     .au-3 { animation-delay: 0.21s; }
     .au-4 { animation-delay: 0.28s; }
+
+    /* ── Drilldown row hint ── */
+    tbody tr.drillable { cursor: pointer; }
+    tbody tr.drillable:active { background: var(--blue-lt); }
+
+    /* ── History Modal ── */
+    .hist-overlay {
+      display: none; position: fixed; inset: 0; z-index: 900;
+      background: rgba(14,23,38,0.45); backdrop-filter: blur(3px);
+      align-items: center; justify-content: center; padding: 24px;
+    }
+    .hist-overlay.open { display: flex; }
+    .hist-panel {
+      background: var(--card-bg); border-radius: 18px;
+      box-shadow: var(--shadow-lg); border: 1px solid var(--border);
+      width: 100%; max-width: 820px; max-height: 82vh;
+      display: flex; flex-direction: column; overflow: hidden;
+      animation: fade-up 0.22s ease both;
+    }
+    .hist-header {
+      padding: 20px 24px 16px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+    }
+    .hist-title { font-family: var(--font2); font-size: 1rem; font-weight: 700; color: var(--text); }
+    .hist-subtitle { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+    .hist-close {
+      width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--bg); cursor: pointer; display: flex; align-items: center;
+      justify-content: center; color: var(--muted); flex-shrink: 0;
+      font-size: 1rem; line-height: 1; transition: background 0.15s, color 0.15s;
+    }
+    .hist-close:hover { background: #fee2e2; color: var(--red); border-color: #fca5a5; }
+    .hist-body { overflow-y: auto; flex: 1; padding: 0; }
+    .hist-body::-webkit-scrollbar { width: 5px; }
+    .hist-body::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+    .hist-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    .hist-table thead th {
+      position: sticky; top: 0; background: var(--bg3);
+      padding: 9px 16px; text-align: left; font-size: 0.7rem; font-weight: 600;
+      letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted);
+      border-bottom: 1px solid var(--border); white-space: nowrap;
+    }
+    .hist-table tbody tr { border-bottom: 1px solid var(--border); }
+    .hist-table tbody tr:last-child { border-bottom: none; }
+    .hist-table tbody tr:hover { background: var(--bg3); }
+    .hist-table tbody td { padding: 10px 16px; vertical-align: middle; color: var(--text-2); }
+    .hist-badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 9px; border-radius: 20px; font-size: 0.7rem; font-weight: 700;
+      letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap;
+    }
+    .hist-badge.in  { background: #dcfce7; color: #15803d; border: 1px solid #86efac; }
+    .hist-badge.out { background: #fef2f2; color: #b91c1c; border: 1px solid #fca5a5; }
+    .hist-qty-in  { font-weight: 700; color: #15803d; font-variant-numeric: tabular-nums; }
+    .hist-qty-out { font-weight: 700; color: #b91c1c; font-variant-numeric: tabular-nums; }
+    .hist-empty { padding: 48px 24px; text-align: center; color: var(--muted); font-size: 0.88rem; }
+    .hist-loading { padding: 48px 24px; text-align: center; color: var(--muted); display: flex; align-items: center; justify-content: center; gap: 8px; }
+    .hist-footer {
+      padding: 12px 20px; border-top: 1px solid var(--border);
+      display: flex; gap: 16px; align-items: center;
+      font-size: 0.75rem; color: var(--muted);
+    }
+    .hist-footer strong { color: var(--text-2); }
   </style>
 </head>
 <body>
@@ -263,6 +326,27 @@
     </div><!-- /page-content -->
   </div><!-- /page-shell -->
 
+  <!-- History Modal -->
+  <div class="hist-overlay" id="histOverlay">
+    <div class="hist-panel">
+      <div class="hist-header">
+        <div>
+          <div class="hist-title" id="histTitle">Transaction History</div>
+          <div class="hist-subtitle" id="histSubtitle">Loading…</div>
+        </div>
+        <button class="hist-close" id="histClose" title="Close">✕</button>
+      </div>
+      <div class="hist-body" id="histBody">
+        <div class="hist-loading"><div class="spinner"></div> Loading transactions…</div>
+      </div>
+      <div class="hist-footer">
+        <span id="histFooterIn">—</span>
+        <span>·</span>
+        <span id="histFooterOut">—</span>
+      </div>
+    </div>
+  </div>
+
   <script>
     const API_BASE = 'http://localhost:8083/api/ims/inventory';
 
@@ -340,7 +424,7 @@
         const qtyFmt = qty.toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
         const numCls = qty < 0 ? 'cell-num negative' : 'cell-num';
 
-        return `<tr>
+        return `<tr class="drillable" data-name="${esc(r.item_name || '')}">
           <td>${i + 1}</td>
           <td class="cell-sku">${esc(r.sku_code || '—')}</td>
           <td class="cell-name">${esc(r.item_name || '—')}</td>
@@ -366,6 +450,98 @@
     document.getElementById('filterCategory').addEventListener('change', render);
     document.getElementById('filterGrade').addEventListener('change', render);
     document.getElementById('filterStock').addEventListener('change', render);
+
+    // ── History Modal ─────────────────────────────────────────────────────────
+    const histOverlay = document.getElementById('histOverlay');
+
+    function closeHist() { histOverlay.classList.remove('open'); }
+
+    document.getElementById('histClose').addEventListener('click', closeHist);
+    histOverlay.addEventListener('click', e => { if (e.target === histOverlay) closeHist(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeHist(); });
+
+    document.getElementById('invBody').addEventListener('dblclick', e => {
+      const row = e.target.closest('tr.drillable');
+      if (!row) return;
+      openHistory(row.dataset.name);
+    });
+
+    async function openHistory(productName) {
+      document.getElementById('histTitle').textContent    = productName;
+      document.getElementById('histSubtitle').textContent = 'Loading transactions…';
+      document.getElementById('histBody').innerHTML       = '<div class="hist-loading"><div class="spinner"></div> Loading…</div>';
+      document.getElementById('histFooterIn').textContent  = '—';
+      document.getElementById('histFooterOut').textContent = '—';
+      histOverlay.classList.add('open');
+
+      try {
+        const res  = await fetch(`http://localhost:8083/api/ims/product-history?product_name=${encodeURIComponent(productName)}`);
+        if (!res.ok) throw new Error('API ' + res.status);
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+
+        const history = data.history || [];
+        const inCount  = history.filter(r => r.type === 'IN').length;
+        const outCount = history.filter(r => r.type === 'OUT').length;
+        const inQty    = history.filter(r => r.type === 'IN').reduce((s, r) => s + (r.qty || 0), 0);
+        const outQty   = history.filter(r => r.type === 'OUT').reduce((s, r) => s + (r.qty || 0), 0);
+
+        document.getElementById('histSubtitle').textContent =
+          `${history.length} transaction${history.length !== 1 ? 's' : ''} · latest first`;
+        document.getElementById('histFooterIn').innerHTML =
+          `<strong>${inCount}</strong> IN entries · <strong>${inQty.toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2})}</strong> KG received`;
+        document.getElementById('histFooterOut').innerHTML =
+          `<strong>${outCount}</strong> OUT entries · <strong>${outQty.toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2})}</strong> KG dispatched`;
+
+        if (!history.length) {
+          document.getElementById('histBody').innerHTML =
+            `<div class="hist-empty">No transactions found for this product in the current import run.</div>`;
+          return;
+        }
+
+        const rows = history.map(r => {
+          const isIn  = r.type === 'IN';
+          const badge = `<span class="hist-badge ${isIn ? 'in' : 'out'}">${isIn ? '↑ IN' : '↓ OUT'}</span>`;
+          const qty   = (r.qty || 0).toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2});
+          const qtyCls = isIn ? 'hist-qty-in' : 'hist-qty-out';
+          let details = '';
+          if (isIn) {
+            details = [
+              r.party   ? `<span style="color:var(--muted);font-size:0.72rem;">Party: </span>${esc(r.party)}` : '',
+              r.invoice ? `<span style="color:var(--muted);font-size:0.72rem;">Invoice: </span>${esc(r.invoice)}` : '',
+            ].filter(Boolean).join(' &nbsp;·&nbsp; ');
+          } else {
+            details = [
+              r.handover_to    ? `<span style="color:var(--muted);font-size:0.72rem;">To: </span>${esc(r.handover_to)}` : '',
+              r.output_product ? `<span style="color:var(--muted);font-size:0.72rem;">For: </span>${esc(r.output_product)}` : '',
+              r.indent         ? `<span style="color:var(--muted);font-size:0.72rem;">Indent: </span>${esc(r.indent)}` : '',
+            ].filter(Boolean).join(' &nbsp;·&nbsp; ');
+          }
+          return `<tr>
+            <td style="white-space:nowrap;color:var(--muted);">${esc(r.date || '—')}</td>
+            <td>${badge}</td>
+            <td class="${qtyCls}">${qty} KG</td>
+            <td style="font-size:0.8rem;">${details || '—'}</td>
+          </tr>`;
+        }).join('');
+
+        document.getElementById('histBody').innerHTML = `
+          <table class="hist-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Type</th>
+                <th>Quantity</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>`;
+      } catch (err) {
+        document.getElementById('histBody').innerHTML =
+          `<div class="hist-empty">⚠ Could not load history: ${err.message}</div>`;
+      }
+    }
 
     loadData();
   </script>

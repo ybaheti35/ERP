@@ -64,6 +64,8 @@ API_ROUTES = {
     '/api/ims/in',
     '/api/ims/out',
     '/api/ims/inventory',
+    '/api/ims/fact-check',
+    '/api/ims/product-history',
     '/api/step2/po-preview',
     '/api/step2/store-pos',
     '/api/step2/all-pos',
@@ -126,6 +128,16 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_out()
         elif path == '/api/ims/inventory':
             self._get_inventory()
+        elif path == '/api/ims/fact-check':
+            self._get_fact_check()
+        elif path == '/api/ims/product-history':
+            from urllib.parse import parse_qs, urlparse
+            qs = parse_qs(urlparse(self.path).query)
+            product_name = qs.get('product_name', [None])[0]
+            if product_name:
+                self._get_product_history(product_name)
+            else:
+                self.send_json({'error': 'product_name query param required'}, status=400)
         elif path == '/api/step2/po-preview':
             self._get_po_preview()
         elif path == '/api/step2/all-pos':
@@ -1223,6 +1235,161 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             rows = [dict(r) for r in cur.fetchall()]
             con.close()
             self.send_json(rows)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_product_history(self, product_name):
+        """Return merged IN/OUT timeline for a single product, sorted DESC by date."""
+        def _to_iso(s):
+            """Convert DD/MM/YYYY → YYYY-MM-DD for reliable sorting. Returns '' on failure."""
+            try:
+                d, m, y = (s or '').split('/')
+                return f'{y}-{m.zfill(2)}-{d.zfill(2)}'
+            except Exception:
+                return ''
+
+        try:
+            con = get_db()
+
+            in_cur = con.execute("""
+                SELECT product_name, qty, party_name, invoice_number, received_date
+                FROM inventory_in
+                WHERE product_name = ?
+                  AND import_run_id = (
+                      SELECT MAX(id) FROM import_runs WHERE module = 'ims_in'
+                  )
+            """, (product_name,))
+            in_rows = [
+                {
+                    'type':        'IN',
+                    'date':        r['received_date'] or '',
+                    'date_iso':    _to_iso(r['received_date']),
+                    'qty':         r['qty'],
+                    'party':       r['party_name'],
+                    'invoice':     r['invoice_number'],
+                    'handover_to': None,
+                    'indent':      None,
+                    'output_product': None,
+                }
+                for r in in_cur.fetchall()
+            ]
+
+            out_cur = con.execute("""
+                SELECT product_name, dispatch_qty, handover_to, indent_no,
+                       output_product, date
+                FROM inventory_out
+                WHERE product_name = ?
+                  AND import_run_id = (
+                      SELECT MAX(id) FROM import_runs WHERE module = 'ims_out'
+                  )
+            """, (product_name,))
+            out_rows = [
+                {
+                    'type':        'OUT',
+                    'date':        r['date'] or '',
+                    'date_iso':    _to_iso(r['date']),
+                    'qty':         r['dispatch_qty'],
+                    'party':       None,
+                    'invoice':     None,
+                    'handover_to': r['handover_to'],
+                    'indent':      r['indent_no'],
+                    'output_product': r['output_product'],
+                }
+                for r in out_cur.fetchall()
+            ]
+
+            con.close()
+
+            history = sorted(in_rows + out_rows, key=lambda x: x['date_iso'], reverse=True)
+            # Remove the sort key before sending
+            for entry in history:
+                del entry['date_iso']
+
+            self.send_json({'product': product_name, 'history': history})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_fact_check(self):
+        """Compare total qty from Inventory (master-based) vs Grade Wise Stock (CSV-based)."""
+        TOLERANCE = 0.001
+        try:
+            con = get_db()
+
+            # ── Inventory total: same formula as _get_inventory ──────────
+            inv_cur = con.execute("""
+                SELECT COALESCE(SUM(
+                    COALESCE(o.opening_stock, 0)
+                    + COALESCE(in_sum.total_in,  0)
+                    - COALESCE(out_sum.total_out, 0)
+                ), 0) AS total
+                FROM inventory_master m
+                LEFT JOIN inventory_opening_stock o
+                    ON o.item_name = m.item_name
+                LEFT JOIN (
+                    SELECT product_name, SUM(qty) AS total_in
+                    FROM inventory_in
+                    WHERE import_run_id = (
+                        SELECT MAX(id) FROM import_runs WHERE module = 'ims_in'
+                    )
+                    GROUP BY product_name
+                ) in_sum ON in_sum.product_name = m.item_name
+                LEFT JOIN (
+                    SELECT product_name, SUM(dispatch_qty) AS total_out
+                    FROM inventory_out
+                    WHERE import_run_id = (
+                        SELECT MAX(id) FROM import_runs WHERE module = 'ims_out'
+                    )
+                    GROUP BY product_name
+                ) out_sum ON out_sum.product_name = m.item_name
+                WHERE m.import_run_id = (
+                    SELECT MAX(id) FROM import_runs WHERE module = 'ims_master'
+                )
+            """)
+            inv_total = inv_cur.fetchone()[0] or 0.0
+
+            # ── Grade Wise total: same formula as _get_stock ──────────────
+            gw_cur = con.execute("""
+                SELECT COALESCE(SUM(
+                    COALESCE(o.opening_stock,   0)
+                    + COALESCE(in_sum.total_in,  0)
+                    - COALESCE(out_sum.total_out, 0)
+                ), 0) AS total
+                FROM inventory_stock s
+                LEFT JOIN inventory_opening_stock o
+                    ON o.item_name = s.product
+                LEFT JOIN (
+                    SELECT product_name, SUM(qty) AS total_in
+                    FROM inventory_in
+                    WHERE import_run_id = (
+                        SELECT MAX(id) FROM import_runs WHERE module = 'ims_in'
+                    )
+                    GROUP BY product_name
+                ) in_sum  ON in_sum.product_name  = s.product
+                LEFT JOIN (
+                    SELECT product_name, SUM(dispatch_qty) AS total_out
+                    FROM inventory_out
+                    WHERE import_run_id = (
+                        SELECT MAX(id) FROM import_runs WHERE module = 'ims_out'
+                    )
+                    GROUP BY product_name
+                ) out_sum ON out_sum.product_name = s.product
+                WHERE s.import_run_id = (
+                    SELECT MAX(id) FROM import_runs WHERE module = 'ims'
+                )
+            """)
+            gw_total = gw_cur.fetchone()[0] or 0.0
+
+            con.close()
+
+            unmatched = abs(inv_total - gw_total)
+            is_matched = unmatched <= TOLERANCE
+
+            self.send_json({
+                'inventory_total_qty': round(inv_total, 3),
+                'grade_wise_total_qty': round(gw_total, 3),
+                'unmatched_qty': round(unmatched, 3),
+                'is_matched': is_matched,
+            })
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 

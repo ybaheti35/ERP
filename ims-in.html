@@ -361,10 +361,10 @@
       return new Date(`${y}-${m}-${d}`);
     }
 
-    // ── Sort: inc_date DESC, product_name ASC ─────────────────────────────────
+    // ── Sort: received_date DESC, product_name ASC ────────────────────────────
     function sortIn(arr) {
       return arr.slice().sort((a, b) => {
-        const td = parseDate(b.inc_date) - parseDate(a.inc_date);
+        const td = parseDate(b.received_date) - parseDate(a.received_date);
         if (td !== 0) return td;
         return (a.product_name || '').localeCompare(b.product_name || '', undefined, { sensitivity: 'base' });
       });

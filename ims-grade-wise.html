@@ -200,6 +200,38 @@
     }
     .kpi-tile-sub { font-size: 0.75rem; color: var(--muted); }
 
+    /* ─── Fact Checker Bar ───────────────────────────────────────────── */
+    .fact-bar {
+      display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+      background: var(--card-bg); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 13px 20px;
+      box-shadow: var(--shadow-sm); margin-bottom: 18px;
+    }
+    .fact-bar-icon { font-size: 1.1rem; flex-shrink: 0; }
+    .fact-bar-label {
+      font-size: 0.7rem; font-weight: 700; letter-spacing: 0.09em;
+      text-transform: uppercase; color: var(--muted); white-space: nowrap;
+    }
+    .fact-bar-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 10px; border-radius: 20px;
+      font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em;
+      text-transform: uppercase; white-space: nowrap;
+    }
+    .fact-bar-pill.matched  { background: #dcfce7; color: #15803d; border: 1px solid #86efac; }
+    .fact-bar-pill.mismatch { background: #fef2f2; color: #b91c1c; border: 1px solid #fca5a5; }
+    .fact-bar-pill.loading  { background: var(--bg); color: var(--muted); border: 1px solid var(--border); }
+    .fact-bar-sep { width: 1px; height: 22px; background: var(--border); flex-shrink: 0; }
+    .fact-bar-stat { display: flex; flex-direction: column; gap: 1px; }
+    .fact-bar-stat-label { font-size: 0.65rem; color: var(--muted); font-weight: 500; }
+    .fact-bar-stat-val { font-family: var(--font2); font-size: 0.82rem; font-weight: 700; color: var(--text-2); }
+    .fact-bar-stat-val.diff { color: #b91c1c; }
+    .fact-bar-tip {
+      font-size: 0.68rem; color: var(--muted); font-style: italic;
+      margin-left: auto; max-width: 300px; text-align: right;
+    }
+    @media (max-width: 768px) { .fact-bar-tip { display: none; } }
+
     /* ─── Ledger Card ─────────────────────────────────────────────── */
     .ledger-card {
       background: var(--card-bg); border: 1px solid var(--border);
@@ -705,6 +737,29 @@
           <div class="kpi-tile-value" id="kpi-dead-val">—</div>
           <div class="kpi-tile-sub" id="kpi-dead-sub">—</div>
         </div>
+      </div>
+
+      <!-- Fact Checker Bar -->
+      <div class="fact-bar au au-3" id="factBar">
+        <span class="fact-bar-icon">🔍</span>
+        <span class="fact-bar-label">Inventory Cross-Check</span>
+        <span class="fact-bar-pill loading" id="factPill">Checking…</span>
+        <div class="fact-bar-sep"></div>
+        <div class="fact-bar-stat">
+          <span class="fact-bar-stat-label">Computed Inventory</span>
+          <span class="fact-bar-stat-val" id="factInvQty">—</span>
+        </div>
+        <div class="fact-bar-sep"></div>
+        <div class="fact-bar-stat">
+          <span class="fact-bar-stat-label">Grade Wise Stock</span>
+          <span class="fact-bar-stat-val" id="factGwQty">—</span>
+        </div>
+        <div class="fact-bar-sep"></div>
+        <div class="fact-bar-stat">
+          <span class="fact-bar-stat-label">Unmatched Qty</span>
+          <span class="fact-bar-stat-val diff" id="factDiff">—</span>
+        </div>
+        <span class="fact-bar-tip" id="factTip"></span>
       </div>
 
       <!-- Material Stock Register -->
@@ -1277,10 +1332,53 @@
       }
     }
 
+    /* ─── Fact Checker ──────────────────────────────────────── */
+    async function loadFactCheck() {
+      const pill   = document.getElementById('factPill');
+      const invEl  = document.getElementById('factInvQty');
+      const gwEl   = document.getElementById('factGwQty');
+      const diffEl = document.getElementById('factDiff');
+      const tipEl  = document.getElementById('factTip');
+      const bar    = document.getElementById('factBar');
+
+      try {
+        const res  = await fetch('/api/ims/fact-check');
+        if (!res.ok) throw new Error('API ' + res.status);
+        const d = await res.json();
+
+        const fmt = v => Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' KG';
+
+        invEl.textContent  = fmt(d.inventory_total_qty);
+        gwEl.textContent   = fmt(d.grade_wise_total_qty);
+        diffEl.textContent = fmt(d.unmatched_qty);
+
+        if (d.is_matched) {
+          pill.textContent = '✓ Passed';
+          pill.className   = 'fact-bar-pill matched';
+          diffEl.classList.remove('diff');
+          diffEl.style.color = 'var(--green)';
+          tipEl.textContent  = '';
+          bar.style.borderColor = '#86efac';
+        } else {
+          pill.textContent = '⚠ Mismatch';
+          pill.className   = 'fact-bar-pill mismatch';
+          diffEl.classList.add('diff');
+          tipEl.textContent = 'Difference detected between Computed Inventory and Grade Wise totals. Review aggregation or stock entries.';
+          bar.style.borderColor = '#fca5a5';
+        }
+      } catch (err) {
+        pill.textContent = 'Error';
+        pill.className   = 'fact-bar-pill loading';
+        invEl.textContent = gwEl.textContent = diffEl.textContent = '—';
+        console.warn('Fact-check failed:', err);
+      }
+    }
+
     /* ─── Init ──────────────────────────────────────────────── */
     updateDateTime();
     setInterval(updateDateTime, 60000);
     loadData();
+    loadFactCheck();
   </script>
 </body>
 </html>
