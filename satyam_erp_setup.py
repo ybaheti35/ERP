@@ -21,6 +21,7 @@ MASTER_CSV_PATH      = os.path.join(BASE_DIR, 'Master.csv')
 IN_CSV_PATH          = os.path.join(BASE_DIR, 'In.csv')
 OUT_CSV_PATH         = os.path.join(BASE_DIR, 'Out.csv')
 INVENTORY_CSV_PATH   = os.path.join(BASE_DIR, 'Inventory.csv')
+DROPDOWN_CSV_PATH    = os.path.join(BASE_DIR, 'Dropdown.csv')
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -133,6 +134,15 @@ CREATE TABLE IF NOT EXISTS inventory_master (
     qty_unit      TEXT,
     grade         TEXT,
     import_run_id INTEGER REFERENCES import_runs(id)
+);
+
+-- IMS: dropdown reference lists (Handover Details + Grades) from Dropdown.csv.
+-- Each row is one value; dropdown_type is 'handover_detail' or 'grade'.
+CREATE TABLE IF NOT EXISTS inventory_dropdown_values (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    dropdown_type   TEXT    NOT NULL,
+    value           TEXT    NOT NULL,
+    import_run_id   INTEGER REFERENCES import_runs(id)
 );
 
 -- IMS: pre-computed KPI values stored once per import run.
@@ -534,6 +544,65 @@ def import_opening_stock_csv(con):
     return rows_upserted
 
 
+def import_dropdown_csv(con):
+    """Import Dropdown.csv into inventory_dropdown_values table.
+
+    The CSV has two independent columns:
+      - 'Handover Detail': one dropdown source (up to 43 entries)
+      - 'Grade': another dropdown source (up to 14 entries)
+    Each column is read independently; blank cells are skipped;
+    duplicates within each list are removed (preserving first occurrence).
+    """
+    if not os.path.exists(DROPDOWN_CSV_PATH):
+        print(f"  ERROR: {DROPDOWN_CSV_PATH} not found.")
+        raise SystemExit(1)
+
+    with open(DROPDOWN_CSV_PATH, encoding='utf-8-sig', newline='') as f:
+        reader = csv.DictReader(f)
+        rows = list(reader)
+
+    if not rows:
+        print("  ERROR: Dropdown.csv is empty.")
+        raise SystemExit(1)
+
+    # Collect each column independently, deduplicate while preserving order.
+    seen_hd, seen_grade = set(), set()
+    handover_details, grades = [], []
+    for row in rows:
+        hd    = (row.get('Handover Detail') or '').strip()
+        grade = (row.get('Grade')           or '').strip()
+        if hd and hd not in seen_hd:
+            handover_details.append(hd)
+            seen_hd.add(hd)
+        if grade and grade not in seen_grade:
+            grades.append(grade)
+            seen_grade.add(grade)
+
+    cur = con.execute(
+        "INSERT INTO import_runs (source_file, module, row_count, status) VALUES (?, ?, 0, 'pending')",
+        ('Dropdown.csv', 'ims_dropdown')
+    )
+    run_id = cur.lastrowid
+
+    count = 0
+    for value in handover_details:
+        con.execute(
+            "INSERT INTO inventory_dropdown_values (dropdown_type, value, import_run_id) VALUES (?, ?, ?)",
+            ('handover_detail', value, run_id)
+        )
+        count += 1
+    for value in grades:
+        con.execute(
+            "INSERT INTO inventory_dropdown_values (dropdown_type, value, import_run_id) VALUES (?, ?, ?)",
+            ('grade', value, run_id)
+        )
+        count += 1
+
+    con.execute("UPDATE import_runs SET row_count = ?, status = 'success' WHERE id = ?", (count, run_id))
+    con.commit()
+    return run_id, count, len(handover_details), len(grades)
+
+
 # ── Entry point ───────────────────────────────────────────────────────────────
 
 if __name__ == '__main__':
@@ -556,6 +625,7 @@ if __name__ == '__main__':
     in_run_id, in_count, in_matched = import_in_csv(con)
     out_run_id, out_count, out_matched = import_out_csv(con)
     inv_upserted = import_opening_stock_csv(con)
+    dropdown_run_id, dropdown_count, hd_count, grade_count = import_dropdown_csv(con)
     con.close()
 
     print()
@@ -595,6 +665,14 @@ if __name__ == '__main__':
     print(f"  [IMS Inventory Opening Stock]")
     print(f"  Source          : Inventory.csv")
     print(f"  Rows upserted   : {inv_upserted}")
+    print()
+    print(f"  [IMS Dropdown]")
+    print(f"  Source          : Dropdown.csv")
+    print(f"  Module          : ims_dropdown")
+    print(f"  Import run #    : {dropdown_run_id}")
+    print(f"  Total rows      : {dropdown_count}")
+    print(f"  Handover Details: {hd_count}")
+    print(f"  Grades          : {grade_count}")
     print()
     print(f"  Database        : {DB_PATH}")
     print()

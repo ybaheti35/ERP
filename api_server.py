@@ -66,6 +66,9 @@ API_ROUTES = {
     '/api/ims/inventory',
     '/api/ims/fact-check',
     '/api/ims/product-history',
+    '/api/ims/master/options',
+    '/api/ims/dropdown/handover-details',
+    '/api/ims/dropdown/grades',
     '/api/step2/po-preview',
     '/api/step2/store-pos',
     '/api/step2/all-pos',
@@ -130,6 +133,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_inventory()
         elif path == '/api/ims/fact-check':
             self._get_fact_check()
+        elif path == '/api/ims/master/options':
+            self._get_master_options()
+        elif path == '/api/ims/dropdown/handover-details':
+            self._get_dropdown_items('handover_detail')
+        elif path == '/api/ims/dropdown/grades':
+            self._get_dropdown_items('grade')
         elif path == '/api/ims/product-history':
             from urllib.parse import parse_qs, urlparse
             qs = parse_qs(urlparse(self.path).query)
@@ -176,7 +185,11 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         path = self.path.split('?')[0]
 
-        if path == '/api/ims/stock':
+        if path == '/api/ims/dropdown/handover-details':
+            self._post_dropdown_item('handover_detail')
+        elif path == '/api/ims/dropdown/grades':
+            self._post_dropdown_item('grade')
+        elif path == '/api/ims/stock':
             self._post_stock()
         elif path == '/api/ims/master':
             self._post_master()
@@ -214,7 +227,14 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     def do_PUT(self):
         path = self.path.split('?')[0]
 
-        if path.startswith('/api/ims/stock/'):
+        if path.startswith('/api/ims/dropdown/') and len(path.split('/')) == 6:
+            try:
+                item_id = int(path.split('/')[-1])
+                self._put_dropdown_item(item_id)
+            except (ValueError, IndexError):
+                self.send_response(400)
+                self.end_headers()
+        elif path.startswith('/api/ims/stock/'):
             try:
                 item_id = int(path.split('/')[-1])
                 self._put_stock(item_id)
@@ -266,7 +286,14 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     def do_DELETE(self):
         path = self.path.split('?')[0]
 
-        if path.startswith('/api/ims/stock/'):
+        if path.startswith('/api/ims/dropdown/') and len(path.split('/')) == 6:
+            try:
+                item_id = int(path.split('/')[-1])
+                self._delete_dropdown_item(item_id)
+            except (ValueError, IndexError):
+                self.send_response(400)
+                self.end_headers()
+        elif path.startswith('/api/ims/stock/'):
             try:
                 item_id = int(path.split('/')[-1])
                 self._delete_stock(item_id)
@@ -1235,6 +1262,101 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             rows = [dict(r) for r in cur.fetchall()]
             con.close()
             self.send_json(rows)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_master_options(self):
+        """Return sku_code + item_name for a given category, ordered by sku_code.
+        Query param: category (e.g. 'Raw Material', 'Finish Goods').
+        """
+        from urllib.parse import parse_qs, urlparse
+        qs       = parse_qs(urlparse(self.path).query)
+        category = qs.get('category', [None])[0]
+        if not category:
+            self.send_json({'error': 'category query param required'}, status=400)
+            return
+        try:
+            con = get_db()
+            cur = con.execute("""
+                SELECT sku_code, item_name
+                FROM inventory_master
+                WHERE category = ?
+                  AND import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_master')
+                  AND sku_code IS NOT NULL AND sku_code != ''
+                ORDER BY sku_code COLLATE NOCASE
+            """, (category,))
+            rows = [dict(r) for r in cur.fetchall()]
+            con.close()
+            self.send_json(rows)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_dropdown_items(self, dropdown_type):
+        try:
+            con = get_db()
+            cur = con.execute("""
+                SELECT id, value
+                FROM inventory_dropdown_values
+                WHERE dropdown_type = ?
+                  AND import_run_id = (
+                      SELECT MAX(id) FROM import_runs WHERE module = 'ims_dropdown'
+                  )
+                ORDER BY value COLLATE NOCASE
+            """, (dropdown_type,))
+            rows = [dict(r) for r in cur.fetchall()]
+            con.close()
+            self.send_json(rows)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_dropdown_item(self, dropdown_type):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            data   = json.loads(self.rfile.read(length))
+            value  = (data.get('value') or '').strip()
+            if not value:
+                self.send_json({'error': 'value is required'}, status=400)
+                return
+            con    = get_db()
+            run_id = con.execute(
+                "SELECT MAX(id) FROM import_runs WHERE module = 'ims_dropdown'"
+            ).fetchone()[0]
+            cur = con.execute(
+                "INSERT INTO inventory_dropdown_values (dropdown_type, value, import_run_id) VALUES (?, ?, ?)",
+                (dropdown_type, value, run_id)
+            )
+            con.commit()
+            con.close()
+            self.send_json({'ok': True, 'id': cur.lastrowid})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _put_dropdown_item(self, item_id):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            data   = json.loads(self.rfile.read(length))
+            value  = (data.get('value') or '').strip()
+            if not value:
+                self.send_json({'error': 'value is required'}, status=400)
+                return
+            con = get_db()
+            con.execute(
+                "UPDATE inventory_dropdown_values SET value=? WHERE id=?",
+                (value, item_id)
+            )
+            con.commit()
+            con.close()
+            self.send_json({'ok': True})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _delete_dropdown_item(self, item_id):
+        try:
+            con = get_db()
+            con.execute("DELETE FROM inventory_dropdown_values WHERE id=?", (item_id,))
+            con.commit()
+            con.close()
+            self.send_json({'ok': True})
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 

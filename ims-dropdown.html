@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dropdown Masters — IMS | Satyam Polyplast ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #f0f4fb; --bg2: #ffffff; --bg3: #f8fafd;
+      --border: rgba(14,23,38,0.08); --border-md: rgba(14,23,38,0.13);
+      --blue: #1a65f0; --blue-dim: #1450cc; --blue-lt: rgba(26,101,240,0.07);
+      --cyan: #0891b2; --steel: #475569; --red: #b91c1c;
+      --text: #0e1726; --text-2: #334155; --white: #ffffff; --muted: #64748b;
+      --card-bg: #ffffff;
+      --shadow-sm: 0 1px 3px rgba(14,23,38,0.06), 0 2px 8px rgba(14,23,38,0.04);
+      --shadow-md: 0 4px 12px rgba(14,23,38,0.08), 0 8px 24px rgba(14,23,38,0.05);
+      --shadow-lg: 0 16px 48px rgba(14,23,38,0.14), 0 4px 16px rgba(14,23,38,0.08);
+      --font: 'Inter', sans-serif; --font2: 'Space Grotesk', sans-serif;
+    }
+    html { scroll-behavior: smooth; }
+    body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.6; overflow-x: hidden; }
+    a { text-decoration: none; color: inherit; }
+    ::selection { background: rgba(26,101,240,0.15); }
+    ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: var(--bg); } ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+
+    /* ── Nav ── */
+    nav { position: fixed; top: 0; left: 0; right: 0; z-index: 100; display: flex; align-items: center; justify-content: space-between; padding: 0 5%; height: 68px; background: rgba(255,255,255,0.9); backdrop-filter: blur(20px); border-bottom: 1px solid var(--border); box-shadow: 0 1px 8px rgba(14,23,38,0.05); }
+    .nav-logo { font-family: var(--font2); font-size: 1.1rem; font-weight: 700; letter-spacing: 0.02em; display: flex; align-items: center; gap: 10px; color: var(--text); }
+    .nav-logo-mark { width: 32px; height: 32px; background: linear-gradient(135deg, var(--blue), var(--cyan)); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 900; color: #fff; }
+    .nav-right { display: flex; align-items: center; gap: 16px; }
+    .nav-module-badge { display: flex; align-items: center; gap: 7px; padding: 5px 14px; border-radius: 100px; background: rgba(26,101,240,0.07); border: 1px solid rgba(26,101,240,0.2); font-size: 0.75rem; font-weight: 600; color: var(--blue); letter-spacing: 0.06em; text-transform: uppercase; }
+    .module-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 5px rgba(26,101,240,0.5); animation: blink 2s ease-in-out infinite; }
+    @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0.25;} }
+    .btn-ghost { padding: 8px 18px; border-radius: 8px; border: 1px solid var(--border-md); background: transparent; font-size: 0.82rem; font-weight: 500; color: var(--steel); cursor: pointer; transition: all 0.2s; display: inline-flex; align-items: center; gap: 6px; }
+    .btn-ghost:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
+
+    /* ── Shell ── */
+    .page-shell { padding-top: 68px; min-height: 100vh; background: radial-gradient(ellipse 70% 35% at 50% 0%, rgba(26,101,240,0.06) 0%, transparent 55%); }
+
+    /* ── Breadcrumb ── */
+    .breadcrumb-bar { max-width: 1320px; margin: 0 auto; padding: 20px 5% 0; display: flex; align-items: center; gap: 8px; font-size: 0.78rem; color: var(--muted); }
+    .breadcrumb-bar a { color: var(--muted); transition: color 0.2s; }
+    .breadcrumb-bar a:hover { color: var(--blue); }
+    .breadcrumb-sep { color: rgba(14,23,38,0.2); }
+    .breadcrumb-bar .current { color: var(--steel); font-weight: 500; }
+
+    /* ── Page header ── */
+    .page-header { max-width: 1320px; margin: 0 auto; padding: 28px 5% 20px; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+    .page-header-left { display: flex; flex-direction: column; gap: 4px; }
+    .page-title-row { display: flex; align-items: baseline; gap: 16px; }
+    .page-title { font-family: var(--font2); font-size: clamp(2.6rem, 6vw, 4.2rem); font-weight: 700; letter-spacing: -0.03em; line-height: 1; background: linear-gradient(135deg, #0e1726 0%, #1a65f0 55%, #0891b2 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    .page-title-tag { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--blue); background: rgba(26,101,240,0.08); border: 1px solid rgba(26,101,240,0.2); padding: 3px 10px; border-radius: 6px; white-space: nowrap; position: relative; top: -4px; }
+    .page-subtitle { font-size: 0.9rem; color: var(--muted); font-weight: 400; }
+
+    /* ── Module Tab Bar ── */
+    .module-tab-wrap { max-width: 1320px; margin: 0 auto; padding: 0 5% 28px; }
+    .module-tabs { display: flex; align-items: center; gap: 2px; background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 5px; box-shadow: var(--shadow-sm); overflow-x: auto; scrollbar-width: none; }
+    .module-tabs::-webkit-scrollbar { display: none; }
+    .module-tab { display: inline-flex; align-items: center; gap: 7px; padding: 8px 18px; border-radius: 8px; font-size: 0.8rem; font-weight: 500; color: var(--muted); white-space: nowrap; text-decoration: none; flex-shrink: 0; border: 1px solid transparent; transition: all 0.18s; }
+    .module-tab:hover { background: var(--bg3); color: var(--text); border-color: var(--border); }
+    .module-tab.tab-active { background: rgba(26,101,240,0.07); color: var(--blue); font-weight: 600; border-color: rgba(26,101,240,0.2); }
+    .tab-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--blue); flex-shrink: 0; display: none; }
+    .module-tab.tab-active .tab-dot { display: block; }
+
+    /* ── Page Content ── */
+    .page-content { max-width: 1320px; margin: 0 auto; padding: 0 5% 80px; display: flex; flex-direction: column; gap: 24px; }
+
+    /* ── Two-panel grid ── */
+    .two-panel { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 900px) { .two-panel { grid-template-columns: 1fr; } }
+
+    /* ── Panel card ── */
+    .panel-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; overflow: hidden; position: relative; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; }
+    .panel-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; z-index: 1; background: linear-gradient(90deg, transparent 5%, var(--blue) 30%, var(--cyan) 65%, transparent 95%); }
+
+    /* ── Panel header ── */
+    .panel-head { padding: 20px 22px 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .panel-title-row { display: flex; align-items: center; gap: 10px; }
+    .panel-icon { width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1rem; flex-shrink: 0; }
+    .panel-icon-hd { background: rgba(26,101,240,0.08); border: 1px solid rgba(26,101,240,0.18); }
+    .panel-icon-gr { background: rgba(8,145,178,0.08); border: 1px solid rgba(8,145,178,0.18); }
+    .panel-title { font-family: var(--font2); font-size: 1.05rem; font-weight: 700; color: var(--text); }
+    .panel-count { font-size: 0.76rem; font-weight: 600; padding: 2px 9px; border-radius: 20px; background: var(--bg3); border: 1px solid var(--border); color: var(--muted); }
+    .btn-add-sm { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 8px; background: var(--blue); color: #fff; font-size: 0.79rem; font-weight: 600; border: none; cursor: pointer; transition: background 0.18s, box-shadow 0.18s; white-space: nowrap; flex-shrink: 0; }
+    .btn-add-sm:hover { background: var(--blue-dim); box-shadow: 0 3px 10px rgba(26,101,240,0.3); }
+
+    /* ── Search bar inside panel ── */
+    .panel-search-wrap { padding: 14px 22px 12px; }
+    .search-inner { position: relative; }
+    .search-inner svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+    .inp-search { width: 100%; padding: 8px 11px 8px 33px; border-radius: 8px; border: 1px solid var(--border-md); background: var(--bg3); font-size: 0.82rem; color: var(--text); outline: none; font-family: var(--font); transition: border-color 0.18s, box-shadow 0.18s; }
+    .inp-search:focus { border-color: var(--blue); background: var(--white); box-shadow: 0 0 0 3px rgba(26,101,240,0.09); }
+    .inp-search::placeholder { color: var(--muted); }
+
+    /* ── List inside panel ── */
+    .panel-list-wrap { flex: 1; overflow-y: auto; max-height: 440px; }
+    .panel-list-wrap::-webkit-scrollbar { width: 4px; }
+    .panel-list-wrap::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 2px; }
+    .panel-list { list-style: none; padding: 0 0 10px; }
+    .panel-item { display: flex; align-items: center; justify-content: space-between; padding: 9px 22px; border-bottom: 1px solid var(--border); transition: background 0.1s; gap: 10px; }
+    .panel-item:last-child { border-bottom: none; }
+    .panel-item:hover { background: var(--bg3); }
+    .item-num { font-size: 0.72rem; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 22px; flex-shrink: 0; }
+    .item-val { font-size: 0.84rem; color: var(--text-2); font-weight: 500; flex: 1; word-break: break-word; }
+    .action-btns { display: flex; gap: 3px; flex-shrink: 0; }
+    .btn-action { width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--border); background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 0.75rem; color: var(--muted); transition: all 0.15s; padding: 0; }
+    .btn-edit:hover   { border-color: rgba(26,101,240,0.35); background: rgba(26,101,240,0.07); color: var(--blue); }
+    .btn-delete:hover { border-color: rgba(185,28,28,0.3); background: rgba(185,28,28,0.07); color: var(--red); }
+
+    /* ── Empty / loading states ── */
+    .panel-state { padding: 48px 22px; text-align: center; color: var(--muted); font-size: 0.85rem; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .spinner { width: 18px; height: 18px; border: 2px solid var(--border-md); border-top-color: var(--blue); border-radius: 50%; animation: spin 0.7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Stats strip ── */
+    .stat-strip { display: flex; gap: 14px; flex-wrap: wrap; }
+    .stat-chip { background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 14px 20px; display: flex; flex-direction: column; gap: 2px; min-width: 140px; box-shadow: var(--shadow-sm); flex: 1; }
+    .stat-chip-label { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+    .stat-chip-value { font-family: var(--font2); font-size: 1.55rem; font-weight: 700; color: var(--text); line-height: 1.1; }
+
+    /* ── Modal overlay ── */
+    .overlay { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(14,23,38,0.45); backdrop-filter: blur(4px); opacity: 0; pointer-events: none; transition: opacity 0.22s; }
+    .overlay.open { opacity: 1; pointer-events: auto; }
+    .modal { background: var(--white); border-radius: 20px; width: 100%; max-width: 440px; box-shadow: var(--shadow-lg); transform: translateY(16px); transition: transform 0.22s; overflow: hidden; }
+    .overlay.open .modal { transform: translateY(0); }
+    .modal-head { padding: 20px 26px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+    .modal-title { font-family: var(--font2); font-size: 1.0rem; font-weight: 700; color: var(--text); }
+    .modal-close { width: 30px; height: 30px; border-radius: 7px; border: 1px solid var(--border); background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 0.95rem; transition: all 0.15s; }
+    .modal-close:hover { border-color: var(--border-md); background: var(--bg3); color: var(--text); }
+    .modal-body { padding: 20px 26px; display: flex; flex-direction: column; gap: 14px; }
+    .form-row { display: flex; flex-direction: column; gap: 5px; }
+    .form-label { font-size: 0.77rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+    .form-label .req { color: var(--blue); margin-left: 2px; }
+    .form-inp { width: 100%; padding: 10px 13px; border-radius: 9px; border: 1px solid var(--border-md); font-size: 0.86rem; font-family: var(--font); color: var(--text); background: var(--bg3); outline: none; transition: border-color 0.18s, background 0.18s, box-shadow 0.18s; }
+    .form-inp:focus { border-color: var(--blue); background: var(--white); box-shadow: 0 0 0 3px rgba(26,101,240,0.1); }
+    .form-inp.err { border-color: #dc2626; }
+    .err-msg { font-size: 0.75rem; color: #dc2626; display: none; }
+    .err-msg.show { display: block; }
+    .modal-foot { padding: 16px 26px 22px; display: flex; gap: 10px; justify-content: flex-end; }
+    .btn-cancel { padding: 9px 18px; border-radius: 8px; border: 1px solid var(--border-md); background: transparent; font-size: 0.83rem; font-weight: 500; color: var(--steel); cursor: pointer; transition: all 0.18s; }
+    .btn-cancel:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
+    .btn-submit { padding: 9px 20px; border-radius: 8px; background: var(--blue); color: #fff; font-size: 0.83rem; font-weight: 600; border: none; cursor: pointer; transition: background 0.18s, box-shadow 0.18s; }
+    .btn-submit:hover { background: var(--blue-dim); box-shadow: 0 4px 12px rgba(26,101,240,0.3); }
+    .btn-submit:disabled { opacity: 0.6; cursor: not-allowed; box-shadow: none; }
+
+    /* ── Toast ── */
+    .toast-wrap { position: fixed; bottom: 28px; right: 28px; z-index: 300; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+    .toast { display: flex; align-items: center; gap: 10px; padding: 11px 16px; border-radius: 11px; background: var(--text); color: #fff; font-size: 0.83rem; font-weight: 500; box-shadow: var(--shadow-md); min-width: 200px; max-width: 320px; animation: toast-in 0.25s ease; }
+    .toast.success .toast-icon { color: #4ade80; }
+    .toast.error   .toast-icon { color: #f87171; }
+    .toast-icon { font-size: 0.95rem; flex-shrink: 0; }
+    @keyframes toast-in { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+
+    /* ── Animations ── */
+    @keyframes fade-up { from { opacity:0; transform:translateY(18px); } to { opacity:1; transform:translateY(0); } }
+    .au   { animation: fade-up 0.5s ease both; }
+    .au-1 { animation-delay: 0.07s; }
+    .au-2 { animation-delay: 0.14s; }
+    .au-3 { animation-delay: 0.21s; }
+    .au-4 { animation-delay: 0.28s; }
+  </style>
+</head>
+<body>
+
+  <nav>
+    <a class="nav-logo" href="index.html">
+      <div class="nav-logo-mark">SP</div>
+      Satyam Polyplast
+    </a>
+    <div class="nav-right">
+      <div class="nav-module-badge"><span class="module-dot"></span>IMS Active</div>
+      <a href="index.html" class="btn-ghost">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path d="M8 2L3 7l5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Back to Home
+      </a>
+    </div>
+  </nav>
+
+  <!-- Add / Edit Modal (shared) -->
+  <div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal">
+      <div class="modal-head">
+        <span class="modal-title" id="modalTitle">Add Entry</span>
+        <button class="modal-close" id="btnClose" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-row">
+          <label class="form-label" for="inp-val">Value <span class="req">*</span></label>
+          <input id="inp-val" class="form-inp" type="text" placeholder="Enter value…" autocomplete="off" />
+          <span class="err-msg" id="err-val">Value is required.</span>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn-cancel" id="btnCancel">Cancel</button>
+        <button class="btn-submit" id="btnSubmit">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast container -->
+  <div class="toast-wrap" id="toastWrap"></div>
+
+  <div class="page-shell">
+
+    <div class="breadcrumb-bar au">
+      <a href="index.html">Home</a>
+      <span class="breadcrumb-sep">/</span>
+      <span>Modules</span>
+      <span class="breadcrumb-sep">/</span>
+      <a href="ims-grade-wise.html">Inventory</a>
+      <span class="breadcrumb-sep">/</span>
+      <span class="current">Dropdown Masters</span>
+    </div>
+
+    <div class="page-header">
+      <div class="page-header-left au au-1">
+        <div class="page-title-row">
+          <h1 class="page-title">IMS</h1>
+          <span class="page-title-tag">Dropdown</span>
+        </div>
+        <div class="page-subtitle">Inventory Management System — Dropdown Reference Lists</div>
+      </div>
+    </div>
+
+    <div class="module-tab-wrap">
+      <nav class="module-tabs" role="tablist" aria-label="Inventory Management">
+        <a class="module-tab" href="ims-master.html">Master</a>
+        <a class="module-tab" href="ims-inventory.html">Inventory</a>
+        <a class="module-tab" href="ims-in.html">In</a>
+        <a class="module-tab" href="ims-out.html">Out</a>
+        <a class="module-tab" href="ims-grade-wise.html">Grade Wise Stock</a>
+        <a class="module-tab" href="ims-month-wise-consumption.html">Month Wise Consumption</a>
+        <a class="module-tab tab-active" href="ims-dropdown.html" aria-current="page">
+          <span class="tab-dot"></span>Dropdown
+        </a>
+      </nav>
+    </div>
+
+    <div class="page-content">
+
+      <!-- Stat strip -->
+      <div class="stat-strip au au-2">
+        <div class="stat-chip">
+          <div class="stat-chip-label">Handover Details</div>
+          <div class="stat-chip-value" id="statHD">—</div>
+        </div>
+        <div class="stat-chip">
+          <div class="stat-chip-label">Grades</div>
+          <div class="stat-chip-value" id="statGR">—</div>
+        </div>
+        <div class="stat-chip">
+          <div class="stat-chip-label">Total Entries</div>
+          <div class="stat-chip-value" id="statTotal">—</div>
+        </div>
+      </div>
+
+      <!-- Two-panel layout -->
+      <div class="two-panel au au-3">
+
+        <!-- ── Panel 1: Handover Details ── -->
+        <div class="panel-card" id="panelHD">
+          <div class="panel-head">
+            <div class="panel-title-row">
+              <div class="panel-icon panel-icon-hd">🤝</div>
+              <span class="panel-title">Handover Details</span>
+              <span class="panel-count" id="hdCount">—</span>
+            </div>
+            <button class="btn-add-sm" id="btnAddHD">
+              <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
+                <path d="M5.5 1v9M1 5.5h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+              </svg>
+              Add
+            </button>
+          </div>
+          <div class="panel-search-wrap">
+            <div class="search-inner">
+              <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
+                <circle cx="5.5" cy="5.5" r="4.2" stroke="currentColor" stroke-width="1.25"/>
+                <path d="M9 9l2.5 2.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/>
+              </svg>
+              <input id="searchHD" class="inp-search" type="text" placeholder="Search handover details…" />
+            </div>
+          </div>
+          <div class="panel-list-wrap">
+            <div id="hdBody">
+              <div class="panel-state"><div class="spinner"></div><span>Loading…</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── Panel 2: Grades ── -->
+        <div class="panel-card" id="panelGR">
+          <div class="panel-head">
+            <div class="panel-title-row">
+              <div class="panel-icon panel-icon-gr">🏷️</div>
+              <span class="panel-title">Grades</span>
+              <span class="panel-count" id="grCount">—</span>
+            </div>
+            <button class="btn-add-sm" id="btnAddGR">
+              <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
+                <path d="M5.5 1v9M1 5.5h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+              </svg>
+              Add
+            </button>
+          </div>
+          <div class="panel-search-wrap">
+            <div class="search-inner">
+              <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
+                <circle cx="5.5" cy="5.5" r="4.2" stroke="currentColor" stroke-width="1.25"/>
+                <path d="M9 9l2.5 2.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/>
+              </svg>
+              <input id="searchGR" class="inp-search" type="text" placeholder="Search grades…" />
+            </div>
+          </div>
+          <div class="panel-list-wrap">
+            <div id="grBody">
+              <div class="panel-state"><div class="spinner"></div><span>Loading…</span></div>
+            </div>
+          </div>
+        </div>
+
+      </div><!-- /.two-panel -->
+    </div><!-- /.page-content -->
+  </div><!-- /.page-shell -->
+
+  <script>
+    const API_HD  = 'http://localhost:8083/api/ims/dropdown/handover-details';
+    const API_GR  = 'http://localhost:8083/api/ims/dropdown/grades';
+
+    // ── State ───────────────────────────────────────────────────────────────
+    let HD_DATA = [];   // [{id, value}, …]
+    let GR_DATA = [];   // [{id, value}, …]
+
+    // Current modal context
+    let modalCtx = null;  // { type: 'hd'|'gr', mode: 'add'|'edit', id?: number }
+
+    // ── Helpers ─────────────────────────────────────────────────────────────
+    function esc(s) {
+      return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function toast(msg, type = 'success') {
+      const icon = type === 'success' ? '✓' : '✕';
+      const el = document.createElement('div');
+      el.className = `toast ${type}`;
+      el.innerHTML = `<span class="toast-icon">${icon}</span><span>${esc(msg)}</span>`;
+      document.getElementById('toastWrap').appendChild(el);
+      setTimeout(() => el.remove(), 3000);
+    }
+
+    function updateStats() {
+      document.getElementById('statHD').textContent    = HD_DATA.length;
+      document.getElementById('statGR').textContent    = GR_DATA.length;
+      document.getElementById('statTotal').textContent = HD_DATA.length + GR_DATA.length;
+    }
+
+    // ── Render handover details list ─────────────────────────────────────────
+    function renderHD() {
+      const q   = document.getElementById('searchHD').value.trim().toLowerCase();
+      const arr = q ? HD_DATA.filter(r => r.value.toLowerCase().includes(q)) : HD_DATA;
+      document.getElementById('hdCount').textContent = HD_DATA.length;
+      const body = document.getElementById('hdBody');
+      if (!arr.length) {
+        body.innerHTML = `<div class="panel-state">${q ? 'No results for "' + esc(q) + '"' : 'No handover details yet.'}</div>`;
+        return;
+      }
+      const items = arr.map((r, i) => `
+        <li class="panel-item">
+          <span class="item-num">${i + 1}</span>
+          <span class="item-val">${esc(r.value)}</span>
+          <div class="action-btns">
+            <button class="btn-action btn-edit"   title="Edit"   onclick="openEdit('hd',${r.id},'${esc(r.value).replace(/'/g,"&#39;")}')">✎</button>
+            <button class="btn-action btn-delete" title="Delete" onclick="deleteItem('hd',${r.id})">🗑</button>
+          </div>
+        </li>`).join('');
+      body.innerHTML = `<ul class="panel-list">${items}</ul>`;
+    }
+
+    // ── Render grades list ───────────────────────────────────────────────────
+    function renderGR() {
+      const q   = document.getElementById('searchGR').value.trim().toLowerCase();
+      const arr = q ? GR_DATA.filter(r => r.value.toLowerCase().includes(q)) : GR_DATA;
+      document.getElementById('grCount').textContent = GR_DATA.length;
+      const body = document.getElementById('grBody');
+      if (!arr.length) {
+        body.innerHTML = `<div class="panel-state">${q ? 'No results for "' + esc(q) + '"' : 'No grades yet.'}</div>`;
+        return;
+      }
+      const items = arr.map((r, i) => `
+        <li class="panel-item">
+          <span class="item-num">${i + 1}</span>
+          <span class="item-val">${esc(r.value)}</span>
+          <div class="action-btns">
+            <button class="btn-action btn-edit"   title="Edit"   onclick="openEdit('gr',${r.id},'${esc(r.value).replace(/'/g,"&#39;")}')">✎</button>
+            <button class="btn-action btn-delete" title="Delete" onclick="deleteItem('gr',${r.id})">🗑</button>
+          </div>
+        </li>`).join('');
+      body.innerHTML = `<ul class="panel-list">${items}</ul>`;
+    }
+
+    // ── Fetch data ───────────────────────────────────────────────────────────
+    async function loadAll() {
+      const [hdRes, grRes] = await Promise.all([fetch(API_HD), fetch(API_GR)]);
+      HD_DATA = await hdRes.json();
+      GR_DATA = await grRes.json();
+      renderHD();
+      renderGR();
+      updateStats();
+    }
+
+    // ── Modal ────────────────────────────────────────────────────────────────
+    function openAdd(type) {
+      modalCtx = { type, mode: 'add' };
+      const typeLabel = type === 'hd' ? 'Handover Detail' : 'Grade';
+      document.getElementById('modalTitle').textContent = `Add ${typeLabel}`;
+      document.getElementById('btnSubmit').textContent  = 'Add';
+      document.getElementById('inp-val').value          = '';
+      document.getElementById('inp-val').placeholder    = type === 'hd' ? 'e.g. Night Shift' : 'e.g. Polymer';
+      document.getElementById('inp-val').classList.remove('err');
+      document.getElementById('err-val').classList.remove('show');
+      document.getElementById('overlay').classList.add('open');
+      setTimeout(() => document.getElementById('inp-val').focus(), 80);
+    }
+
+    function openEdit(type, id, currentValue) {
+      modalCtx = { type, mode: 'edit', id };
+      const typeLabel = type === 'hd' ? 'Handover Detail' : 'Grade';
+      document.getElementById('modalTitle').textContent = `Edit ${typeLabel}`;
+      document.getElementById('btnSubmit').textContent  = 'Save Changes';
+      document.getElementById('inp-val').value          = currentValue;
+      document.getElementById('inp-val').classList.remove('err');
+      document.getElementById('err-val').classList.remove('show');
+      document.getElementById('overlay').classList.add('open');
+      setTimeout(() => document.getElementById('inp-val').focus(), 80);
+    }
+
+    function closeModal() {
+      document.getElementById('overlay').classList.remove('open');
+      modalCtx = null;
+    }
+
+    async function submitModal() {
+      const inp   = document.getElementById('inp-val');
+      const value = inp.value.trim();
+      if (!value) {
+        inp.classList.add('err');
+        document.getElementById('err-val').classList.add('show');
+        inp.focus();
+        return;
+      }
+      inp.classList.remove('err');
+      document.getElementById('err-val').classList.remove('show');
+
+      const btn = document.getElementById('btnSubmit');
+      btn.disabled = true;
+      btn.textContent = 'Saving…';
+
+      try {
+        const { type, mode, id } = modalCtx;
+        const url      = type === 'hd' ? API_HD : API_GR;
+        const method   = mode === 'add' ? 'POST' : 'PUT';
+        const endpoint = mode === 'add' ? url : `${url}/${id}`;
+
+        const res  = await fetch(endpoint, {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ value })
+        });
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+
+        if (mode === 'add') {
+          const newRow = { id: data.id, value };
+          if (type === 'hd') { HD_DATA.push(newRow); HD_DATA.sort((a,b) => a.value.localeCompare(b.value)); }
+          else                { GR_DATA.push(newRow); GR_DATA.sort((a,b) => a.value.localeCompare(b.value)); }
+          toast(`Added "${value}"`, 'success');
+        } else {
+          if (type === 'hd') { const r = HD_DATA.find(x => x.id === id); if (r) r.value = value; HD_DATA.sort((a,b) => a.value.localeCompare(b.value)); }
+          else                { const r = GR_DATA.find(x => x.id === id); if (r) r.value = value; GR_DATA.sort((a,b) => a.value.localeCompare(b.value)); }
+          toast(`Updated to "${value}"`, 'success');
+        }
+
+        if (type === 'hd') renderHD(); else renderGR();
+        updateStats();
+        closeModal();
+      } catch (err) {
+        toast(err.message || 'Save failed', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = modalCtx?.mode === 'add' ? 'Add' : 'Save Changes';
+      }
+    }
+
+    // ── Delete ───────────────────────────────────────────────────────────────
+    async function deleteItem(type, id) {
+      const arr  = type === 'hd' ? HD_DATA : GR_DATA;
+      const row  = arr.find(r => r.id === id);
+      if (!row) return;
+      if (!confirm(`Delete "${row.value}"?`)) return;
+
+      try {
+        const url = type === 'hd' ? API_HD : API_GR;
+        const res  = await fetch(`${url}/${id}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+
+        if (type === 'hd') { HD_DATA = HD_DATA.filter(r => r.id !== id); renderHD(); }
+        else                { GR_DATA = GR_DATA.filter(r => r.id !== id); renderGR(); }
+        updateStats();
+        toast(`Deleted "${row.value}"`, 'success');
+      } catch (err) {
+        toast(err.message || 'Delete failed', 'error');
+      }
+    }
+
+    // ── Event wiring ─────────────────────────────────────────────────────────
+    document.getElementById('btnAddHD').addEventListener('click', () => openAdd('hd'));
+    document.getElementById('btnAddGR').addEventListener('click', () => openAdd('gr'));
+    document.getElementById('btnClose').addEventListener('click',  closeModal);
+    document.getElementById('btnCancel').addEventListener('click', closeModal);
+    document.getElementById('btnSubmit').addEventListener('click', submitModal);
+    document.getElementById('overlay').addEventListener('click', e => { if (e.target === document.getElementById('overlay')) closeModal(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); if (e.key === 'Enter' && document.getElementById('overlay').classList.contains('open')) submitModal(); });
+
+    document.getElementById('searchHD').addEventListener('input', renderHD);
+    document.getElementById('searchGR').addEventListener('input', renderGR);
+
+    // ── Init ─────────────────────────────────────────────────────────────────
+    loadAll().catch(err => {
+      document.getElementById('hdBody').innerHTML = `<div class="panel-state">Failed to load: ${esc(err.message)}</div>`;
+      document.getElementById('grBody').innerHTML = `<div class="panel-state">Failed to load: ${esc(err.message)}</div>`;
+    });
+  </script>
+</body>
+</html>

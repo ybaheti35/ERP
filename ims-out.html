@@ -146,6 +146,8 @@
     .form-inp { width: 100%; padding: 10px 13px; border-radius: 9px; border: 1px solid var(--border-md); font-size: 0.86rem; font-family: var(--font); color: var(--text); background: var(--bg3); outline: none; transition: border-color 0.18s, background 0.18s, box-shadow 0.18s; }
     .form-inp:focus { border-color: var(--blue); background: var(--white); box-shadow: 0 0 0 3px rgba(26,101,240,0.1); }
     .form-inp.err { border-color: #dc2626; }
+    select.form-inp { cursor: pointer; appearance: auto; }
+    .form-inp[readonly] { background: var(--bg3); color: var(--steel); cursor: default; }
     .err-msg { font-size: 0.76rem; color: #dc2626; display: none; }
     .err-msg.show { display: block; }
     .modal-foot { padding: 16px 28px 24px; display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
@@ -203,12 +205,14 @@
       <div class="modal-body">
         <div class="form-row full">
           <label class="form-label" for="inp-product">Product <span class="req">*</span></label>
-          <input id="inp-product" class="form-inp" type="text" placeholder="e.g. Polymer-MH13/13A" autocomplete="off" />
-          <span class="err-msg" id="err-product">Product name is required.</span>
+          <select id="inp-product" class="form-inp">
+            <option value="">— Select Raw Material —</option>
+          </select>
+          <span class="err-msg" id="err-product">Product is required.</span>
         </div>
         <div class="form-row">
           <label class="form-label" for="inp-sku">SKU Code</label>
-          <input id="inp-sku" class="form-inp" type="text" placeholder="e.g. Polymer-MH13/13A" autocomplete="off" />
+          <input id="inp-sku" class="form-inp" type="text" readonly tabindex="-1" placeholder="Auto-filled from Product" />
         </div>
         <div class="form-row">
           <label class="form-label" for="inp-qty">Dispatch Qty.</label>
@@ -216,7 +220,9 @@
         </div>
         <div class="form-row">
           <label class="form-label" for="inp-handover">Handover To</label>
-          <input id="inp-handover" class="form-inp" type="text" placeholder="e.g. D&N Shift" autocomplete="off" />
+          <select id="inp-handover" class="form-inp">
+            <option value="">— Select —</option>
+          </select>
         </div>
         <div class="form-row">
           <label class="form-label" for="inp-indent">Indent No.</label>
@@ -224,7 +230,9 @@
         </div>
         <div class="form-row">
           <label class="form-label" for="inp-output">Output Product</label>
-          <input id="inp-output" class="form-inp" type="text" placeholder="e.g. 10B004S Compound" autocomplete="off" />
+          <select id="inp-output" class="form-inp">
+            <option value="">— Select Finish Good —</option>
+          </select>
         </div>
         <div class="form-row">
           <label class="form-label" for="inp-date">Date</label>
@@ -274,6 +282,7 @@
         </a>
         <a class="module-tab" href="ims-grade-wise.html">Grade Wise Stock</a>
         <a class="module-tab" href="ims-month-wise-consumption.html">Month Wise Consumption</a>
+        <a class="module-tab" href="ims-dropdown.html">Dropdown</a>
       </nav>
     </div>
 
@@ -350,9 +359,46 @@
   </div><!-- /page-shell -->
 
   <script>
-    const API_BASE = 'http://localhost:8083/api/ims/out';
+    const API_BASE        = 'http://localhost:8083/api/ims/out';
+    const API_MASTER_OPTS = 'http://localhost:8083/api/ims/master/options';
+    const API_HD_OPTS     = 'http://localhost:8083/api/ims/dropdown/handover-details';
+
     let OUT_DATA = [];
     let editId   = null;
+    let OPTS_RAW = [];   // [{sku_code, item_name}, …]  Raw Material options
+    let OPTS_FG  = [];   // [{sku_code, item_name}, …]  Finish Goods options
+    let OPTS_HD  = [];   // [{id, value}, …]             Handover Detail options
+
+    // ── Option helpers ────────────────────────────────────────────────────────
+    function escAttr(s) {
+      return String(s ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    function populateSelect(selEl, values, currentVal) {
+      const placeholder = selEl.querySelector('option[value=""]');
+      const labelText   = placeholder ? placeholder.textContent : '— Select —';
+      selEl.innerHTML   = `<option value="">${labelText}</option>` +
+        values.map(v => `<option value="${escAttr(v)}"${v === currentVal ? ' selected' : ''}>${escAttr(v)}</option>`).join('');
+    }
+
+    async function loadFormOptions() {
+      try {
+        const [rawRes, fgRes, hdRes] = await Promise.all([
+          fetch(`${API_MASTER_OPTS}?category=Raw+Material`),
+          fetch(`${API_MASTER_OPTS}?category=Finish+Goods`),
+          fetch(API_HD_OPTS),
+        ]);
+        OPTS_RAW = await rawRes.json();
+        OPTS_FG  = await fgRes.json();
+        OPTS_HD  = await hdRes.json();
+        // Pre-populate with no current value (modal will re-populate on open with preselect)
+        populateSelect(document.getElementById('inp-product'),  OPTS_RAW.map(o => o.sku_code), '');
+        populateSelect(document.getElementById('inp-handover'), OPTS_HD.map(o => o.value),      '');
+        populateSelect(document.getElementById('inp-output'),   OPTS_FG.map(o => o.sku_code),   '');
+      } catch (err) {
+        console.error('Failed to load form options:', err);
+      }
+    }
 
     // ── Parse DD/MM/YYYY for sorting ─────────────────────────────────────────
     function parseDate(s) {
@@ -449,23 +495,15 @@
       return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
     }
 
-    // ── Master hint (live feedback while typing product name) ─────────────────
-    const knownValidNames = new Set();
-    function buildValidSet() {
-      OUT_DATA.forEach(r => { if (r.is_valid_master) knownValidNames.add(r.product_name); });
-    }
-
     function updateMasterHint(name) {
       const hint = document.getElementById('masterHint');
       if (!name) { hint.textContent = ''; hint.className = 'master-hint'; return; }
-      if (knownValidNames.has(name)) {
-        hint.textContent = '✓ Found in Master'; hint.className = 'master-hint matched';
-      } else {
-        hint.textContent = '⚠ Not in Master (will save as unmatched)'; hint.className = 'master-hint unmatched';
-      }
+      hint.textContent = '✓ Raw Material'; hint.className = 'master-hint matched';
     }
 
-    document.getElementById('inp-product').addEventListener('input', e => {
+    // Product dropdown → auto-fill SKU Code (same value) + update hint
+    document.getElementById('inp-product').addEventListener('change', e => {
+      document.getElementById('inp-sku').value = e.target.value;
       updateMasterHint(e.target.value.trim());
     });
 
@@ -479,17 +517,25 @@
       document.getElementById('btnSubmit').textContent  = isEdit ? 'Save Changes'        : 'Add Entry';
       clearErrors();
 
-      document.getElementById('inp-product').value  = isEdit ? (item.product_name   || '') : '';
-      document.getElementById('inp-sku').value       = isEdit ? (item.sku_code       || '') : '';
-      document.getElementById('inp-qty').value       = isEdit ? (item.dispatch_qty != null ? item.dispatch_qty : '') : '';
-      document.getElementById('inp-handover').value  = isEdit ? (item.handover_to   || '') : '';
-      document.getElementById('inp-indent').value    = isEdit ? (item.indent_no     || '') : '';
-      document.getElementById('inp-output').value    = isEdit ? (item.output_product || '') : '';
-      document.getElementById('inp-date').value      = isEdit ? (item.date          || '') : '';
+      const prodVal     = isEdit ? (item.product_name   || '') : '';
+      const skuVal      = isEdit ? (item.sku_code        || '') : '';
+      const handoverVal = isEdit ? (item.handover_to     || '') : '';
+      const outputVal   = isEdit ? (item.output_product  || '') : '';
 
-      updateMasterHint(document.getElementById('inp-product').value.trim());
+      // Re-populate selects with latest options + preselect current value
+      populateSelect(document.getElementById('inp-product'),  OPTS_RAW.map(o => o.sku_code), prodVal);
+      populateSelect(document.getElementById('inp-handover'), OPTS_HD.map(o => o.value),      handoverVal);
+      populateSelect(document.getElementById('inp-output'),   OPTS_FG.map(o => o.sku_code),   outputVal);
+
+      // SKU: prefer explicit sku_code, fall back to product_name (they should be equal)
+      document.getElementById('inp-sku').value     = skuVal || prodVal;
+      document.getElementById('inp-qty').value     = isEdit ? (item.dispatch_qty != null ? item.dispatch_qty : '') : '';
+      document.getElementById('inp-indent').value  = isEdit ? (item.indent_no    || '') : '';
+      document.getElementById('inp-date').value    = isEdit ? (item.date         || '') : '';
+
+      updateMasterHint(prodVal);
       overlay.classList.add('open');
-      document.getElementById('inp-product').focus();
+      setTimeout(() => document.getElementById('inp-product').focus(), 50);
     }
 
     function closeModal() {
@@ -539,14 +585,12 @@
           if (!json.ok) throw new Error(json.error || 'Update failed');
           const idx = OUT_DATA.findIndex(r => r.id === editId);
           if (idx !== -1) Object.assign(OUT_DATA[idx], payload, { is_valid_master: json.is_valid_master });
-          if (json.is_valid_master) knownValidNames.add(payload.product_name);
           toast('Entry updated', 'success');
         } else {
           res  = await fetch(API_BASE, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
           json = await res.json();
           if (!json.ok) throw new Error(json.error || 'Create failed');
           OUT_DATA.push({ ...payload, id: json.id, is_valid_master: json.is_valid_master });
-          if (json.is_valid_master) knownValidNames.add(payload.product_name);
           toast('Entry added', 'success');
         }
         closeModal();
@@ -613,7 +657,6 @@
 
     // ── Init ──────────────────────────────────────────────────────────────────
     function init() {
-      buildValidSet();
       updateStats();
       document.getElementById('loadingState').style.display = 'none';
       document.getElementById('outTable').style.display     = '';
@@ -621,6 +664,7 @@
     }
 
     loadData();
+    loadFormOptions();
   </script>
 </body>
 </html>
