@@ -6,7 +6,7 @@ Extract structured data from scanned supplier invoice PDFs.
 Architecture — image-first pipeline (scanned invoices)
 -------------------------------------------------------
   1. Render PDF pages → JPEG images   (pypdfium2 — already installed)
-  2. Send page images → Claude vision  (claude-opus-4-6, structured output)
+  2. Send page images → Claude vision  (claude-sonnet-4-6, structured output)
   3. Pydantic structured output        (strict schema, no hallucinations)
   4. Multi-page invoices handled in a single API call
   5. Normalise and return dict
@@ -223,16 +223,16 @@ def _claude_extract_images(page_data: list) -> dict:
             })
 
     total_kb = sum(len(base64.b64encode(j)) for j, _, _ in page_data) // 1024
-    _log(f'vision call started — claude-opus-4-6, '
+    _log(f'vision call started — claude-sonnet-4-6, '
          f'{len(page_data)} page image(s), total b64 ≈ {total_kb} KB')
 
     # ── 4. API call — plain messages.create(), no structured-output schema ────
     #   Using messages.parse() / output_format caused "Schema is too complex"
     #   because Optional[float] generates anyOf constructs that multiply across
     #   10 line-item fields.  Plain JSON-in-prompt is simpler and more reliable.
-    client   = anthropic.Anthropic(api_key=api_key)
+    client   = anthropic.Anthropic(api_key=api_key, max_retries=4)
     response = client.messages.create(
-        model='claude-opus-4-6',
+        model='claude-sonnet-4-6',
         max_tokens=8192,
         system=_SYSTEM,
         messages=[{'role': 'user', 'content': content}],

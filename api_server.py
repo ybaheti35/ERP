@@ -69,6 +69,7 @@ API_ROUTES = {
     '/api/ims/master/options',
     '/api/ims/dropdown/handover-details',
     '/api/ims/dropdown/grades',
+    '/api/ims/rm',
     '/api/step2/po-preview',
     '/api/step2/store-pos',
     '/api/step2/all-pos',
@@ -139,6 +140,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_dropdown_items('handover_detail')
         elif path == '/api/ims/dropdown/grades':
             self._get_dropdown_items('grade')
+        elif path == '/api/ims/rm':
+            self._get_rm()
         elif path == '/api/ims/product-history':
             from urllib.parse import parse_qs, urlparse
             qs = parse_qs(urlparse(self.path).query)
@@ -189,6 +192,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_dropdown_item('handover_detail')
         elif path == '/api/ims/dropdown/grades':
             self._post_dropdown_item('grade')
+        elif path == '/api/ims/rm':
+            self._post_rm()
         elif path == '/api/ims/stock':
             self._post_stock()
         elif path == '/api/ims/master':
@@ -231,6 +236,13 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             try:
                 item_id = int(path.split('/')[-1])
                 self._put_dropdown_item(item_id)
+            except (ValueError, IndexError):
+                self.send_response(400)
+                self.end_headers()
+        elif path.startswith('/api/ims/rm/'):
+            try:
+                item_id = int(path.split('/')[-1])
+                self._put_rm(item_id)
             except (ValueError, IndexError):
                 self.send_response(400)
                 self.end_headers()
@@ -290,6 +302,13 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             try:
                 item_id = int(path.split('/')[-1])
                 self._delete_dropdown_item(item_id)
+            except (ValueError, IndexError):
+                self.send_response(400)
+                self.end_headers()
+        elif path.startswith('/api/ims/rm/'):
+            try:
+                item_id = int(path.split('/')[-1])
+                self._delete_rm(item_id)
             except (ValueError, IndexError):
                 self.send_response(400)
                 self.end_headers()
@@ -1354,6 +1373,140 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         try:
             con = get_db()
             con.execute("DELETE FROM inventory_dropdown_values WHERE id=?", (item_id,))
+            con.commit()
+            con.close()
+            self.send_json({'ok': True})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    # ------------------------------------------------------------------
+    # RM handlers
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _rm_compute_match(product):
+        """Recompute exact/fuzzy/unmatched for a product string against live master SKUs."""
+        from difflib import SequenceMatcher
+        try:
+            con = get_db()
+            cur = con.execute("""
+                SELECT sku_code FROM inventory_master
+                WHERE import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_master')
+                  AND sku_code IS NOT NULL AND sku_code != ''
+            """)
+            master_skus = [r[0] for r in cur.fetchall()]
+            con.close()
+        except Exception:
+            return 'unmatched', None, 0.0
+
+        norm = lambda s: ' '.join(str(s).lower().split())
+        p_norm = norm(product)
+        best_score, best_sku = 0.0, None
+        for sku in master_skus:
+            s_norm = norm(sku)
+            if p_norm == s_norm:
+                return 'exact', sku, 1.0
+            ratio = SequenceMatcher(None, p_norm, s_norm).ratio()
+            if ratio > best_score:
+                best_score, best_sku = ratio, sku
+        if best_score >= 0.75:
+            return 'fuzzy', best_sku, round(best_score, 4)
+        return 'unmatched', None, round(best_score, 4)
+
+    def _get_rm(self):
+        try:
+            con = get_db()
+            cur = con.execute("""
+                SELECT id, grade, product, qty_unit, total_available,
+                       price_per_kg, rm_cost, match_status, matched_sku, match_score
+                FROM inventory_rm
+                WHERE import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_rm')
+                ORDER BY grade NULLS LAST, product COLLATE NOCASE
+            """)
+            rows = [dict(r) for r in cur.fetchall()]
+            con.close()
+            self.send_json(rows)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_rm(self):
+        try:
+            body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+            product = (body.get('product') or '').strip()
+            if not product:
+                self.send_json({'error': 'product is required'}, status=400)
+                return
+            grade           = (body.get('grade') or '').strip() or None
+            qty_unit        = (body.get('qty_unit') or '').strip() or None
+            def _nf(v):
+                try: return float(str(v).replace(',','').replace('₹','').strip())
+                except: return None
+            total_available = _nf(body.get('total_available'))
+            price_per_kg    = _nf(body.get('price_per_kg'))
+            rm_cost         = _nf(body.get('rm_cost'))
+
+            match_status, matched_sku, match_score = ERP_Handler._rm_compute_match(product)
+
+            con = get_db()
+            run_id = con.execute(
+                "SELECT MAX(id) FROM import_runs WHERE module = 'ims_rm'"
+            ).fetchone()[0]
+            cur = con.execute(
+                """INSERT INTO inventory_rm
+                   (grade, product, qty_unit, total_available, price_per_kg, rm_cost,
+                    match_status, matched_sku, match_score, import_run_id)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (grade, product, qty_unit, total_available, price_per_kg, rm_cost,
+                 match_status, matched_sku, match_score, run_id)
+            )
+            new_id = cur.lastrowid
+            con.commit()
+            con.close()
+            self.send_json({'ok': True, 'id': new_id,
+                            'match_status': match_status, 'matched_sku': matched_sku,
+                            'match_score': match_score})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _put_rm(self, item_id):
+        try:
+            body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+            product = (body.get('product') or '').strip()
+            if not product:
+                self.send_json({'error': 'product is required'}, status=400)
+                return
+            grade           = (body.get('grade') or '').strip() or None
+            qty_unit        = (body.get('qty_unit') or '').strip() or None
+            def _nf(v):
+                try: return float(str(v).replace(',','').replace('₹','').strip())
+                except: return None
+            total_available = _nf(body.get('total_available'))
+            price_per_kg    = _nf(body.get('price_per_kg'))
+            rm_cost         = _nf(body.get('rm_cost'))
+
+            match_status, matched_sku, match_score = ERP_Handler._rm_compute_match(product)
+
+            con = get_db()
+            con.execute(
+                """UPDATE inventory_rm
+                   SET grade=?, product=?, qty_unit=?, total_available=?,
+                       price_per_kg=?, rm_cost=?,
+                       match_status=?, matched_sku=?, match_score=?
+                   WHERE id=?""",
+                (grade, product, qty_unit, total_available, price_per_kg, rm_cost,
+                 match_status, matched_sku, match_score, item_id)
+            )
+            con.commit()
+            con.close()
+            self.send_json({'ok': True, 'match_status': match_status,
+                            'matched_sku': matched_sku, 'match_score': match_score})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _delete_rm(self, item_id):
+        try:
+            con = get_db()
+            con.execute("DELETE FROM inventory_rm WHERE id=?", (item_id,))
             con.commit()
             con.close()
             self.send_json({'ok': True})

@@ -22,6 +22,7 @@ IN_CSV_PATH          = os.path.join(BASE_DIR, 'In.csv')
 OUT_CSV_PATH         = os.path.join(BASE_DIR, 'Out.csv')
 INVENTORY_CSV_PATH   = os.path.join(BASE_DIR, 'Inventory.csv')
 DROPDOWN_CSV_PATH    = os.path.join(BASE_DIR, 'Dropdown.csv')
+RM_CSV_PATH          = os.path.join(BASE_DIR, 'RM.csv')
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -143,6 +144,23 @@ CREATE TABLE IF NOT EXISTS inventory_dropdown_values (
     dropdown_type   TEXT    NOT NULL,
     value           TEXT    NOT NULL,
     import_run_id   INTEGER REFERENCES import_runs(id)
+);
+
+-- IMS RM: raw-material stock imported from RM.csv (cols Grade/Product/Qty.Unit/Total Available/Price Kg/RM Cost).
+-- match_status: 'exact' | 'fuzzy' | 'unmatched' — computed against inventory_master.sku_code at import time.
+-- matched_sku: best-matching master SKU (for fuzzy/exact). match_score: SequenceMatcher ratio 0.0–1.0.
+CREATE TABLE IF NOT EXISTS inventory_rm (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    grade            TEXT,
+    product          TEXT    NOT NULL,
+    qty_unit         TEXT,
+    total_available  REAL,
+    price_per_kg     REAL,
+    rm_cost          REAL,
+    match_status     TEXT    DEFAULT 'unmatched',
+    matched_sku      TEXT,
+    match_score      REAL,
+    import_run_id    INTEGER REFERENCES import_runs(id)
 );
 
 -- IMS: pre-computed KPI values stored once per import run.
@@ -603,6 +621,113 @@ def import_dropdown_csv(con):
     return run_id, count, len(handover_details), len(grades)
 
 
+# ── RM fuzzy matching helper ──────────────────────────────────────────────────
+
+def _compute_rm_match(product, master_skus):
+    """
+    Compute match status for an RM product against a list of master SKU strings.
+
+    Strategy:
+      1. Exact match  — case-insensitive equality          → ('exact',  sku, 1.0)
+      2. Fuzzy match  — difflib SequenceMatcher ratio ≥ 0.75 → ('fuzzy',  sku, score)
+      3. Unmatched    — best score < 0.75                  → ('unmatched', None, best_score)
+
+    Threshold 0.75 chosen to catch spelling/spacing variants (e.g. "Calcuim Stearate"
+    vs "Calcium Stearate" ≈ 0.93) while avoiding loose coincidences.
+    """
+    from difflib import SequenceMatcher
+
+    norm = lambda s: ' '.join(str(s).lower().split())
+    p_norm = norm(product)
+
+    best_score = 0.0
+    best_sku   = None
+
+    for sku in master_skus:
+        s_norm = norm(sku)
+        # Exact (case-insensitive)
+        if p_norm == s_norm:
+            return ('exact', sku, 1.0)
+        ratio = SequenceMatcher(None, p_norm, s_norm).ratio()
+        if ratio > best_score:
+            best_score = ratio
+            best_sku   = sku
+
+    if best_score >= 0.75:
+        return ('fuzzy', best_sku, round(best_score, 4))
+    return ('unmatched', None, round(best_score, 4))
+
+
+def import_rm_csv(con):
+    if not os.path.exists(RM_CSV_PATH):
+        print(f"  ERROR: {RM_CSV_PATH} not found.")
+        raise SystemExit(1)
+
+    with open(RM_CSV_PATH, encoding='utf-8-sig', newline='') as f:
+        rows = list(csv.reader(f))
+
+    if not rows:
+        print("  ERROR: RM.csv is empty.")
+        raise SystemExit(1)
+
+    # ── Load master SKUs for matching ────────────────────────────────────────
+    cur = con.execute("""
+        SELECT sku_code FROM inventory_master
+        WHERE import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_master')
+          AND sku_code IS NOT NULL AND sku_code != ''
+    """)
+    master_skus = [r[0] for r in cur.fetchall()]
+
+    # ── Forward-fill Grade and parse primary table (cols 0-5) ────────────────
+    run_id = con.execute(
+        "INSERT INTO import_runs (source_file, module, row_count, status) VALUES (?, ?, 0, 'pending')",
+        ('RM.csv', 'ims_rm')
+    ).lastrowid
+
+    count        = 0
+    exact_count  = 0
+    fuzzy_count  = 0
+    current_grade = None
+
+    for row in rows[1:]:          # skip header
+        # pad short rows
+        while len(row) < 6:
+            row.append('')
+
+        product = row[1].strip()
+        if not product:
+            continue              # skip blank/separator rows
+
+        # forward-fill grade
+        if row[0].strip():
+            current_grade = row[0].strip()
+
+        qty_unit        = row[2].strip() or None
+        total_available = clean_num(row[3])
+        price_per_kg    = clean_num(row[4])
+        rm_cost         = clean_num(row[5])
+
+        match_status, matched_sku, match_score = _compute_rm_match(product, master_skus)
+        if match_status == 'exact':
+            exact_count += 1
+        elif match_status == 'fuzzy':
+            fuzzy_count += 1
+
+        con.execute(
+            """INSERT INTO inventory_rm
+               (grade, product, qty_unit, total_available, price_per_kg, rm_cost,
+                match_status, matched_sku, match_score, import_run_id)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (current_grade, product, qty_unit, total_available, price_per_kg, rm_cost,
+             match_status, matched_sku, match_score, run_id)
+        )
+        count += 1
+
+    con.execute("UPDATE import_runs SET row_count = ?, status = 'success' WHERE id = ?", (count, run_id))
+    con.commit()
+    return run_id, count, exact_count, fuzzy_count, count - exact_count - fuzzy_count
+
+
 # ── Entry point ───────────────────────────────────────────────────────────────
 
 if __name__ == '__main__':
@@ -626,6 +751,7 @@ if __name__ == '__main__':
     out_run_id, out_count, out_matched = import_out_csv(con)
     inv_upserted = import_opening_stock_csv(con)
     dropdown_run_id, dropdown_count, hd_count, grade_count = import_dropdown_csv(con)
+    rm_run_id, rm_count, rm_exact, rm_fuzzy, rm_unmatched = import_rm_csv(con)
     con.close()
 
     print()
@@ -673,6 +799,15 @@ if __name__ == '__main__':
     print(f"  Total rows      : {dropdown_count}")
     print(f"  Handover Details: {hd_count}")
     print(f"  Grades          : {grade_count}")
+    print()
+    print(f"  [IMS RM]")
+    print(f"  Source          : RM.csv")
+    print(f"  Module          : ims_rm")
+    print(f"  Import run #    : {rm_run_id}")
+    print(f"  Rows imported   : {rm_count}")
+    print(f"  Exact match     : {rm_exact}")
+    print(f"  Fuzzy match     : {rm_fuzzy}")
+    print(f"  Unmatched       : {rm_unmatched}")
     print()
     print(f"  Database        : {DB_PATH}")
     print()

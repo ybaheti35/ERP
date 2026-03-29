@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RM — IMS | Satyam Polyplast ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #f0f4fb; --bg3: #f8fafd; --border: rgba(14,23,38,0.08); --border-md: rgba(14,23,38,0.13);
+      --blue: #1a65f0; --blue-lt: rgba(26,101,240,0.07); --cyan: #0891b2; --steel: #475569;
+      --text: #0e1726; --white: #ffffff; --muted: #64748b; --card-bg: #ffffff;
+      --green: #16a34a; --green-lt: rgba(22,163,74,0.09);
+      --amber: #d97706; --amber-lt: rgba(217,119,6,0.09);
+      --red: #dc2626;   --red-lt:   rgba(220,38,38,0.08);
+      --shadow-sm: 0 1px 3px rgba(14,23,38,0.06), 0 2px 8px rgba(14,23,38,0.04);
+      --font: 'Inter', sans-serif; --font2: 'Space Grotesk', sans-serif;
+    }
+    html { scroll-behavior: smooth; }
+    body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.6; overflow-x: hidden; }
+    a { text-decoration: none; color: inherit; }
+    ::selection { background: rgba(26,101,240,0.15); }
+    ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: var(--bg); } ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+
+    /* ── Nav ── */
+    body > nav { position: fixed; top: 0; left: 0; right: 0; z-index: 100; display: flex; align-items: center; justify-content: space-between; padding: 0 5%; height: 68px; background: rgba(255,255,255,0.9); backdrop-filter: blur(20px); border-bottom: 1px solid var(--border); box-shadow: 0 1px 8px rgba(14,23,38,0.05); }
+    .nav-logo { font-family: var(--font2); font-size: 1.1rem; font-weight: 700; letter-spacing: 0.02em; display: flex; align-items: center; gap: 10px; color: var(--text); }
+    .nav-logo-mark { width: 32px; height: 32px; background: linear-gradient(135deg, var(--blue), var(--cyan)); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 900; color: #fff; }
+    .nav-right { display: flex; align-items: center; gap: 16px; }
+    .nav-module-badge { display: flex; align-items: center; gap: 7px; padding: 5px 14px; border-radius: 100px; background: rgba(26,101,240,0.07); border: 1px solid rgba(26,101,240,0.2); font-size: 0.75rem; font-weight: 600; color: var(--blue); letter-spacing: 0.06em; text-transform: uppercase; }
+    .module-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 5px rgba(26,101,240,0.5); animation: blink 2s ease-in-out infinite; }
+    @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0.25;} }
+    .btn-ghost { padding: 8px 18px; border-radius: 8px; border: 1px solid var(--border-md); background: transparent; font-size: 0.82rem; font-weight: 500; color: var(--steel); cursor: pointer; transition: all 0.2s; display: inline-flex; align-items: center; gap: 6px; }
+    .btn-ghost:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
+
+    /* ── Page shell ── */
+    .page-shell { padding-top: 68px; min-height: 100vh; background: radial-gradient(ellipse 70% 35% at 50% 0%, rgba(26,101,240,0.06) 0%, transparent 55%); }
+    .breadcrumb-bar { max-width: 1320px; margin: 0 auto; padding: 20px 5% 0; display: flex; align-items: center; gap: 8px; font-size: 0.78rem; color: var(--muted); }
+    .breadcrumb-bar a { color: var(--muted); transition: color 0.2s; } .breadcrumb-bar a:hover { color: var(--blue); }
+    .breadcrumb-sep { color: rgba(14,23,38,0.2); } .breadcrumb-bar .current { color: var(--steel); font-weight: 500; }
+    .page-header { max-width: 1320px; margin: 0 auto; padding: 28px 5% 20px; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+    .page-header-left { display: flex; flex-direction: column; gap: 4px; }
+    .page-title-row { display: flex; align-items: baseline; gap: 16px; }
+    .page-title { font-family: var(--font2); font-size: clamp(2.6rem, 6vw, 4.2rem); font-weight: 700; letter-spacing: -0.03em; line-height: 1; background: linear-gradient(135deg, #0e1726 0%, #1a65f0 55%, #0891b2 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    .page-title-tag { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--blue); background: rgba(26,101,240,0.08); border: 1px solid rgba(26,101,240,0.2); padding: 3px 10px; border-radius: 6px; white-space: nowrap; position: relative; top: -4px; }
+    .page-subtitle { font-size: 0.9rem; color: var(--muted); font-weight: 400; }
+
+    /* ── Module tabs ── */
+    .module-tab-wrap { max-width: 1320px; margin: 0 auto; padding: 0 5%; }
+    .module-tabs { display: flex; align-items: center; gap: 2px; background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 5px; box-shadow: var(--shadow-sm); overflow-x: auto; scrollbar-width: none; }
+    .module-tabs::-webkit-scrollbar { display: none; }
+    .module-tab { display: inline-flex; align-items: center; gap: 7px; padding: 8px 18px; border-radius: 8px; font-size: 0.8rem; font-weight: 500; color: var(--muted); white-space: nowrap; text-decoration: none; flex-shrink: 0; border: 1px solid transparent; transition: all 0.18s; }
+    .module-tab:hover { background: var(--bg3); color: var(--text); border-color: var(--border); }
+    .module-tab.tab-active { background: rgba(26,101,240,0.07); color: var(--blue); font-weight: 600; border-color: rgba(26,101,240,0.2); }
+    .tab-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--blue); flex-shrink: 0; display: none; }
+    .module-tab.tab-active .tab-dot { display: block; }
+
+    /* ── Page content ── */
+    .page-content { max-width: 1320px; margin: 0 auto; padding: 28px 5% 80px; display: flex; flex-direction: column; gap: 20px; }
+
+    /* ── Toolbar ── */
+    .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .inp-search { flex: 1 1 180px; min-width: 160px; max-width: 320px; height: 38px; padding: 0 12px 0 36px; border-radius: 8px; border: 1px solid var(--border-md); background: var(--white); font-size: 0.84rem; color: var(--text); outline: none; transition: border-color 0.2s; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.35-4.35'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: 11px center; }
+    .inp-search:focus { border-color: var(--blue); }
+    .filter-sel { height: 38px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border-md); background: var(--white); font-size: 0.82rem; color: var(--text); cursor: pointer; outline: none; flex-shrink: 0; }
+    .filter-sel:focus { border-color: var(--blue); }
+    .row-count { font-size: 0.78rem; color: var(--muted); white-space: nowrap; flex-shrink: 0; margin-left: auto; }
+    .btn-primary { display: inline-flex; align-items: center; gap: 7px; padding: 9px 20px; border-radius: 9px; background: var(--blue); color: #fff; font-size: 0.84rem; font-weight: 600; border: none; cursor: pointer; transition: all 0.18s; white-space: nowrap; }
+    .btn-primary:hover { background: #1558d6; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(26,101,240,0.28); }
+
+    /* ── Table card ── */
+    .table-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow-sm); position: relative; }
+    .table-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, transparent 5%, var(--blue) 30%, var(--cyan) 65%, transparent 95%); }
+    .tbl-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    thead th { padding: 13px 14px; text-align: left; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); background: var(--bg3); border-bottom: 1px solid var(--border); white-space: nowrap; }
+    tbody tr { border-bottom: 1px solid var(--border); transition: background 0.12s; }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: var(--bg3); }
+    td { padding: 11px 14px; vertical-align: middle; }
+    .cell-product { font-weight: 500; color: var(--text); max-width: 260px; }
+    .cell-grade { color: var(--steel); font-size: 0.78rem; }
+    .cell-num { font-variant-numeric: tabular-nums; color: var(--text); text-align: right; }
+    .cell-muted { color: var(--muted); }
+    .cell-actions { text-align: right; white-space: nowrap; }
+
+    /* ── Match badges ── */
+    .badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 6px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.03em; white-space: nowrap; }
+    .badge-exact    { background: var(--green-lt); color: var(--green); border: 1px solid rgba(22,163,74,0.2); }
+    .badge-fuzzy    { background: var(--amber-lt); color: var(--amber); border: 1px solid rgba(217,119,6,0.2); }
+    .badge-unmatched{ background: var(--red-lt);   color: var(--red);   border: 1px solid rgba(220,38,38,0.18); }
+    .fuzzy-tip { display: block; font-size: 0.68rem; font-weight: 400; color: var(--amber); margin-top: 2px; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* ── Row action buttons ── */
+    .btn-row { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 7px; border: 1px solid var(--border-md); background: transparent; cursor: pointer; transition: all 0.15s; color: var(--muted); }
+    .btn-row:hover { background: var(--blue-lt); border-color: var(--blue); color: var(--blue); }
+    .btn-row.del:hover { background: var(--red-lt); border-color: rgba(220,38,38,0.3); color: var(--red); }
+
+    /* ── Empty state ── */
+    .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 70px 40px; text-align: center; gap: 12px; }
+    .empty-icon { font-size: 2.2rem; opacity: 0.45; }
+    .empty-title { font-family: var(--font2); font-size: 1.1rem; font-weight: 700; color: var(--text); }
+    .empty-sub { font-size: 0.85rem; color: var(--muted); max-width: 340px; }
+
+    /* ── Modal ── */
+    .modal-overlay { position: fixed; inset: 0; background: rgba(14,23,38,0.45); backdrop-filter: blur(4px); z-index: 200; display: flex; align-items: center; justify-content: center; padding: 20px; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+    .modal-overlay.open { opacity: 1; pointer-events: all; }
+    .modal { background: var(--white); border-radius: 18px; width: 100%; max-width: 520px; box-shadow: 0 20px 60px rgba(14,23,38,0.18); transform: translateY(18px); transition: transform 0.22s; overflow: hidden; }
+    .modal-overlay.open .modal { transform: translateY(0); }
+    .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 22px 26px 18px; border-bottom: 1px solid var(--border); }
+    .modal-title { font-family: var(--font2); font-size: 1.05rem; font-weight: 700; }
+    .modal-close { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border-md); background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--muted); transition: all 0.15s; }
+    .modal-close:hover { background: var(--bg3); color: var(--text); }
+    .modal-body { padding: 22px 26px; display: flex; flex-direction: column; gap: 16px; max-height: 68vh; overflow-y: auto; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .form-group { display: flex; flex-direction: column; gap: 6px; }
+    .form-group.full { grid-column: 1 / -1; }
+    .form-label { font-size: 0.76rem; font-weight: 600; color: var(--steel); letter-spacing: 0.04em; text-transform: uppercase; }
+    .form-inp { width: 100%; height: 38px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border-md); background: var(--white); font-size: 0.84rem; color: var(--text); outline: none; transition: border-color 0.18s; font-family: var(--font); }
+    .form-inp:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(26,101,240,0.09); }
+    select.form-inp { cursor: pointer; appearance: auto; }
+    .err-msg { font-size: 0.72rem; color: var(--red); display: none; }
+    .err-msg.show { display: block; }
+    .match-preview { display: flex; align-items: center; gap: 8px; padding: 10px 13px; border-radius: 9px; border: 1px solid var(--border); background: var(--bg3); font-size: 0.78rem; min-height: 38px; }
+    .modal-footer { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 18px 26px; border-top: 1px solid var(--border); background: var(--bg3); }
+    .btn-cancel { padding: 9px 18px; border-radius: 8px; border: 1px solid var(--border-md); background: transparent; font-size: 0.82rem; font-weight: 500; color: var(--steel); cursor: pointer; transition: all 0.15s; }
+    .btn-cancel:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
+    .btn-save { padding: 9px 22px; border-radius: 8px; background: var(--blue); color: #fff; font-size: 0.84rem; font-weight: 600; border: none; cursor: pointer; transition: all 0.15s; }
+    .btn-save:hover { background: #1558d6; }
+    .btn-save:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    /* ── Delete confirm ── */
+    .del-overlay { position: fixed; inset: 0; background: rgba(14,23,38,0.45); backdrop-filter: blur(4px); z-index: 300; display: flex; align-items: center; justify-content: center; padding: 20px; opacity: 0; pointer-events: none; transition: opacity 0.18s; }
+    .del-overlay.open { opacity: 1; pointer-events: all; }
+    .del-card { background: var(--white); border-radius: 16px; max-width: 400px; width: 100%; padding: 28px; box-shadow: 0 20px 60px rgba(14,23,38,0.18); display: flex; flex-direction: column; gap: 16px; }
+    .del-title { font-family: var(--font2); font-size: 1rem; font-weight: 700; }
+    .del-sub { font-size: 0.84rem; color: var(--muted); line-height: 1.55; }
+    .del-actions { display: flex; gap: 10px; justify-content: flex-end; }
+    .btn-del-confirm { padding: 9px 20px; border-radius: 8px; background: var(--red); color: #fff; font-size: 0.84rem; font-weight: 600; border: none; cursor: pointer; }
+    .btn-del-confirm:hover { background: #b91c1c; }
+
+    /* ── Animations ── */
+    @keyframes fade-up { from { opacity:0; transform:translateY(20px); } to { opacity:1; transform:translateY(0); } }
+    .au { animation: fade-up 0.5s ease both; }
+    .au-1 { animation-delay: 0.07s; } .au-2 { animation-delay: 0.14s; } .au-3 { animation-delay: 0.21s; }
+    @media (max-width: 640px) { .form-row { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <nav>
+    <a class="nav-logo" href="index.html"><div class="nav-logo-mark">SP</div>Satyam Polyplast</a>
+    <div class="nav-right">
+      <div class="nav-module-badge"><span class="module-dot"></span>IMS Active</div>
+      <a href="index.html" class="btn-ghost">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M8 2L3 7l5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Back to Home
+      </a>
+    </div>
+  </nav>
+
+  <div class="page-shell">
+    <div class="breadcrumb-bar au">
+      <a href="index.html">Home</a><span class="breadcrumb-sep">/</span><span>Modules</span><span class="breadcrumb-sep">/</span><a href="ims-grade-wise.html">Inventory</a><span class="breadcrumb-sep">/</span><span class="current">RM</span>
+    </div>
+
+    <div class="page-header">
+      <div class="page-header-left au au-1">
+        <div class="page-title-row">
+          <h1 class="page-title">IMS</h1>
+          <span class="page-title-tag">Raw Materials</span>
+        </div>
+        <div class="page-subtitle">Inventory Management System — Raw Material Stock Register</div>
+      </div>
+    </div>
+
+    <div class="module-tab-wrap">
+      <nav class="module-tabs" role="tablist" aria-label="Inventory Management">
+        <a class="module-tab" href="ims-master.html">Master</a>
+        <a class="module-tab" href="ims-inventory.html">Inventory</a>
+        <a class="module-tab" href="ims-in.html">In</a>
+        <a class="module-tab" href="ims-out.html">Out</a>
+        <a class="module-tab" href="ims-grade-wise.html">Grade Wise Stock</a>
+        <a class="module-tab" href="ims-month-wise-consumption.html">Month Wise Consumption</a>
+        <a class="module-tab tab-active" href="ims-rm.html" aria-current="page"><span class="tab-dot"></span>RM</a>
+        <a class="module-tab" href="ims-dropdown.html">Dropdown</a>
+      </nav>
+    </div>
+
+    <div class="page-content">
+
+      <!-- Toolbar -->
+      <div class="toolbar au au-2">
+        <input id="inpSearch" class="inp-search" type="text" placeholder="Search product, grade…" autocomplete="off" />
+        <select id="filterGrade" class="filter-sel">
+          <option value="">All Grades</option>
+        </select>
+        <select id="filterMatch" class="filter-sel">
+          <option value="">All Match Status</option>
+          <option value="exact">Exact Match</option>
+          <option value="fuzzy">Fuzzy Match</option>
+          <option value="unmatched">Unmatched</option>
+        </select>
+        <span class="row-count" id="rowCount">— rows</span>
+        <button class="btn-primary" onclick="openAdd()">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          Add Entry
+        </button>
+      </div>
+
+      <!-- Table -->
+      <div class="table-card au au-3">
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th>Grade</th>
+                <th>Unit</th>
+                <th style="text-align:right">Total Available</th>
+                <th style="text-align:right">Price / Kg (₹)</th>
+                <th style="text-align:right">RM Cost (₹)</th>
+                <th>Master Match</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="rmTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div><!-- /page-content -->
+  </div><!-- /page-shell -->
+
+  <!-- Add / Edit Modal -->
+  <div class="modal-overlay" id="modalOverlay">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-header">
+        <span class="modal-title" id="modalTitle">Add RM Entry</span>
+        <button class="modal-close" onclick="closeModal()" aria-label="Close">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M1 1l12 12M13 1L1 13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group full">
+          <label class="form-label" for="inp-product">Product <span style="color:var(--red)">*</span></label>
+          <input id="inp-product" class="form-inp" type="text" placeholder="Enter product name" autocomplete="off" />
+          <span class="err-msg" id="err-product">Product name is required.</span>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="inp-grade">Grade</label>
+            <select id="inp-grade" class="form-inp">
+              <option value="">— None —</option>
+              <option>Additives</option>
+              <option>Calcium</option>
+              <option>Carbon</option>
+              <option>Chemical</option>
+              <option>Filler</option>
+              <option>Master Batch</option>
+              <option>Oil</option>
+              <option>Pigment</option>
+              <option>Polymer</option>
+              <option>PP Woven Fabric/Bags</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="inp-unit">Qty Unit</label>
+            <input id="inp-unit" class="form-inp" type="text" placeholder="e.g. Kg" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="inp-total">Total Available</label>
+            <input id="inp-total" class="form-inp" type="number" step="any" placeholder="0.00" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="inp-price">Price / Kg (₹)</label>
+            <input id="inp-price" class="form-inp" type="number" step="any" placeholder="0.00" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="inp-cost">RM Cost (₹)</label>
+          <input id="inp-cost" class="form-inp" type="number" step="any" placeholder="0.00" />
+        </div>
+        <div class="form-group full">
+          <label class="form-label">Master Match (recomputed on save)</label>
+          <div class="match-preview" id="matchPreview"><span style="color:var(--muted)">Will be computed on save</span></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+        <button class="btn-save" id="btnSave" onclick="submitModal()">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete confirm -->
+  <div class="del-overlay" id="delOverlay">
+    <div class="del-card">
+      <div class="del-title">Delete RM Entry?</div>
+      <div class="del-sub" id="delSub">This will permanently remove the entry.</div>
+      <div class="del-actions">
+        <button class="btn-cancel" onclick="closeDelete()">Cancel</button>
+        <button class="btn-del-confirm" onclick="confirmDelete()">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API = 'http://localhost:8083/api/ims/rm';
+
+    let ALL_DATA = [];
+    let editId   = null;
+    let deleteId = null;
+
+    function esc(s) {
+      return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    function fmtNum(v) {
+      if (v === null || v === undefined || v === '') return '—';
+      const n = parseFloat(v);
+      if (isNaN(n)) return '—';
+      return n.toLocaleString('en-IN', { maximumFractionDigits: 3 });
+    }
+
+    function matchBadge(row) {
+      const st  = row.match_status;
+      const sku = row.matched_sku;
+      const sc  = row.match_score;
+      if (st === 'exact') {
+        return `<span class="badge badge-exact">✓ Exact</span>`;
+      }
+      if (st === 'fuzzy') {
+        const pct = sc ? Math.round(sc * 100) : '';
+        return `<span class="badge badge-fuzzy">≈ Fuzzy ${pct ? pct+'%' : ''}</span>
+                <span class="fuzzy-tip" title="${esc(sku)}">→ ${esc(sku)}</span>`;
+      }
+      return `<span class="badge badge-unmatched">✗ Unmatched</span>`;
+    }
+
+    function renderTable(data) {
+      const tbody = document.getElementById('rmTbody');
+      document.getElementById('rowCount').textContent = `${data.length} row${data.length !== 1 ? 's' : ''}`;
+
+      if (!data.length) {
+        tbody.innerHTML = `<tr><td colspan="8">
+          <div class="empty-state">
+            <div class="empty-icon">📦</div>
+            <div class="empty-title">No RM entries found</div>
+            <div class="empty-sub">Try adjusting your search or filters, or add a new entry.</div>
+          </div></td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = data.map(r => `
+        <tr>
+          <td class="cell-product">${esc(r.product)}</td>
+          <td class="cell-grade">${esc(r.grade || '—')}</td>
+          <td class="cell-muted">${esc(r.qty_unit || '—')}</td>
+          <td class="cell-num">${fmtNum(r.total_available)}</td>
+          <td class="cell-num">${fmtNum(r.price_per_kg)}</td>
+          <td class="cell-num">${fmtNum(r.rm_cost)}</td>
+          <td>${matchBadge(r)}</td>
+          <td class="cell-actions">
+            <button class="btn-row" title="Edit" onclick="openEdit(${r.id})">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+            </button>
+            <button class="btn-row del" title="Delete" onclick="openDelete(${r.id}, '${esc(r.product).replace(/'/g,"\\'")}')">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+            </button>
+          </td>
+        </tr>`).join('');
+    }
+
+    function applyFilters() {
+      const q     = document.getElementById('inpSearch').value.trim().toLowerCase();
+      const grade = document.getElementById('filterGrade').value;
+      const match = document.getElementById('filterMatch').value;
+      const filtered = ALL_DATA.filter(r => {
+        if (grade && r.grade !== grade) return false;
+        if (match && r.match_status !== match) return false;
+        if (q) {
+          const hay = [r.product, r.grade, r.matched_sku].join(' ').toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+      renderTable(filtered);
+    }
+
+    function populateGradeFilter(data) {
+      const grades = [...new Set(data.map(r => r.grade).filter(Boolean))].sort();
+      const sel = document.getElementById('filterGrade');
+      const cur = sel.value;
+      sel.innerHTML = '<option value="">All Grades</option>' +
+        grades.map(g => `<option value="${esc(g)}"${g === cur ? ' selected' : ''}>${esc(g)}</option>`).join('');
+    }
+
+    async function loadData() {
+      try {
+        const res = await fetch(API);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        ALL_DATA = await res.json();
+        populateGradeFilter(ALL_DATA);
+        applyFilters();
+      } catch(e) {
+        document.getElementById('rmTbody').innerHTML = `<tr><td colspan="8">
+          <div class="empty-state">
+            <div class="empty-icon">⚠️</div>
+            <div class="empty-title">Failed to load data</div>
+            <div class="empty-sub">${esc(e.message)}</div>
+          </div></td></tr>`;
+      }
+    }
+
+    /* ── Modal ── */
+    function openAdd() {
+      editId = null;
+      document.getElementById('modalTitle').textContent = 'Add RM Entry';
+      document.getElementById('inp-product').value = '';
+      document.getElementById('inp-grade').value   = '';
+      document.getElementById('inp-unit').value    = '';
+      document.getElementById('inp-total').value   = '';
+      document.getElementById('inp-price').value   = '';
+      document.getElementById('inp-cost').value    = '';
+      document.getElementById('err-product').classList.remove('show');
+      setMatchPreview(null);
+      document.getElementById('modalOverlay').classList.add('open');
+      setTimeout(() => document.getElementById('inp-product').focus(), 60);
+    }
+
+    function openEdit(id) {
+      const row = ALL_DATA.find(r => r.id === id);
+      if (!row) return;
+      editId = id;
+      document.getElementById('modalTitle').textContent = 'Edit RM Entry';
+      document.getElementById('inp-product').value = row.product || '';
+      document.getElementById('inp-grade').value   = row.grade   || '';
+      document.getElementById('inp-unit').value    = row.qty_unit || '';
+      document.getElementById('inp-total').value   = row.total_available ?? '';
+      document.getElementById('inp-price').value   = row.price_per_kg    ?? '';
+      document.getElementById('inp-cost').value    = row.rm_cost         ?? '';
+      document.getElementById('err-product').classList.remove('show');
+      setMatchPreview(row);
+      document.getElementById('modalOverlay').classList.add('open');
+      setTimeout(() => document.getElementById('inp-product').focus(), 60);
+    }
+
+    function closeModal() {
+      document.getElementById('modalOverlay').classList.remove('open');
+    }
+
+    function setMatchPreview(row) {
+      const el = document.getElementById('matchPreview');
+      if (!row) {
+        el.innerHTML = `<span style="color:var(--muted)">Will be computed on save</span>`;
+        return;
+      }
+      el.innerHTML = matchBadge(row) + (row.match_score && row.match_status !== 'exact'
+        ? `<span style="font-size:0.72rem;color:var(--muted);margin-left:6px">score ${Math.round(row.match_score*100)}%</span>` : '');
+    }
+
+    async function submitModal() {
+      const product = document.getElementById('inp-product').value.trim();
+      if (!product) {
+        document.getElementById('err-product').classList.add('show');
+        document.getElementById('inp-product').focus();
+        return;
+      }
+      document.getElementById('err-product').classList.remove('show');
+      document.getElementById('btnSave').disabled = true;
+
+      const payload = {
+        product,
+        grade:           document.getElementById('inp-grade').value.trim() || null,
+        qty_unit:        document.getElementById('inp-unit').value.trim()  || null,
+        total_available: document.getElementById('inp-total').value !== '' ? parseFloat(document.getElementById('inp-total').value) : null,
+        price_per_kg:    document.getElementById('inp-price').value !== '' ? parseFloat(document.getElementById('inp-price').value) : null,
+        rm_cost:         document.getElementById('inp-cost').value  !== '' ? parseFloat(document.getElementById('inp-cost').value)  : null,
+      };
+
+      try {
+        const url    = editId ? `${API}/${editId}` : API;
+        const method = editId ? 'PUT' : 'POST';
+        const res    = await fetch(url, { method, headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+        const data   = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        closeModal();
+        await loadData();
+      } catch(e) {
+        alert('Save failed: ' + e.message);
+      } finally {
+        document.getElementById('btnSave').disabled = false;
+      }
+    }
+
+    /* ── Delete ── */
+    function openDelete(id, name) {
+      deleteId = id;
+      document.getElementById('delSub').textContent = `"${name}" will be permanently removed.`;
+      document.getElementById('delOverlay').classList.add('open');
+    }
+    function closeDelete() {
+      document.getElementById('delOverlay').classList.remove('open');
+    }
+    async function confirmDelete() {
+      if (!deleteId) return;
+      try {
+        const res = await fetch(`${API}/${deleteId}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        closeDelete();
+        await loadData();
+      } catch(e) {
+        alert('Delete failed: ' + e.message);
+      }
+    }
+
+    /* ── Keyboard ── */
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { closeModal(); closeDelete(); }
+    });
+
+    /* ── Wire filters ── */
+    document.getElementById('inpSearch').addEventListener('input', applyFilters);
+    document.getElementById('filterGrade').addEventListener('change', applyFilters);
+    document.getElementById('filterMatch').addEventListener('change', applyFilters);
+
+    /* ── Close modal on overlay click ── */
+    document.getElementById('modalOverlay').addEventListener('click', e => {
+      if (e.target === document.getElementById('modalOverlay')) closeModal();
+    });
+    document.getElementById('delOverlay').addEventListener('click', e => {
+      if (e.target === document.getElementById('delOverlay')) closeDelete();
+    });
+
+    loadData();
+  </script>
+</body>
+</html>
