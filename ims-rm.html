@@ -8,15 +8,21 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
+    /* ── Reset & Root ── (verbatim from ims-in.html) */
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
-      --bg: #f0f4fb; --bg3: #f8fafd; --border: rgba(14,23,38,0.08); --border-md: rgba(14,23,38,0.13);
-      --blue: #1a65f0; --blue-lt: rgba(26,101,240,0.07); --cyan: #0891b2; --steel: #475569;
-      --text: #0e1726; --white: #ffffff; --muted: #64748b; --card-bg: #ffffff;
+      --bg: #f0f4fb; --bg2: #ffffff; --bg3: #f8fafd;
+      --border: rgba(14,23,38,0.08); --border-md: rgba(14,23,38,0.13);
+      --blue: #1a65f0; --blue-dim: #1450cc; --blue-lt: rgba(26,101,240,0.07);
+      --cyan: #0891b2; --steel: #475569;
+      --text: #0e1726; --text-2: #334155; --white: #ffffff; --muted: #64748b;
+      --card-bg: #ffffff;
       --green: #16a34a; --green-lt: rgba(22,163,74,0.09);
       --amber: #d97706; --amber-lt: rgba(217,119,6,0.09);
       --red: #dc2626;   --red-lt:   rgba(220,38,38,0.08);
       --shadow-sm: 0 1px 3px rgba(14,23,38,0.06), 0 2px 8px rgba(14,23,38,0.04);
+      --shadow-md: 0 4px 12px rgba(14,23,38,0.08), 0 8px 24px rgba(14,23,38,0.05);
+      --shadow-lg: 0 16px 48px rgba(14,23,38,0.14), 0 4px 16px rgba(14,23,38,0.08);
       --font: 'Inter', sans-serif; --font2: 'Space Grotesk', sans-serif;
     }
     html { scroll-behavior: smooth; }
@@ -25,8 +31,8 @@
     ::selection { background: rgba(26,101,240,0.15); }
     ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: var(--bg); } ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
 
-    /* ── Nav ── */
-    body > nav { position: fixed; top: 0; left: 0; right: 0; z-index: 100; display: flex; align-items: center; justify-content: space-between; padding: 0 5%; height: 68px; background: rgba(255,255,255,0.9); backdrop-filter: blur(20px); border-bottom: 1px solid var(--border); box-shadow: 0 1px 8px rgba(14,23,38,0.05); }
+    /* ── Nav ── (verbatim from ims-in.html — bare nav{} intentionally applies to nav.module-tabs too) */
+    nav { position: fixed; top: 0; left: 0; right: 0; z-index: 100; display: flex; align-items: center; justify-content: space-between; padding: 0 5%; height: 68px; background: rgba(255,255,255,0.9); backdrop-filter: blur(20px); border-bottom: 1px solid var(--border); box-shadow: 0 1px 8px rgba(14,23,38,0.05); }
     .nav-logo { font-family: var(--font2); font-size: 1.1rem; font-weight: 700; letter-spacing: 0.02em; display: flex; align-items: center; gap: 10px; color: var(--text); }
     .nav-logo-mark { width: 32px; height: 32px; background: linear-gradient(135deg, var(--blue), var(--cyan)); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 900; color: #fff; }
     .nav-right { display: flex; align-items: center; gap: 16px; }
@@ -36,11 +42,17 @@
     .btn-ghost { padding: 8px 18px; border-radius: 8px; border: 1px solid var(--border-md); background: transparent; font-size: 0.82rem; font-weight: 500; color: var(--steel); cursor: pointer; transition: all 0.2s; display: inline-flex; align-items: center; gap: 6px; }
     .btn-ghost:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
 
-    /* ── Page shell ── */
+    /* ── Shell ── (verbatim from ims-in.html) */
     .page-shell { padding-top: 68px; min-height: 100vh; background: radial-gradient(ellipse 70% 35% at 50% 0%, rgba(26,101,240,0.06) 0%, transparent 55%); }
+
+    /* ── Breadcrumb ── (verbatim from ims-in.html) */
     .breadcrumb-bar { max-width: 1320px; margin: 0 auto; padding: 20px 5% 0; display: flex; align-items: center; gap: 8px; font-size: 0.78rem; color: var(--muted); }
-    .breadcrumb-bar a { color: var(--muted); transition: color 0.2s; } .breadcrumb-bar a:hover { color: var(--blue); }
-    .breadcrumb-sep { color: rgba(14,23,38,0.2); } .breadcrumb-bar .current { color: var(--steel); font-weight: 500; }
+    .breadcrumb-bar a { color: var(--muted); transition: color 0.2s; }
+    .breadcrumb-bar a:hover { color: var(--blue); }
+    .breadcrumb-sep { color: rgba(14,23,38,0.2); }
+    .breadcrumb-bar .current { color: var(--steel); font-weight: 500; }
+
+    /* ── Page Header ── (verbatim from ims-in.html) */
     .page-header { max-width: 1320px; margin: 0 auto; padding: 28px 5% 20px; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
     .page-header-left { display: flex; flex-direction: column; gap: 4px; }
     .page-title-row { display: flex; align-items: baseline; gap: 16px; }
@@ -48,7 +60,7 @@
     .page-title-tag { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--blue); background: rgba(26,101,240,0.08); border: 1px solid rgba(26,101,240,0.2); padding: 3px 10px; border-radius: 6px; white-space: nowrap; position: relative; top: -4px; }
     .page-subtitle { font-size: 0.9rem; color: var(--muted); font-weight: 400; }
 
-    /* ── Module tabs ── */
+    /* ── Module Tab Bar ── (verbatim from ims-in.html) */
     .module-tab-wrap { max-width: 1320px; margin: 0 auto; padding: 0 5%; }
     .module-tabs { display: flex; align-items: center; gap: 2px; background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 5px; box-shadow: var(--shadow-sm); overflow-x: auto; scrollbar-width: none; }
     .module-tabs::-webkit-scrollbar { display: none; }
@@ -58,57 +70,62 @@
     .tab-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--blue); flex-shrink: 0; display: none; }
     .module-tab.tab-active .tab-dot { display: block; }
 
-    /* ── Page content ── */
+    /* ── Page Content ── (verbatim from ims-in.html) */
     .page-content { max-width: 1320px; margin: 0 auto; padding: 28px 5% 80px; display: flex; flex-direction: column; gap: 20px; }
 
-    /* ── Toolbar ── */
-    .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .inp-search { flex: 1 1 180px; min-width: 160px; max-width: 320px; height: 38px; padding: 0 12px 0 36px; border-radius: 8px; border: 1px solid var(--border-md); background: var(--white); font-size: 0.84rem; color: var(--text); outline: none; transition: border-color 0.2s; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.35-4.35'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: 11px center; }
-    .inp-search:focus { border-color: var(--blue); }
-    .filter-sel { height: 38px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border-md); background: var(--white); font-size: 0.82rem; color: var(--text); cursor: pointer; outline: none; flex-shrink: 0; }
+    /* ── Filter / Action Bar ── (verbatim from ims-in.html) */
+    .filter-bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .search-wrap { position: relative; flex: 1; min-width: 200px; }
+    .search-wrap svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+    .inp-search { width: 100%; padding: 9px 12px 9px 36px; border-radius: 9px; border: 1px solid var(--border-md); background: var(--white); font-size: 0.84rem; color: var(--text); outline: none; font-family: var(--font); transition: border-color 0.18s, box-shadow 0.18s; }
+    .inp-search:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(26,101,240,0.1); }
+    .inp-search::placeholder { color: var(--muted); }
+    .filter-sel { padding: 9px 12px; border-radius: 9px; border: 1px solid var(--border-md); background: var(--white); font-size: 0.84rem; color: var(--text); font-family: var(--font); outline: none; cursor: pointer; transition: border-color 0.18s; }
     .filter-sel:focus { border-color: var(--blue); }
-    .row-count { font-size: 0.78rem; color: var(--muted); white-space: nowrap; flex-shrink: 0; margin-left: auto; }
-    .btn-primary { display: inline-flex; align-items: center; gap: 7px; padding: 9px 20px; border-radius: 9px; background: var(--blue); color: #fff; font-size: 0.84rem; font-weight: 600; border: none; cursor: pointer; transition: all 0.18s; white-space: nowrap; }
-    .btn-primary:hover { background: #1558d6; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(26,101,240,0.28); }
+    .filter-count { font-size: 0.8rem; color: var(--muted); white-space: nowrap; padding: 0 4px; margin-left: auto; }
+    .btn-add { display: inline-flex; align-items: center; gap: 7px; padding: 9px 18px; border-radius: 9px; background: var(--blue); color: #fff; font-size: 0.84rem; font-weight: 600; border: none; cursor: pointer; transition: background 0.18s, box-shadow 0.18s; white-space: nowrap; flex-shrink: 0; }
+    .btn-add:hover { background: var(--blue-dim); box-shadow: 0 4px 12px rgba(26,101,240,0.3); }
 
-    /* ── Table card ── */
-    .table-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow-sm); position: relative; }
-    .table-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, transparent 5%, var(--blue) 30%, var(--cyan) 65%, transparent 95%); }
-    .tbl-wrap { overflow-x: auto; }
+    /* ── Table Card ── (verbatim from ims-in.html) */
+    .table-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; overflow: hidden; position: relative; box-shadow: var(--shadow-sm); }
+    .table-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; z-index: 1; background: linear-gradient(90deg, transparent 5%, var(--blue) 30%, var(--cyan) 65%, transparent 95%); }
+    .table-scroll { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
     thead th { padding: 13px 14px; text-align: left; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); background: var(--bg3); border-bottom: 1px solid var(--border); white-space: nowrap; }
     tbody tr { border-bottom: 1px solid var(--border); transition: background 0.12s; }
     tbody tr:last-child { border-bottom: none; }
     tbody tr:hover { background: var(--bg3); }
     td { padding: 11px 14px; vertical-align: middle; }
+
+    /* ── RM-specific: table cell classes ── */
     .cell-product { font-weight: 500; color: var(--text); max-width: 260px; }
     .cell-grade { color: var(--steel); font-size: 0.78rem; }
     .cell-num { font-variant-numeric: tabular-nums; color: var(--text); text-align: right; }
     .cell-muted { color: var(--muted); }
     .cell-actions { text-align: right; white-space: nowrap; }
 
-    /* ── Match badges ── */
+    /* ── RM-specific: match badges ── */
     .badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 6px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.03em; white-space: nowrap; }
-    .badge-exact    { background: var(--green-lt); color: var(--green); border: 1px solid rgba(22,163,74,0.2); }
-    .badge-fuzzy    { background: var(--amber-lt); color: var(--amber); border: 1px solid rgba(217,119,6,0.2); }
-    .badge-unmatched{ background: var(--red-lt);   color: var(--red);   border: 1px solid rgba(220,38,38,0.18); }
+    .badge-exact     { background: var(--green-lt); color: var(--green); border: 1px solid rgba(22,163,74,0.2); }
+    .badge-fuzzy     { background: var(--amber-lt); color: var(--amber); border: 1px solid rgba(217,119,6,0.2); }
+    .badge-unmatched { background: var(--red-lt);   color: var(--red);   border: 1px solid rgba(220,38,38,0.18); }
     .fuzzy-tip { display: block; font-size: 0.68rem; font-weight: 400; color: var(--amber); margin-top: 2px; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-    /* ── Row action buttons ── */
+    /* ── RM-specific: row action buttons ── */
     .btn-row { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 7px; border: 1px solid var(--border-md); background: transparent; cursor: pointer; transition: all 0.15s; color: var(--muted); }
     .btn-row:hover { background: var(--blue-lt); border-color: var(--blue); color: var(--blue); }
     .btn-row.del:hover { background: var(--red-lt); border-color: rgba(220,38,38,0.3); color: var(--red); }
 
-    /* ── Empty state ── */
+    /* ── RM-specific: empty state ── */
     .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 70px 40px; text-align: center; gap: 12px; }
     .empty-icon { font-size: 2.2rem; opacity: 0.45; }
     .empty-title { font-family: var(--font2); font-size: 1.1rem; font-weight: 700; color: var(--text); }
     .empty-sub { font-size: 0.85rem; color: var(--muted); max-width: 340px; }
 
-    /* ── Modal ── */
+    /* ── RM-specific: add/edit modal ── */
     .modal-overlay { position: fixed; inset: 0; background: rgba(14,23,38,0.45); backdrop-filter: blur(4px); z-index: 200; display: flex; align-items: center; justify-content: center; padding: 20px; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
     .modal-overlay.open { opacity: 1; pointer-events: all; }
-    .modal { background: var(--white); border-radius: 18px; width: 100%; max-width: 520px; box-shadow: 0 20px 60px rgba(14,23,38,0.18); transform: translateY(18px); transition: transform 0.22s; overflow: hidden; }
+    .modal { background: var(--white); border-radius: 18px; width: 100%; max-width: 520px; box-shadow: var(--shadow-lg); transform: translateY(18px); transition: transform 0.22s; overflow: hidden; }
     .modal-overlay.open .modal { transform: translateY(0); }
     .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 22px 26px 18px; border-bottom: 1px solid var(--border); }
     .modal-title { font-family: var(--font2); font-size: 1.05rem; font-weight: 700; }
@@ -117,7 +134,6 @@
     .modal-body { padding: 22px 26px; display: flex; flex-direction: column; gap: 16px; max-height: 68vh; overflow-y: auto; }
     .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
     .form-group { display: flex; flex-direction: column; gap: 6px; }
-    .form-group.full { grid-column: 1 / -1; }
     .form-label { font-size: 0.76rem; font-weight: 600; color: var(--steel); letter-spacing: 0.04em; text-transform: uppercase; }
     .form-inp { width: 100%; height: 38px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border-md); background: var(--white); font-size: 0.84rem; color: var(--text); outline: none; transition: border-color 0.18s; font-family: var(--font); }
     .form-inp:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(26,101,240,0.09); }
@@ -129,110 +145,47 @@
     .btn-cancel { padding: 9px 18px; border-radius: 8px; border: 1px solid var(--border-md); background: transparent; font-size: 0.82rem; font-weight: 500; color: var(--steel); cursor: pointer; transition: all 0.15s; }
     .btn-cancel:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
     .btn-save { padding: 9px 22px; border-radius: 8px; background: var(--blue); color: #fff; font-size: 0.84rem; font-weight: 600; border: none; cursor: pointer; transition: all 0.15s; }
-    .btn-save:hover { background: #1558d6; }
+    .btn-save:hover { background: var(--blue-dim); }
     .btn-save:disabled { opacity: 0.55; cursor: not-allowed; }
 
-    /* ── Delete confirm ── */
+    /* ── RM-specific: delete confirm ── */
     .del-overlay { position: fixed; inset: 0; background: rgba(14,23,38,0.45); backdrop-filter: blur(4px); z-index: 300; display: flex; align-items: center; justify-content: center; padding: 20px; opacity: 0; pointer-events: none; transition: opacity 0.18s; }
     .del-overlay.open { opacity: 1; pointer-events: all; }
-    .del-card { background: var(--white); border-radius: 16px; max-width: 400px; width: 100%; padding: 28px; box-shadow: 0 20px 60px rgba(14,23,38,0.18); display: flex; flex-direction: column; gap: 16px; }
+    .del-card { background: var(--white); border-radius: 16px; max-width: 400px; width: 100%; padding: 28px; box-shadow: var(--shadow-lg); display: flex; flex-direction: column; gap: 16px; }
     .del-title { font-family: var(--font2); font-size: 1rem; font-weight: 700; }
     .del-sub { font-size: 0.84rem; color: var(--muted); line-height: 1.55; }
     .del-actions { display: flex; gap: 10px; justify-content: flex-end; }
     .btn-del-confirm { padding: 9px 20px; border-radius: 8px; background: var(--red); color: #fff; font-size: 0.84rem; font-weight: 600; border: none; cursor: pointer; }
     .btn-del-confirm:hover { background: #b91c1c; }
 
-    /* ── Animations ── */
-    @keyframes fade-up { from { opacity:0; transform:translateY(20px); } to { opacity:1; transform:translateY(0); } }
-    .au { animation: fade-up 0.5s ease both; }
-    .au-1 { animation-delay: 0.07s; } .au-2 { animation-delay: 0.14s; } .au-3 { animation-delay: 0.21s; }
+    /* ── Animations ── (verbatim from ims-in.html) */
+    @keyframes fade-up { from { opacity:0; transform:translateY(18px); } to { opacity:1; transform:translateY(0); } }
+    .au   { animation: fade-up 0.5s ease both; }
+    .au-1 { animation-delay: 0.07s; }
+    .au-2 { animation-delay: 0.14s; }
+    .au-3 { animation-delay: 0.21s; }
+    .au-4 { animation-delay: 0.28s; }
+
     @media (max-width: 640px) { .form-row { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
+
   <nav>
-    <a class="nav-logo" href="index.html"><div class="nav-logo-mark">SP</div>Satyam Polyplast</a>
+    <a class="nav-logo" href="index.html">
+      <div class="nav-logo-mark">SP</div>
+      Satyam Polyplast
+    </a>
     <div class="nav-right">
       <div class="nav-module-badge"><span class="module-dot"></span>IMS Active</div>
       <a href="index.html" class="btn-ghost">
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M8 2L3 7l5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path d="M8 2L3 7l5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
         Back to Home
       </a>
     </div>
   </nav>
-
-  <div class="page-shell">
-    <div class="breadcrumb-bar au">
-      <a href="index.html">Home</a><span class="breadcrumb-sep">/</span><span>Modules</span><span class="breadcrumb-sep">/</span><a href="ims-grade-wise.html">Inventory</a><span class="breadcrumb-sep">/</span><span class="current">RM</span>
-    </div>
-
-    <div class="page-header">
-      <div class="page-header-left au au-1">
-        <div class="page-title-row">
-          <h1 class="page-title">IMS</h1>
-          <span class="page-title-tag">Raw Materials</span>
-        </div>
-        <div class="page-subtitle">Inventory Management System — Raw Material Stock Register</div>
-      </div>
-    </div>
-
-    <div class="module-tab-wrap">
-      <nav class="module-tabs" role="tablist" aria-label="Inventory Management">
-        <a class="module-tab" href="ims-master.html">Master</a>
-        <a class="module-tab" href="ims-inventory.html">Inventory</a>
-        <a class="module-tab" href="ims-in.html">In</a>
-        <a class="module-tab" href="ims-out.html">Out</a>
-        <a class="module-tab" href="ims-grade-wise.html">Grade Wise Stock</a>
-        <a class="module-tab" href="ims-month-wise-consumption.html">Month Wise Consumption</a>
-        <a class="module-tab tab-active" href="ims-rm.html" aria-current="page"><span class="tab-dot"></span>RM</a>
-        <a class="module-tab" href="ims-dropdown.html">Dropdown</a>
-      </nav>
-    </div>
-
-    <div class="page-content">
-
-      <!-- Toolbar -->
-      <div class="toolbar au au-2">
-        <input id="inpSearch" class="inp-search" type="text" placeholder="Search product, grade…" autocomplete="off" />
-        <select id="filterGrade" class="filter-sel">
-          <option value="">All Grades</option>
-        </select>
-        <select id="filterMatch" class="filter-sel">
-          <option value="">All Match Status</option>
-          <option value="exact">Exact Match</option>
-          <option value="fuzzy">Fuzzy Match</option>
-          <option value="unmatched">Unmatched</option>
-        </select>
-        <span class="row-count" id="rowCount">— rows</span>
-        <button class="btn-primary" onclick="openAdd()">
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          Add Entry
-        </button>
-      </div>
-
-      <!-- Table -->
-      <div class="table-card au au-3">
-        <div class="tbl-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Product</th>
-                <th>Grade</th>
-                <th>Unit</th>
-                <th style="text-align:right">Total Available</th>
-                <th style="text-align:right">Price / Kg (₹)</th>
-                <th style="text-align:right">RM Cost (₹)</th>
-                <th>Master Match</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody id="rmTbody"></tbody>
-          </table>
-        </div>
-      </div>
-
-    </div><!-- /page-content -->
-  </div><!-- /page-shell -->
 
   <!-- Add / Edit Modal -->
   <div class="modal-overlay" id="modalOverlay">
@@ -244,7 +197,7 @@
         </button>
       </div>
       <div class="modal-body">
-        <div class="form-group full">
+        <div class="form-group">
           <label class="form-label" for="inp-product">Product <span style="color:var(--red)">*</span></label>
           <input id="inp-product" class="form-inp" type="text" placeholder="Enter product name" autocomplete="off" />
           <span class="err-msg" id="err-product">Product name is required.</span>
@@ -285,7 +238,7 @@
           <label class="form-label" for="inp-cost">RM Cost (₹)</label>
           <input id="inp-cost" class="form-inp" type="number" step="any" placeholder="0.00" />
         </div>
-        <div class="form-group full">
+        <div class="form-group">
           <label class="form-label">Master Match (recomputed on save)</label>
           <div class="match-preview" id="matchPreview"><span style="color:var(--muted)">Will be computed on save</span></div>
         </div>
@@ -297,7 +250,7 @@
     </div>
   </div>
 
-  <!-- Delete confirm -->
+  <!-- Delete Confirm -->
   <div class="del-overlay" id="delOverlay">
     <div class="del-card">
       <div class="del-title">Delete RM Entry?</div>
@@ -308,6 +261,93 @@
       </div>
     </div>
   </div>
+
+  <div class="page-shell">
+
+    <div class="breadcrumb-bar au">
+      <a href="index.html">Home</a>
+      <span class="breadcrumb-sep">/</span>
+      <span>Modules</span>
+      <span class="breadcrumb-sep">/</span>
+      <a href="ims-grade-wise.html">Inventory</a>
+      <span class="breadcrumb-sep">/</span>
+      <span class="current">RM</span>
+    </div>
+
+    <div class="page-header">
+      <div class="page-header-left au au-1">
+        <div class="page-title-row">
+          <h1 class="page-title">IMS</h1>
+          <span class="page-title-tag">Raw Materials</span>
+        </div>
+        <div class="page-subtitle">Inventory Management System — Raw Material Stock Register</div>
+      </div>
+    </div>
+
+    <div class="module-tab-wrap">
+      <nav class="module-tabs" role="tablist" aria-label="Inventory Management">
+        <a class="module-tab" href="ims-master.html">Master</a>
+        <a class="module-tab" href="ims-inventory.html">Inventory</a>
+        <a class="module-tab" href="ims-in.html">In</a>
+        <a class="module-tab" href="ims-out.html">Out</a>
+        <a class="module-tab" href="ims-grade-wise.html">Grade Wise Stock</a>
+        <a class="module-tab" href="ims-month-wise-consumption.html">Month Wise Consumption</a>
+        <a class="module-tab tab-active" href="ims-rm.html" aria-current="page"><span class="tab-dot"></span>RM</a>
+        <a class="module-tab" href="ims-dropdown.html">Dropdown</a>
+      </nav>
+    </div>
+
+    <div class="page-content">
+
+      <!-- Filter bar -->
+      <div class="filter-bar au au-2">
+        <div class="search-wrap">
+          <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
+            <path d="M6.5 11a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9ZM13 13l-2.5-2.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+          <input id="inpSearch" class="inp-search" type="text" placeholder="Search product, grade…" autocomplete="off" />
+        </div>
+        <select id="filterGrade" class="filter-sel">
+          <option value="">All Grades</option>
+        </select>
+        <select id="filterMatch" class="filter-sel">
+          <option value="">All Match Status</option>
+          <option value="exact">Exact Match</option>
+          <option value="fuzzy">Fuzzy Match</option>
+          <option value="unmatched">Unmatched</option>
+        </select>
+        <span class="filter-count" id="rowCount"></span>
+        <button class="btn-add" onclick="openAdd()">
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
+            <path d="M6.5 1v11M1 6.5h11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+          Add Entry
+        </button>
+      </div>
+
+      <!-- Table card -->
+      <div class="table-card au au-3">
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th>Grade</th>
+                <th>Unit</th>
+                <th style="text-align:right">Total Available</th>
+                <th style="text-align:right">Price / Kg (₹)</th>
+                <th style="text-align:right">RM Cost (₹)</th>
+                <th>Master Match</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="rmTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div><!-- /page-content -->
+  </div><!-- /page-shell -->
 
   <script>
     const API = 'http://localhost:8083/api/ims/rm';
@@ -529,7 +569,7 @@
     document.getElementById('filterGrade').addEventListener('change', applyFilters);
     document.getElementById('filterMatch').addEventListener('change', applyFilters);
 
-    /* ── Close modal on overlay click ── */
+    /* ── Close on overlay click ── */
     document.getElementById('modalOverlay').addEventListener('click', e => {
       if (e.target === document.getElementById('modalOverlay')) closeModal();
     });
