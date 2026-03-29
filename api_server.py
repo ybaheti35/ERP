@@ -1384,6 +1384,25 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     # ------------------------------------------------------------------
 
     @staticmethod
+    def _sync_rm_price_to_stock(con, product, price_per_kg):
+        """Push a price change from inventory_rm into inventory_stock for the same product.
+
+        Called inside the same DB transaction as the RM write so the update is atomic.
+        Only updates price_per_kg; rm_cost in the Grade Wise GET is computed dynamically
+        as total_available * price_per_kg, so it reflects the new price automatically.
+        No-ops if price_per_kg is None or no matching stock row exists.
+        """
+        if price_per_kg is None:
+            return
+        con.execute(
+            """UPDATE inventory_stock
+               SET price_per_kg = ?
+               WHERE product = ?
+                 AND import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims')""",
+            (price_per_kg, product)
+        )
+
+    @staticmethod
     def _rm_compute_match(product):
         """Recompute exact/fuzzy/unmatched for a product string against live master SKUs."""
         from difflib import SequenceMatcher
@@ -1460,6 +1479,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                  match_status, matched_sku, match_score, run_id)
             )
             new_id = cur.lastrowid
+            ERP_Handler._sync_rm_price_to_stock(con, product, price_per_kg)
             con.commit()
             con.close()
             self.send_json({'ok': True, 'id': new_id,
@@ -1496,6 +1516,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 (grade, product, qty_unit, total_available, price_per_kg, rm_cost,
                  match_status, matched_sku, match_score, item_id)
             )
+            ERP_Handler._sync_rm_price_to_stock(con, product, price_per_kg)
             con.commit()
             con.close()
             self.send_json({'ok': True, 'match_status': match_status,
