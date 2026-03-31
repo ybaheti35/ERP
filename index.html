@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <script>if(!localStorage.getItem('ims_logged_in'))window.location.replace('login.html');</script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Satyam PlastFab Limited — Operations</title>
@@ -50,35 +51,6 @@
     ::-webkit-scrollbar-track { background: var(--bg); }
     ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
 
-    /* ─── Nav ───────────────────────────────────────────────────── */
-    nav {
-      position: fixed; top: 0; left: 0; right: 0; z-index: 100;
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 0 5%; height: 68px;
-      background: rgba(255,255,255,0.88);
-      backdrop-filter: blur(20px);
-      border-bottom: 1px solid var(--border);
-      box-shadow: 0 1px 8px rgba(14,23,38,0.05);
-      transition: background 0.3s, box-shadow 0.3s;
-    }
-    .nav-logo {
-      font-family: var(--font2); font-size: 1.15rem; font-weight: 700;
-      letter-spacing: 0.02em; display: flex; align-items: center; gap: 10px;
-      color: var(--text);
-    }
-    .nav-logo-mark {
-      width: 32px; height: 32px;
-      background: linear-gradient(135deg, var(--blue), var(--cyan));
-      border-radius: 8px; display: flex; align-items: center; justify-content: center;
-      font-size: 0.8rem; font-weight: 900; color: #fff;
-    }
-    .nav-links {
-      display: flex; align-items: center; gap: 28px;
-      list-style: none; font-size: 0.875rem; font-weight: 500; color: var(--steel);
-    }
-    .nav-links a { transition: color 0.2s; }
-    .nav-links a:hover { color: var(--text); }
-    .nav-cta { display: flex; gap: 12px; align-items: center; }
     .btn-ghost {
       padding: 9px 20px; border-radius: 8px;
       border: 1px solid var(--border-md);
@@ -87,13 +59,24 @@
       background: transparent; transition: all 0.2s;
     }
     .btn-ghost:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
-    .hamburger {
-      display: none; flex-direction: column; gap: 5px; cursor: pointer; padding: 4px;
+    .btn-logout {
+      position: fixed;
+      top: 16px;
+      right: 24px;
+      z-index: 200;
+      padding: 9px 20px;
+      border-radius: 8px;
+      border: 1px solid var(--border-md);
+      font-size: 0.85rem;
+      font-weight: 500;
+      font-family: var(--font);
+      background: rgba(255,255,255,0.88);
+      backdrop-filter: blur(20px);
+      color: var(--steel);
+      cursor: pointer;
+      transition: all 0.2s;
     }
-    .hamburger span {
-      width: 24px; height: 2px; background: var(--steel); border-radius: 2px;
-    }
-
+    .btn-logout:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
     /* ─── Hero ──────────────────────────────────────────────────── */
     .hero {
       min-height: 100vh;
@@ -306,8 +289,6 @@
       .modules-grid { grid-template-columns: repeat(2, 1fr); }
     }
     @media (max-width: 768px) {
-      .nav-links, .btn-ghost { display: none; }
-      .hamburger { display: flex; }
       .modules-grid { grid-template-columns: 1fr; }
       .hero { min-height: 80vh; padding: 100px 5% 60px; }
     }
@@ -320,25 +301,8 @@
 </head>
 <body>
 
-  <!-- ══ NAV ══════════════════════════════════════════════════════ -->
-  <nav>
-    <div class="nav-logo">
-      <div class="nav-logo-mark">SP</div>
-      Satyam PlastFab Limited
-    </div>
-    <ul class="nav-links">
-      <li><a href="#modules">Modules</a></li>
-      <li><a href="ims-grade-wise.html">Inventory</a></li>
-      <li><a href="step2.html">Inbound Ops</a></li>
-      <li><a href="exports.html">Exports</a></li>
-    </ul>
-    <div class="nav-cta">
-      <button class="btn-ghost" onclick="document.getElementById('modules').scrollIntoView({behavior:'smooth'})">Open ERP</button>
-    </div>
-    <div class="hamburger" id="hamburger">
-      <span></span><span></span><span></span>
-    </div>
-  </nav>
+  <button class="btn-logout" onclick="logout()">Logout</button>
+
 
   <!-- ══ HERO ══════════════════════════════════════════════════════ -->
   <section class="hero" id="home">
@@ -488,10 +452,8 @@
     }, { passive: true });
 
     // Hamburger
-    document.getElementById('hamburger').addEventListener('click', () => {
-      alert('Mobile menu — connect your nav items here.');
-    });
   </script>
+  <script src="auth.js"></script>
 
 </body>
 </html>

@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script>if(localStorage.getItem('ims_logged_in'))window.location.replace('index.html');</script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login — Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:        #f0f4fb;
+      --blue:      #1a65f0;
+      --blue-dim:  #1450cc;
+      --blue-lt:   rgba(26,101,240,0.07);
+      --cyan:      #0891b2;
+      --text:      #0e1726;
+      --text-2:    #334155;
+      --muted:     #64748b;
+      --border:    rgba(14,23,38,0.08);
+      --border-md: rgba(14,23,38,0.13);
+      --shadow-md: 0 4px 12px rgba(14,23,38,0.08), 0 8px 24px rgba(14,23,38,0.05);
+      --shadow-lg: 0 8px 24px rgba(14,23,38,0.10), 0 16px 48px rgba(14,23,38,0.07);
+      --radius:    14px;
+      --font:      'Inter', sans-serif;
+      --font2:     'Space Grotesk', sans-serif;
+    }
+
+    html, body {
+      height: 100%;
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse 80% 60% at 50% 0%, rgba(26,101,240,0.08) 0%, transparent 60%),
+        linear-gradient(160deg, #eaf0ff 0%, #f5f7fc 50%, #e8f4fb 100%);
+    }
+
+    .card {
+      background: #ffffff;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-lg);
+      border: 1px solid var(--border);
+      padding: 48px 44px 44px;
+      width: 100%;
+      max-width: 400px;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 32px;
+      justify-content: center;
+    }
+    .logo-mark {
+      width: 36px; height: 36px;
+      background: linear-gradient(135deg, var(--blue), var(--cyan));
+      border-radius: 9px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.85rem; font-weight: 900; color: #fff;
+      font-family: var(--font2);
+    }
+    .logo-name {
+      font-family: var(--font2);
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: 0.01em;
+    }
+
+    h1 {
+      font-family: var(--font2);
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: var(--text);
+      text-align: center;
+      margin-bottom: 6px;
+    }
+    .subtitle {
+      font-size: 0.845rem;
+      color: var(--muted);
+      text-align: center;
+      margin-bottom: 32px;
+    }
+
+    .field {
+      margin-bottom: 18px;
+    }
+    label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-2);
+      margin-bottom: 6px;
+      letter-spacing: 0.02em;
+    }
+    input {
+      width: 100%;
+      padding: 11px 14px;
+      border: 1px solid var(--border-md);
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-family: var(--font);
+      color: var(--text);
+      background: #fff;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    input:focus {
+      border-color: var(--blue);
+      box-shadow: 0 0 0 3px rgba(26,101,240,0.10);
+    }
+
+    .btn-login {
+      width: 100%;
+      padding: 12px;
+      margin-top: 8px;
+      background: var(--blue);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      font-family: var(--font);
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+    }
+    .btn-login:hover { background: var(--blue-dim); }
+    .btn-login:active { transform: scale(0.99); }
+
+    .error {
+      display: none;
+      margin-top: 16px;
+      padding: 10px 14px;
+      background: rgba(185,28,28,0.07);
+      border: 1px solid rgba(185,28,28,0.18);
+      border-radius: 8px;
+      font-size: 0.83rem;
+      color: #b91c1c;
+      text-align: center;
+    }
+    .error.visible { display: block; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo">
+      <div class="logo-mark">S</div>
+      <span class="logo-name">Satyam PlastFab</span>
+    </div>
+    <h1>Welcome back</h1>
+    <p class="subtitle">Sign in to access the ERP system</p>
+
+    <form id="loginForm" onsubmit="handleLogin(event)">
+      <div class="field">
+        <label for="username">Username</label>
+        <input type="text" id="username" autocomplete="username" placeholder="Enter username" required />
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input type="password" id="password" autocomplete="current-password" placeholder="Enter password" required />
+      </div>
+      <button type="submit" class="btn-login">Sign In</button>
+      <div class="error" id="errorMsg">Incorrect username or password. Please try again.</div>
+    </form>
+  </div>
+
+  <script src="auth.js"></script>
+  <script>
+    function handleLogin(e) {
+      e.preventDefault();
+      const u = document.getElementById('username').value.trim();
+      const p = document.getElementById('password').value;
+      const ok = login(u, p);
+      if (!ok) {
+        document.getElementById('errorMsg').classList.add('visible');
+        document.getElementById('password').value = '';
+        document.getElementById('password').focus();
+      }
+    }
+  </script>
+</body>
+</html>
