@@ -70,6 +70,7 @@ API_ROUTES = {
     '/api/ims/dropdown/handover-details',
     '/api/ims/dropdown/grades',
     '/api/ims/rm',
+    '/api/ims/consumption',
     '/api/step2/po-preview',
     '/api/step2/store-pos',
     '/api/step2/all-pos',
@@ -142,6 +143,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_dropdown_items('grade')
         elif path == '/api/ims/rm':
             self._get_rm()
+        elif path == '/api/ims/consumption':
+            self._get_consumption()
         elif path == '/api/ims/product-history':
             from urllib.parse import parse_qs, urlparse
             qs = parse_qs(urlparse(self.path).query)
@@ -1285,25 +1288,31 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'error': str(exc)}, status=500)
 
     def _get_master_options(self):
-        """Return sku_code + item_name for a given category, ordered by sku_code.
-        Query param: category (e.g. 'Raw Material', 'Finish Goods').
+        """Return sku_code + item_name, ordered by sku_code.
+        Query param: category (e.g. 'Raw Material', 'Finish Goods'). If omitted, returns all items.
         """
         from urllib.parse import parse_qs, urlparse
         qs       = parse_qs(urlparse(self.path).query)
         category = qs.get('category', [None])[0]
-        if not category:
-            self.send_json({'error': 'category query param required'}, status=400)
-            return
         try:
             con = get_db()
-            cur = con.execute("""
-                SELECT sku_code, item_name
-                FROM inventory_master
-                WHERE category = ?
-                  AND import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_master')
-                  AND sku_code IS NOT NULL AND sku_code != ''
-                ORDER BY sku_code COLLATE NOCASE
-            """, (category,))
+            if category:
+                cur = con.execute("""
+                    SELECT sku_code, item_name
+                    FROM inventory_master
+                    WHERE category = ?
+                      AND import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_master')
+                      AND sku_code IS NOT NULL AND sku_code != ''
+                    ORDER BY sku_code COLLATE NOCASE
+                """, (category,))
+            else:
+                cur = con.execute("""
+                    SELECT sku_code, item_name
+                    FROM inventory_master
+                    WHERE import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_master')
+                      AND sku_code IS NOT NULL AND sku_code != ''
+                    ORDER BY sku_code COLLATE NOCASE
+                """)
             rows = [dict(r) for r in cur.fetchall()]
             con.close()
             self.send_json(rows)
@@ -1445,6 +1454,54 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             rows = [dict(r) for r in cur.fetchall()]
             con.close()
             self.send_json(rows)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_consumption(self):
+        try:
+            con = get_db()
+
+            # RM Consumption: OUT rows where handover_to = 'D&N Shift', sum dispatch_qty by date
+            out_rows = con.execute("""
+                SELECT date, SUM(dispatch_qty) AS total
+                FROM inventory_out
+                WHERE handover_to = 'D&N Shift'
+                  AND (date IS NOT NULL AND date != '')
+                  AND import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_out')
+                GROUP BY date
+            """).fetchall()
+            rm_by_date = {r['date']: (r['total'] or 0) for r in out_rows}
+
+            # Production: IN rows where party_name = 'Production Unit 2 D&N Shift', sum qty by inc_date
+            in_rows = con.execute("""
+                SELECT inc_date, SUM(qty) AS total
+                FROM inventory_in
+                WHERE party_name = 'Production Unit 2 D&N Shift'
+                  AND (inc_date IS NOT NULL AND inc_date != '')
+                  AND import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_in')
+                GROUP BY inc_date
+            """).fetchall()
+            prod_by_date = {r['inc_date']: (r['total'] or 0) for r in in_rows}
+
+            con.close()
+
+            # All unique dates from both, sorted chronologically (dd/MM/yyyy)
+            def _date_sort_key(d):
+                try:
+                    return d[6:10] + d[3:5] + d[0:2]
+                except Exception:
+                    return d
+
+            all_dates = sorted(
+                set(rm_by_date.keys()) | set(prod_by_date.keys()),
+                key=_date_sort_key
+            )
+
+            self.send_json({
+                'dates': all_dates,
+                'rm_consumption': rm_by_date,
+                'production': prod_by_date,
+            })
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 

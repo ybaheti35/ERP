@@ -50,13 +50,33 @@
     .tab-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--blue); flex-shrink: 0; display: none; }
     .module-tab.tab-active .tab-dot { display: block; }
     .page-content { max-width: 1320px; margin: 0 auto; padding: 0 5% 80px; }
-    .placeholder-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; overflow: hidden; position: relative; box-shadow: var(--shadow-sm); }
-    .placeholder-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; z-index: 1; background: linear-gradient(90deg, transparent 5%, var(--blue) 30%, var(--cyan) 65%, transparent 95%); }
-    .placeholder-inner { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 80px 40px; text-align: center; gap: 16px; }
-    .placeholder-icon { width: 64px; height: 64px; border-radius: 16px; background: rgba(26,101,240,0.07); border: 1px solid rgba(26,101,240,0.16); display: flex; align-items: center; justify-content: center; font-size: 1.8rem; margin-bottom: 8px; }
-    .placeholder-title { font-family: var(--font2); font-size: 1.4rem; font-weight: 700; color: var(--text); }
-    .placeholder-sub { font-size: 0.9rem; color: var(--muted); max-width: 440px; line-height: 1.65; }
-    .placeholder-badge { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 8px; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; background: rgba(71,85,105,0.07); border: 1px solid rgba(71,85,105,0.15); color: var(--steel); margin-top: 8px; }
+    /* ── Page Content ── */
+    .page-content { max-width: 1320px; margin: 0 auto; padding: 0 5% 80px; display: flex; flex-direction: column; gap: 20px; }
+
+    /* ── Table Card ── */
+    .table-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; overflow: hidden; position: relative; box-shadow: var(--shadow-sm); }
+    .table-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; z-index: 1; background: linear-gradient(90deg, transparent 5%, var(--blue) 30%, var(--cyan) 65%, transparent 95%); }
+    .table-scroll { overflow-x: auto; }
+    .table-scroll::-webkit-scrollbar { height: 5px; }
+    .table-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    thead th { background: var(--bg3); padding: 11px 16px; text-align: right; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
+    thead th:first-child { text-align: left; padding-left: 20px; position: sticky; left: 0; background: var(--bg3); z-index: 2; min-width: 170px; }
+    thead th.col-total { background: rgba(26,101,240,0.06); color: var(--blue); }
+    tbody tr { border-bottom: 1px solid var(--border); }
+    tbody tr:last-child { border-bottom: none; }
+    tbody td { padding: 13px 16px; vertical-align: middle; text-align: right; font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; }
+    tbody td:first-child { text-align: left; padding-left: 20px; font-weight: 600; font-size: 0.84rem; position: sticky; left: 0; background: var(--card-bg); z-index: 1; }
+    tbody td.col-total { font-weight: 700; background: rgba(26,101,240,0.04); color: var(--blue); }
+    tr.row-wastage td { background: rgba(217,119,6,0.05); color: #92400e; }
+    tr.row-wastage td:first-child { background: rgba(217,119,6,0.05); color: #92400e; }
+    tr.row-wastage td.col-total { background: rgba(217,119,6,0.09); color: #92400e; font-weight: 700; }
+
+    /* ── Loading / error ── */
+    .state-msg { display: flex; align-items: center; justify-content: center; padding: 72px 40px; gap: 10px; color: var(--muted); font-size: 0.9rem; }
+    .spinner { width: 20px; height: 20px; border: 2px solid var(--border-md); border-top-color: var(--blue); border-radius: 50%; animation: spin 0.7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
     @keyframes fade-up { from { opacity:0; transform:translateY(20px); } to { opacity:1; transform:translateY(0); } }
     .au { animation: fade-up 0.5s ease both; } .au-1 { animation-delay: 0.07s; } .au-2 { animation-delay: 0.14s; } .au-3 { animation-delay: 0.21s; }
   </style>
@@ -82,7 +102,7 @@
         <div class="page-subtitle">Inventory Management System — Month Wise Consumption Analysis</div>
       </div>
     </div>
-    <div class="module-tab-wrap au au-2">
+    <div class="module-tab-wrap">
       <nav class="module-tabs" role="tablist" aria-label="Inventory Management">
         <a class="module-tab" href="ims-master.html">Master</a>
         <a class="module-tab" href="ims-inventory.html">Inventory</a>
@@ -95,15 +115,87 @@
       </nav>
     </div>
     <div class="page-content">
-      <div class="placeholder-card au au-3">
-        <div class="placeholder-inner">
-          <div class="placeholder-icon">📊</div>
-          <div class="placeholder-title">Month Wise Consumption Analysis</div>
-          <div class="placeholder-sub">The Month Wise Consumption page will present a monthly breakdown of material consumption across all grades and categories — helping identify usage trends, seasonal patterns, and procurement planning signals.</div>
-          <span class="placeholder-badge">Under Development</span>
+      <div class="table-card au au-2">
+        <div class="table-scroll">
+          <table id="consumptionTable">
+            <thead>
+              <tr id="headerRow">
+                <th>Detail</th>
+                <th class="col-total">Total</th>
+              </tr>
+            </thead>
+            <tbody id="tableBody">
+              <tr><td colspan="2"><div class="state-msg"><div class="spinner"></div>Loading…</div></td></tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </div>
   </div>
+
+  <script>
+    const API = 'http://localhost:8083';
+
+    function fmt(v) {
+      if (v === null || v === undefined) return '—';
+      const n = parseFloat(v);
+      if (isNaN(n)) return '—';
+      return n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    }
+
+    async function loadConsumption() {
+      const tbody = document.getElementById('tableBody');
+      const headerRow = document.getElementById('headerRow');
+      try {
+        const res = await fetch(`${API}/api/ims/consumption`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+
+        const dates = data.dates || [];
+        const rm    = data.rm_consumption || {};
+        const prod  = data.production || {};
+
+        // Build header date columns
+        dates.forEach(d => {
+          const th = document.createElement('th');
+          th.textContent = d;
+          headerRow.appendChild(th);
+        });
+
+        // Compute row totals
+        let rmTotal = 0, prodTotal = 0;
+        const rmVals   = dates.map(d => { const v = rm[d]   || 0; rmTotal   += v; return v; });
+        const prodVals = dates.map(d => { const v = prod[d] || 0; prodTotal += v; return v; });
+        const wastVals = rmVals.map((v, i) => v - prodVals[i]);
+        const wastTotal = rmTotal - prodTotal;
+
+        function makeRow(label, total, vals, cls) {
+          const tr = document.createElement('tr');
+          if (cls) tr.className = cls;
+          tr.innerHTML = `<td>${label}</td><td class="col-total">${fmt(total)}</td>`;
+          vals.forEach(v => {
+            const td = document.createElement('td');
+            td.textContent = fmt(v);
+            tr.appendChild(td);
+          });
+          return tr;
+        }
+
+        tbody.innerHTML = '';
+        tbody.appendChild(makeRow('RM Consumption', rmTotal,   rmVals,   'row-rm'));
+        tbody.appendChild(makeRow('Production',     prodTotal, prodVals, 'row-prod'));
+        tbody.appendChild(makeRow('Wastage',        wastTotal, wastVals, 'row-wastage'));
+
+        if (dates.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="2"><div class="state-msg">No data found.</div></td></tr>';
+        }
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="2"><div class="state-msg">Error: ${err.message}</div></td></tr>`;
+      }
+    }
+
+    loadConsumption();
+  </script>
 </body>
 </html>

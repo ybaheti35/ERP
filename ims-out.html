@@ -207,7 +207,7 @@
         <div class="form-row full">
           <label class="form-label" for="inp-product">Product <span class="req">*</span></label>
           <select id="inp-product" class="form-inp">
-            <option value="">— Select Raw Material —</option>
+            <option value="">— Select Product —</option>
           </select>
           <span class="err-msg" id="err-product">Product is required.</span>
         </div>
@@ -367,7 +367,7 @@
 
     let OUT_DATA = [];
     let editId   = null;
-    let OPTS_RAW = [];   // [{sku_code, item_name}, …]  Raw Material options
+    let OPTS_RAW = [];   // [{sku_code, item_name}, …]  All Master options
     let OPTS_FG  = [];   // [{sku_code, item_name}, …]  Finish Goods options
     let OPTS_HD  = [];   // [{id, value}, …]             Handover Detail options
 
@@ -386,7 +386,7 @@
     async function loadFormOptions() {
       try {
         const [rawRes, fgRes, hdRes] = await Promise.all([
-          fetch(`${API_MASTER_OPTS}?category=Raw+Material`),
+          fetch(`${API_MASTER_OPTS}`),
           fetch(`${API_MASTER_OPTS}?category=Finish+Goods`),
           fetch(API_HD_OPTS),
         ]);
@@ -396,7 +396,7 @@
         // Pre-populate with no current value (modal will re-populate on open with preselect)
         populateSelect(document.getElementById('inp-product'),  OPTS_RAW.map(o => o.sku_code), '');
         populateSelect(document.getElementById('inp-handover'), OPTS_HD.map(o => o.value),      '');
-        populateSelect(document.getElementById('inp-output'),   OPTS_FG.map(o => o.sku_code),   '');
+        populateSelect(document.getElementById('inp-output'),   ['Export', ...OPTS_FG.map(o => o.sku_code)],   '');
       } catch (err) {
         console.error('Failed to load form options:', err);
       }
@@ -500,7 +500,7 @@
     function updateMasterHint(name) {
       const hint = document.getElementById('masterHint');
       if (!name) { hint.textContent = ''; hint.className = 'master-hint'; return; }
-      hint.textContent = '✓ Raw Material'; hint.className = 'master-hint matched';
+      hint.textContent = '✓ Master Item'; hint.className = 'master-hint matched';
     }
 
     // Product dropdown → auto-fill SKU Code (same value) + update hint
@@ -527,7 +527,7 @@
       // Re-populate selects with latest options + preselect current value
       populateSelect(document.getElementById('inp-product'),  OPTS_RAW.map(o => o.sku_code), prodVal);
       populateSelect(document.getElementById('inp-handover'), OPTS_HD.map(o => o.value),      handoverVal);
-      populateSelect(document.getElementById('inp-output'),   OPTS_FG.map(o => o.sku_code),   outputVal);
+      populateSelect(document.getElementById('inp-output'),   ['Export', ...OPTS_FG.map(o => o.sku_code)],   outputVal);
 
       // SKU: prefer explicit sku_code, fall back to product_name (they should be equal)
       document.getElementById('inp-sku').value     = skuVal || prodVal;
