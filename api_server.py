@@ -20,7 +20,7 @@ import zone_placement
 DIR         = os.path.dirname(os.path.abspath(__file__))
 DB_PATH     = os.path.join(DIR, 'satyam_erp.db')
 UPLOADS_DIR = os.path.join(DIR, 'uploads')
-PORT        = 8083
+PORT        = int(os.environ.get("PORT", 8083))
 
 CORS_HEADERS = {
     'Access-Control-Allow-Origin':  '*',
@@ -1944,7 +1944,7 @@ os.makedirs(UPLOADS_DIR, exist_ok=True)
 print()
 print("  Satyam Polyplast ERP — API + Static Server")
 print("  ─────────────────────────────────────────")
-print(f"  Server:  http://localhost:{PORT}")
+print(f"  Server:  http://0.0.0.0:{PORT}")
 print(f"  DB:      satyam_erp.db")
 print("  Press Ctrl+C to stop\n")
 

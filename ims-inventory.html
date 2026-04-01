@@ -355,7 +355,7 @@
   </div>
 
   <script>
-    const API_BASE = 'http://localhost:8083/api/ims/inventory';
+    const API_BASE = 'https://erp-satyam-1.onrender.com/api/ims/inventory';
 
     let INV_DATA = [];
     let FILTERED = [];
@@ -484,7 +484,7 @@
       histOverlay.classList.add('open');
 
       try {
-        const res  = await fetch(`http://localhost:8083/api/ims/product-history?product_name=${encodeURIComponent(productName)}`);
+        const res  = await fetch(`https://erp-satyam-1.onrender.com/api/ims/product-history?product_name=${encodeURIComponent(productName)}`);
         if (!res.ok) throw new Error('API ' + res.status);
         const data = await res.json();
         if (data.error) throw new Error(data.error);

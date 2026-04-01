@@ -345,7 +345,7 @@
   </div><!-- /page-shell -->
 
   <script>
-    const API_BASE = 'http://localhost:8083/api/ims/master';
+    const API_BASE = 'https://erp-satyam-1.onrender.com/api/ims/master';
     let MASTER   = [];
     let GRADES   = [];
     let editId   = null;
@@ -369,7 +369,7 @@
       try {
         const [masterRes, gradesRes] = await Promise.all([
           fetch(API_BASE),
-          fetch('http://localhost:8083/api/ims/dropdown/grades')
+          fetch('https://erp-satyam-1.onrender.com/api/ims/dropdown/grades')
         ]);
         if (!masterRes.ok) throw new Error(`HTTP ${masterRes.status}`);
         if (!gradesRes.ok) throw new Error(`HTTP ${gradesRes.status}`);
