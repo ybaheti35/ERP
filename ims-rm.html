@@ -225,19 +225,9 @@
             <input id="inp-unit" class="form-inp" type="text" placeholder="e.g. Kg" />
           </div>
         </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label class="form-label" for="inp-total">Total Available</label>
-            <input id="inp-total" class="form-inp" type="number" step="any" placeholder="0.00" />
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="inp-price">Price / Kg (₹)</label>
-            <input id="inp-price" class="form-inp" type="number" step="any" placeholder="0.00" />
-          </div>
-        </div>
         <div class="form-group">
-          <label class="form-label" for="inp-cost">RM Cost (₹)</label>
-          <input id="inp-cost" class="form-inp" type="number" step="any" placeholder="0.00" />
+          <label class="form-label" for="inp-price">Price / Kg (₹)</label>
+          <input id="inp-price" class="form-inp" type="number" step="any" placeholder="0.00" />
         </div>
         <div class="form-group">
           <label class="form-label">Master Match (recomputed on save)</label>
@@ -339,9 +329,7 @@
                 <th>Product</th>
                 <th>Grade</th>
                 <th>Unit</th>
-                <th style="text-align:right">Total Available</th>
                 <th style="text-align:right">Price / Kg (₹)</th>
-                <th style="text-align:right">RM Cost (₹)</th>
                 <th>Master Match</th>
                 <th></th>
               </tr>
@@ -393,7 +381,7 @@
       document.getElementById('rowCount').textContent = `${data.length} row${data.length !== 1 ? 's' : ''}`;
 
       if (!data.length) {
-        tbody.innerHTML = `<tr><td colspan="8">
+        tbody.innerHTML = `<tr><td colspan="6">
           <div class="empty-state">
             <div class="empty-icon">📦</div>
             <div class="empty-title">No RM entries found</div>
@@ -407,9 +395,7 @@
           <td class="cell-product">${esc(r.product)}</td>
           <td class="cell-grade">${esc(r.grade || '—')}</td>
           <td class="cell-muted">${esc(r.qty_unit || '—')}</td>
-          <td class="cell-num">${fmtNum(r.total_available)}</td>
           <td class="cell-num">${fmtNum(r.price_per_kg)}</td>
-          <td class="cell-num">${fmtNum(r.rm_cost)}</td>
           <td>${matchBadge(r)}</td>
           <td class="cell-actions">
             <button class="btn-row" title="Edit" onclick="openEdit(${r.id})">
@@ -455,7 +441,7 @@
         populateGradeFilter(ALL_DATA);
         applyFilters();
       } catch(e) {
-        document.getElementById('rmTbody').innerHTML = `<tr><td colspan="8">
+        document.getElementById('rmTbody').innerHTML = `<tr><td colspan="6">
           <div class="empty-state">
             <div class="empty-icon">⚠️</div>
             <div class="empty-title">Failed to load data</div>
@@ -471,9 +457,7 @@
       document.getElementById('inp-product').value = '';
       document.getElementById('inp-grade').value   = '';
       document.getElementById('inp-unit').value    = '';
-      document.getElementById('inp-total').value   = '';
       document.getElementById('inp-price').value   = '';
-      document.getElementById('inp-cost').value    = '';
       document.getElementById('err-product').classList.remove('show');
       setMatchPreview(null);
       document.getElementById('modalOverlay').classList.add('open');
@@ -488,9 +472,7 @@
       document.getElementById('inp-product').value = row.product || '';
       document.getElementById('inp-grade').value   = row.grade   || '';
       document.getElementById('inp-unit').value    = row.qty_unit || '';
-      document.getElementById('inp-total').value   = row.total_available ?? '';
-      document.getElementById('inp-price').value   = row.price_per_kg    ?? '';
-      document.getElementById('inp-cost').value    = row.rm_cost         ?? '';
+      document.getElementById('inp-price').value   = row.price_per_kg ?? '';
       document.getElementById('err-product').classList.remove('show');
       setMatchPreview(row);
       document.getElementById('modalOverlay').classList.add('open');
@@ -523,11 +505,9 @@
 
       const payload = {
         product,
-        grade:           document.getElementById('inp-grade').value.trim() || null,
-        qty_unit:        document.getElementById('inp-unit').value.trim()  || null,
-        total_available: document.getElementById('inp-total').value !== '' ? parseFloat(document.getElementById('inp-total').value) : null,
-        price_per_kg:    document.getElementById('inp-price').value !== '' ? parseFloat(document.getElementById('inp-price').value) : null,
-        rm_cost:         document.getElementById('inp-cost').value  !== '' ? parseFloat(document.getElementById('inp-cost').value)  : null,
+        grade:        document.getElementById('inp-grade').value.trim() || null,
+        qty_unit:     document.getElementById('inp-unit').value.trim()  || null,
+        price_per_kg: document.getElementById('inp-price').value !== '' ? parseFloat(document.getElementById('inp-price').value) : null,
       };
 
       try {
@@ -535,6 +515,7 @@
         const method = editId ? 'PUT' : 'POST';
         const res    = await fetch(url, { method, headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
         const data   = await res.json();
+        if (res.status === 409) { alert(data.error || 'Product already exists in RM'); return; }
         if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
         closeModal();
         await loadData();
@@ -587,8 +568,8 @@
     // ── Export CSV ────────────────────────────────────────────────────────────
     document.getElementById('btnExport').addEventListener('click', () => {
       exportToCSV('ims-rm',
-        ['Product', 'Grade', 'Unit', 'Total Available', 'Price/Kg (INR)', 'RM Cost (INR)', 'Match Status', 'Matched SKU'],
-        FILTERED.map(r => [r.product, r.grade, r.qty_unit, r.total_available, r.price_per_kg, r.rm_cost, r.match_status, r.matched_sku])
+        ['Product', 'Grade', 'Unit', 'Price/Kg (INR)', 'Match Status', 'Matched SKU'],
+        FILTERED.map(r => [r.product, r.grade, r.qty_unit, r.price_per_kg, r.match_status, r.matched_sku])
       );
     });
 

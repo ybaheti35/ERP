@@ -379,24 +379,70 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
             con = get_supabase_conn()
             cur = con.cursor()
+
+            # Auto-provision inventory_stock rows for master products that have none
+            cur.execute("""
+                INSERT INTO inventory_stock
+                    (product, grade, qty_unit, total_available, price_per_kg,
+                     rm_cost, last_stock_update, status, import_run_id)
+                SELECT
+                    m.item_name, m.grade, m.qty_unit, 0, 0, 0, NULL, NULL,
+                    (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims')
+                FROM inventory_master m
+                WHERE m.import_run_id = (
+                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master'
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM inventory_stock s
+                    WHERE s.product = m.item_name
+                      AND s.import_run_id = (
+                          SELECT MAX(id)::text FROM import_runs WHERE module = 'ims'
+                      )
+                )
+            """)
+
+            # Auto-provision inventory_rm rows for master products that have none
+            cur.execute("""
+                INSERT INTO inventory_rm
+                    (grade, product, qty_unit, total_available, price_per_kg,
+                     rm_cost, match_status, matched_sku, match_score, import_run_id)
+                SELECT
+                    m.grade, m.item_name, m.qty_unit, 0, 0, 0,
+                    'unmatched', NULL, 0,
+                    (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_rm')
+                FROM inventory_master m
+                WHERE m.import_run_id = (
+                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master'
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM inventory_rm r
+                    WHERE r.product = m.item_name
+                      AND r.import_run_id = (
+                          SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_rm'
+                      )
+                )
+            """)
+            con.commit()
+
             cur.execute("""
                 SELECT
                     s.id,
-                    s.product,
-                    s.grade,
-                    s.qty_unit,
+                    m.item_name                                                         AS product,
+                    m.grade,
+                    m.qty_unit,
                     COALESCE(o.opening_stock, 0)
                     + COALESCE(in_sum.total_in,  0)
-                    - COALESCE(out_sum.total_out, 0)                                AS total_available,
-                    s.price_per_kg,
+                    - COALESCE(out_sum.total_out, 0)                                    AS total_available,
+                    COALESCE(NULLIF(s.price_per_kg, '')::numeric, 0)                    AS price_per_kg,
                     (COALESCE(o.opening_stock, 0)
                      + COALESCE(in_sum.total_in,  0)
-                     - COALESCE(out_sum.total_out, 0)) * COALESCE(NULLIF(s.price_per_kg, '')::numeric, 0) AS rm_cost,
+                     - COALESCE(out_sum.total_out, 0))
+                    * COALESCE(NULLIF(s.price_per_kg, '')::numeric, 0)                  AS rm_cost,
                     s.last_stock_update,
                     s.status
-                FROM inventory_stock s
+                FROM inventory_master m
                 LEFT JOIN inventory_opening_stock o
-                    ON o.item_name = s.product
+                    ON o.item_name = m.item_name
                 LEFT JOIN (
                     SELECT product_name, SUM(qty) AS total_in
                     FROM inventory_in
@@ -404,7 +450,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                         SELECT MAX(id) FROM import_runs WHERE module = 'ims_in'
                     )
                     GROUP BY product_name
-                ) in_sum  ON in_sum.product_name  = s.product
+                ) in_sum ON in_sum.product_name = m.item_name
                 LEFT JOIN (
                     SELECT product_name, SUM(dispatch_qty) AS total_out
                     FROM inventory_out
@@ -412,11 +458,16 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                         SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out'
                     )
                     GROUP BY product_name
-                ) out_sum ON out_sum.product_name = s.product
-                WHERE s.import_run_id = (
-                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims'
+                ) out_sum ON out_sum.product_name = m.item_name
+                LEFT JOIN inventory_stock s
+                    ON s.product = m.item_name
+                    AND s.import_run_id = (
+                        SELECT MAX(id)::text FROM import_runs WHERE module = 'ims'
+                    )
+                WHERE m.import_run_id = (
+                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master'
                 )
-                ORDER BY s.grade, s.product
+                ORDER BY m.grade, m.item_name
             """)
             rows = [{k: _safe(v) for k, v in dict(r).items()} for r in cur.fetchall()]
             con.close()
@@ -1459,30 +1510,55 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         Called inside the same DB transaction as the RM write so the update is atomic.
         Only updates price_per_kg; rm_cost in the Grade Wise GET is computed dynamically
         as total_available * price_per_kg, so it reflects the new price automatically.
-        No-ops if price_per_kg is None or no matching stock row exists.
+        If no matching stock row exists yet, inserts a default row so the price is never lost.
         """
         if price_per_kg is None:
             return
-        con.execute(
-            """UPDATE inventory_stock
-               SET price_per_kg = ?
-               WHERE product = ?
-                 AND import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims')""",
-            (price_per_kg, product)
+        cur = con.cursor()
+        cur.execute(
+            "SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = 'ims'"
         )
+        run_id = cur.fetchone()['run_id']
+        cur.execute(
+            """UPDATE inventory_stock
+               SET price_per_kg = %s
+               WHERE product = %s AND import_run_id = %s""",
+            (price_per_kg, product, run_id)
+        )
+        if cur.rowcount == 0:
+            # No stock row yet — look up grade/qty_unit from master and insert a default row
+            cur.execute(
+                """SELECT grade, qty_unit FROM inventory_master
+                   WHERE item_name = %s
+                     AND import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master')
+                   LIMIT 1""",
+                (product,)
+            )
+            m = cur.fetchone()
+            cur.execute(
+                """INSERT INTO inventory_stock
+                   (product, grade, qty_unit, total_available, price_per_kg,
+                    rm_cost, last_stock_update, status, import_run_id)
+                   VALUES (%s, %s, %s, 0, %s, 0, NULL, NULL, %s)""",
+                (product,
+                 m['grade'] if m else None,
+                 m['qty_unit'] if m else None,
+                 price_per_kg, run_id)
+            )
 
     @staticmethod
     def _rm_compute_match(product):
         """Recompute exact/fuzzy/unmatched for a product string against live master SKUs."""
         from difflib import SequenceMatcher
         try:
-            con = get_db()
-            cur = con.execute("""
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute("""
                 SELECT sku_code FROM inventory_master
-                WHERE import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_master')
+                WHERE import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master')
                   AND sku_code IS NOT NULL AND sku_code != ''
             """)
-            master_skus = [r[0] for r in cur.fetchall()]
+            master_skus = [r['sku_code'] for r in cur.fetchall()]
             con.close()
         except Exception:
             return 'unmatched', None, 0.0
@@ -1503,15 +1579,20 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
     def _get_rm(self):
         try:
-            con = get_db()
-            cur = con.execute("""
+            from decimal import Decimal
+            def _safe(v):
+                return float(v) if isinstance(v, Decimal) else v
+
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute("""
                 SELECT id, grade, product, qty_unit, total_available,
-                       price_per_kg, rm_cost, match_status, matched_sku, match_score
+                       price_per_kg, match_status, matched_sku, match_score
                 FROM inventory_rm
-                WHERE import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_rm')
-                ORDER BY grade NULLS LAST, product COLLATE NOCASE
+                WHERE import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_rm')
+                ORDER BY grade NULLS LAST, product
             """)
-            rows = [dict(r) for r in cur.fetchall()]
+            rows = [{k: _safe(v) for k, v in dict(r).items()} for r in cur.fetchall()]
             con.close()
             self.send_json(rows)
         except Exception as exc:
@@ -1584,23 +1665,37 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 except: return None
             total_available = _nf(body.get('total_available'))
             price_per_kg    = _nf(body.get('price_per_kg'))
-            rm_cost         = _nf(body.get('rm_cost'))
 
             match_status, matched_sku, match_score = ERP_Handler._rm_compute_match(product)
 
-            con = get_db()
-            run_id = con.execute(
-                "SELECT MAX(id) FROM import_runs WHERE module = 'ims_rm'"
-            ).fetchone()[0]
-            cur = con.execute(
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute(
+                "SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = 'ims_rm'"
+            )
+            run_id = cur.fetchone()['run_id']
+
+            # Duplicate guard — one RM row per product per run
+            cur.execute(
+                "SELECT 1 FROM inventory_rm WHERE product = %s AND import_run_id = %s LIMIT 1",
+                (product, run_id)
+            )
+            if cur.fetchone():
+                con.close()
+                self.send_json({'error': 'Product already exists in RM'}, status=409)
+                return
+
+            cur.execute(
                 """INSERT INTO inventory_rm
                    (grade, product, qty_unit, total_available, price_per_kg, rm_cost,
                     match_status, matched_sku, match_score, import_run_id)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (grade, product, qty_unit, total_available, price_per_kg, rm_cost,
+                   VALUES (%s, %s, %s, %s, %s, 0,
+                           %s, %s, %s, %s)
+                   RETURNING id""",
+                (grade, product, qty_unit, total_available, price_per_kg,
                  match_status, matched_sku, match_score, run_id)
             )
-            new_id = cur.lastrowid
+            new_id = cur.fetchone()['id']
             ERP_Handler._sync_rm_price_to_stock(con, product, price_per_kg)
             con.commit()
             con.close()
@@ -1624,18 +1719,18 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 except: return None
             total_available = _nf(body.get('total_available'))
             price_per_kg    = _nf(body.get('price_per_kg'))
-            rm_cost         = _nf(body.get('rm_cost'))
 
             match_status, matched_sku, match_score = ERP_Handler._rm_compute_match(product)
 
-            con = get_db()
-            con.execute(
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute(
                 """UPDATE inventory_rm
-                   SET grade=?, product=?, qty_unit=?, total_available=?,
-                       price_per_kg=?, rm_cost=?,
-                       match_status=?, matched_sku=?, match_score=?
-                   WHERE id=?""",
-                (grade, product, qty_unit, total_available, price_per_kg, rm_cost,
+                   SET grade=%s, product=%s, qty_unit=%s, total_available=%s,
+                       price_per_kg=%s,
+                       match_status=%s, matched_sku=%s, match_score=%s
+                   WHERE id=%s""",
+                (grade, product, qty_unit, total_available, price_per_kg,
                  match_status, matched_sku, match_score, item_id)
             )
             ERP_Handler._sync_rm_price_to_stock(con, product, price_per_kg)
@@ -1648,8 +1743,9 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
     def _delete_rm(self, item_id):
         try:
-            con = get_db()
-            con.execute("DELETE FROM inventory_rm WHERE id=?", (item_id,))
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute("DELETE FROM inventory_rm WHERE id=%s", (item_id,))
             con.commit()
             con.close()
             self.send_json({'ok': True})
