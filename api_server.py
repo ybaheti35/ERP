@@ -1805,12 +1805,15 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
     def _get_fact_check(self):
         """Compare total qty from Inventory (master-based) vs Grade Wise Stock (CSV-based)."""
+        from decimal import Decimal
         TOLERANCE = 0.001
         try:
-            con = get_db()
+            con = get_supabase_conn()
+            cur = con.cursor()
 
             # ── Inventory total: same formula as _get_inventory ──────────
-            inv_cur = con.execute("""
+            # import_run_id types: ims_master→text, ims_in→bigint, ims_out→text
+            cur.execute("""
                 SELECT COALESCE(SUM(
                     COALESCE(o.opening_stock, 0)
                     + COALESCE(in_sum.total_in,  0)
@@ -1831,18 +1834,20 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     SELECT product_name, SUM(dispatch_qty) AS total_out
                     FROM inventory_out
                     WHERE import_run_id = (
-                        SELECT MAX(id) FROM import_runs WHERE module = 'ims_out'
+                        SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out'
                     )
                     GROUP BY product_name
                 ) out_sum ON out_sum.product_name = m.item_name
                 WHERE m.import_run_id = (
-                    SELECT MAX(id) FROM import_runs WHERE module = 'ims_master'
+                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master'
                 )
             """)
-            inv_total = inv_cur.fetchone()[0] or 0.0
+            row = cur.fetchone()
+            inv_total = float(row['total']) if row['total'] is not None else 0.0
 
             # ── Grade Wise total: same formula as _get_stock ──────────────
-            gw_cur = con.execute("""
+            # import_run_id types: ims→text, ims_in→bigint, ims_out→text
+            cur.execute("""
                 SELECT COALESCE(SUM(
                     COALESCE(o.opening_stock,   0)
                     + COALESCE(in_sum.total_in,  0)
@@ -1863,15 +1868,16 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     SELECT product_name, SUM(dispatch_qty) AS total_out
                     FROM inventory_out
                     WHERE import_run_id = (
-                        SELECT MAX(id) FROM import_runs WHERE module = 'ims_out'
+                        SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out'
                     )
                     GROUP BY product_name
                 ) out_sum ON out_sum.product_name = s.product
                 WHERE s.import_run_id = (
-                    SELECT MAX(id) FROM import_runs WHERE module = 'ims'
+                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims'
                 )
             """)
-            gw_total = gw_cur.fetchone()[0] or 0.0
+            row = cur.fetchone()
+            gw_total = float(row['total']) if row['total'] is not None else 0.0
 
             con.close()
 
