@@ -204,7 +204,12 @@
         </div>
         <div class="form-row">
           <label class="form-label" for="inp-cat">Category</label>
-          <input id="inp-cat" class="form-inp" type="text" placeholder="e.g. Raw Material" autocomplete="off" />
+          <select id="inp-cat" class="form-inp">
+            <option value="">— select category —</option>
+            <option value="Raw Material">Raw Material</option>
+            <option value="Finish Goods">Finish Goods</option>
+            <option value="Spare Parts">Spare Parts</option>
+          </select>
         </div>
         <div class="form-row">
           <label class="form-label" for="inp-unit">Qty Unit</label>
@@ -212,7 +217,9 @@
         </div>
         <div class="form-row">
           <label class="form-label" for="inp-grade">Grade</label>
-          <input id="inp-grade" class="form-inp" type="text" placeholder="e.g. Pigment" autocomplete="off" />
+          <select id="inp-grade" class="form-inp">
+            <option value="">— select grade —</option>
+          </select>
         </div>
       </div>
       <div class="modal-foot">
@@ -340,16 +347,37 @@
   <script>
     const API_BASE = 'http://localhost:8083/api/ims/master';
     let MASTER   = [];
+    let GRADES   = [];
     let editId   = null;
     let FILTERED = [];
 
     // ── Fetch ────────────────────────────────────────────────────────────────
+    function populateGradeSelect() {
+      const sel = document.getElementById('inp-grade');
+      const current = sel.value;
+      sel.innerHTML = '<option value="">— select grade —</option>';
+      GRADES.forEach(g => {
+        const o = document.createElement('option');
+        o.value = g.value;
+        o.textContent = g.value;
+        sel.appendChild(o);
+      });
+      sel.value = current;
+    }
+
     async function loadData() {
       try {
-        const res = await fetch(API_BASE);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        MASTER = await res.json();
+        const [masterRes, gradesRes] = await Promise.all([
+          fetch(API_BASE),
+          fetch('http://localhost:8083/api/ims/dropdown/grades')
+        ]);
+        if (!masterRes.ok) throw new Error(`HTTP ${masterRes.status}`);
+        if (!gradesRes.ok) throw new Error(`HTTP ${gradesRes.status}`);
+        MASTER = await masterRes.json();
+        GRADES = await gradesRes.json();
         if (MASTER.error) throw new Error(MASTER.error);
+        if (GRADES.error) throw new Error(GRADES.error);
+        populateGradeSelect();
         init();
       } catch (err) {
         document.getElementById('loadingState').innerHTML =
