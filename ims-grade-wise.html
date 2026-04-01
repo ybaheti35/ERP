@@ -811,6 +811,10 @@
               <option>WH-02 — Dispatch Bay</option>
               <option>WH-03 — RM Store</option>
             </select>
+            <button class="btn-ghost" id="btnExport">
+              <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 1v7M4 6l2.5 2.5L9 6M1 11.5h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Export CSV
+            </button>
           </div>
         </div>
 
@@ -1104,6 +1108,7 @@
 
     /* ─── Apply filters + re-render ────────────────────────── */
     let activeFilter = 'all', searchTerm = '';
+    let FILTERED = [];
     function applyFilters() {
       const filtered = INVENTORY.filter(r => {
         const st = (r.status || '').toLowerCase();
@@ -1114,6 +1119,7 @@
         const g = (a.grade || '').localeCompare(b.grade || '', undefined, { sensitivity: 'base' });
         return g !== 0 ? g : (a.product || '').localeCompare(b.product || '', undefined, { sensitivity: 'base' });
       });
+      FILTERED = filtered;
       renderRows(filtered);
       updateKPIs(filtered);
       document.getElementById('visible-count').textContent = filtered.length;
@@ -1378,10 +1384,19 @@
     }
 
     /* ─── Init ──────────────────────────────────────────────── */
+    // ── Export CSV ────────────────────────────────────────────────────────────
+    document.getElementById('btnExport').addEventListener('click', () => {
+      exportToCSV('ims-grade-wise',
+        ['Grade', 'Product', 'Qty Unit', 'Total Available', 'Price/Kg (INR)', 'RM Cost (INR)', 'Last Stock Update', 'Status'],
+        FILTERED.map(r => [r.grade, r.product, r.qty_unit, r.total_available, r.price_per_kg, r.rm_cost, r.last_stock_update, r.status])
+      );
+    });
+
     updateDateTime();
     setInterval(updateDateTime, 60000);
     loadData();
     loadFactCheck();
   </script>
+  <script src="ims-export.js"></script>
 </body>
 </html>

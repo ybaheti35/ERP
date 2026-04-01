@@ -296,6 +296,10 @@
           <option value="negative">Negative (&lt; 0)</option>
         </select>
         <span class="filter-count" id="filterCount"></span>
+        <button class="btn-ghost" id="btnExport">
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 1v7M4 6l2.5 2.5L9 6M1 11.5h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Export CSV
+        </button>
       </div>
 
       <!-- Table -->
@@ -354,6 +358,7 @@
     const API_BASE = 'http://localhost:8083/api/ims/inventory';
 
     let INV_DATA = [];
+    let FILTERED = [];
 
     // ── Fetch ─────────────────────────────────────────────────────────────────
     async function loadData() {
@@ -410,6 +415,7 @@
         if (stockF === 'negative' && !(qty  < 0)) return false;
         return true;
       });
+      FILTERED = filtered;
 
       document.getElementById('filterCount').textContent =
         filtered.length === INV_DATA.length
@@ -546,7 +552,16 @@
       }
     }
 
+    // ── Export CSV ────────────────────────────────────────────────────────────
+    document.getElementById('btnExport').addEventListener('click', () => {
+      exportToCSV('ims-inventory',
+        ['SKU Code', 'Product', 'Total Available', 'Qty Unit', 'Category', 'Grade'],
+        FILTERED.map(r => [r.sku_code, r.item_name, r.total_available, r.qty_unit, r.category, r.grade])
+      );
+    });
+
     loadData();
   </script>
+  <script src="ims-export.js"></script>
 </body>
 </html>

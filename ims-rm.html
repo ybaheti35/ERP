@@ -324,6 +324,10 @@
           </svg>
           Add Entry
         </button>
+        <button class="btn-ghost" id="btnExport">
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 1v7M4 6l2.5 2.5L9 6M1 11.5h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Export CSV
+        </button>
       </div>
 
       <!-- Table card -->
@@ -356,6 +360,7 @@
     let ALL_DATA = [];
     let editId   = null;
     let deleteId = null;
+    let FILTERED = [];
 
     function esc(s) {
       return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -430,6 +435,7 @@
         }
         return true;
       });
+      FILTERED = filtered;
       renderTable(filtered);
     }
 
@@ -578,7 +584,16 @@
       if (e.target === document.getElementById('delOverlay')) closeDelete();
     });
 
+    // ── Export CSV ────────────────────────────────────────────────────────────
+    document.getElementById('btnExport').addEventListener('click', () => {
+      exportToCSV('ims-rm',
+        ['Product', 'Grade', 'Unit', 'Total Available', 'Price/Kg (INR)', 'RM Cost (INR)', 'Match Status', 'Matched SKU'],
+        FILTERED.map(r => [r.product, r.grade, r.qty_unit, r.total_available, r.price_per_kg, r.rm_cost, r.match_status, r.matched_sku])
+      );
+    });
+
     loadData();
   </script>
+  <script src="ims-export.js"></script>
 </body>
 </html>

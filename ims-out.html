@@ -330,6 +330,10 @@
           </svg>
           Add Entry
         </button>
+        <button class="btn-ghost" id="btnExport">
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 1v7M4 6l2.5 2.5L9 6M1 11.5h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Export CSV
+        </button>
       </div>
 
       <!-- Table card -->
@@ -367,6 +371,7 @@
 
     let OUT_DATA = [];
     let editId   = null;
+    let FILTERED = [];
     let OPTS_RAW = [];   // [{sku_code, item_name}, …]  All Master options
     let OPTS_FG  = [];   // [{sku_code, item_name}, …]  Finish Goods options
     let OPTS_HD  = [];   // [{id, value}, …]             Handover Detail options
@@ -456,6 +461,7 @@
         }
         return true;
       });
+      FILTERED = filtered;
 
       document.getElementById('filterCount').textContent =
         filtered.length === OUT_DATA.length
@@ -665,8 +671,17 @@
       render();
     }
 
+    // ── Export CSV ────────────────────────────────────────────────────────────
+    document.getElementById('btnExport').addEventListener('click', () => {
+      exportToCSV('ims-out',
+        ['Product', 'SKU Code', 'Dispatch Qty', 'Handover To', 'Indent No.', 'Output Product', 'Date'],
+        FILTERED.map(r => [r.product_name, r.sku_code, r.dispatch_qty, r.handover_to, r.indent_no, r.output_product, r.date])
+      );
+    });
+
     loadData();
     loadFormOptions();
   </script>
+  <script src="ims-export.js"></script>
 </body>
 </html>

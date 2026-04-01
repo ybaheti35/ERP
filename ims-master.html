@@ -305,6 +305,10 @@
           </svg>
           Add Item
         </button>
+        <button class="btn-ghost" id="btnExport">
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 1v7M4 6l2.5 2.5L9 6M1 11.5h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Export CSV
+        </button>
       </div>
 
       <!-- Table card -->
@@ -335,8 +339,9 @@
 
   <script>
     const API_BASE = 'http://localhost:8083/api/ims/master';
-    let MASTER  = [];
-    let editId  = null;
+    let MASTER   = [];
+    let editId   = null;
+    let FILTERED = [];
 
     // ── Fetch ────────────────────────────────────────────────────────────────
     async function loadData() {
@@ -396,6 +401,7 @@
         }
         return true;
       });
+      FILTERED = filtered;
 
       document.getElementById('filterCount').textContent =
         filtered.length === MASTER.length
@@ -555,6 +561,14 @@
     // ── Add Item button ───────────────────────────────────────────────────────
     document.getElementById('btnAdd').addEventListener('click', () => openModal(null));
 
+    // ── Export CSV ────────────────────────────────────────────────────────────
+    document.getElementById('btnExport').addEventListener('click', () => {
+      exportToCSV('ims-master',
+        ['SKU Code', 'Item Name', 'Category', 'Qty Unit', 'Grade'],
+        FILTERED.map(r => [r.sku_code, r.item_name, r.category, r.qty_unit, r.grade])
+      );
+    });
+
     // ── Toast ─────────────────────────────────────────────────────────────────
     function toast(msg, type = 'success') {
       const wrap = document.getElementById('toastWrap');
@@ -579,5 +593,6 @@
 
     loadData();
   </script>
+  <script src="ims-export.js"></script>
 </body>
 </html>

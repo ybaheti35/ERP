@@ -324,6 +324,10 @@
           </svg>
           Add Entry
         </button>
+        <button class="btn-ghost" id="btnExport">
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 1v7M4 6l2.5 2.5L9 6M1 11.5h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Export CSV
+        </button>
       </div>
 
       <!-- Table card -->
@@ -360,6 +364,7 @@
     let IN_DATA  = [];
     let editId   = null;
     let OPTS_ALL = [];   // [{sku_code, item_name}, …]  All Master options
+    let FILTERED = [];
 
     function escAttr(s) {
       return String(s ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -439,6 +444,7 @@
         }
         return true;
       });
+      FILTERED = filtered;
 
       document.getElementById('filterCount').textContent =
         filtered.length === IN_DATA.length
@@ -654,8 +660,17 @@
       render();
     }
 
+    // ── Export CSV ────────────────────────────────────────────────────────────
+    document.getElementById('btnExport').addEventListener('click', () => {
+      exportToCSV('ims-in',
+        ['Product Name', 'Product', 'QTY', 'Party Name', 'Invoice No.', 'Inc. Date', 'Received Date'],
+        FILTERED.map(r => [r.product_name, r.product, r.qty, r.party_name, r.invoice_number, r.inc_date, r.received_date])
+      );
+    });
+
     loadData();
     loadFormOptions();
   </script>
+  <script src="ims-export.js"></script>
 </body>
 </html>
