@@ -204,12 +204,14 @@
       <div class="modal-body">
         <div class="form-row full">
           <label class="form-label" for="inp-pname">Product Name <span class="req">*</span></label>
-          <input id="inp-pname" class="form-inp" type="text" placeholder="e.g. Filler Masterbatch 10B004S Compound" autocomplete="off" />
+          <select id="inp-pname" class="form-inp">
+            <option value="">— Select Product —</option>
+          </select>
           <span class="err-msg" id="err-pname">Product name is required.</span>
         </div>
         <div class="form-row full">
           <label class="form-label" for="inp-product">Product</label>
-          <input id="inp-product" class="form-inp" type="text" placeholder="e.g. Filler Masterbatch 10B004S Compound" autocomplete="off" />
+          <input id="inp-product" class="form-inp" type="text" readonly tabindex="-1" placeholder="Auto-filled from Product Name" />
         </div>
         <div class="form-row">
           <label class="form-label" for="inp-qty">QTY.</label>
@@ -353,9 +355,33 @@
   </div><!-- /page-shell -->
 
   <script>
-    const API_BASE = 'http://localhost:8083/api/ims/in';
-    let IN_DATA = [];
-    let editId  = null;
+    const API_BASE        = 'http://localhost:8083/api/ims/in';
+    const API_MASTER_OPTS = 'http://localhost:8083/api/ims/master/options';
+    let IN_DATA  = [];
+    let editId   = null;
+    let OPTS_ALL = [];   // [{sku_code, item_name}, …]  All Master options
+
+    function escAttr(s) {
+      return String(s ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    function populateSelect(selEl, values, currentVal) {
+      const placeholder = selEl.querySelector('option[value=""]');
+      const labelText   = placeholder ? placeholder.textContent : '— Select —';
+      selEl.innerHTML   = `<option value="">${labelText}</option>` +
+        values.map(v => `<option value="${escAttr(v)}"${v === currentVal ? ' selected' : ''}>${escAttr(v)}</option>`).join('');
+    }
+
+    async function loadFormOptions() {
+      try {
+        const res  = await fetch(API_MASTER_OPTS);
+        OPTS_ALL   = await res.json();
+        if (!Array.isArray(OPTS_ALL)) OPTS_ALL = [];
+        populateSelect(document.getElementById('inp-pname'), OPTS_ALL.map(o => o.sku_code), '');
+      } catch (err) {
+        console.error('Failed to load master options:', err);
+      }
+    }
 
     // ── Parse DD/MM/YYYY to Date for sorting ─────────────────────────────────
     function parseDate(s) {
@@ -467,15 +493,13 @@
     function updateSkuHint(name) {
       const hint = document.getElementById('skuHint');
       if (!name) { hint.textContent = ''; hint.className = 'sku-hint'; return; }
-      if (knownValidNames.has(name)) {
-        hint.textContent = '✓ SKU found in Master'; hint.className = 'sku-hint matched';
-      } else {
-        hint.textContent = '⚠ SKU not in Master (will be saved as unmatched)'; hint.className = 'sku-hint unmatched';
-      }
+      hint.textContent = '✓ Master Item'; hint.className = 'sku-hint matched';
     }
 
-    document.getElementById('inp-pname').addEventListener('input', e => {
-      updateSkuHint(e.target.value.trim());
+    document.getElementById('inp-pname').addEventListener('change', e => {
+      const val = e.target.value.trim();
+      document.getElementById('inp-product').value = val;
+      updateSkuHint(val);
     });
 
     // ── Modal ─────────────────────────────────────────────────────────────────
@@ -488,8 +512,9 @@
       document.getElementById('btnSubmit').textContent  = isEdit ? 'Save Changes'       : 'Add Entry';
       clearErrors();
 
-      document.getElementById('inp-pname').value   = isEdit ? (item.product_name   || '') : '';
-      document.getElementById('inp-product').value = isEdit ? (item.product        || '') : '';
+      const pnameVal = isEdit ? (item.product_name || '') : '';
+      populateSelect(document.getElementById('inp-pname'), OPTS_ALL.map(o => o.sku_code), pnameVal);
+      document.getElementById('inp-product').value = pnameVal;
       document.getElementById('inp-qty').value      = isEdit ? (item.qty != null ? item.qty : '') : '';
       document.getElementById('inp-party').value    = isEdit ? (item.party_name    || '') : '';
       document.getElementById('inp-invoice').value  = isEdit ? (item.invoice_number || '') : '';
@@ -630,6 +655,7 @@
     }
 
     loadData();
+    loadFormOptions();
   </script>
 </body>
 </html>
