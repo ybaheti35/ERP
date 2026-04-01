@@ -1,6 +1,8 @@
 import os
 import json
 import sqlite3
+import psycopg
+from psycopg.rows import dict_row
 import http.server
 import socketserver
 import sys
@@ -99,6 +101,11 @@ def get_db():
     con = sqlite3.connect(DB_PATH)
     con.row_factory = sqlite3.Row
     return con
+
+
+def get_supabase_conn():
+    """Return a psycopg connection to Supabase (Postgres). Rows are returned as dicts."""
+    return psycopg.connect(os.environ['SUPABASE_DB_URL'], row_factory=dict_row)
 
 
 class ERP_Handler(http.server.SimpleHTTPRequestHandler):
@@ -366,20 +373,25 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     # ------------------------------------------------------------------
     def _get_stock(self):
         try:
-            con = get_db()
-            cur = con.execute("""
+            from decimal import Decimal
+            def _safe(v):
+                return float(v) if isinstance(v, Decimal) else v
+
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute("""
                 SELECT
                     s.id,
                     s.product,
                     s.grade,
                     s.qty_unit,
-                    COALESCE(o.opening_stock,   0)
+                    COALESCE(o.opening_stock, 0)
                     + COALESCE(in_sum.total_in,  0)
                     - COALESCE(out_sum.total_out, 0)                                AS total_available,
                     s.price_per_kg,
-                    (COALESCE(o.opening_stock,   0)
+                    (COALESCE(o.opening_stock, 0)
                      + COALESCE(in_sum.total_in,  0)
-                     - COALESCE(out_sum.total_out, 0)) * COALESCE(s.price_per_kg, 0) AS rm_cost,
+                     - COALESCE(out_sum.total_out, 0)) * COALESCE(NULLIF(s.price_per_kg, '')::numeric, 0) AS rm_cost,
                     s.last_stock_update,
                     s.status
                 FROM inventory_stock s
@@ -397,16 +409,16 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     SELECT product_name, SUM(dispatch_qty) AS total_out
                     FROM inventory_out
                     WHERE import_run_id = (
-                        SELECT MAX(id) FROM import_runs WHERE module = 'ims_out'
+                        SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out'
                     )
                     GROUP BY product_name
                 ) out_sum ON out_sum.product_name = s.product
                 WHERE s.import_run_id = (
-                    SELECT MAX(id) FROM import_runs WHERE module = 'ims'
+                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims'
                 )
                 ORDER BY s.grade, s.product
             """)
-            rows = [dict(r) for r in cur.fetchall()]
+            rows = [{k: _safe(v) for k, v in dict(r).items()} for r in cur.fetchall()]
             con.close()
             self.send_json(rows)
         except Exception as exc:
@@ -414,29 +426,35 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
     def _get_summary(self):
         try:
-            con = get_db()
-            cur = con.execute("""
+            from decimal import Decimal
+            def _safe(v):
+                return float(v) if isinstance(v, Decimal) else v
+
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute("""
                 SELECT
-                    SUM(rm_cost)                                          AS total_stock_cost,
-                    SUM(total_available)                                  AS total_qty,
-                    SUM(CASE WHEN status='active' THEN total_available ELSE 0 END) AS active_qty,
-                    SUM(CASE WHEN status='active' THEN rm_cost         ELSE 0 END) AS active_value,
-                    SUM(CASE WHEN status='slow'   THEN total_available ELSE 0 END) AS slow_qty,
-                    SUM(CASE WHEN status='slow'   THEN rm_cost         ELSE 0 END) AS slow_value,
-                    SUM(CASE WHEN status='dead'   THEN total_available ELSE 0 END) AS dead_qty,
-                    SUM(CASE WHEN status='dead'   THEN rm_cost         ELSE 0 END) AS dead_value,
+                    SUM(NULLIF(rm_cost, '')::numeric)                                          AS total_stock_cost,
+                    SUM(NULLIF(total_available, '')::numeric)                                  AS total_qty,
+                    SUM(CASE WHEN status='active' THEN NULLIF(total_available, '')::numeric ELSE 0 END) AS active_qty,
+                    SUM(CASE WHEN status='active' THEN NULLIF(rm_cost, '')::numeric         ELSE 0 END) AS active_value,
+                    SUM(CASE WHEN status='slow'   THEN NULLIF(total_available, '')::numeric ELSE 0 END) AS slow_qty,
+                    SUM(CASE WHEN status='slow'   THEN NULLIF(rm_cost, '')::numeric         ELSE 0 END) AS slow_value,
+                    SUM(CASE WHEN status='dead'   THEN NULLIF(total_available, '')::numeric ELSE 0 END) AS dead_qty,
+                    SUM(CASE WHEN status='dead'   THEN NULLIF(rm_cost, '')::numeric         ELSE 0 END) AS dead_value,
                     COUNT(*)                                              AS total_count,
                     COUNT(CASE WHEN status='active' THEN 1 END)          AS active_count,
                     COUNT(CASE WHEN status='slow'   THEN 1 END)          AS slow_count,
                     COUNT(CASE WHEN status='dead'   THEN 1 END)          AS dead_count
                 FROM inventory_stock
                 WHERE import_run_id = (
-                    SELECT MAX(id) FROM import_runs WHERE module = 'ims'
+                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims'
                 )
             """)
             row = cur.fetchone()
             con.close()
-            self.send_json(dict(row) if row else {})
+            result = {k: _safe(v) for k, v in dict(row).items()} if row else {}
+            self.send_json(result)
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 
@@ -455,22 +473,23 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             last_stock_update = data.get('last_stock_update')
             status            = data.get('status')
 
-            con = get_db()
-            # Assign to the current import run so the row appears on GET
-            run_cur = con.execute(
-                "SELECT MAX(id) FROM import_runs WHERE module = 'ims'"
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute(
+                "SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = 'ims'"
             )
-            run_id = run_cur.fetchone()[0]
+            run_id = cur.fetchone()['run_id']
 
-            cur = con.execute(
+            cur.execute(
                 """INSERT INTO inventory_stock
                    (product, grade, qty_unit, total_available, price_per_kg,
                     rm_cost, last_stock_update, status, import_run_id)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                   RETURNING id""",
                 (product, grade, qty_unit, total_available, price_per_kg,
                  rm_cost, last_stock_update, status, run_id)
             )
-            new_id = cur.lastrowid
+            new_id = cur.fetchone()['id']
             con.commit()
             con.close()
             self.send_json({'ok': True, 'id': new_id})
@@ -483,12 +502,13 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             body   = self.rfile.read(length)
             data   = json.loads(body)
 
-            con = get_db()
-            con.execute(
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute(
                 """UPDATE inventory_stock SET
-                   grade=?, product=?, qty_unit=?, total_available=?,
-                   price_per_kg=?, rm_cost=?, last_stock_update=?, status=?
-                   WHERE id=?""",
+                   grade=%s, product=%s, qty_unit=%s, total_available=%s,
+                   price_per_kg=%s, rm_cost=%s, last_stock_update=%s, status=%s
+                   WHERE id=%s""",
                 (data.get('grade'), data.get('product'), data.get('qty_unit'),
                  data.get('total_available'), data.get('price_per_kg'),
                  data.get('rm_cost'), data.get('last_stock_update'),
@@ -501,13 +521,15 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'error': str(exc)}, status=500)
 
     def _get_master(self):
+        import traceback
         try:
-            con = get_db()
-            cur = con.execute("""
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute("""
                 SELECT id, sku_code, item_name, category, qty_unit, grade
                 FROM inventory_master
                 WHERE import_run_id = (
-                    SELECT MAX(id) FROM import_runs WHERE module = 'ims_master'
+                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master'
                 )
                 ORDER BY grade, item_name
             """)
@@ -515,12 +537,14 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             con.close()
             self.send_json(rows)
         except Exception as exc:
+            traceback.print_exc()
             self.send_json({'error': str(exc)}, status=500)
 
     def _delete_stock(self, item_id):
         try:
-            con = get_db()
-            con.execute("DELETE FROM inventory_stock WHERE id=?", (item_id,))
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute("DELETE FROM inventory_stock WHERE id=%s", (item_id,))
             con.commit()
             con.close()
             self.send_json({'ok': True})
@@ -533,21 +557,23 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             body   = self.rfile.read(length)
             data   = json.loads(body)
 
-            con = get_db()
-            run_cur = con.execute(
-                "SELECT MAX(id) FROM import_runs WHERE module = 'ims_master'"
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute(
+                "SELECT MAX(id) AS run_id FROM import_runs WHERE module = 'ims_master'"
             )
-            run_id = run_cur.fetchone()[0]
+            run_id = cur.fetchone()['run_id']
 
-            cur = con.execute(
+            cur.execute(
                 """INSERT INTO inventory_master
                    (sku_code, item_name, category, qty_unit, grade, import_run_id)
-                   VALUES (?, ?, ?, ?, ?, ?)""",
+                   VALUES (%s, %s, %s, %s, %s, %s)
+                   RETURNING id""",
                 (data.get('sku_code'), data.get('item_name'),
                  data.get('category'), data.get('qty_unit'),
                  data.get('grade'), run_id)
             )
-            new_id = cur.lastrowid
+            new_id = cur.fetchone()['id']
             con.commit()
             con.close()
             self.send_json({'ok': True, 'id': new_id})
@@ -560,11 +586,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             body   = self.rfile.read(length)
             data   = json.loads(body)
 
-            con = get_db()
-            con.execute(
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute(
                 """UPDATE inventory_master SET
-                   sku_code=?, item_name=?, category=?, qty_unit=?, grade=?
-                   WHERE id=?""",
+                   sku_code=%s, item_name=%s, category=%s, qty_unit=%s, grade=%s
+                   WHERE id=%s""",
                 (data.get('sku_code'), data.get('item_name'),
                  data.get('category'), data.get('qty_unit'),
                  data.get('grade'), item_id)
@@ -577,8 +604,9 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
     def _delete_master(self, item_id):
         try:
-            con = get_db()
-            con.execute("DELETE FROM inventory_master WHERE id=?", (item_id,))
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute("DELETE FROM inventory_master WHERE id=%s", (item_id,))
             con.commit()
             con.close()
             self.send_json({'ok': True})
@@ -590,25 +618,30 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     # ------------------------------------------------------------------
     def _get_out(self):
         try:
-            con = get_db()
-            cur = con.execute("""
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute("""
                 SELECT id, product_name, sku_code, dispatch_qty, handover_to,
                        indent_no, output_product, date, is_valid_master, source_row
                 FROM inventory_out
                 WHERE import_run_id = (
-                    SELECT MAX(id) FROM import_runs WHERE module = 'ims_out'
+                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out'
                 )
                 ORDER BY
                     CASE WHEN date IS NOT NULL AND date != ''
                          THEN substr(date,7,4)||substr(date,4,2)||substr(date,1,2)
                          ELSE '' END DESC,
-                    COALESCE(source_row, 9999999) ASC,
+                    COALESCE(NULLIF(source_row, '')::integer, 9999999) ASC,
                     id ASC
             """)
-            rows = [dict(r) for r in cur.fetchall()]
+            from decimal import Decimal
+            def _safe(v):
+                return float(v) if isinstance(v, Decimal) else v
+            rows = [{k: _safe(v) for k, v in dict(r).items()} for r in cur.fetchall()]
             con.close()
             self.send_json(rows)
         except Exception as exc:
+            import traceback; traceback.print_exc()
             self.send_json({'error': str(exc)}, status=500)
 
     def _post_out(self):
@@ -617,25 +650,28 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             body   = self.rfile.read(length)
             data   = json.loads(body)
 
-            con    = get_db()
-            run_id = con.execute(
-                "SELECT MAX(id) FROM import_runs WHERE module = 'ims_out'"
-            ).fetchone()[0]
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute(
+                "SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = 'ims_out'"
+            )
+            run_id = cur.fetchone()['run_id']
 
             product_name = data.get('product_name')
             is_valid     = self._check_master_sku(con, product_name)
 
-            cur = con.execute(
+            cur.execute(
                 """INSERT INTO inventory_out
                    (product_name, sku_code, dispatch_qty, handover_to, indent_no,
                     output_product, date, is_valid_master, import_run_id)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                   RETURNING id""",
                 (product_name, data.get('sku_code'), data.get('dispatch_qty'),
                  data.get('handover_to'), data.get('indent_no'),
                  data.get('output_product'), data.get('date'),
                  is_valid, run_id)
             )
-            new_id = cur.lastrowid
+            new_id = cur.fetchone()['id']
             con.commit()
             con.close()
             self.send_json({'ok': True, 'id': new_id, 'is_valid_master': is_valid})
@@ -648,15 +684,16 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             body   = self.rfile.read(length)
             data   = json.loads(body)
 
-            con          = get_db()
+            con          = get_supabase_conn()
+            cur          = con.cursor()
             product_name = data.get('product_name')
             is_valid     = self._check_master_sku(con, product_name)
 
-            con.execute(
+            cur.execute(
                 """UPDATE inventory_out SET
-                   product_name=?, sku_code=?, dispatch_qty=?, handover_to=?,
-                   indent_no=?, output_product=?, date=?, is_valid_master=?
-                   WHERE id=?""",
+                   product_name=%s, sku_code=%s, dispatch_qty=%s, handover_to=%s,
+                   indent_no=%s, output_product=%s, date=%s, is_valid_master=%s
+                   WHERE id=%s""",
                 (product_name, data.get('sku_code'), data.get('dispatch_qty'),
                  data.get('handover_to'), data.get('indent_no'),
                  data.get('output_product'), data.get('date'),
@@ -670,8 +707,9 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
     def _delete_out(self, item_id):
         try:
-            con = get_db()
-            con.execute("DELETE FROM inventory_out WHERE id=?", (item_id,))
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute("DELETE FROM inventory_out WHERE id=%s", (item_id,))
             con.commit()
             con.close()
             self.send_json({'ok': True})
@@ -685,10 +723,11 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         """Return 1 if product_name matches item_name in inventory_master, else 0."""
         if not product_name:
             return 0
-        cur = con.execute(
+        cur = con.cursor()
+        cur.execute(
             """SELECT 1 FROM inventory_master
-               WHERE item_name = ?
-                 AND import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_master')
+               WHERE item_name = %s
+                 AND import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master')
                LIMIT 1""",
             (product_name,)
         )
@@ -696,8 +735,9 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
     def _get_in(self):
         try:
-            con = get_db()
-            cur = con.execute("""
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute("""
                 SELECT id, product_name, product, qty, party_name,
                        invoice_number, inc_date, received_date, is_valid_master
                 FROM inventory_in
@@ -706,7 +746,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 )
                 ORDER BY id DESC
             """)
-            rows = [dict(r) for r in cur.fetchall()]
+            from decimal import Decimal
+            def _safe(v):
+                return float(v) if isinstance(v, Decimal) else v
+            rows = [{k: _safe(v) for k, v in dict(r).items()} for r in cur.fetchall()]
             con.close()
             self.send_json(rows)
         except Exception as exc:
@@ -718,25 +761,28 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             body   = self.rfile.read(length)
             data   = json.loads(body)
 
-            con    = get_db()
-            run_id = con.execute(
-                "SELECT MAX(id) FROM import_runs WHERE module = 'ims_in'"
-            ).fetchone()[0]
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute(
+                "SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = 'ims_in'"
+            )
+            run_id = cur.fetchone()['run_id']
 
             product_name = data.get('product_name')
             is_valid     = self._check_master_sku(con, product_name)
 
-            cur = con.execute(
+            cur.execute(
                 """INSERT INTO inventory_in
                    (product_name, product, qty, party_name, invoice_number,
                     inc_date, received_date, is_valid_master, import_run_id)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                   RETURNING id""",
                 (product_name, data.get('product'), data.get('qty'),
                  data.get('party_name'), data.get('invoice_number'),
                  data.get('inc_date'), data.get('received_date'),
                  is_valid, run_id)
             )
-            new_id = cur.lastrowid
+            new_id = cur.fetchone()['id']
             con.commit()
             con.close()
             self.send_json({'ok': True, 'id': new_id, 'is_valid_master': is_valid})
@@ -749,15 +795,16 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             body   = self.rfile.read(length)
             data   = json.loads(body)
 
-            con          = get_db()
+            con          = get_supabase_conn()
             product_name = data.get('product_name')
             is_valid     = self._check_master_sku(con, product_name)
 
-            con.execute(
+            cur = con.cursor()
+            cur.execute(
                 """UPDATE inventory_in SET
-                   product_name=?, product=?, qty=?, party_name=?,
-                   invoice_number=?, inc_date=?, received_date=?, is_valid_master=?
-                   WHERE id=?""",
+                   product_name=%s, product=%s, qty=%s, party_name=%s,
+                   invoice_number=%s, inc_date=%s, received_date=%s, is_valid_master=%s
+                   WHERE id=%s""",
                 (product_name, data.get('product'), data.get('qty'),
                  data.get('party_name'), data.get('invoice_number'),
                  data.get('inc_date'), data.get('received_date'),
@@ -771,8 +818,9 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
     def _delete_in(self, item_id):
         try:
-            con = get_db()
-            con.execute("DELETE FROM inventory_in WHERE id=?", (item_id,))
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute("DELETE FROM inventory_in WHERE id=%s", (item_id,))
             con.commit()
             con.close()
             self.send_json({'ok': True})
@@ -1244,8 +1292,13 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     # ------------------------------------------------------------------
     def _get_inventory(self):
         try:
-            con = get_db()
-            cur = con.execute("""
+            from decimal import Decimal
+            def _safe(v):
+                return float(v) if isinstance(v, Decimal) else v
+
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute("""
                 SELECT
                     m.id,
                     m.sku_code,
@@ -1272,16 +1325,16 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     SELECT product_name, SUM(dispatch_qty) AS total_out
                     FROM inventory_out
                     WHERE import_run_id = (
-                        SELECT MAX(id) FROM import_runs WHERE module = 'ims_out'
+                        SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out'
                     )
                     GROUP BY product_name
                 ) out_sum ON out_sum.product_name = m.item_name
                 WHERE m.import_run_id = (
-                    SELECT MAX(id) FROM import_runs WHERE module = 'ims_master'
+                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master'
                 )
                 ORDER BY m.grade, m.item_name
             """)
-            rows = [dict(r) for r in cur.fetchall()]
+            rows = [{k: _safe(v) for k, v in dict(r).items()} for r in cur.fetchall()]
             con.close()
             self.send_json(rows)
         except Exception as exc:
@@ -1295,23 +1348,24 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         qs       = parse_qs(urlparse(self.path).query)
         category = qs.get('category', [None])[0]
         try:
-            con = get_db()
+            con = get_supabase_conn()
+            cur = con.cursor()
             if category:
-                cur = con.execute("""
+                cur.execute("""
                     SELECT sku_code, item_name
                     FROM inventory_master
-                    WHERE category = ?
-                      AND import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_master')
+                    WHERE category = %s
+                      AND import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master')
                       AND sku_code IS NOT NULL AND sku_code != ''
-                    ORDER BY sku_code COLLATE NOCASE
+                    ORDER BY sku_code
                 """, (category,))
             else:
-                cur = con.execute("""
+                cur.execute("""
                     SELECT sku_code, item_name
                     FROM inventory_master
-                    WHERE import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_master')
+                    WHERE import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master')
                       AND sku_code IS NOT NULL AND sku_code != ''
-                    ORDER BY sku_code COLLATE NOCASE
+                    ORDER BY sku_code
                 """)
             rows = [dict(r) for r in cur.fetchall()]
             con.close()
@@ -1321,15 +1375,16 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
     def _get_dropdown_items(self, dropdown_type):
         try:
-            con = get_db()
-            cur = con.execute("""
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute("""
                 SELECT id, value
                 FROM inventory_dropdown_values
-                WHERE dropdown_type = ?
+                WHERE dropdown_type = %s
                   AND import_run_id = (
-                      SELECT MAX(id) FROM import_runs WHERE module = 'ims_dropdown'
+                      SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_dropdown'
                   )
-                ORDER BY value COLLATE NOCASE
+                ORDER BY value
             """, (dropdown_type,))
             rows = [dict(r) for r in cur.fetchall()]
             con.close()
@@ -1345,17 +1400,20 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             if not value:
                 self.send_json({'error': 'value is required'}, status=400)
                 return
-            con    = get_db()
-            run_id = con.execute(
-                "SELECT MAX(id) FROM import_runs WHERE module = 'ims_dropdown'"
-            ).fetchone()[0]
-            cur = con.execute(
-                "INSERT INTO inventory_dropdown_values (dropdown_type, value, import_run_id) VALUES (?, ?, ?)",
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute(
+                "SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = 'ims_dropdown'"
+            )
+            run_id = cur.fetchone()['run_id']
+            cur.execute(
+                "INSERT INTO inventory_dropdown_values (dropdown_type, value, import_run_id) VALUES (%s, %s, %s) RETURNING id",
                 (dropdown_type, value, run_id)
             )
+            new_id = cur.fetchone()['id']
             con.commit()
             con.close()
-            self.send_json({'ok': True, 'id': cur.lastrowid})
+            self.send_json({'ok': True, 'id': new_id})
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 
@@ -1367,9 +1425,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             if not value:
                 self.send_json({'error': 'value is required'}, status=400)
                 return
-            con = get_db()
-            con.execute(
-                "UPDATE inventory_dropdown_values SET value=? WHERE id=?",
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute(
+                "UPDATE inventory_dropdown_values SET value=%s WHERE id=%s",
                 (value, item_id)
             )
             con.commit()
@@ -1380,8 +1439,9 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
     def _delete_dropdown_item(self, item_id):
         try:
-            con = get_db()
-            con.execute("DELETE FROM inventory_dropdown_values WHERE id=?", (item_id,))
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute("DELETE FROM inventory_dropdown_values WHERE id=%s", (item_id,))
             con.commit()
             con.close()
             self.send_json({'ok': True})
@@ -1459,29 +1519,34 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
     def _get_consumption(self):
         try:
-            con = get_db()
+            from decimal import Decimal
+            def _f(v):
+                return float(v) if isinstance(v, Decimal) else (v or 0)
+
+            con = get_supabase_conn()
+            cur = con.cursor()
 
             # RM Consumption: OUT rows where handover_to = 'D&N Shift', sum dispatch_qty by date
-            out_rows = con.execute("""
+            cur.execute("""
                 SELECT date, SUM(dispatch_qty) AS total
                 FROM inventory_out
                 WHERE handover_to = 'D&N Shift'
                   AND (date IS NOT NULL AND date != '')
-                  AND import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_out')
+                  AND import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out')
                 GROUP BY date
-            """).fetchall()
-            rm_by_date = {r['date']: (r['total'] or 0) for r in out_rows}
+            """)
+            rm_by_date = {r['date']: _f(r['total']) for r in cur.fetchall()}
 
             # Production: IN rows where party_name = 'Production Unit 2 D&N Shift', sum qty by inc_date
-            in_rows = con.execute("""
+            cur.execute("""
                 SELECT inc_date, SUM(qty) AS total
                 FROM inventory_in
                 WHERE party_name = 'Production Unit 2 D&N Shift'
                   AND (inc_date IS NOT NULL AND inc_date != '')
                   AND import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_in')
                 GROUP BY inc_date
-            """).fetchall()
-            prod_by_date = {r['inc_date']: (r['total'] or 0) for r in in_rows}
+            """)
+            prod_by_date = {r['inc_date']: _f(r['total']) for r in cur.fetchall()}
 
             con.close()
 
