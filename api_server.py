@@ -173,8 +173,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 inv_id = int(path.split('/')[-1])
                 self._get_invoice_detail(inv_id)
             except (ValueError, IndexError):
-                self.send_response(400)
-                self.end_headers()
+                self._send_error(400)
         elif path == '/api/step2/po-fulfillment':
             self._get_po_fulfillment()
         elif path == '/api/step2/zone/config':
@@ -233,8 +232,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         elif path == '/api/step2/zone/item/delete':
             self._post_zone_item_delete()
         else:
-            self.send_response(404)
-            self.end_headers()
+            self._send_error(404)
 
     # ------------------------------------------------------------------
     # PUT
@@ -247,60 +245,51 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 item_id = int(path.split('/')[-1])
                 self._put_dropdown_item(item_id)
             except (ValueError, IndexError):
-                self.send_response(400)
-                self.end_headers()
+                self._send_error(400)
         elif path.startswith('/api/ims/rm/'):
             try:
                 item_id = int(path.split('/')[-1])
                 self._put_rm(item_id)
             except (ValueError, IndexError):
-                self.send_response(400)
-                self.end_headers()
+                self._send_error(400)
         elif path.startswith('/api/ims/stock/'):
             try:
                 item_id = int(path.split('/')[-1])
                 self._put_stock(item_id)
             except (ValueError, IndexError):
-                self.send_response(400)
-                self.end_headers()
+                self._send_error(400)
         elif path.startswith('/api/ims/master/'):
             try:
                 item_id = int(path.split('/')[-1])
                 self._put_master(item_id)
             except (ValueError, IndexError):
-                self.send_response(400)
-                self.end_headers()
+                self._send_error(400)
         elif path.startswith('/api/ims/in/'):
             try:
                 item_id = int(path.split('/')[-1])
                 self._put_in(item_id)
             except (ValueError, IndexError):
-                self.send_response(400)
-                self.end_headers()
+                self._send_error(400)
         elif path.startswith('/api/ims/out/'):
             try:
                 item_id = int(path.split('/')[-1])
                 self._put_out(item_id)
             except (ValueError, IndexError):
-                self.send_response(400)
-                self.end_headers()
+                self._send_error(400)
         elif path.startswith('/api/step2/po/'):
             try:
                 po_id = int(path.split('/')[-1])
                 self._put_po(po_id)
             except (ValueError, IndexError):
-                self.send_response(400)
-                self.end_headers()
+                self._send_error(400)
         elif path.startswith('/api/step2/invoice/'):
             try:
                 inv_id = int(path.split('/')[-1])
                 self._put_invoice(inv_id)
             except (ValueError, IndexError):
-                self.send_response(400)
-                self.end_headers()
+                self._send_error(400)
         else:
-            self.send_response(404)
-            self.end_headers()
+            self._send_error(404)
 
     # ------------------------------------------------------------------
     # DELETE
@@ -313,60 +302,51 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 item_id = int(path.split('/')[-1])
                 self._delete_dropdown_item(item_id)
             except (ValueError, IndexError):
-                self.send_response(400)
-                self.end_headers()
+                self._send_error(400)
         elif path.startswith('/api/ims/rm/'):
             try:
                 item_id = int(path.split('/')[-1])
                 self._delete_rm(item_id)
             except (ValueError, IndexError):
-                self.send_response(400)
-                self.end_headers()
+                self._send_error(400)
         elif path.startswith('/api/ims/stock/'):
             try:
                 item_id = int(path.split('/')[-1])
                 self._delete_stock(item_id)
             except (ValueError, IndexError):
-                self.send_response(400)
-                self.end_headers()
+                self._send_error(400)
         elif path.startswith('/api/ims/master/'):
             try:
                 item_id = int(path.split('/')[-1])
                 self._delete_master(item_id)
             except (ValueError, IndexError):
-                self.send_response(400)
-                self.end_headers()
+                self._send_error(400)
         elif path.startswith('/api/ims/in/'):
             try:
                 item_id = int(path.split('/')[-1])
                 self._delete_in(item_id)
             except (ValueError, IndexError):
-                self.send_response(400)
-                self.end_headers()
+                self._send_error(400)
         elif path.startswith('/api/ims/out/'):
             try:
                 item_id = int(path.split('/')[-1])
                 self._delete_out(item_id)
             except (ValueError, IndexError):
-                self.send_response(400)
-                self.end_headers()
+                self._send_error(400)
         elif path.startswith('/api/step2/po/'):
             try:
                 po_id = int(path.split('/')[-1])
                 self._delete_po(po_id)
             except (ValueError, IndexError):
-                self.send_response(400)
-                self.end_headers()
+                self._send_error(400)
         elif path.startswith('/api/step2/invoice/'):
             try:
                 inv_id = int(path.split('/')[-1])
                 self._delete_invoice(inv_id)
             except (ValueError, IndexError):
-                self.send_response(400)
-                self.end_headers()
+                self._send_error(400)
         else:
-            self.send_response(404)
-            self.end_headers()
+            self._send_error(404)
 
     # ------------------------------------------------------------------
     # API handlers
@@ -1919,6 +1899,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(payload)
+
+    def _send_error(self, status):
+        """Send a plain error response that still includes CORS headers."""
+        self.send_json({'error': str(status)}, status=status)
 
     def log_message(self, fmt, *args):
         # Only print API requests; suppress static-file noise
