@@ -1007,6 +1007,8 @@
   </div>
 
   <script>
+    const API = 'https://erp-satyam-1.onrender.com';
+
     /* ─── Working inventory (loaded from API) ───────────────── */
     let INVENTORY = [];
     let SUMMARY   = {};
@@ -1248,7 +1250,7 @@
       try {
         if (editId !== null) {
           // ── Edit mode: PUT ──────────────────────────────────
-          const res = await fetch(`/api/ims/stock/${editId}`, {
+          const res = await fetch(`${API}/api/ims/stock/${editId}`, {
             method:  'PUT',
             headers: { 'Content-Type': 'application/json' },
             body:    JSON.stringify(payload),
@@ -1263,7 +1265,7 @@
           showToast(`"${payload.product}" updated.`);
         } else {
           // ── Add mode: POST ──────────────────────────────────
-          const res = await fetch('/api/ims/stock', {
+          const res = await fetch(`${API}/api/ims/stock`, {
             method:  'POST',
             headers: { 'Content-Type': 'application/json' },
             body:    JSON.stringify(payload),
@@ -1298,7 +1300,7 @@
         if (!item) return;
         if (!confirm(`Delete "${item.product}"?\nThis cannot be undone.`)) return;
         try {
-          const res = await fetch(`/api/ims/stock/${id}`, { method: 'DELETE' });
+          const res = await fetch(`${API}/api/ims/stock/${id}`, { method: 'DELETE' });
           if (!res.ok) throw new Error('API error ' + res.status);
           INVENTORY = INVENTORY.filter(r => r.id !== id);
           updatePillCounts();
@@ -1312,14 +1314,46 @@
 
     /* ─── Load data from API ────────────────────────────────── */
     async function loadData() {
+      // ── 1. Fetch phase — network/HTTP errors only ─────────────
+      let stockRes, summaryRes;
       try {
-        const [stockRes, summaryRes] = await Promise.all([
-          fetch('/api/ims/stock'),
-          fetch('/api/ims/summary'),
+        [stockRes, summaryRes] = await Promise.all([
+          fetch(`${API}/api/ims/stock`),
+          fetch(`${API}/api/ims/summary`),
         ]);
-        if (!stockRes.ok) throw new Error('Stock API ' + stockRes.status);
-        INVENTORY = await stockRes.json();
-        SUMMARY   = summaryRes.ok ? (await summaryRes.json()) : {};
+      } catch (err) {
+        console.error('[loadData] Network error:', err);
+        document.getElementById('ledgerBody').innerHTML =
+          `<tr class="empty-row"><td colspan="10">⚠ Failed to load data. Please try again.</td></tr>`;
+        return;
+      }
+
+      if (!stockRes.ok) {
+        console.error('[loadData] Stock API returned', stockRes.status);
+        document.getElementById('ledgerBody').innerHTML =
+          `<tr class="empty-row"><td colspan="10">⚠ Failed to load data (stock ${stockRes.status}). Please try again.</td></tr>`;
+        return;
+      }
+      if (!summaryRes.ok) {
+        console.warn('[loadData] Summary API returned', summaryRes.status, '— continuing without summary');
+      }
+
+      // ── 2. Parse phase ────────────────────────────────────────
+      let stockData, summaryData;
+      try {
+        stockData   = await stockRes.json();
+        summaryData = summaryRes.ok ? (await summaryRes.json()) : {};
+      } catch (err) {
+        console.error('[loadData] JSON parse error:', err);
+        document.getElementById('ledgerBody').innerHTML =
+          `<tr class="empty-row"><td colspan="10">⚠ Failed to load data. Please try again.</td></tr>`;
+        return;
+      }
+
+      // ── 3. Render phase — JS errors stay in console, never show API message ──
+      try {
+        INVENTORY = stockData;
+        SUMMARY   = summaryData;
         updatePillCounts();
         applyFilters();
         // Update the "X of N SKUs" footer text
@@ -1335,9 +1369,7 @@
             ${SUMMARY.stock_date ? '<span style="margin-left:8px;color:var(--blue);font-weight:600;">Stock date: ' + SUMMARY.stock_date + '</span>' : ''}`;
         }
       } catch (err) {
-        console.error('Failed to load inventory:', err);
-        document.getElementById('ledgerBody').innerHTML =
-          `<tr class="empty-row"><td colspan="10">⚠ Could not connect to API — make sure api_server.py is running on port 8083.</td></tr>`;
+        console.error('[loadData] Render error (data was loaded OK):', err);
       }
     }
 
@@ -1351,7 +1383,7 @@
       const bar    = document.getElementById('factBar');
 
       try {
-        const res  = await fetch('/api/ims/fact-check');
+        const res  = await fetch(`${API}/api/ims/fact-check`);
         if (!res.ok) throw new Error('API ' + res.status);
         const d = await res.json();
 
