@@ -789,6 +789,29 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 
+    def _sync_breakdown_delta(self, cur, product_name, party_name, received_date_str, delta_qty):
+        """Apply delta_qty to the matching ims_product_wise_breakdown row.
+        received_date_str must be in DD/MM/YYYY format (as stored in inventory_in).
+        UPSERT: creates the row if absent, adds delta to qty if present.
+        Rows with qty <= 0 after the update are deleted to keep the table clean."""
+        if not product_name or not party_name or not received_date_str:
+            return
+        from datetime import datetime
+        try:
+            breakdown_date = datetime.strptime(received_date_str.strip(), '%d/%m/%Y').date()
+        except ValueError:
+            return  # unparseable date — skip sync silently
+        cur.execute("""
+            INSERT INTO ims_product_wise_breakdown (product_name, party_name, breakdown_date, qty)
+            VALUES (%s, %s, %s, %s)
+            ON CONFLICT (product_name, party_name, breakdown_date)
+            DO UPDATE SET qty = ims_product_wise_breakdown.qty + EXCLUDED.qty
+        """, (product_name, party_name, breakdown_date, delta_qty))
+        cur.execute("""
+            DELETE FROM ims_product_wise_breakdown
+            WHERE product_name = %s AND party_name = %s AND breakdown_date = %s AND qty <= 0
+        """, (product_name, party_name, breakdown_date))
+
     def _post_in(self):
         try:
             length = int(self.headers.get('Content-Length', 0))
@@ -817,6 +840,13 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                  is_valid, run_id)
             )
             new_id = cur.fetchone()['id']
+            self._sync_breakdown_delta(
+                cur,
+                product_name,
+                data.get('party_name'),
+                data.get('received_date'),
+                float(data.get('qty') or 0),
+            )
             con.commit()
             con.close()
             self.send_json({'ok': True, 'id': new_id, 'is_valid_master': is_valid})
@@ -834,6 +864,13 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             is_valid     = self._check_master_sku(con, product_name)
 
             cur = con.cursor()
+            # Fetch old values before update so we can reverse its breakdown contribution
+            cur.execute(
+                "SELECT product_name, party_name, received_date, qty FROM inventory_in WHERE id = %s",
+                (item_id,)
+            )
+            old = cur.fetchone()
+
             cur.execute(
                 """UPDATE inventory_in SET
                    product_name=%s, product=%s, qty=%s, party_name=%s,
@@ -843,6 +880,22 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                  data.get('party_name'), data.get('invoice_number'),
                  data.get('inc_date'), data.get('received_date'),
                  is_valid, item_id)
+            )
+            # Undo the old row's contribution, then apply the new row's contribution
+            if old:
+                self._sync_breakdown_delta(
+                    cur,
+                    old['product_name'],
+                    old['party_name'],
+                    old['received_date'],
+                    -(float(old['qty']) or 0),
+                )
+            self._sync_breakdown_delta(
+                cur,
+                product_name,
+                data.get('party_name'),
+                data.get('received_date'),
+                float(data.get('qty') or 0),
             )
             con.commit()
             con.close()
@@ -854,7 +907,21 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         try:
             con = get_supabase_conn()
             cur = con.cursor()
+            # Fetch before delete so we can reverse its breakdown contribution
+            cur.execute(
+                "SELECT product_name, party_name, received_date, qty FROM inventory_in WHERE id = %s",
+                (item_id,)
+            )
+            old = cur.fetchone()
             cur.execute("DELETE FROM inventory_in WHERE id=%s", (item_id,))
+            if old:
+                self._sync_breakdown_delta(
+                    cur,
+                    old['product_name'],
+                    old['party_name'],
+                    old['received_date'],
+                    -(float(old['qty']) or 0),
+                )
             con.commit()
             con.close()
             self.send_json({'ok': True})
