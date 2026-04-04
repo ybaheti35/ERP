@@ -73,6 +73,7 @@ API_ROUTES = {
     '/api/ims/dropdown/grades',
     '/api/ims/rm',
     '/api/ims/consumption',
+    '/api/ims/product-breakdown',
     '/api/step2/po-preview',
     '/api/step2/store-pos',
     '/api/step2/all-pos',
@@ -152,6 +153,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_rm()
         elif path == '/api/ims/consumption':
             self._get_consumption()
+        elif path == '/api/ims/product-breakdown':
+            self._get_product_wise_breakdown()
         elif path == '/api/ims/product-history':
             from urllib.parse import parse_qs, urlparse
             qs = parse_qs(urlparse(self.path).query)
@@ -1628,6 +1631,43 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 'rm_consumption': rm_by_date,
                 'production': prod_by_date,
             })
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_product_wise_breakdown(self):
+        """Serve /api/ims/product-breakdown.
+        Reads ims_product_wise_breakdown from Supabase (Postgres).
+        breakdown_date is stored as YYYY-MM-DD and converted to DD/MM/YYYY
+        to match the date format used throughout the IMS frontend."""
+        PARTY = 'Production Unit 2 D&N Shift'
+        try:
+            from decimal import Decimal
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute("""
+                SELECT product_name, party_name, breakdown_date, qty
+                FROM ims_product_wise_breakdown
+                WHERE party_name = %s
+                ORDER BY product_name, breakdown_date
+            """, (PARTY,))
+            rows = []
+            for r in cur.fetchall():
+                d = r['breakdown_date']
+                # Convert YYYY-MM-DD → DD/MM/YYYY for frontend consistency
+                if hasattr(d, 'strftime'):
+                    date_str = d.strftime('%d/%m/%Y')
+                else:
+                    # Already a string in YYYY-MM-DD form
+                    parts = str(d).split('-')
+                    date_str = f"{parts[2]}/{parts[1]}/{parts[0]}" if len(parts) == 3 else str(d)
+                rows.append({
+                    'product_name':    r['product_name'],
+                    'party_name':      r['party_name'],
+                    'breakdown_date':  date_str,
+                    'qty':             float(r['qty']) if isinstance(r['qty'], Decimal) else (r['qty'] or 0),
+                })
+            con.close()
+            self.send_json(rows)
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 

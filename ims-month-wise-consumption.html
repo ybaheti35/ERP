@@ -72,6 +72,14 @@
     tr.row-wastage td:first-child { background: rgba(217,119,6,0.05); color: #92400e; }
     tr.row-wastage td.col-total { background: rgba(217,119,6,0.09); color: #92400e; font-weight: 700; }
 
+    /* ── Per-material breakdown ── */
+    .mat-card-header { padding: 14px 20px 12px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 16px; justify-content: space-between; flex-wrap: wrap; }
+    .mat-card-title  { font-family: var(--font2); font-weight: 600; font-size: 0.88rem; color: var(--text); }
+    .mat-card-sub    { font-size: 0.74rem; color: var(--muted); }
+    tbody td.cell-zero { color: var(--muted); }
+    thead th.mat-date { min-width: 100px; }
+    tbody td:first-child { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+
     /* ── Loading / error ── */
     .state-msg { display: flex; align-items: center; justify-content: center; padding: 72px 40px; gap: 10px; color: var(--muted); font-size: 0.9rem; }
     .spinner { width: 20px; height: 20px; border: 2px solid var(--border-md); border-top-color: var(--blue); border-radius: 50%; animation: spin 0.7s linear infinite; }
@@ -136,12 +144,42 @@
           </table>
         </div>
       </div>
+
+      <!-- Per-material breakdown card -->
+      <div class="table-card au au-3" id="matCard">
+        <div class="mat-card-header">
+          <div>
+            <span class="mat-card-title">Per-Material Breakdown</span>
+            <span class="mat-card-sub" id="matCardSub">Production Unit 2 D&amp;N Shift &middot; by Received Date</span>
+          </div>
+          <input id="matSearch" type="text" placeholder="Search material…"
+            style="margin-left:auto;padding:6px 12px;border:1px solid var(--border-md);border-radius:8px;font-size:0.8rem;font-family:var(--font);background:var(--bg3);color:var(--text);outline:none;min-width:200px;" />
+          <button class="btn-ghost" id="btnExportMat" style="flex-shrink:0;">
+            <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 1v7M4 6l2.5 2.5L9 6M1 11.5h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Export CSV
+          </button>
+        </div>
+        <div class="table-scroll">
+          <table id="matTable">
+            <thead>
+              <tr id="matHeaderRow">
+                <th>FG Product</th>
+                <th class="col-total">Total</th>
+              </tr>
+            </thead>
+            <tbody id="matBody">
+              <tr><td colspan="2"><div class="state-msg"><div class="spinner"></div>Loading…</div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </div>
 
   <script>
     const API = 'https://erp-satyam-1.onrender.com';
     let CONSUMP_DATA = null; // populated after loadConsumption()
+    let MAT_DATA     = null; // populated after loadMaterialBreakdown()
 
     function fmt(v) {
       if (v === null || v === undefined) return '—';
@@ -151,24 +189,52 @@
     }
 
     async function loadConsumption() {
-      const tbody = document.getElementById('tableBody');
+      const tbody     = document.getElementById('tableBody');
       const headerRow = document.getElementById('headerRow');
-      try {
-        const res = await fetch(`${API}/api/ims/consumption`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (data.error) throw new Error(data.error);
 
-        const dates = data.dates || [];
-        const rm    = data.rm_consumption || {};
-        const prod  = data.production || {};
-
-        // Build header date columns
-        dates.forEach(d => {
-          const th = document.createElement('th');
-          th.textContent = d;
-          headerRow.appendChild(th);
+      // Sort dd/mm/yyyy strings chronologically
+      function sortDMY(arr) {
+        return arr.slice().sort((a, b) => {
+          const [ad, am, ay] = a.split('/').map(Number);
+          const [bd, bm, by] = b.split('/').map(Number);
+          return (ay - by) || (am - bm) || (ad - bd);
         });
+      }
+
+      try {
+        // Fetch live In + Out data — no cache so edits reflect immediately
+        const [inRes, outRes] = await Promise.all([
+          fetch(`${API}/api/ims/in`,  { cache: 'no-store' }),
+          fetch(`${API}/api/ims/out`, { cache: 'no-store' }),
+        ]);
+        if (!inRes.ok)  throw new Error(`In API HTTP ${inRes.status}`);
+        if (!outRes.ok) throw new Error(`Out API HTTP ${outRes.status}`);
+        const inData  = await inRes.json();
+        const outData = await outRes.json();
+        if (inData.error)  throw new Error(inData.error);
+        if (outData.error) throw new Error(outData.error);
+
+        // RM Consumption: Out rows where handover_to = 'D&N Shift', grouped by date, sum dispatch_qty
+        const rm = {};
+        for (const r of outData) {
+          if (r.handover_to !== 'D&N Shift') continue;
+          const d = (r.date || '').trim();
+          if (!d) continue;
+          rm[d] = (rm[d] || 0) + (parseFloat(r.dispatch_qty) || 0);
+        }
+
+        // Production: In rows where party_name = 'Production Unit 2 D&N Shift', grouped by received_date, sum qty
+        // received_date is the business date axis for this page (matches Excel SUMIFS logic)
+        const prod = {};
+        for (const r of inData) {
+          if (r.party_name !== 'Production Unit 2 D&N Shift') continue;
+          const d = (r.received_date || '').trim();
+          if (!d) continue;
+          prod[d] = (prod[d] || 0) + (parseFloat(r.qty) || 0);
+        }
+
+        // Dates: union of all relevant Out dates + In inc_dates, sorted chronologically
+        const dates = sortDMY([...new Set([...Object.keys(rm), ...Object.keys(prod)])]);
 
         // Compute row totals
         let rmTotal = 0, prodTotal = 0;
@@ -177,6 +243,14 @@
         const wastVals = rmVals.map((v, i) => v - prodVals[i]);
         const wastTotal = rmTotal - prodTotal;
         CONSUMP_DATA = { dates, rmVals, prodVals, wastVals, rmTotal, prodTotal, wastTotal };
+
+        // Reset header then add date columns (safe against double-load)
+        headerRow.innerHTML = '<th>Detail</th><th class="col-total">Total</th>';
+        dates.forEach(d => {
+          const th = document.createElement('th');
+          th.textContent = d;
+          headerRow.appendChild(th);
+        });
 
         function makeRow(label, total, vals, cls) {
           const tr = document.createElement('tr');
@@ -191,15 +265,128 @@
         }
 
         tbody.innerHTML = '';
-        tbody.appendChild(makeRow('RM Consumption', rmTotal,   rmVals,   'row-rm'));
-        tbody.appendChild(makeRow('Production',     prodTotal, prodVals, 'row-prod'));
-        tbody.appendChild(makeRow('Wastage',        wastTotal, wastVals, 'row-wastage'));
-
         if (dates.length === 0) {
           tbody.innerHTML = '<tr><td colspan="2"><div class="state-msg">No data found.</div></td></tr>';
+        } else {
+          tbody.appendChild(makeRow('RM Consumption', rmTotal,   rmVals,   'row-rm'));
+          tbody.appendChild(makeRow('Production',     prodTotal, prodVals, 'row-prod'));
+          tbody.appendChild(makeRow('Wastage',        wastTotal, wastVals, 'row-wastage'));
         }
+
+        // Fire per-material breakdown independently (non-blocking), passes summary dates as context
+        loadMaterialBreakdown(dates);
+
       } catch (err) {
         tbody.innerHTML = `<tr><td colspan="2"><div class="state-msg">Error: ${err.message}</div></td></tr>`;
+        loadMaterialBreakdown([]);
+      }
+    }
+
+    // ── Per-material breakdown ─────────────────────────────────────────────────
+    // Formula equivalent: SUMIFS(qty, received_date = date_col, product = product_row, party_name = PARTY)
+    async function loadMaterialBreakdown(topDates) {
+      const matBody      = document.getElementById('matBody');
+      const matHeaderRow = document.getElementById('matHeaderRow');
+      const PARTY        = 'Production Unit 2 D&N Shift';
+
+      // Sort dd/mm/yyyy strings chronologically
+      function sortDMY(arr) {
+        return arr.slice().sort((a, b) => {
+          const [ad, am, ay] = a.split('/').map(Number);
+          const [bd, bm, by] = b.split('/').map(Number);
+          return (ay - by) || (am - bm) || (ad - bd);
+        });
+      }
+
+      try {
+        // Fetch master (product list) and the Supabase-backed product-wise breakdown table
+        // received_date is the business date axis (matches Excel SUMIFS logic)
+        const [masterRes, bkdRes] = await Promise.all([
+          fetch(`${API}/api/ims/master`,                { cache: 'no-store' }),
+          fetch(`${API}/api/ims/product-breakdown`, { cache: 'no-store' }),
+        ]);
+        if (!masterRes.ok) throw new Error(`Master API HTTP ${masterRes.status}`);
+        if (!bkdRes.ok)    throw new Error(`Breakdown API HTTP ${bkdRes.status}`);
+        const masterData = await masterRes.json();
+        const bkdData    = await bkdRes.json();
+        if (masterData.error) throw new Error(masterData.error);
+        if (bkdData.error)    throw new Error(bkdData.error);
+
+        // Product list comes from Master (source of truth), in master order (grade, item_name)
+        const products = masterData.map(r => (r.item_name || '').trim()).filter(Boolean);
+
+        if (products.length === 0) {
+          matBody.innerHTML = `<tr><td colspan="2"><div class="state-msg">No products found in Master.</div></td></tr>`;
+          return;
+        }
+
+        // Build: product → breakdown_date → qty  (from ims_product_wise_breakdown via Supabase)
+        // breakdown_date arrives as DD/MM/YYYY (converted by the backend)
+        const map           = {};   // { productName: { date: qty } }
+        const receivedDates = new Set();
+
+        for (const r of bkdData) {
+          const prod = (r.product_name || '').trim();
+          const date = (r.breakdown_date || '').trim();
+          const qty  = parseFloat(r.qty) || 0;
+          if (!prod || !date) continue;
+          if (!map[prod]) map[prod] = {};
+          map[prod][date] = (map[prod][date] || 0) + qty;
+          receivedDates.add(date);
+        }
+
+        // Date columns: union of topDates + breakdown dates, sorted chronologically
+        const dates    = sortDMY([...new Set([...topDates, ...receivedDates])]);
+        const colCount = dates.length + 2; // product + total + date cols
+
+        // Build date column headers (reset to avoid duplicates on reload)
+        matHeaderRow.innerHTML = '<th>FG Product</th><th class="col-total">Total</th>';
+        dates.forEach(d => {
+          const th = document.createElement('th');
+          th.className   = 'mat-date';
+          th.textContent = d;
+          matHeaderRow.appendChild(th);
+        });
+
+        // Build one row per product
+        matBody.innerHTML = '';
+        const matRows = []; // collected for CSV export
+        for (const prod of products) {
+          const tr     = document.createElement('tr');
+          const rowMap = map[prod] || {};   // safe: master products may have no In activity
+          let rowTotal = 0;
+          const vals = dates.map(d => {
+            const v = rowMap[d] || 0;
+            rowTotal += v;
+            return v;
+          });
+
+          // Capture for export alongside DOM build (no separate recomputation)
+          matRows.push([prod, rowTotal, ...vals]);
+
+          const nameTd = document.createElement('td');
+          nameTd.textContent = prod;
+          nameTd.title       = prod;   // tooltip for truncated names
+          tr.appendChild(nameTd);
+
+          const totalTd = document.createElement('td');
+          totalTd.className   = 'col-total';
+          totalTd.textContent = fmt(rowTotal);
+          tr.appendChild(totalTd);
+
+          vals.forEach(v => {
+            const td = document.createElement('td');
+            td.textContent = v > 0 ? fmt(v) : '0';
+            if (v === 0) td.className = 'cell-zero';
+            tr.appendChild(td);
+          });
+
+          matBody.appendChild(tr);
+        }
+        MAT_DATA = { dates, rows: matRows };
+
+      } catch (err) {
+        matBody.innerHTML = `<tr><td colspan="2"><div class="state-msg">Error loading breakdown: ${err.message}</div></td></tr>`;
       }
     }
 
@@ -214,7 +401,32 @@
       ]);
     });
 
+    // ── Per-material export CSV ───────────────────────────────────────────────
+    document.getElementById('btnExportMat').addEventListener('click', () => {
+      if (!MAT_DATA) return;
+      const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+      exportToCSV(
+        `ims-product-wise-breakdown-${today}`,
+        ['FG Product', 'Total', ...MAT_DATA.dates],
+        MAT_DATA.rows
+      );
+    });
+
+    // ── Per-material search (show/hide rows, no re-fetch) ─────────────────────
+    document.getElementById('matSearch').addEventListener('input', function () {
+      const q = this.value.toLowerCase().trim();
+      document.querySelectorAll('#matBody tr').forEach(tr => {
+        const name = (tr.firstElementChild?.textContent || '').toLowerCase();
+        tr.style.display = (!q || name.includes(q)) ? '' : 'none';
+      });
+    });
+
     loadConsumption();
+
+    // Refresh data when the tab regains focus after being hidden (e.g. user edits IN/OUT in another tab)
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') loadConsumption();
+    });
   </script>
   <script src="ims-export.js"></script>
 </body>
