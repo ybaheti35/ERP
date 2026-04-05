@@ -111,6 +111,16 @@
     table.history-table tbody td { padding: 9px 14px; vertical-align: middle; color: var(--text); white-space: nowrap; }
     table.history-table tbody td.num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
 
+    /* ── Materials subsection ── */
+    .materials-section { border-top: 2px solid var(--border); }
+    .materials-header { display: flex; align-items: center; gap: 10px; padding: 12px 20px 10px; border-bottom: 1px solid var(--border); }
+    .materials-title { font-family: var(--font2); font-size: 0.84rem; font-weight: 600; color: var(--text); }
+    .mat-count-badge { font-size: 0.68rem; font-weight: 600; padding: 2px 8px; border-radius: 4px; background: rgba(8,145,178,0.08); color: var(--cyan); border: 1px solid rgba(8,145,178,0.2); }
+    .mat-tag-list { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 20px 16px; }
+    .mat-tag { display: inline-flex; align-items: center; padding: 4px 12px; border-radius: 6px; background: var(--bg3); border: 1px solid var(--border-md); font-size: 0.78rem; color: var(--text); font-weight: 500; white-space: nowrap; }
+    .mat-empty { padding: 20px 20px 18px; color: var(--muted); font-size: 0.82rem; }
+    .mat-loading { display: flex; align-items: center; gap: 8px; padding: 20px 20px 18px; color: var(--muted); font-size: 0.82rem; }
+
     /* ── Loading / error ── */
     .state-msg { display: flex; align-items: center; justify-content: center; padding: 72px 40px; gap: 10px; color: var(--muted); font-size: 0.9rem; }
     .spinner { width: 20px; height: 20px; border: 2px solid var(--border-md); border-top-color: var(--blue); border-radius: 50%; animation: spin 0.7s linear infinite; }
@@ -332,53 +342,83 @@
         btn.classList.add('open');
         panel.classList.add('open');
         if (!panel.dataset.loaded) {
-          loadHistory(product, panel);
+          loadPanel(product, panel);
         }
       }
     }
 
-    // ── Load dispatch history for one product ─────────────────────────────────
-    async function loadHistory(product, panel) {
+    // ── Load both sections in parallel ────────────────────────────────────────
+    async function loadPanel(product, panel) {
+      // Build the two placeholder sections immediately so the panel has structure
+      const exportBtnId = `btnExportHistory-${panel.id}`;
       panel.innerHTML = `
         <div class="detail-header">
           <span class="detail-title">Dispatch History — ${escHtml(product)}</span>
           <div class="detail-actions">
-            <button class="btn-ghost" id="btnExportHistory-${panel.id}" disabled>
+            <button class="btn-ghost" id="${exportBtnId}" disabled>
               <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 1v7M4 6l2.5 2.5L9 6M1 11.5h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
               Export CSV
             </button>
           </div>
         </div>
-        <div class="detail-loading"><div class="spinner"></div>Loading history…</div>`;
+        <div id="${panel.id}-hist-body">
+          <div class="detail-loading"><div class="spinner"></div>Loading history…</div>
+        </div>
+        <div class="materials-section" id="${panel.id}-mat-section">
+          <div class="materials-header">
+            <span class="materials-title">Unique Raw Materials Used</span>
+          </div>
+          <div class="mat-loading" id="${panel.id}-mat-body">
+            <div class="spinner"></div>Loading materials…
+          </div>
+        </div>`;
 
-      try {
-        const res = await fetch(`${API}/api/ims/finished-goods-history?product=${encodeURIComponent(product)}`, { cache: 'no-store' });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const rows = await res.json();
-        if (rows.error) throw new Error(rows.error);
+      // Fire both fetches in parallel
+      const [histResult, matResult] = await Promise.allSettled([
+        fetch(`${API}/api/ims/finished-goods-history?product=${encodeURIComponent(product)}`, { cache: 'no-store' })
+          .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
+        fetch(`${API}/api/ims/finished-goods-materials?product=${encodeURIComponent(product)}`, { cache: 'no-store' })
+          .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
+      ]);
 
-        panel.dataset.loaded = '1';
-        renderHistory(product, rows, panel);
-      } catch (err) {
-        panel.querySelector('.detail-loading').outerHTML =
-          `<div class="detail-empty">Error: ${escHtml(err.message)}</div>`;
+      panel.dataset.loaded = '1';
+
+      // ── Render history section ──
+      const histBody = document.getElementById(`${panel.id}-hist-body`);
+      if (histResult.status === 'rejected') {
+        histBody.innerHTML = `<div class="detail-empty">Error loading history: ${escHtml(histResult.reason.message)}</div>`;
+      } else {
+        const rows = histResult.value;
+        if (rows.error) {
+          histBody.innerHTML = `<div class="detail-empty">Error: ${escHtml(rows.error)}</div>`;
+        } else {
+          renderHistory(product, rows, histBody, exportBtnId);
+        }
+      }
+
+      // ── Render materials section ──
+      const matBody = document.getElementById(`${panel.id}-mat-body`);
+      if (matResult.status === 'rejected') {
+        matBody.outerHTML = `<div class="mat-empty">Error loading materials: ${escHtml(matResult.reason.message)}</div>`;
+      } else {
+        const mats = matResult.value;
+        if (mats.error) {
+          matBody.outerHTML = `<div class="mat-empty">Error: ${escHtml(mats.error)}</div>`;
+        } else {
+          renderMaterials(mats, document.getElementById(`${panel.id}-mat-section`), matBody);
+        }
       }
     }
 
-    // ── Render history table inside panel ─────────────────────────────────────
-    function renderHistory(product, rows, panel) {
-      const exportBtnId = `btnExportHistory-${panel.id}`;
-      let bodyHtml = '';
-
+    // ── Render dispatch history into its container ────────────────────────────
+    function renderHistory(product, rows, container, exportBtnId) {
       if (rows.length === 0) {
-        panel.innerHTML = `
-          <div class="detail-header">
-            <span class="detail-title">Dispatch History — ${escHtml(product)}</span>
-          </div>
-          <div class="detail-empty">No dispatch records found for this product.</div>`;
+        container.innerHTML = `<div class="detail-empty">No dispatch records found for this product.</div>`;
+        document.getElementById(exportBtnId).disabled = true;
         return;
       }
 
+      let bodyHtml = '';
       for (const r of rows) {
         bodyHtml += `<tr>
           <td>${escHtml(r.date)}</td>
@@ -390,17 +430,8 @@
         </tr>`;
       }
 
-      panel.innerHTML = `
-        <div class="detail-header">
-          <span class="detail-title">Dispatch History — ${escHtml(product)}</span>
-          <div class="detail-actions">
-            <button class="btn-ghost" id="${exportBtnId}">
-              <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 1v7M4 6l2.5 2.5L9 6M1 11.5h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              Export CSV
-            </button>
-          </div>
-        </div>
-        <div class="table-scroll" style="max-height:420px;overflow-y:auto;">
+      container.innerHTML = `
+        <div class="table-scroll" style="max-height:380px;overflow-y:auto;">
           <table class="history-table">
             <thead>
               <tr>
@@ -416,17 +447,37 @@
           </table>
         </div>`;
 
-      document.getElementById(exportBtnId).addEventListener('click', () => {
-        const today = new Date().toISOString().slice(0, 10);
-        const csvRows = rows.map(r => [
-          r.date, r.product, r.dispatch_qty, r.handover_to, r.indent_no, r.output_product
-        ]);
-        exportToCSV(
-          `ims-fg-dispatch-${product.replace(/[^a-z0-9]/gi, '-').toLowerCase()}-${today}`,
-          ['Date', 'Product', 'Dispatch Qty', 'Handover To', 'Indent No.', 'Output Product'],
-          csvRows
-        );
-      });
+      const exportBtn = document.getElementById(exportBtnId);
+      if (exportBtn) {
+        exportBtn.disabled = false;
+        exportBtn.addEventListener('click', () => {
+          const today = new Date().toISOString().slice(0, 10);
+          exportToCSV(
+            `ims-fg-dispatch-${product.replace(/[^a-z0-9]/gi, '-').toLowerCase()}-${today}`,
+            ['Date', 'Product', 'Dispatch Qty', 'Handover To', 'Indent No.', 'Output Product'],
+            rows.map(r => [r.date, r.product, r.dispatch_qty, r.handover_to, r.indent_no, r.output_product])
+          );
+        });
+      }
+    }
+
+    // ── Render unique raw materials tag list ──────────────────────────────────
+    function renderMaterials(mats, section, loadingEl) {
+      // Update heading to show count
+      const heading = section.querySelector('.materials-header');
+      if (heading) {
+        heading.innerHTML = `
+          <span class="materials-title">Unique Raw Materials Used</span>
+          ${mats.length > 0 ? `<span class="mat-count-badge">${mats.length}</span>` : ''}`;
+      }
+
+      if (mats.length === 0) {
+        loadingEl.outerHTML = `<div class="mat-empty">No raw materials found for this finished good.</div>`;
+        return;
+      }
+
+      const tags = mats.map(m => `<span class="mat-tag">${escHtml(m.material_name)}</span>`).join('');
+      loadingEl.outerHTML = `<div class="mat-tag-list">${tags}</div>`;
     }
 
     // ── Search (DOM show/hide, no re-fetch) ───────────────────────────────────

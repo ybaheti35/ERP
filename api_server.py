@@ -77,6 +77,7 @@ API_ROUTES = {
     '/api/ims/stock-history-month',
     '/api/ims/finished-goods-summary',
     '/api/ims/finished-goods-history',
+    '/api/ims/finished-goods-materials',
     '/api/step2/po-preview',
     '/api/step2/store-pos',
     '/api/step2/all-pos',
@@ -165,6 +166,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_finished_goods_summary()
         elif path == '/api/ims/finished-goods-history':
             self._get_finished_goods_history()
+        elif path == '/api/ims/finished-goods-materials':
+            self._get_finished_goods_materials()
         elif path == '/api/ims/product-history':
             from urllib.parse import parse_qs, urlparse
             qs = parse_qs(urlparse(self.path).query)
@@ -1941,6 +1944,36 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     'output_product': r['output_product'] or '',
                 })
             self.send_json(result)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_finished_goods_materials(self):
+        """GET /api/ims/finished-goods-materials?product=...
+        Returns DISTINCT raw material names used to produce the given finished good.
+        Logic: inventory_out rows where output_product = selected FG, collect DISTINCT product_name,
+        excluding blank values and the FG itself (in case it appears as its own input)."""
+        from urllib.parse import parse_qs, urlparse
+        qs      = parse_qs(urlparse(self.path).query)
+        product = qs.get('product', [None])[0]
+        if not product:
+            self.send_json({'error': 'product query param required'}, status=400)
+            return
+        try:
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute("""
+                SELECT DISTINCT TRIM(product_name) AS material_name
+                FROM inventory_out
+                WHERE import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out')
+                  AND TRIM(output_product) = %s
+                  AND product_name IS NOT NULL
+                  AND TRIM(product_name) <> ''
+                  AND TRIM(product_name) <> %s
+                ORDER BY TRIM(product_name)
+            """, (product.strip(), product.strip()))
+            rows = cur.fetchall()
+            con.close()
+            self.send_json([{'material_name': r['material_name']} for r in rows])
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 
