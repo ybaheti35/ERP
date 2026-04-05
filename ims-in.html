@@ -219,7 +219,10 @@
         </div>
         <div class="form-row">
           <label class="form-label" for="inp-party">Party Name</label>
-          <input id="inp-party" class="form-inp" type="text" placeholder="e.g. Production Unit 2" autocomplete="off" />
+          <input id="inp-party" class="form-inp" type="text" placeholder="e.g. Production Unit 2" autocomplete="off" list="party-suggestions" />
+          <datalist id="party-suggestions">
+            <option value="Production Unit 2 D&N Shift"></option>
+          </datalist>
         </div>
         <div class="form-row">
           <label class="form-label" for="inp-invoice">Invoice Number</label>
@@ -228,10 +231,12 @@
         <div class="form-row">
           <label class="form-label" for="inp-incdate">Inc. Date</label>
           <input id="inp-incdate" class="form-inp" type="text" placeholder="DD/MM/YYYY" autocomplete="off" />
+          <span class="err-msg" id="err-incdate"></span>
         </div>
         <div class="form-row">
           <label class="form-label" for="inp-recdate">Received Date</label>
           <input id="inp-recdate" class="form-inp" type="text" placeholder="DD/MM/YYYY" autocomplete="off" />
+          <span class="err-msg" id="err-recdate"></span>
         </div>
       </div>
       <div class="modal-foot">
@@ -397,6 +402,17 @@
       return new Date(`${y}-${m}-${d}`);
     }
 
+    // ── Strict DD/MM/YYYY parser for validation (returns Date or null) ─────────
+    function parseDMY(str) {
+      if (!str || !/^\d{2}\/\d{2}\/\d{4}$/.test(str)) return null;
+      const [d, m, y] = str.split('/').map(Number);
+      if (m < 1 || m > 12 || d < 1) return null;
+      const dt = new Date(y, m - 1, d);
+      // Guard against rollover (e.g. 31/04 → May)
+      if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
+      return dt;
+    }
+
     // ── Sort: received_date DESC, product_name ASC ────────────────────────────
     function sortIn(arr) {
       return arr.slice().sort((a, b) => {
@@ -543,17 +559,67 @@
     function clearErrors() {
       document.getElementById('inp-pname').classList.remove('err');
       document.getElementById('err-pname').classList.remove('show');
+      ['incdate', 'recdate'].forEach(id => {
+        document.getElementById(`inp-${id}`).classList.remove('err');
+        const el = document.getElementById(`err-${id}`);
+        el.textContent = '';
+        el.classList.remove('show');
+      });
+    }
+
+    function setDateErr(id, msg) {
+      document.getElementById(`inp-${id}`).classList.add('err');
+      const el = document.getElementById(`err-${id}`);
+      el.textContent = msg;
+      el.classList.add('show');
     }
 
     function validate() {
       clearErrors();
+      let ok = true;
+
       if (!document.getElementById('inp-pname').value.trim()) {
         document.getElementById('inp-pname').classList.add('err');
         document.getElementById('err-pname').classList.add('show');
         document.getElementById('inp-pname').focus();
-        return false;
+        ok = false;
       }
-      return true;
+
+      const incStr = document.getElementById('inp-incdate').value.trim();
+      const recStr = document.getElementById('inp-recdate').value.trim();
+      const today  = new Date(); today.setHours(23, 59, 59, 999);
+
+      let incDt = null, recDt = null;
+
+      if (incStr) {
+        incDt = parseDMY(incStr);
+        if (!incDt) {
+          setDateErr('incdate', 'Use DD/MM/YYYY format');
+          ok = false;
+        } else if (incDt > today) {
+          setDateErr('incdate', 'INC. Date cannot be in the future');
+          ok = false;
+        }
+      }
+
+      if (recStr) {
+        recDt = parseDMY(recStr);
+        if (!recDt) {
+          setDateErr('recdate', 'Use DD/MM/YYYY format');
+          ok = false;
+        } else if (recDt > today) {
+          setDateErr('recdate', 'Received Date cannot be in the future');
+          ok = false;
+        }
+      }
+
+      // Cross-field: inc_date must not be after received_date
+      if (ok && incDt && recDt && incDt > recDt) {
+        setDateErr('incdate', 'INC. Date cannot be after Received Date');
+        ok = false;
+      }
+
+      return ok;
     }
 
     // ── Submit ────────────────────────────────────────────────────────────────
