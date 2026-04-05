@@ -74,6 +74,7 @@ API_ROUTES = {
     '/api/ims/rm',
     '/api/ims/consumption',
     '/api/ims/product-breakdown',
+    '/api/ims/stock-history-month',
     '/api/step2/po-preview',
     '/api/step2/store-pos',
     '/api/step2/all-pos',
@@ -155,6 +156,9 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_consumption()
         elif path == '/api/ims/product-breakdown':
             self._get_product_wise_breakdown()
+        elif path == '/api/ims/stock-history-month':
+            print('[DEBUG] matched /api/ims/stock-history-month', flush=True)
+            self._get_stock_history_month()
         elif path == '/api/ims/product-history':
             from urllib.parse import parse_qs, urlparse
             qs = parse_qs(urlparse(self.path).query)
@@ -1735,6 +1739,117 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 })
             con.close()
             self.send_json(rows)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_stock_history_month(self):
+        """GET /api/ims/stock-history-month?month=MM&year=YYYY
+        Returns daily cumulative stock level for every master product in the requested month.
+        Formula per (product, day):
+            opening_stock + SUM(in.qty WHERE received_date <= day)
+                          - SUM(out.dispatch_qty WHERE date <= day)
+        If month/year are omitted, defaults to the most recent month with IN data."""
+        from urllib.parse import parse_qs, urlparse
+        from calendar import monthrange
+        from decimal import Decimal
+        import datetime
+        try:
+            qs    = parse_qs(urlparse(self.path).query)
+            con   = get_supabase_conn()
+            cur   = con.cursor()
+
+            if 'month' in qs and 'year' in qs:
+                month = int(qs['month'][0])
+                year  = int(qs['year'][0])
+            else:
+                # Default: most recent month that has IN data
+                cur.execute("""
+                    SELECT MAX(TO_DATE(received_date, 'DD/MM/YYYY')) AS latest
+                    FROM inventory_in
+                    WHERE import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_in')
+                      AND received_date IS NOT NULL AND received_date <> ''
+                """)
+                row    = cur.fetchone()
+                latest = (row['latest'] if row and row['latest'] else datetime.date.today())
+                month  = latest.month
+                year   = latest.year
+
+            cur.execute("""
+                WITH
+                days AS (
+                    SELECT generate_series(
+                        MAKE_DATE(%s, %s, 1),
+                        (MAKE_DATE(%s, %s, 1) + INTERVAL '1 month' - INTERVAL '1 day')::date,
+                        '1 day'
+                    )::date AS day
+                ),
+                products AS (
+                    SELECT item_name AS product_name
+                    FROM inventory_master
+                    WHERE import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master')
+                ),
+                opening AS (
+                    SELECT item_name, COALESCE(opening_stock, 0) AS opening_stock
+                    FROM inventory_opening_stock
+                ),
+                in_agg AS (
+                    SELECT product_name,
+                           TO_DATE(received_date, 'DD/MM/YYYY') AS txn_date,
+                           SUM(qty) AS qty
+                    FROM inventory_in
+                    WHERE import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_in')
+                      AND received_date IS NOT NULL AND received_date <> ''
+                    GROUP BY product_name, TO_DATE(received_date, 'DD/MM/YYYY')
+                ),
+                out_agg AS (
+                    SELECT oo.product_name,
+                           TO_DATE(oo.date, 'DD/MM/YYYY') AS txn_date,
+                           SUM(oo.dispatch_qty) AS qty
+                    FROM inventory_out oo
+                    WHERE oo.import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out')
+                      AND oo.date IS NOT NULL AND oo.date <> ''
+                    GROUP BY oo.product_name, TO_DATE(oo.date, 'DD/MM/YYYY')
+                )
+                SELECT
+                    p.product_name,
+                    d.day,
+                    COALESCE(o.opening_stock, 0)
+                    + COALESCE(SUM(i.qty)  FILTER (WHERE i.txn_date  <= d.day), 0)
+                    - COALESCE(SUM(ou.qty) FILTER (WHERE ou.txn_date <= d.day), 0)
+                    AS stock_level
+                FROM days d
+                CROSS JOIN products p
+                LEFT JOIN opening o  ON o.item_name    = p.product_name
+                LEFT JOIN in_agg  i  ON i.product_name = p.product_name
+                LEFT JOIN out_agg ou ON ou.product_name = p.product_name
+                GROUP BY p.product_name, d.day, o.opening_stock
+                ORDER BY p.product_name, d.day
+            """, (year, month, year, month))
+
+            rows = cur.fetchall()
+            con.close()
+
+            # Build the date list for this month (DD/MM/YYYY strings)
+            _, days_in_month = monthrange(year, month)
+            dates = [f'{d:02d}/{month:02d}/{year}' for d in range(1, days_in_month + 1)]
+
+            # Pivot flat rows → per-product value map
+            product_map = {}
+            for r in rows:
+                pname = r['product_name']
+                sl    = r['stock_level']
+                stock = float(sl) if isinstance(sl, Decimal) else (float(sl) if sl is not None else 0.0)
+                date_key = r['day'].strftime('%d/%m/%Y')
+                if pname not in product_map:
+                    product_map[pname] = {}
+                product_map[pname][date_key] = stock
+
+            data = [
+                {'product_name': pname, 'values': product_map[pname]}
+                for pname in product_map
+            ]
+
+            self.send_json({'month': month, 'year': year, 'dates': dates, 'data': data})
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 
