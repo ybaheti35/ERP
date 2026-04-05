@@ -75,6 +75,8 @@ API_ROUTES = {
     '/api/ims/consumption',
     '/api/ims/product-breakdown',
     '/api/ims/stock-history-month',
+    '/api/ims/finished-goods-summary',
+    '/api/ims/finished-goods-history',
     '/api/step2/po-preview',
     '/api/step2/store-pos',
     '/api/step2/all-pos',
@@ -159,6 +161,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         elif path == '/api/ims/stock-history-month':
             print('[DEBUG] matched /api/ims/stock-history-month', flush=True)
             self._get_stock_history_month()
+        elif path == '/api/ims/finished-goods-summary':
+            self._get_finished_goods_summary()
+        elif path == '/api/ims/finished-goods-history':
+            self._get_finished_goods_history()
         elif path == '/api/ims/product-history':
             from urllib.parse import parse_qs, urlparse
             qs = parse_qs(urlparse(self.path).query)
@@ -1862,6 +1868,79 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             ]
 
             self.send_json({'month': month, 'year': year, 'dates': dates, 'data': data})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_finished_goods_summary(self):
+        """GET /api/ims/finished-goods-summary
+        One row per finished good (category = 'Finish Goods') with aggregated dispatch data."""
+        try:
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute("""
+                SELECT
+                    m.item_name AS product_name,
+                    COALESCE(SUM(o.dispatch_qty), 0)  AS total_dispatch_qty,
+                    COUNT(o.id)                        AS dispatch_entries_count,
+                    TO_CHAR(MIN(TO_DATE(o.date, 'DD/MM/YYYY')), 'DD/MM/YYYY') AS first_dispatch_date,
+                    TO_CHAR(MAX(TO_DATE(o.date, 'DD/MM/YYYY')), 'DD/MM/YYYY') AS latest_dispatch_date
+                FROM inventory_master m
+                LEFT JOIN inventory_out o
+                    ON  o.product_name  = m.item_name
+                    AND o.import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out')
+                    AND o.date IS NOT NULL AND o.date <> ''
+                WHERE m.category        = 'Finish Goods'
+                  AND m.import_run_id   = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master')
+                GROUP BY m.item_name
+                ORDER BY MAX(TO_DATE(o.date, 'DD/MM/YYYY')) DESC NULLS LAST, m.item_name
+            """)
+            rows = cur.fetchall()
+            con.close()
+            result = []
+            for r in rows:
+                result.append({
+                    'product_name':          r['product_name'],
+                    'total_dispatch_qty':    float(r['total_dispatch_qty']) if r['total_dispatch_qty'] else 0.0,
+                    'dispatch_entries_count': int(r['dispatch_entries_count']),
+                    'first_dispatch_date':   r['first_dispatch_date'],
+                    'latest_dispatch_date':  r['latest_dispatch_date'],
+                })
+            self.send_json(result)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_finished_goods_history(self):
+        """GET /api/ims/finished-goods-history?product=...
+        All dispatch rows from inventory_out for a single finished good, sorted date DESC."""
+        from urllib.parse import parse_qs, urlparse
+        qs      = parse_qs(urlparse(self.path).query)
+        product = qs.get('product', [None])[0]
+        if not product:
+            self.send_json({'error': 'product query param required'}, status=400)
+            return
+        try:
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute("""
+                SELECT date, product_name, dispatch_qty, handover_to, indent_no, output_product
+                FROM inventory_out
+                WHERE product_name  = %s
+                  AND import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out')
+                ORDER BY TO_DATE(NULLIF(date, ''), 'DD/MM/YYYY') DESC NULLS LAST
+            """, (product,))
+            rows = cur.fetchall()
+            con.close()
+            result = []
+            for r in rows:
+                result.append({
+                    'date':           r['date'] or '',
+                    'product':        r['product_name'] or '',
+                    'dispatch_qty':   float(r['dispatch_qty']) if r['dispatch_qty'] else 0.0,
+                    'handover_to':    r['handover_to'] or '',
+                    'indent_no':      r['indent_no'] or '',
+                    'output_product': r['output_product'] or '',
+                })
+            self.send_json(result)
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 

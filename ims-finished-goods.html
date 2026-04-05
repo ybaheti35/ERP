@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script>if(!localStorage.getItem('ims_logged_in'))window.location.replace('login.html');</script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Finished Goods — IMS | Satyam Polyplast ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #f0f4fb; --bg3: #f8fafd; --border: rgba(14,23,38,0.08); --border-md: rgba(14,23,38,0.13);
+      --blue: #1a65f0; --blue-lt: rgba(26,101,240,0.07); --cyan: #0891b2; --steel: #475569;
+      --text: #0e1726; --white: #ffffff; --muted: #64748b; --card-bg: #ffffff;
+      --shadow-sm: 0 1px 3px rgba(14,23,38,0.06), 0 2px 8px rgba(14,23,38,0.04);
+      --font: 'Inter', sans-serif; --font2: 'Space Grotesk', sans-serif;
+      --green: #16a34a; --green-lt: rgba(22,163,74,0.07);
+    }
+    html { scroll-behavior: smooth; }
+    body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.6; overflow-x: hidden; }
+    a { text-decoration: none; color: inherit; }
+    ::selection { background: rgba(26,101,240,0.15); }
+    ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: var(--bg); } ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+
+    /* ── Nav ── */
+    nav { position: fixed; top: 0; left: 0; right: 0; z-index: 100; display: flex; align-items: center; justify-content: space-between; padding: 0 5%; height: 68px; background: rgba(255,255,255,0.9); backdrop-filter: blur(20px); border-bottom: 1px solid var(--border); box-shadow: 0 1px 8px rgba(14,23,38,0.05); }
+    .nav-logo { font-family: var(--font2); font-size: 1.1rem; font-weight: 700; letter-spacing: 0.02em; display: flex; align-items: center; gap: 10px; color: var(--text); }
+    .nav-logo-mark { width: 32px; height: 32px; background: linear-gradient(135deg, var(--blue), var(--cyan)); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 900; color: #fff; }
+    .nav-right { display: flex; align-items: center; gap: 16px; }
+    .nav-module-badge { display: flex; align-items: center; gap: 7px; padding: 5px 14px; border-radius: 100px; background: rgba(26,101,240,0.07); border: 1px solid rgba(26,101,240,0.2); font-size: 0.75rem; font-weight: 600; color: var(--blue); letter-spacing: 0.06em; text-transform: uppercase; }
+    .module-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 5px rgba(26,101,240,0.5); animation: blink 2s ease-in-out infinite; }
+    @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0.25;} }
+    .btn-ghost { padding: 8px 18px; border-radius: 8px; border: 1px solid var(--border-md); background: transparent; font-size: 0.82rem; font-weight: 500; color: var(--steel); cursor: pointer; transition: all 0.2s; display: inline-flex; align-items: center; gap: 6px; }
+    .btn-ghost:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
+
+    /* ── Page shell ── */
+    .page-shell { padding-top: 68px; min-height: 100vh; background: radial-gradient(ellipse 70% 35% at 50% 0%, rgba(26,101,240,0.06) 0%, transparent 55%); }
+    .breadcrumb-bar { max-width: 1320px; margin: 0 auto; padding: 20px 5% 0; display: flex; align-items: center; gap: 8px; font-size: 0.78rem; color: var(--muted); }
+    .breadcrumb-bar a { color: var(--muted); transition: color 0.2s; } .breadcrumb-bar a:hover { color: var(--blue); }
+    .breadcrumb-sep { color: rgba(14,23,38,0.2); } .breadcrumb-bar .current { color: var(--steel); font-weight: 500; }
+    .page-header { max-width: 1320px; margin: 0 auto; padding: 28px 5% 20px; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+    .page-header-left { display: flex; flex-direction: column; gap: 4px; }
+    .page-title-row { display: flex; align-items: baseline; gap: 16px; }
+    .page-title { font-family: var(--font2); font-size: clamp(2.6rem, 6vw, 4.2rem); font-weight: 700; letter-spacing: -0.03em; line-height: 1; background: linear-gradient(135deg, #0e1726 0%, #1a65f0 55%, #0891b2 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    .page-title-tag { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--blue); background: rgba(26,101,240,0.08); border: 1px solid rgba(26,101,240,0.2); padding: 3px 10px; border-radius: 6px; white-space: nowrap; position: relative; top: -4px; }
+    .page-subtitle { font-size: 0.9rem; color: var(--muted); font-weight: 400; }
+
+    /* ── Module tabs ── */
+    .module-tab-wrap { max-width: 1320px; margin: 0 auto; padding: 0 5% 28px; }
+    .module-tabs { display: flex; align-items: center; gap: 2px; background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 5px; box-shadow: var(--shadow-sm); overflow-x: auto; scrollbar-width: none; }
+    .module-tabs::-webkit-scrollbar { display: none; }
+    .module-tab { display: inline-flex; align-items: center; gap: 7px; padding: 8px 18px; border-radius: 8px; font-size: 0.8rem; font-weight: 500; color: var(--muted); white-space: nowrap; text-decoration: none; flex-shrink: 0; border: 1px solid transparent; transition: all 0.18s; }
+    .module-tab:hover { background: var(--bg3); color: var(--text); border-color: var(--border); }
+    .module-tab.tab-active { background: rgba(26,101,240,0.07); color: var(--blue); font-weight: 600; border-color: rgba(26,101,240,0.2); }
+    .tab-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--blue); flex-shrink: 0; display: none; }
+    .module-tab.tab-active .tab-dot { display: block; }
+
+    /* ── Page content ── */
+    .page-content { max-width: 1320px; margin: 0 auto; padding: 0 5% 80px; display: flex; flex-direction: column; gap: 20px; }
+
+    /* ── Toolbar ── */
+    .toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+    .toolbar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    /* ── Table card ── */
+    .table-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; overflow: hidden; position: relative; box-shadow: var(--shadow-sm); }
+    .table-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; z-index: 1; background: linear-gradient(90deg, transparent 5%, var(--blue) 30%, var(--cyan) 65%, transparent 95%); }
+    .card-header { padding: 14px 20px 12px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; justify-content: space-between; flex-wrap: wrap; }
+    .card-title { font-family: var(--font2); font-weight: 600; font-size: 0.88rem; color: var(--text); }
+    .card-sub { font-size: 0.74rem; color: var(--muted); }
+    .table-scroll { overflow-x: auto; }
+    .table-scroll::-webkit-scrollbar { height: 5px; }
+    .table-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+
+    /* ── Summary table ── */
+    table.summary-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    table.summary-table thead th { background: var(--bg3); padding: 10px 14px; text-align: left; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
+    table.summary-table thead th.num { text-align: right; }
+    table.summary-table tbody tr.summary-row { border-bottom: 1px solid var(--border); cursor: pointer; transition: background 0.14s; }
+    table.summary-table tbody tr.summary-row:last-of-type { border-bottom: none; }
+    table.summary-table tbody tr.summary-row:hover td { background: rgba(26,101,240,0.025); }
+    table.summary-table tbody tr.summary-row.row-active td { background: rgba(26,101,240,0.05); }
+    table.summary-table tbody td { padding: 12px 14px; vertical-align: middle; color: var(--text); white-space: nowrap; }
+    table.summary-table tbody td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    table.summary-table tbody td.product-cell { font-weight: 600; font-size: 0.84rem; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+    table.summary-table tbody td .badge { font-size: 0.68rem; font-weight: 600; padding: 2px 8px; border-radius: 4px; background: var(--green-lt); color: var(--green); }
+    .expand-btn { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--border-md); background: transparent; cursor: pointer; color: var(--muted); transition: all 0.15s; }
+    .expand-btn:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-lt); }
+    .expand-btn svg { transition: transform 0.2s; }
+    .expand-btn.open svg { transform: rotate(90deg); }
+
+    /* ── Detail panel row ── */
+    tr.detail-row td { padding: 0; background: var(--bg3); }
+    .detail-panel { display: none; padding: 0; border-top: 1px solid var(--border); }
+    .detail-panel.open { display: block; }
+    .detail-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px 10px; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
+    .detail-title { font-family: var(--font2); font-size: 0.84rem; font-weight: 600; color: var(--text); }
+    .detail-actions { display: flex; align-items: center; gap: 8px; }
+    .detail-loading { display: flex; align-items: center; gap: 8px; padding: 32px 20px; color: var(--muted); font-size: 0.85rem; }
+    .detail-empty  { padding: 32px 20px; color: var(--muted); font-size: 0.85rem; }
+
+    /* ── History table inside detail ── */
+    table.history-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    table.history-table thead th { background: var(--bg); padding: 8px 14px; text-align: left; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
+    table.history-table thead th.num { text-align: right; }
+    table.history-table tbody tr { border-bottom: 1px solid var(--border); }
+    table.history-table tbody tr:last-child { border-bottom: none; }
+    table.history-table tbody tr:hover td { background: rgba(26,101,240,0.02); }
+    table.history-table tbody td { padding: 9px 14px; vertical-align: middle; color: var(--text); white-space: nowrap; }
+    table.history-table tbody td.num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+
+    /* ── Loading / error ── */
+    .state-msg { display: flex; align-items: center; justify-content: center; padding: 72px 40px; gap: 10px; color: var(--muted); font-size: 0.9rem; }
+    .spinner { width: 20px; height: 20px; border: 2px solid var(--border-md); border-top-color: var(--blue); border-radius: 50%; animation: spin 0.7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes fade-up { from { opacity:0; transform:translateY(20px); } to { opacity:1; transform:translateY(0); } }
+    .au { animation: fade-up 0.5s ease both; } .au-1 { animation-delay: 0.07s; } .au-2 { animation-delay: 0.14s; }
+
+    input[type=text] { padding: 6px 12px; border: 1px solid var(--border-md); border-radius: 8px; font-size: 0.8rem; font-family: var(--font); background: var(--bg3); color: var(--text); outline: none; min-width: 200px; transition: border-color 0.15s; }
+    input[type=text]:focus { border-color: var(--blue); }
+  </style>
+</head>
+<body>
+  <nav>
+    <a class="nav-logo" href="index.html"><div class="nav-logo-mark">SP</div>Satyam Polyplast</a>
+    <div class="nav-right">
+      <div class="nav-module-badge"><span class="module-dot"></span>IMS Active</div>
+      <a href="index.html" class="btn-ghost">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M8 2L3 7l5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Back to Home
+      </a>
+    </div>
+  </nav>
+
+  <div class="page-shell">
+    <div class="breadcrumb-bar au">
+      <a href="index.html">Home</a><span class="breadcrumb-sep">/</span>
+      <span>Modules</span><span class="breadcrumb-sep">/</span>
+      <a href="ims-grade-wise.html">Inventory</a><span class="breadcrumb-sep">/</span>
+      <span class="current">Finished Goods</span>
+    </div>
+
+    <div class="page-header">
+      <div class="page-header-left au au-1">
+        <div class="page-title-row">
+          <h1 class="page-title">IMS</h1>
+          <span class="page-title-tag">Finished Goods</span>
+        </div>
+        <div class="page-subtitle">Inventory Management System — Dispatch history for finished products</div>
+      </div>
+    </div>
+
+    <div class="module-tab-wrap">
+      <nav class="module-tabs" role="tablist" aria-label="Inventory Management">
+        <a class="module-tab" href="ims-master.html">Master</a>
+        <a class="module-tab" href="ims-inventory.html">Inventory</a>
+        <a class="module-tab" href="ims-in.html">In</a>
+        <a class="module-tab" href="ims-out.html">Out</a>
+        <a class="module-tab" href="ims-grade-wise.html">Grade Wise Stock</a>
+        <a class="module-tab" href="ims-month-wise-consumption.html">Month Wise Consumption</a>
+        <a class="module-tab" href="ims-stock-history.html">Stock History</a>
+        <a class="module-tab" href="ims-rm.html">RM</a>
+        <a class="module-tab" href="ims-dropdown.html">Dropdown</a>
+        <a class="module-tab tab-active" href="ims-finished-goods.html" aria-current="page"><span class="tab-dot"></span>Finished Goods</a>
+      </nav>
+    </div>
+
+    <div class="page-content">
+
+      <!-- Toolbar -->
+      <div class="toolbar au au-1">
+        <div style="font-size:0.82rem;color:var(--muted);" id="summaryCount">&nbsp;</div>
+        <div class="toolbar-right">
+          <input type="text" id="searchInput" placeholder="Search finished good…" />
+        </div>
+      </div>
+
+      <!-- Summary table -->
+      <div class="table-card au au-2">
+        <div class="card-header">
+          <div>
+            <span class="card-title">Finished Goods</span>
+            <span class="card-sub"> — click a row to view dispatch history</span>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="summary-table" id="summaryTable">
+            <thead>
+              <tr>
+                <th style="width:32px;"></th>
+                <th>Finished Good</th>
+                <th class="num">Total Dispatched</th>
+                <th class="num">Entries</th>
+                <th class="num">First Dispatch</th>
+                <th class="num">Latest Dispatch</th>
+              </tr>
+            </thead>
+            <tbody id="summaryBody">
+              <tr><td colspan="6"><div class="state-msg"><div class="spinner"></div>Loading…</div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div><!-- .page-content -->
+  </div><!-- .page-shell -->
+
+  <script>
+    const API = 'https://erp-satyam-1.onrender.com';
+
+    let SUMMARY_DATA = null;   // full array from API
+    let activeProduct = null;  // currently expanded product name
+
+    function fmt(v) {
+      const n = parseFloat(v);
+      if (isNaN(n)) return '—';
+      return n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    }
+
+    // ── Load summary ─────────────────────────────────────────────────────────
+    async function loadSummary() {
+      const tbody = document.getElementById('summaryBody');
+      tbody.innerHTML = '<tr><td colspan="6"><div class="state-msg"><div class="spinner"></div>Loading…</div></td></tr>';
+      try {
+        const res = await fetch(`${API}/api/ims/finished-goods-summary`, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+        SUMMARY_DATA = data;
+        document.getElementById('summaryCount').textContent =
+          `${data.length} finished good${data.length !== 1 ? 's' : ''}`;
+        renderSummary(data);
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="6"><div class="state-msg">Error: ${err.message}</div></td></tr>`;
+      }
+    }
+
+    // ── Render summary rows ───────────────────────────────────────────────────
+    function renderSummary(data) {
+      const tbody = document.getElementById('summaryBody');
+      tbody.innerHTML = '';
+      if (data.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6"><div class="state-msg">No finished goods found.</div></td></tr>';
+        return;
+      }
+      for (const item of data) {
+        // ── summary row ──
+        const tr = document.createElement('tr');
+        tr.className = 'summary-row';
+        tr.dataset.product = item.product_name;
+
+        const expandTd = document.createElement('td');
+        const btn = document.createElement('button');
+        btn.className = 'expand-btn';
+        btn.title = 'View dispatch history';
+        btn.innerHTML = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M4 2l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+        expandTd.appendChild(btn);
+        tr.appendChild(expandTd);
+
+        const nameTd = document.createElement('td');
+        nameTd.className = 'product-cell';
+        nameTd.textContent = item.product_name;
+        nameTd.title = item.product_name;
+        tr.appendChild(nameTd);
+
+        const qtyTd = document.createElement('td');
+        qtyTd.className = 'num';
+        qtyTd.textContent = item.dispatch_entries_count > 0 ? fmt(item.total_dispatch_qty) : '—';
+        tr.appendChild(qtyTd);
+
+        const cntTd = document.createElement('td');
+        cntTd.className = 'num';
+        cntTd.textContent = item.dispatch_entries_count > 0 ? item.dispatch_entries_count : '—';
+        tr.appendChild(cntTd);
+
+        const firstTd = document.createElement('td');
+        firstTd.className = 'num';
+        firstTd.textContent = item.first_dispatch_date || '—';
+        tr.appendChild(firstTd);
+
+        const latestTd = document.createElement('td');
+        latestTd.className = 'num';
+        latestTd.textContent = item.latest_dispatch_date || '—';
+        tr.appendChild(latestTd);
+
+        // ── detail row (hidden by default) ──
+        const detailTr = document.createElement('tr');
+        detailTr.className = 'detail-row';
+        const detailTd = document.createElement('td');
+        detailTd.colSpan = 6;
+        const panel = document.createElement('div');
+        panel.className = 'detail-panel';
+        panel.id = `panel-${CSS.escape(item.product_name)}`;
+        detailTd.appendChild(panel);
+        detailTr.appendChild(detailTd);
+
+        // ── click handler ──
+        tr.addEventListener('click', () => toggleRow(item.product_name, tr, btn, panel));
+        btn.addEventListener('click', e => { e.stopPropagation(); toggleRow(item.product_name, tr, btn, panel); });
+
+        tbody.appendChild(tr);
+        tbody.appendChild(detailTr);
+      }
+    }
+
+    // ── Toggle expand/collapse ────────────────────────────────────────────────
+    function toggleRow(product, tr, btn, panel) {
+      const isOpen = panel.classList.contains('open');
+
+      // collapse any previously open row
+      if (activeProduct && activeProduct !== product) {
+        const prevPanel = document.querySelector('.detail-panel.open');
+        const prevRow   = document.querySelector('.summary-row.row-active');
+        const prevBtn   = prevRow ? prevRow.querySelector('.expand-btn') : null;
+        if (prevPanel) prevPanel.classList.remove('open');
+        if (prevRow)   prevRow.classList.remove('row-active');
+        if (prevBtn)   prevBtn.classList.remove('open');
+      }
+
+      if (isOpen) {
+        // collapse this row
+        panel.classList.remove('open');
+        tr.classList.remove('row-active');
+        btn.classList.remove('open');
+        activeProduct = null;
+      } else {
+        // expand this row
+        activeProduct = product;
+        tr.classList.add('row-active');
+        btn.classList.add('open');
+        panel.classList.add('open');
+        if (!panel.dataset.loaded) {
+          loadHistory(product, panel);
+        }
+      }
+    }
+
+    // ── Load dispatch history for one product ─────────────────────────────────
+    async function loadHistory(product, panel) {
+      panel.innerHTML = `
+        <div class="detail-header">
+          <span class="detail-title">Dispatch History — ${escHtml(product)}</span>
+          <div class="detail-actions">
+            <button class="btn-ghost" id="btnExportHistory-${panel.id}" disabled>
+              <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 1v7M4 6l2.5 2.5L9 6M1 11.5h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Export CSV
+            </button>
+          </div>
+        </div>
+        <div class="detail-loading"><div class="spinner"></div>Loading history…</div>`;
+
+      try {
+        const res = await fetch(`${API}/api/ims/finished-goods-history?product=${encodeURIComponent(product)}`, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const rows = await res.json();
+        if (rows.error) throw new Error(rows.error);
+
+        panel.dataset.loaded = '1';
+        renderHistory(product, rows, panel);
+      } catch (err) {
+        panel.querySelector('.detail-loading').outerHTML =
+          `<div class="detail-empty">Error: ${escHtml(err.message)}</div>`;
+      }
+    }
+
+    // ── Render history table inside panel ─────────────────────────────────────
+    function renderHistory(product, rows, panel) {
+      const exportBtnId = `btnExportHistory-${panel.id}`;
+      let bodyHtml = '';
+
+      if (rows.length === 0) {
+        panel.innerHTML = `
+          <div class="detail-header">
+            <span class="detail-title">Dispatch History — ${escHtml(product)}</span>
+          </div>
+          <div class="detail-empty">No dispatch records found for this product.</div>`;
+        return;
+      }
+
+      for (const r of rows) {
+        bodyHtml += `<tr>
+          <td>${escHtml(r.date)}</td>
+          <td>${escHtml(r.product)}</td>
+          <td class="num">${fmt(r.dispatch_qty)}</td>
+          <td>${escHtml(r.handover_to)}</td>
+          <td>${escHtml(r.indent_no)}</td>
+          <td>${escHtml(r.output_product)}</td>
+        </tr>`;
+      }
+
+      panel.innerHTML = `
+        <div class="detail-header">
+          <span class="detail-title">Dispatch History — ${escHtml(product)}</span>
+          <div class="detail-actions">
+            <button class="btn-ghost" id="${exportBtnId}">
+              <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 1v7M4 6l2.5 2.5L9 6M1 11.5h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Export CSV
+            </button>
+          </div>
+        </div>
+        <div class="table-scroll" style="max-height:420px;overflow-y:auto;">
+          <table class="history-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Product</th>
+                <th class="num">Dispatch Qty</th>
+                <th>Handover To</th>
+                <th>Indent No.</th>
+                <th>Output Product</th>
+              </tr>
+            </thead>
+            <tbody>${bodyHtml}</tbody>
+          </table>
+        </div>`;
+
+      document.getElementById(exportBtnId).addEventListener('click', () => {
+        const today = new Date().toISOString().slice(0, 10);
+        const csvRows = rows.map(r => [
+          r.date, r.product, r.dispatch_qty, r.handover_to, r.indent_no, r.output_product
+        ]);
+        exportToCSV(
+          `ims-fg-dispatch-${product.replace(/[^a-z0-9]/gi, '-').toLowerCase()}-${today}`,
+          ['Date', 'Product', 'Dispatch Qty', 'Handover To', 'Indent No.', 'Output Product'],
+          csvRows
+        );
+      });
+    }
+
+    // ── Search (DOM show/hide, no re-fetch) ───────────────────────────────────
+    document.getElementById('searchInput').addEventListener('input', function () {
+      const q = this.value.toLowerCase().trim();
+      const rows = document.querySelectorAll('#summaryBody tr.summary-row');
+      rows.forEach(tr => {
+        const name = (tr.querySelector('.product-cell')?.textContent || '').toLowerCase();
+        const show = !q || name.includes(q);
+        tr.style.display = show ? '' : 'none';
+        // keep detail row visibility in sync
+        const next = tr.nextElementSibling;
+        if (next && next.classList.contains('detail-row')) {
+          next.style.display = show ? '' : 'none';
+        }
+      });
+    });
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
+    function escHtml(s) {
+      return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    // ── Refresh on tab focus ──────────────────────────────────────────────────
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        activeProduct = null;
+        loadSummary();
+      }
+    });
+
+    // ── Initial load ──────────────────────────────────────────────────────────
+    loadSummary();
+  </script>
+  <script src="ims-export.js"></script>
+</body>
+</html>
