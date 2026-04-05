@@ -1809,20 +1809,32 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     WHERE oo.import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out')
                       AND oo.date IS NOT NULL AND oo.date <> ''
                     GROUP BY oo.product_name, TO_DATE(oo.date, 'DD/MM/YYYY')
+                ),
+                cum_in AS (
+                    SELECT p.product_name, d.day,
+                           COALESCE(SUM(i.qty) FILTER (WHERE i.txn_date <= d.day), 0) AS total_in
+                    FROM days d
+                    CROSS JOIN products p
+                    LEFT JOIN in_agg i ON i.product_name = p.product_name
+                    GROUP BY p.product_name, d.day
+                ),
+                cum_out AS (
+                    SELECT p.product_name, d.day,
+                           COALESCE(SUM(ou.qty) FILTER (WHERE ou.txn_date <= d.day), 0) AS total_out
+                    FROM days d
+                    CROSS JOIN products p
+                    LEFT JOIN out_agg ou ON ou.product_name = p.product_name
+                    GROUP BY p.product_name, d.day
                 )
                 SELECT
                     p.product_name,
                     d.day,
-                    COALESCE(o.opening_stock, 0)
-                    + COALESCE(SUM(i.qty)  FILTER (WHERE i.txn_date  <= d.day), 0)
-                    - COALESCE(SUM(ou.qty) FILTER (WHERE ou.txn_date <= d.day), 0)
-                    AS stock_level
+                    COALESCE(o.opening_stock, 0) + ci.total_in - co.total_out AS stock_level
                 FROM days d
                 CROSS JOIN products p
-                LEFT JOIN opening o  ON o.item_name    = p.product_name
-                LEFT JOIN in_agg  i  ON i.product_name = p.product_name
-                LEFT JOIN out_agg ou ON ou.product_name = p.product_name
-                GROUP BY p.product_name, d.day, o.opening_stock
+                LEFT JOIN opening o ON o.item_name = p.product_name
+                JOIN cum_in  ci ON ci.product_name = p.product_name AND ci.day = d.day
+                JOIN cum_out co ON co.product_name = p.product_name AND co.day = d.day
                 ORDER BY p.product_name, d.day
             """, (year, month, year, month))
 
