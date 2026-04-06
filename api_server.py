@@ -1997,9 +1997,16 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         try:
             con = get_supabase_conn()
             cur = con.cursor()
+            # Scalar subquery base — always returns exactly one row even if the
+            # product has no entry in inventory_opening_stock.
             cur.execute("""
                 SELECT
-                    COALESCE(o.opening_stock, 0)
+                    COALESCE((
+                        SELECT opening_stock
+                        FROM inventory_opening_stock
+                        WHERE item_name = %s
+                        LIMIT 1
+                    ), 0)
                     + COALESCE((
                         SELECT SUM(qty)
                         FROM inventory_in
@@ -2012,12 +2019,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                         WHERE import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out')
                           AND product_name = %s
                     ), 0) AS stock
-                FROM inventory_opening_stock o
-                WHERE o.item_name = %s
             """, (product, product, product))
             row = cur.fetchone()
             con.close()
-            stock = float(row['stock']) if row and row['stock'] is not None else None
+            stock = float(row['stock']) if row and row['stock'] is not None else 0.0
             self.send_json({'stock': stock})
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
