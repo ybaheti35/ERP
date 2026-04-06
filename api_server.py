@@ -78,6 +78,7 @@ API_ROUTES = {
     '/api/ims/finished-goods-summary',
     '/api/ims/finished-goods-history',
     '/api/ims/finished-goods-materials',
+    '/api/ims/product-stock',
     '/api/step2/po-preview',
     '/api/step2/store-pos',
     '/api/step2/all-pos',
@@ -168,6 +169,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_finished_goods_history()
         elif path == '/api/ims/finished-goods-materials':
             self._get_finished_goods_materials()
+        elif path == '/api/ims/product-stock':
+            self._get_product_stock()
         elif path == '/api/ims/product-history':
             from urllib.parse import parse_qs, urlparse
             qs = parse_qs(urlparse(self.path).query)
@@ -1977,6 +1980,45 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             rows = cur.fetchall()
             con.close()
             self.send_json([{'material_name': r['material_name']} for r in rows])
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_product_stock(self):
+        """GET /api/ims/product-stock?product=...
+        Returns current live stock for a single product:
+            opening_stock + SUM(inventory_in) - SUM(inventory_out)
+        Used by the Out modal for negative-stock pre-submission warning."""
+        from urllib.parse import parse_qs, urlparse
+        qs      = parse_qs(urlparse(self.path).query)
+        product = qs.get('product', [None])[0]
+        if not product:
+            self.send_json({'error': 'product query param required'}, status=400)
+            return
+        try:
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute("""
+                SELECT
+                    COALESCE(o.opening_stock, 0)
+                    + COALESCE((
+                        SELECT SUM(qty)
+                        FROM inventory_in
+                        WHERE import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_in')
+                          AND product_name = %s
+                    ), 0)
+                    - COALESCE((
+                        SELECT SUM(dispatch_qty)
+                        FROM inventory_out
+                        WHERE import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out')
+                          AND product_name = %s
+                    ), 0) AS stock
+                FROM inventory_opening_stock o
+                WHERE o.item_name = %s
+            """, (product, product, product))
+            row = cur.fetchone()
+            con.close()
+            stock = float(row['stock']) if row and row['stock'] is not None else None
+            self.send_json({'stock': stock})
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 

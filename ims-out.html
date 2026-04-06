@@ -151,6 +151,8 @@
     .form-inp[readonly] { background: var(--bg3); color: var(--steel); cursor: default; }
     .err-msg { font-size: 0.76rem; color: #dc2626; display: none; }
     .err-msg.show { display: block; }
+    .warn-msg { font-size: 0.76rem; color: #d97706; display: none; }
+    .warn-msg.show { display: block; }
     .modal-foot { padding: 16px 28px 24px; display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
     .master-hint { font-size: 0.76rem; color: var(--muted); flex: 1; }
     .master-hint.matched   { color: #16a34a; }
@@ -218,6 +220,7 @@
         <div class="form-row">
           <label class="form-label" for="inp-qty">Dispatch Qty.</label>
           <input id="inp-qty" class="form-inp" type="number" placeholder="e.g. 972.87" min="0" step="any" />
+          <span class="warn-msg" id="warn-stock"></span>
         </div>
         <div class="form-row">
           <label class="form-label" for="inp-handover">Handover To</label>
@@ -238,6 +241,7 @@
         <div class="form-row">
           <label class="form-label" for="inp-date">Date</label>
           <input id="inp-date" class="form-inp" type="text" placeholder="DD/MM/YYYY" autocomplete="off" />
+          <span class="err-msg" id="err-date"></span>
         </div>
       </div>
       <div class="modal-foot">
@@ -416,6 +420,16 @@
       return new Date(`${y}-${m}-${d}`);
     }
 
+    // ── Strict DD/MM/YYYY parser with rollover guard ──────────────────────────
+    function parseDMY(str) {
+      if (!str || !/^\d{2}\/\d{2}\/\d{4}$/.test(str)) return null;
+      const [d, m, y] = str.split('/').map(Number);
+      if (m < 1 || m > 12 || d < 1) return null;
+      const dt = new Date(y, m - 1, d);
+      if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
+      return dt;
+    }
+
     // ── Sort: date DESC, preserve source/entry order within same date ─────────
     function sortOut(arr) {
       return arr.slice().sort((a, b) => {
@@ -511,11 +525,16 @@
       hint.textContent = '✓ Master Item'; hint.className = 'master-hint matched';
     }
 
-    // Product dropdown → auto-fill SKU Code (same value) + update hint
+    // Product dropdown → auto-fill SKU Code (same value) + update hint + stock check
     document.getElementById('inp-product').addEventListener('change', e => {
       document.getElementById('inp-sku').value = e.target.value;
       updateMasterHint(e.target.value.trim());
+      clearStockWarning();
+      scheduleStockCheck();
     });
+
+    // Qty change → re-check stock warning
+    document.getElementById('inp-qty').addEventListener('input', scheduleStockCheck);
 
     // ── Modal ─────────────────────────────────────────────────────────────────
     const overlay = document.getElementById('overlay');
@@ -552,22 +571,88 @@
       overlay.classList.remove('open');
       editId = null;
       document.getElementById('masterHint').textContent = '';
+      clearStockWarning();
     }
 
     function clearErrors() {
       document.getElementById('inp-product').classList.remove('err');
       document.getElementById('err-product').classList.remove('show');
+      document.getElementById('inp-date').classList.remove('err');
+      const errDate = document.getElementById('err-date');
+      errDate.textContent = '';
+      errDate.classList.remove('show');
+    }
+
+    function setDateErr(msg) {
+      document.getElementById('inp-date').classList.add('err');
+      const el = document.getElementById('err-date');
+      el.textContent = msg;
+      el.classList.add('show');
     }
 
     function validate() {
       clearErrors();
+      let ok = true;
+
       if (!document.getElementById('inp-product').value.trim()) {
         document.getElementById('inp-product').classList.add('err');
         document.getElementById('err-product').classList.add('show');
         document.getElementById('inp-product').focus();
-        return false;
+        ok = false;
       }
-      return true;
+
+      const dateStr = document.getElementById('inp-date').value.trim();
+      if (dateStr) {
+        const dt = parseDMY(dateStr);
+        if (!dt) {
+          setDateErr('Use DD/MM/YYYY format');
+          ok = false;
+        } else {
+          const today = new Date(); today.setHours(23, 59, 59, 999);
+          if (dt > today) {
+            setDateErr('Date cannot be in the future');
+            ok = false;
+          }
+        }
+      }
+
+      return ok;
+    }
+
+    // ── Stock warning (non-blocking) ──────────────────────────────────────────
+    const API_PRODUCT_STOCK = 'https://erp-satyam-1.onrender.com/api/ims/product-stock';
+    let _stockCheckTimer = null;
+
+    function clearStockWarning() {
+      const el = document.getElementById('warn-stock');
+      el.textContent = '';
+      el.classList.remove('show');
+    }
+
+    async function checkStockWarning() {
+      const product = document.getElementById('inp-product').value.trim();
+      const qty     = parseFloat(document.getElementById('inp-qty').value);
+
+      if (!product || isNaN(qty) || qty <= 0) { clearStockWarning(); return; }
+
+      try {
+        const res  = await fetch(`${API_PRODUCT_STOCK}?product=${encodeURIComponent(product)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.stock == null) return;
+        if ((data.stock - qty) < 0) {
+          const el = document.getElementById('warn-stock');
+          el.textContent = `⚠ This dispatch will make stock negative for ${product}.`;
+          el.classList.add('show');
+        } else {
+          clearStockWarning();
+        }
+      } catch (_) { /* silently ignore network errors in warning check */ }
+    }
+
+    function scheduleStockCheck() {
+      clearTimeout(_stockCheckTimer);
+      _stockCheckTimer = setTimeout(checkStockWarning, 400);
     }
 
     // ── Submit ────────────────────────────────────────────────────────────────
