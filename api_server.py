@@ -2129,7 +2129,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'error': str(exc)}, status=500)
 
     def _get_product_history(self, product_name):
-        """Return merged IN/OUT timeline for a single product, sorted DESC by date."""
+        """Return merged IN/OUT timeline for a single product, sorted DESC by date.
+        Uses Supabase Postgres (get_supabase_conn) — migrated from legacy SQLite."""
         def _to_iso(s):
             """Convert DD/MM/YYYY → YYYY-MM-DD for reliable sorting. Returns '' on failure."""
             try:
@@ -2139,59 +2140,59 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 return ''
 
         try:
-            con = get_db()
+            con = get_supabase_conn()
+            cur = con.cursor()
 
-            in_cur = con.execute("""
+            cur.execute("""
                 SELECT product_name, qty, party_name, invoice_number, received_date
                 FROM inventory_in
-                WHERE product_name = ?
+                WHERE product_name = %s
                   AND import_run_id = (
                       SELECT MAX(id) FROM import_runs WHERE module = 'ims_in'
                   )
             """, (product_name,))
             in_rows = [
                 {
-                    'type':        'IN',
-                    'date':        r['received_date'] or '',
-                    'date_iso':    _to_iso(r['received_date']),
-                    'qty':         r['qty'],
-                    'party':       r['party_name'],
-                    'invoice':     r['invoice_number'],
-                    'handover_to': None,
-                    'indent':      None,
+                    'type':           'IN',
+                    'date':           r['received_date'] or '',
+                    'date_iso':       _to_iso(r['received_date']),
+                    'qty':            float(r['qty']) if r['qty'] is not None else 0,
+                    'party':          r['party_name'],
+                    'invoice':        r['invoice_number'],
+                    'handover_to':    None,
+                    'indent':         None,
                     'output_product': None,
                 }
-                for r in in_cur.fetchall()
+                for r in cur.fetchall()
             ]
 
-            out_cur = con.execute("""
+            cur.execute("""
                 SELECT product_name, dispatch_qty, handover_to, indent_no,
                        output_product, date
                 FROM inventory_out
-                WHERE product_name = ?
+                WHERE product_name = %s
                   AND import_run_id = (
-                      SELECT MAX(id) FROM import_runs WHERE module = 'ims_out'
+                      SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out'
                   )
             """, (product_name,))
             out_rows = [
                 {
-                    'type':        'OUT',
-                    'date':        r['date'] or '',
-                    'date_iso':    _to_iso(r['date']),
-                    'qty':         r['dispatch_qty'],
-                    'party':       None,
-                    'invoice':     None,
-                    'handover_to': r['handover_to'],
-                    'indent':      r['indent_no'],
+                    'type':           'OUT',
+                    'date':           r['date'] or '',
+                    'date_iso':       _to_iso(r['date']),
+                    'qty':            float(r['dispatch_qty']) if r['dispatch_qty'] is not None else 0,
+                    'party':          None,
+                    'invoice':        None,
+                    'handover_to':    r['handover_to'],
+                    'indent':         r['indent_no'],
                     'output_product': r['output_product'],
                 }
-                for r in out_cur.fetchall()
+                for r in cur.fetchall()
             ]
 
             con.close()
 
             history = sorted(in_rows + out_rows, key=lambda x: x['date_iso'], reverse=True)
-            # Remove the sort key before sending
             for entry in history:
                 del entry['date_iso']
 
