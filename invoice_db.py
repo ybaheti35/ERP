@@ -3,8 +3,8 @@ invoice_db.py
 =============
 Database logic for Incoming Invoices.
 
-Tables
-------
+Tables (Supabase/Postgres)
+--------------------------
   invoice_documents  — one row per source PDF (file name + import timestamp + path)
   invoice_headers    — one row per invoice
   invoice_line_items — one row per line item, linked to invoice_headers
@@ -17,113 +17,44 @@ Line item columns (current schema)
 
 Public API
 ----------
-  ensure_invoice_tables(con)                          → None  (idempotent; call on startup)
+  ensure_invoice_tables()                             → None  (no-op; tables already exist in Supabase)
   store_invoice(parsed, file_name, file_path)         → dict  {id, supplier_invoice_number}
   create_invoice(header, lines)                       → dict  {id}
   update_invoice(inv_id, header, lines)               → None
   delete_invoice(inv_id)                              → None
   get_all_invoices()                                  → list
+  get_invoice_list()                                  → list
+  get_invoice_by_id(inv_id)                           → dict | None
 """
 
 import os
-import sqlite3
+import psycopg
+from psycopg.rows import dict_row
 from datetime import datetime, timezone
 
-DIR     = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(DIR, 'satyam_erp.db')
 
-
-# ── Schema ─────────────────────────────────────────────────────────────────────
-
-_DDL = """
-CREATE TABLE IF NOT EXISTS invoice_documents (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    file_name   TEXT    NOT NULL,
-    file_path   TEXT,
-    imported_at TEXT    NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS invoice_headers (
-    id                       INTEGER PRIMARY KEY AUTOINCREMENT,
-    supplier_name            TEXT,
-    supplier_invoice_number  TEXT,
-    invoice_date             TEXT,
-    our_po_number            TEXT,
-    total_amount             REAL,
-    document_id              INTEGER REFERENCES invoice_documents(id),
-    created_at               TEXT    NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS invoice_line_items (
-    id                   INTEGER PRIMARY KEY AUTOINCREMENT,
-    invoice_id           INTEGER NOT NULL REFERENCES invoice_headers(id),
-    product_no           TEXT,
-    description_of_goods TEXT,
-    hsn_sac_code         TEXT,
-    batch_no             TEXT,
-    no_of_packs          REAL,
-    pack_unit            TEXT,
-    total_qty            REAL,
-    uom                  TEXT,
-    price_per_uom        REAL,
-    amount               REAL,
-    sort_order           INTEGER,
-    product_name         TEXT,
-    quantity             REAL,
-    unit                 TEXT,
-    rate                 REAL
-);
-"""
-
-# Columns added after initial release — added via ALTER TABLE for existing installs
-_NEW_LINE_ITEM_COLS = [
-    ('product_no',           'TEXT'),
-    ('description_of_goods', 'TEXT'),
-    ('hsn_sac_code',         'TEXT'),
-    ('batch_no',             'TEXT'),
-    ('no_of_packs',          'REAL'),
-    ('pack_unit',            'TEXT'),
-    ('total_qty',            'REAL'),
-    ('uom',                  'TEXT'),
-    ('price_per_uom',        'REAL'),
-]
-
-
-def _migrate(con):
-    """Add new columns to existing tables. Safe to call multiple times."""
-    for col, typ in _NEW_LINE_ITEM_COLS:
-        try:
-            con.execute(f'ALTER TABLE invoice_line_items ADD COLUMN {col} {typ}')
-        except sqlite3.OperationalError:
-            pass  # column already exists
+def _get_conn():
+    """Open a psycopg connection to Supabase. Rows are returned as dicts."""
+    return psycopg.connect(os.environ['SUPABASE_DB_URL'], row_factory=dict_row)
 
 
 def ensure_invoice_tables(con=None):
-    """Create invoice tables if they don't exist. Accepts an existing connection or opens one."""
-    _own = con is None
-    if _own:
-        con = sqlite3.connect(DB_PATH)
-    try:
-        con.executescript(_DDL)
-        _migrate(con)
-        if _own:
-            con.commit()
-    finally:
-        if _own:
-            con.close()
+    """No-op: invoice tables are already created in Supabase. Kept for call-site compatibility."""
+    pass
 
 
 # ── Line item helpers ──────────────────────────────────────────────────────────
 
-def _insert_lines(con, inv_id: int, lines: list):
+def _insert_lines(cur, inv_id: int, lines: list):
+    """Insert line items for an invoice. Accepts a psycopg cursor."""
     for i, line in enumerate(lines or []):
-        con.execute(
+        cur.execute(
             """INSERT INTO invoice_line_items
                    (invoice_id, product_no, description_of_goods, hsn_sac_code,
                     batch_no, no_of_packs, pack_unit, total_qty, uom,
                     price_per_uom, amount, sort_order,
                     product_name, quantity, unit, rate)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
             (
                 inv_id,
                 line.get('product_no'),
@@ -158,9 +89,9 @@ def store_invoice(parsed: dict, file_name: str, file_path: str = None) -> dict:
     Raises:
         ValueError if the same supplier_invoice_number already exists for the same supplier.
     """
-    con = sqlite3.connect(DB_PATH)
+    con = _get_conn()
+    cur = con.cursor()
     try:
-        ensure_invoice_tables(con)
         now = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
         supplier_name = parsed.get('supplier_name')
@@ -168,29 +99,31 @@ def store_invoice(parsed: dict, file_name: str, file_path: str = None) -> dict:
 
         # Duplicate check: same invoice number + same supplier
         if inv_number:
-            row = con.execute(
+            cur.execute(
                 """SELECT id FROM invoice_headers
-                   WHERE supplier_invoice_number = ?
-                     AND (supplier_name = ? OR (supplier_name IS NULL AND ? IS NULL))""",
+                   WHERE supplier_invoice_number = %s
+                     AND (supplier_name = %s OR (supplier_name IS NULL AND %s IS NULL))""",
                 (inv_number, supplier_name, supplier_name)
-            ).fetchone()
-            if row:
+            )
+            if cur.fetchone():
                 raise ValueError(
                     f'Invoice {inv_number!r} from {supplier_name!r} already exists'
                 )
 
         # Insert document record
-        doc_id = con.execute(
-            'INSERT INTO invoice_documents (file_name, file_path, imported_at) VALUES (?, ?, ?)',
+        cur.execute(
+            'INSERT INTO invoice_documents (file_name, file_path, imported_at) VALUES (%s, %s, %s) RETURNING id',
             (file_name, file_path, now)
-        ).lastrowid
+        )
+        doc_id = cur.fetchone()['id']
 
         # Insert invoice header
-        inv_id = con.execute(
+        cur.execute(
             """INSERT INTO invoice_headers
                    (supplier_name, supplier_invoice_number, invoice_date,
                     our_po_number, total_amount, document_id, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+               VALUES (%s, %s, %s, %s, %s, %s, %s)
+               RETURNING id""",
             (
                 supplier_name,
                 inv_number,
@@ -200,9 +133,10 @@ def store_invoice(parsed: dict, file_name: str, file_path: str = None) -> dict:
                 doc_id,
                 now,
             )
-        ).lastrowid
+        )
+        inv_id = cur.fetchone()['id']
 
-        _insert_lines(con, inv_id, parsed.get('lines') or [])
+        _insert_lines(cur, inv_id, parsed.get('lines') or [])
 
         con.commit()
         print(f'[invoice_db] stored invoice_id={inv_id} inv={inv_number!r} '
@@ -222,16 +156,17 @@ def create_invoice(header: dict, lines: list) -> dict:
     Manually create an invoice (no source PDF — document_id stays NULL).
     Returns {id}.
     """
-    con = sqlite3.connect(DB_PATH)
+    con = _get_conn()
+    cur = con.cursor()
     try:
-        ensure_invoice_tables(con)
         now = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
-        inv_id = con.execute(
+        cur.execute(
             """INSERT INTO invoice_headers
                    (supplier_name, supplier_invoice_number, invoice_date,
                     our_po_number, total_amount, document_id, created_at)
-               VALUES (?, ?, ?, ?, ?, NULL, ?)""",
+               VALUES (%s, %s, %s, %s, %s, NULL, %s)
+               RETURNING id""",
             (
                 header.get('supplier_name') or None,
                 header.get('supplier_invoice_number') or None,
@@ -240,9 +175,10 @@ def create_invoice(header: dict, lines: list) -> dict:
                 header.get('total_amount') or None,
                 now,
             )
-        ).lastrowid
+        )
+        inv_id = cur.fetchone()['id']
 
-        _insert_lines(con, inv_id, lines or [])
+        _insert_lines(cur, inv_id, lines or [])
         con.commit()
         print(f'[invoice_db] created invoice_id={inv_id} (manual, '
               f'{len(lines or [])} line items)')
@@ -258,17 +194,17 @@ def create_invoice(header: dict, lines: list) -> dict:
 
 def update_invoice(inv_id: int, header: dict, lines: list) -> None:
     """Update header fields and replace all line items for an existing invoice."""
-    con = sqlite3.connect(DB_PATH)
+    con = _get_conn()
+    cur = con.cursor()
     try:
-        ensure_invoice_tables(con)
-        con.execute(
+        cur.execute(
             """UPDATE invoice_headers SET
-                   supplier_name           = ?,
-                   supplier_invoice_number = ?,
-                   invoice_date            = ?,
-                   our_po_number           = ?,
-                   total_amount            = ?
-               WHERE id = ?""",
+                   supplier_name           = %s,
+                   supplier_invoice_number = %s,
+                   invoice_date            = %s,
+                   our_po_number           = %s,
+                   total_amount            = %s
+               WHERE id = %s""",
             (
                 header.get('supplier_name') or None,
                 header.get('supplier_invoice_number') or None,
@@ -278,8 +214,8 @@ def update_invoice(inv_id: int, header: dict, lines: list) -> None:
                 inv_id,
             )
         )
-        con.execute('DELETE FROM invoice_line_items WHERE invoice_id = ?', (inv_id,))
-        _insert_lines(con, inv_id, lines or [])
+        cur.execute('DELETE FROM invoice_line_items WHERE invoice_id = %s', (inv_id,))
+        _insert_lines(cur, inv_id, lines or [])
         con.commit()
         print(f'[invoice_db] updated invoice_id={inv_id} ({len(lines or [])} line items)')
     except Exception:
@@ -293,16 +229,17 @@ def update_invoice(inv_id: int, header: dict, lines: list) -> None:
 
 def delete_invoice(inv_id: int) -> None:
     """Delete an invoice, its line items, and its linked document record (if any)."""
-    con = sqlite3.connect(DB_PATH)
+    con = _get_conn()
+    cur = con.cursor()
     try:
-        ensure_invoice_tables(con)
-        row = con.execute(
-            'SELECT document_id FROM invoice_headers WHERE id = ?', (inv_id,)
-        ).fetchone()
-        con.execute('DELETE FROM invoice_line_items WHERE invoice_id = ?', (inv_id,))
-        con.execute('DELETE FROM invoice_headers WHERE id = ?', (inv_id,))
-        if row and row[0]:
-            con.execute('DELETE FROM invoice_documents WHERE id = ?', (row[0],))
+        cur.execute(
+            'SELECT document_id FROM invoice_headers WHERE id = %s', (inv_id,)
+        )
+        row = cur.fetchone()
+        cur.execute('DELETE FROM invoice_line_items WHERE invoice_id = %s', (inv_id,))
+        cur.execute('DELETE FROM invoice_headers    WHERE id = %s',         (inv_id,))
+        if row and row['document_id']:
+            cur.execute('DELETE FROM invoice_documents WHERE id = %s', (row['document_id'],))
         con.commit()
         print(f'[invoice_db] deleted invoice_id={inv_id}')
     except Exception:
@@ -333,10 +270,10 @@ def get_all_invoices() -> list:
           }, ...
         ]
     """
-    con = sqlite3.connect(DB_PATH)
-    con.row_factory = sqlite3.Row
+    con = _get_conn()
+    cur = con.cursor()
     try:
-        rows = con.execute("""
+        cur.execute("""
             SELECT
                 h.id                      AS invoice_id,
                 h.supplier_name,
@@ -363,10 +300,11 @@ def get_all_invoices() -> list:
                 l.unit,
                 l.rate
             FROM invoice_headers h
-            LEFT JOIN invoice_documents  d ON d.id        = h.document_id
+            LEFT JOIN invoice_documents  d ON d.id         = h.document_id
             LEFT JOIN invoice_line_items l ON l.invoice_id = h.id
             ORDER BY h.id DESC, l.sort_order ASC
-        """).fetchall()
+        """)
+        rows = cur.fetchall()
 
         invoices = {}
         order    = []
@@ -418,10 +356,10 @@ def get_invoice_list() -> list:
         [{"id", "supplier_invoice_number", "supplier_name",
           "invoice_date", "source_file", "total_amount"}, ...]
     """
-    con = sqlite3.connect(DB_PATH)
-    con.row_factory = sqlite3.Row
+    con = _get_conn()
+    cur = con.cursor()
     try:
-        rows = con.execute("""
+        cur.execute("""
             SELECT
                 h.id                     AS id,
                 h.supplier_invoice_number,
@@ -432,8 +370,8 @@ def get_invoice_list() -> list:
             FROM invoice_headers h
             LEFT JOIN invoice_documents d ON d.id = h.document_id
             ORDER BY h.id DESC
-        """).fetchall()
-        return [dict(r) for r in rows]
+        """)
+        return cur.fetchall()
     finally:
         con.close()
 
@@ -443,10 +381,10 @@ def get_invoice_by_id(inv_id: int) -> dict | None:
     Full invoice with line items for one invoice, or None if not found.
     Same shape as a single element returned by get_all_invoices().
     """
-    con = sqlite3.connect(DB_PATH)
-    con.row_factory = sqlite3.Row
+    con = _get_conn()
+    cur = con.cursor()
     try:
-        rows = con.execute("""
+        cur.execute("""
             SELECT
                 h.id                      AS invoice_id,
                 h.supplier_name,
@@ -473,11 +411,12 @@ def get_invoice_by_id(inv_id: int) -> dict | None:
                 l.unit,
                 l.rate
             FROM invoice_headers h
-            LEFT JOIN invoice_documents  d ON d.id        = h.document_id
+            LEFT JOIN invoice_documents  d ON d.id         = h.document_id
             LEFT JOIN invoice_line_items l ON l.invoice_id = h.id
-            WHERE h.id = ?
+            WHERE h.id = %s
             ORDER BY l.sort_order ASC
-        """, (inv_id,)).fetchall()
+        """, (inv_id,))
+        rows = cur.fetchall()
 
         if not rows:
             return None
