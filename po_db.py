@@ -3,70 +3,36 @@ po_db.py
 ========
 Database logic for Purchase Orders.
 
-Tables
-------
+Tables (Supabase/Postgres)
+--------------------------
   po_documents  — one row per source PDF (tracks file name + import timestamp)
   po_headers    — one row per PO (voucher_no UNIQUE)
   po_line_items — one row per line item, linked to po_headers
 
 Public API
 ----------
-  ensure_po_tables(con)       → None          (idempotent; call on startup)
+  ensure_po_tables()          → None          (no-op; tables already exist in Supabase)
   store_pos(pos: list) -> dict                 (parse results → DB; returns summary)
+  get_all_pos() -> list
+  create_po(data: dict) -> dict
+  update_po(po_id: int, data: dict) -> None
+  delete_po(po_id: int) -> None
 """
 
 import os
-import sqlite3
+import psycopg
+from psycopg.rows import dict_row
 from datetime import datetime, timezone
 
-DIR     = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(DIR, 'satyam_erp.db')
 
-
-# ── Schema ─────────────────────────────────────────────────────────────────────
-
-_DDL = """
-CREATE TABLE IF NOT EXISTS po_documents (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    file_name   TEXT    NOT NULL,
-    imported_at TEXT    NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS po_headers (
-    id               INTEGER PRIMARY KEY AUTOINCREMENT,
-    voucher_no       TEXT    NOT NULL UNIQUE,
-    supplier_name    TEXT,
-    po_date          TEXT,
-    terms_of_payment TEXT,
-    document_id      INTEGER REFERENCES po_documents(id),
-    created_at       TEXT    NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS po_line_items (
-    id                   INTEGER PRIMARY KEY AUTOINCREMENT,
-    po_id                INTEGER NOT NULL REFERENCES po_headers(id),
-    description_of_goods TEXT,
-    quantity             REAL,
-    unit                 TEXT,
-    rate                 REAL,
-    amount               REAL,
-    sort_order           INTEGER
-);
-"""
+def _get_conn():
+    """Open a psycopg connection to Supabase. Rows are returned as dicts."""
+    return psycopg.connect(os.environ['SUPABASE_DB_URL'], row_factory=dict_row)
 
 
 def ensure_po_tables(con=None):
-    """Create PO tables if they don't exist. Accepts an existing connection or opens one."""
-    _own = con is None
-    if _own:
-        con = sqlite3.connect(DB_PATH)
-    try:
-        con.executescript(_DDL)
-        if _own:
-            con.commit()
-    finally:
-        if _own:
-            con.close()
+    """No-op: PO tables are already created in Supabase. Kept for call-site compatibility."""
+    pass
 
 
 # ── Store ──────────────────────────────────────────────────────────────────────
@@ -82,16 +48,14 @@ def store_pos(pos: list) -> dict:
           "errors":     [message, ...],      # parse errors or missing voucher
         }
     """
-    con = sqlite3.connect(DB_PATH)
-    con.row_factory = sqlite3.Row
+    con = _get_conn()
+    cur = con.cursor()
     stored = []
     duplicates = []
     errors = []
     now = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
     try:
-        ensure_po_tables(con)
-
         for po in pos:
             source = po.get('source_file', 'unknown')
 
@@ -106,26 +70,27 @@ def store_pos(pos: list) -> dict:
                 continue
 
             # Duplicate check
-            existing = con.execute(
-                "SELECT id FROM po_headers WHERE voucher_no = ?", (voucher_no,)
-            ).fetchone()
-            if existing:
+            cur.execute(
+                "SELECT id FROM po_headers WHERE voucher_no = %s", (voucher_no,)
+            )
+            if cur.fetchone():
                 duplicates.append(voucher_no)
                 print(f'[po_db] duplicate — skipping {voucher_no}')
                 continue
 
             # Insert document record
-            doc_cur = con.execute(
-                "INSERT INTO po_documents (file_name, imported_at) VALUES (?, ?)",
+            cur.execute(
+                "INSERT INTO po_documents (file_name, imported_at) VALUES (%s, %s) RETURNING id",
                 (source, now)
             )
-            doc_id = doc_cur.lastrowid
+            doc_id = cur.fetchone()['id']
 
             # Insert PO header
-            hdr_cur = con.execute(
+            cur.execute(
                 """INSERT INTO po_headers
                        (voucher_no, supplier_name, po_date, terms_of_payment, document_id, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?)""",
+                   VALUES (%s, %s, %s, %s, %s, %s)
+                   RETURNING id""",
                 (
                     voucher_no,
                     po.get('supplier_name'),
@@ -135,14 +100,14 @@ def store_pos(pos: list) -> dict:
                     now,
                 )
             )
-            po_id = hdr_cur.lastrowid
+            po_id = cur.fetchone()['id']
 
             # Insert line items
             for i, line in enumerate(po.get('lines', [])):
-                con.execute(
+                cur.execute(
                     """INSERT INTO po_line_items
                            (po_id, description_of_goods, quantity, unit, rate, amount, sort_order)
-                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                       VALUES (%s, %s, %s, %s, %s, %s, %s)""",
                     (
                         po_id,
                         line.get('description_of_goods'),
@@ -158,7 +123,7 @@ def store_pos(pos: list) -> dict:
             stored.append(voucher_no)
 
         con.commit()
-    except Exception as exc:
+    except Exception:
         con.rollback()
         raise
     finally:
@@ -184,10 +149,10 @@ def get_all_pos() -> list:
           ...
         ]
     """
-    con = sqlite3.connect(DB_PATH)
-    con.row_factory = sqlite3.Row
+    con = _get_conn()
+    cur = con.cursor()
     try:
-        rows = con.execute("""
+        cur.execute("""
             SELECT
                 h.id            AS po_id,
                 h.voucher_no,
@@ -202,13 +167,14 @@ def get_all_pos() -> list:
                 l.amount,
                 l.sort_order
             FROM po_headers h
-            JOIN  po_documents  d ON d.id    = h.document_id
+            JOIN      po_documents  d ON d.id    = h.document_id
             LEFT JOIN po_line_items l ON l.po_id = h.id
             ORDER BY h.id ASC, l.sort_order ASC
-        """).fetchall()
+        """)
+        rows = cur.fetchall()
 
-        pos = {}          # keyed by po_id to preserve insertion order
-        order = []        # tracks insertion sequence
+        pos = {}    # keyed by po_id to preserve insertion order
+        order = []  # tracks insertion sequence
 
         for row in rows:
             pid = row['po_id']
@@ -249,33 +215,36 @@ def create_po(data: dict) -> dict:
     if not voucher_no:
         raise ValueError('voucher_no is required')
 
-    con = sqlite3.connect(DB_PATH)
+    con = _get_conn()
+    cur = con.cursor()
     try:
-        ensure_po_tables(con)
-
-        if con.execute('SELECT id FROM po_headers WHERE voucher_no=?', (voucher_no,)).fetchone():
+        cur.execute('SELECT id FROM po_headers WHERE voucher_no = %s', (voucher_no,))
+        if cur.fetchone():
             raise ValueError(f'Voucher {voucher_no} already exists')
 
         now = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
-        doc_id = con.execute(
-            'INSERT INTO po_documents (file_name, imported_at) VALUES (?, ?)',
+        cur.execute(
+            'INSERT INTO po_documents (file_name, imported_at) VALUES (%s, %s) RETURNING id',
             ('manual', now)
-        ).lastrowid
+        )
+        doc_id = cur.fetchone()['id']
 
-        po_id = con.execute(
+        cur.execute(
             """INSERT INTO po_headers
                    (voucher_no, supplier_name, po_date, terms_of_payment, document_id, created_at)
-               VALUES (?, ?, ?, ?, ?, ?)""",
+               VALUES (%s, %s, %s, %s, %s, %s)
+               RETURNING id""",
             (voucher_no, data.get('supplier_name'), data.get('po_date'),
              data.get('terms_of_payment'), doc_id, now)
-        ).lastrowid
+        )
+        po_id = cur.fetchone()['id']
 
         for i, line in enumerate(data.get('lines') or []):
-            con.execute(
+            cur.execute(
                 """INSERT INTO po_line_items
                        (po_id, description_of_goods, quantity, unit, rate, amount, sort_order)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                   VALUES (%s, %s, %s, %s, %s, %s, %s)""",
                 (po_id, line.get('description_of_goods'),
                  line.get('quantity'), line.get('unit', 'kgs'),
                  line.get('rate'), line.get('amount'), i)
@@ -300,31 +269,34 @@ def update_po(po_id: int, data: dict) -> None:
     if not voucher_no:
         raise ValueError('voucher_no is required')
 
-    con = sqlite3.connect(DB_PATH)
+    con = _get_conn()
+    cur = con.cursor()
     try:
-        if not con.execute('SELECT id FROM po_headers WHERE id=?', (po_id,)).fetchone():
+        cur.execute('SELECT id FROM po_headers WHERE id = %s', (po_id,))
+        if not cur.fetchone():
             raise ValueError(f'PO {po_id} not found')
 
-        conflict = con.execute(
-            'SELECT id FROM po_headers WHERE voucher_no=? AND id!=?', (voucher_no, po_id)
-        ).fetchone()
-        if conflict:
+        cur.execute(
+            'SELECT id FROM po_headers WHERE voucher_no = %s AND id != %s',
+            (voucher_no, po_id)
+        )
+        if cur.fetchone():
             raise ValueError(f'Voucher {voucher_no} belongs to another PO')
 
-        con.execute(
+        cur.execute(
             """UPDATE po_headers
-               SET voucher_no=?, supplier_name=?, po_date=?, terms_of_payment=?
-               WHERE id=?""",
+               SET voucher_no = %s, supplier_name = %s, po_date = %s, terms_of_payment = %s
+               WHERE id = %s""",
             (voucher_no, data.get('supplier_name'), data.get('po_date'),
              data.get('terms_of_payment'), po_id)
         )
 
-        con.execute('DELETE FROM po_line_items WHERE po_id=?', (po_id,))
+        cur.execute('DELETE FROM po_line_items WHERE po_id = %s', (po_id,))
         for i, line in enumerate(data.get('lines') or []):
-            con.execute(
+            cur.execute(
                 """INSERT INTO po_line_items
                        (po_id, description_of_goods, quantity, unit, rate, amount, sort_order)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                   VALUES (%s, %s, %s, %s, %s, %s, %s)""",
                 (po_id, line.get('description_of_goods'),
                  line.get('quantity'), line.get('unit', 'kgs'),
                  line.get('rate'), line.get('amount'), i)
@@ -344,17 +316,19 @@ def delete_po(po_id: int) -> None:
     Delete a PO and cascade to its line items and source document.
     Raises ValueError if PO not found.
     """
-    con = sqlite3.connect(DB_PATH)
+    con = _get_conn()
+    cur = con.cursor()
     try:
-        row = con.execute('SELECT document_id FROM po_headers WHERE id=?', (po_id,)).fetchone()
+        cur.execute('SELECT document_id FROM po_headers WHERE id = %s', (po_id,))
+        row = cur.fetchone()
         if not row:
             raise ValueError(f'PO {po_id} not found')
-        doc_id = row[0]
+        doc_id = row['document_id']
 
-        con.execute('DELETE FROM po_line_items WHERE po_id=?', (po_id,))
-        con.execute('DELETE FROM po_headers    WHERE id=?',    (po_id,))
+        cur.execute('DELETE FROM po_line_items WHERE po_id = %s',  (po_id,))
+        cur.execute('DELETE FROM po_headers    WHERE id = %s',     (po_id,))
         if doc_id:
-            con.execute('DELETE FROM po_documents WHERE id=?', (doc_id,))
+            cur.execute('DELETE FROM po_documents WHERE id = %s', (doc_id,))
 
         con.commit()
         print(f'[po_db] deleted po_id={po_id}')
