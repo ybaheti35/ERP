@@ -549,7 +549,8 @@
     // getOpts() is called each time the list opens so it always reflects latest data.
     // Returns { close } so callers can close the dropdown programmatically.
     function makeSD(input, list, getOpts) {
-      let hiIdx = -1;
+      let hiIdx    = -1;
+      let committed = '';   // last known valid value
 
       function build(q) {
         const query = (q || '').toLowerCase().trim();
@@ -581,40 +582,48 @@
       }
 
       function select(val) {
-        input.value = val;
+        committed    = val;
+        input.value  = val;
         close();
         input.dispatchEvent(new Event('change'));
       }
 
+      // On blur: resolve typed text to a real option — never leave partial text.
+      function commit() {
+        const q       = input.value.trim();
+        const all     = getOpts().filter(Boolean);
+        // 1. Exact valid match — accept as-is
+        if (all.includes(q)) { committed = q; close(); return; }
+        // 2. Filtered matches exist — auto-select top result
+        const matches = all.filter(v => v.toLowerCase().includes(q.toLowerCase()));
+        if (matches.length) { select(matches[0]); return; }
+        // 3. No matches — revert to last committed value
+        input.value = committed;
+        close();
+        if (committed !== q) input.dispatchEvent(new Event('change'));
+      }
+
       input.addEventListener('focus',   () => open(input.value));
       input.addEventListener('input',   () => { hiIdx = -1; open(input.value); });
-      input.addEventListener('blur',    () => setTimeout(close, 150));
+      input.addEventListener('blur',    () => setTimeout(commit, 150));
       input.addEventListener('keydown', e => {
         const items = list.querySelectorAll('.searchdrop-item');
         if      (e.key === 'ArrowDown') { e.preventDefault(); highlight(Math.min(hiIdx + 1, items.length - 1)); }
         else if (e.key === 'ArrowUp')   { e.preventDefault(); highlight(Math.max(hiIdx - 1, 0)); }
-        else if (e.key === 'Enter')     { e.preventDefault(); if (hiIdx >= 0 && items[hiIdx]) select(items[hiIdx].dataset.val); else close(); }
-        else if (e.key === 'Escape')    { close(); }
+        else if (e.key === 'Enter')     { e.preventDefault(); if (hiIdx >= 0 && items[hiIdx]) select(items[hiIdx].dataset.val); else if (items.length) select(items[0].dataset.val); else close(); }
+        else if (e.key === 'Escape')    { input.value = committed; close(); }
       });
 
-      return { close };
+      // setValue: set both the visible value and the committed baseline (used by openModal)
+      function setValue(val) { committed = val; input.value = val; }
+
+      return { close, setValue };
     }
 
-    allSDs.push(makeSD(
-      document.getElementById('inp-product'),
-      document.getElementById('sdProduct'),
-      () => OPTS_RAW.map(o => o.sku_code)
-    ));
-    allSDs.push(makeSD(
-      document.getElementById('inp-handover'),
-      document.getElementById('sdHandover'),
-      () => OPTS_HD.map(o => o.value)
-    ));
-    allSDs.push(makeSD(
-      document.getElementById('inp-output'),
-      document.getElementById('sdOutput'),
-      () => ['Export', ...OPTS_FG.map(o => o.sku_code)]
-    ));
+    const sdProduct  = makeSD(document.getElementById('inp-product'),  document.getElementById('sdProduct'),  () => OPTS_RAW.map(o => o.sku_code));
+    const sdHandover = makeSD(document.getElementById('inp-handover'), document.getElementById('sdHandover'), () => OPTS_HD.map(o => o.value));
+    const sdOutput   = makeSD(document.getElementById('inp-output'),   document.getElementById('sdOutput'),   () => ['Export', ...OPTS_FG.map(o => o.sku_code)]);
+    allSDs.push(sdProduct, sdHandover, sdOutput);
 
     // ── Modal ─────────────────────────────────────────────────────────────────
     const overlay = document.getElementById('overlay');
@@ -633,9 +642,9 @@
 
       // Set searchable field values + close any open dropdowns
       allSDs.forEach(sd => sd.close());
-      document.getElementById('inp-product').value  = prodVal;
-      document.getElementById('inp-handover').value = handoverVal;
-      document.getElementById('inp-output').value   = outputVal;
+      sdProduct.setValue(prodVal);
+      sdHandover.setValue(handoverVal);
+      sdOutput.setValue(outputVal);
 
       // SKU: prefer explicit sku_code, fall back to product_name (they should be equal)
       document.getElementById('inp-sku').value     = skuVal || prodVal;
