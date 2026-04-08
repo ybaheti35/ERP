@@ -159,6 +159,13 @@
     .btn-submit:hover { background: var(--blue-dim); box-shadow: 0 4px 12px rgba(26,101,240,0.3); }
     .btn-submit:disabled { opacity: 0.6; cursor: not-allowed; box-shadow: none; }
 
+    /* ── Searchable product dropdown ── */
+    .searchdrop-wrap { position: relative; }
+    .searchdrop-list { position: absolute; top: calc(100% + 4px); left: 0; right: 0; background: var(--white); border: 1px solid var(--border-md); border-radius: 10px; max-height: 220px; overflow-y: auto; z-index: 300; box-shadow: var(--shadow-md); padding: 4px; }
+    .searchdrop-item { padding: 8px 12px; font-size: 0.84rem; color: var(--text); cursor: pointer; border-radius: 7px; }
+    .searchdrop-item:hover, .searchdrop-item.sd-hi { background: var(--blue-lt); color: var(--blue); }
+    .searchdrop-empty { padding: 10px 14px; font-size: 0.82rem; color: var(--muted); font-style: italic; text-align: center; }
+
     /* ── Toast ── */
     .toast-wrap { position: fixed; bottom: 28px; right: 28px; z-index: 300; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
     .toast { display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-radius: 12px; background: var(--text); color: #fff; font-size: 0.84rem; font-weight: 500; box-shadow: var(--shadow-md); min-width: 220px; max-width: 340px; animation: toast-in 0.25s ease; }
@@ -204,9 +211,10 @@
       <div class="modal-body">
         <div class="form-row full">
           <label class="form-label" for="inp-pname">Product Name <span class="req">*</span></label>
-          <select id="inp-pname" class="form-inp">
-            <option value="">— Select Product —</option>
-          </select>
+          <div class="searchdrop-wrap">
+            <input id="inp-pname" class="form-inp" type="text" placeholder="Search or select product…" autocomplete="off" />
+            <div class="searchdrop-list" id="sdList" hidden></div>
+          </div>
           <span class="err-msg" id="err-pname">Product name is required.</span>
         </div>
         <div class="form-row full">
@@ -389,7 +397,6 @@
         const res  = await fetch(API_MASTER_OPTS);
         OPTS_ALL   = await res.json();
         if (!Array.isArray(OPTS_ALL)) OPTS_ALL = [];
-        populateSelect(document.getElementById('inp-pname'), OPTS_ALL.map(o => o.sku_code), '');
       } catch (err) {
         console.error('Failed to load master options:', err);
       }
@@ -526,6 +533,62 @@
       updateSkuHint(val);
     });
 
+    // ── Searchable product dropdown ────────────────────────────────────────────
+    const sdList  = document.getElementById('sdList');
+    const sdInput = document.getElementById('inp-pname');
+    let   sdHiIdx = -1;
+
+    function sdBuild(q) {
+      const query = (q || '').toLowerCase().trim();
+      const opts  = OPTS_ALL.map(o => o.sku_code).filter(v => v && (!query || v.toLowerCase().includes(query)));
+      if (!opts.length) {
+        sdList.innerHTML = '<div class="searchdrop-empty">No matching products</div>';
+      } else {
+        sdList.innerHTML = opts.map(v => `<div class="searchdrop-item" data-val="${escAttr(v)}">${esc(v)}</div>`).join('');
+        sdList.querySelectorAll('.searchdrop-item').forEach(el =>
+          el.addEventListener('mousedown', e => { e.preventDefault(); sdSelect(el.dataset.val); })
+        );
+      }
+      sdHiIdx = -1;
+    }
+
+    function sdOpen(q) { sdBuild(q); sdList.hidden = false; }
+    function sdClose()  { sdList.hidden = true; sdHiIdx = -1; }
+
+    function sdHi(idx) {
+      const items = sdList.querySelectorAll('.searchdrop-item');
+      items.forEach(el => el.classList.remove('sd-hi'));
+      if (idx >= 0 && idx < items.length) {
+        items[idx].classList.add('sd-hi');
+        items[idx].scrollIntoView({ block: 'nearest' });
+      }
+      sdHiIdx = idx;
+    }
+
+    function sdSelect(val) {
+      sdInput.value = val;
+      sdClose();
+      sdInput.dispatchEvent(new Event('change'));  // triggers auto-fill + SKU hint
+    }
+
+    sdInput.addEventListener('focus',   () => sdOpen(sdInput.value));
+    sdInput.addEventListener('input',   () => { sdHiIdx = -1; sdOpen(sdInput.value); });
+    sdInput.addEventListener('blur',    () => setTimeout(sdClose, 150));
+    sdInput.addEventListener('keydown', e => {
+      const items = sdList.querySelectorAll('.searchdrop-item');
+      if (e.key === 'ArrowDown') {
+        e.preventDefault(); sdHi(Math.min(sdHiIdx + 1, items.length - 1));
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault(); sdHi(Math.max(sdHiIdx - 1, 0));
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (sdHiIdx >= 0 && items[sdHiIdx]) sdSelect(items[sdHiIdx].dataset.val);
+        else sdClose();
+      } else if (e.key === 'Escape') {
+        sdClose();
+      }
+    });
+
     // ── Modal ─────────────────────────────────────────────────────────────────
     const overlay = document.getElementById('overlay');
 
@@ -537,7 +600,8 @@
       clearErrors();
 
       const pnameVal = isEdit ? (item.product_name || '') : '';
-      populateSelect(document.getElementById('inp-pname'), OPTS_ALL.map(o => o.sku_code), pnameVal);
+      sdClose();
+      sdInput.value = pnameVal;
       document.getElementById('inp-product').value = pnameVal;
       document.getElementById('inp-qty').value      = isEdit ? (item.qty != null ? item.qty : '') : '';
       document.getElementById('inp-party').value    = isEdit ? (item.party_name    || '') : '';
@@ -552,6 +616,7 @@
 
     function closeModal() {
       overlay.classList.remove('open');
+      sdClose();
       editId = null;
       document.getElementById('skuHint').textContent = '';
     }
