@@ -163,6 +163,13 @@
     .btn-submit:hover { background: var(--blue-dim); box-shadow: 0 4px 12px rgba(26,101,240,0.3); }
     .btn-submit:disabled { opacity: 0.6; cursor: not-allowed; box-shadow: none; }
 
+    /* ── Prefill banner ── */
+    .prefill-notice { display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: rgba(26,101,240,0.05); border: 1px solid rgba(26,101,240,0.15); border-radius: 8px; font-size: 0.78rem; color: var(--steel); }
+    .prefill-icon { color: var(--blue); font-size: 1rem; line-height: 1; }
+    .prefill-text { flex: 1; }
+    .prefill-clear { background: none; border: none; color: var(--blue); font-size: 0.78rem; font-weight: 600; cursor: pointer; padding: 0; font-family: var(--font); text-decoration: underline; text-underline-offset: 2px; }
+    .prefill-clear:hover { color: var(--blue-dim); }
+
     /* ── Searchable dropdown ── */
     .searchdrop-wrap { position: relative; }
     .searchdrop-list { position: absolute; top: calc(100% + 4px); left: 0; right: 0; background: var(--white); border: 1px solid var(--border-md); border-radius: 10px; max-height: 180px; overflow-y: auto; z-index: 9999; box-shadow: var(--shadow-md); padding: 3px; }
@@ -213,6 +220,14 @@
         <button class="modal-close" id="btnClose" aria-label="Close">✕</button>
       </div>
       <div class="modal-body">
+        <!-- Prefill banner — shown only when Add mode reuses the last batch context -->
+        <div class="form-row full" id="prefillBanner" hidden>
+          <div class="prefill-notice">
+            <span class="prefill-icon">↺</span>
+            <span class="prefill-text">Prefilled from last entry</span>
+            <button type="button" class="prefill-clear" id="btnClearContext">Clear</button>
+          </div>
+        </div>
         <div class="form-row full">
           <label class="form-label" for="inp-product">Product <span class="req">*</span></label>
           <div class="searchdrop-wrap">
@@ -544,6 +559,34 @@
     // Qty change → re-check stock warning
     document.getElementById('inp-qty').addEventListener('input', scheduleStockCheck);
 
+    // ── Last OUT context (batch reuse) ────────────────────────────────────────
+    // Saves the 4 shared fields after a successful Add so the next modal open
+    // can prefill them. Only reused if saved within the last 30 minutes.
+    const OUT_CONTEXT_KEY    = 'ims_out_last_context';
+    const OUT_CONTEXT_TTL_MS = 30 * 60 * 1000; // 30 minutes
+
+    function saveOutContext(payload) {
+      const ctx = {
+        outputProduct: payload.output_product || '',
+        handoverTo:    payload.handover_to    || '',
+        date:          payload.date           || '',
+        indentNo:      payload.indent_no      || '',
+        timestamp:     Date.now(),
+      };
+      try { localStorage.setItem(OUT_CONTEXT_KEY, JSON.stringify(ctx)); } catch (_) {}
+    }
+
+    function loadOutContext() {
+      try {
+        const raw = localStorage.getItem(OUT_CONTEXT_KEY);
+        if (!raw) return null;
+        const ctx = JSON.parse(raw);
+        if (!ctx || !ctx.timestamp) return null;
+        if (Date.now() - ctx.timestamp > OUT_CONTEXT_TTL_MS) return null;
+        return ctx;
+      } catch (_) { return null; }
+    }
+
     // ── Searchable dropdown factory ────────────────────────────────────────────
     // Creates a type-to-filter dropdown for a given input + list element.
     // getOpts() is called each time the list opens so it always reflects latest data.
@@ -651,6 +694,23 @@
       document.getElementById('inp-qty').value     = isEdit ? (item.dispatch_qty != null ? item.dispatch_qty : '') : '';
       document.getElementById('inp-indent').value  = isEdit ? (item.indent_no    || '') : '';
       document.getElementById('inp-date').value    = isEdit ? (item.date         || '') : '';
+
+      // Prefill shared fields from last batch context (Add mode only)
+      const banner = document.getElementById('prefillBanner');
+      if (!isEdit) {
+        const ctx = loadOutContext();
+        if (ctx) {
+          sdHandover.setValue(ctx.handoverTo);
+          sdOutput.setValue(ctx.outputProduct);
+          document.getElementById('inp-date').value   = ctx.date;
+          document.getElementById('inp-indent').value = ctx.indentNo;
+          banner.hidden = false;
+        } else {
+          banner.hidden = true;
+        }
+      } else {
+        banner.hidden = true;
+      }
 
       updateMasterHint(prodVal);
       overlay.classList.add('open');
@@ -776,6 +836,7 @@
           json = await res.json();
           if (!json.ok) throw new Error(json.error || 'Create failed');
           OUT_DATA.push({ ...payload, id: json.id, is_valid_master: json.is_valid_master });
+          saveOutContext(payload);  // persist shared fields for next Add modal open
           toast('Entry added', 'success');
         }
         closeModal();
@@ -817,6 +878,15 @@
           toast(`Error: ${err.message}`, 'error');
         }
       }
+    });
+
+    // ── Prefill banner: Clear ────────────────────────────────────────────────
+    document.getElementById('btnClearContext').addEventListener('click', () => {
+      sdHandover.setValue('');
+      sdOutput.setValue('');
+      document.getElementById('inp-date').value   = '';
+      document.getElementById('inp-indent').value = '';
+      document.getElementById('prefillBanner').hidden = true;
     });
 
     // ── Modal close ───────────────────────────────────────────────────────────
