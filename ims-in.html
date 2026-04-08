@@ -536,8 +536,7 @@
     // ── Searchable product dropdown ────────────────────────────────────────────
     const sdList  = document.getElementById('sdList');
     const sdInput = document.getElementById('inp-pname');
-    let   sdHiIdx    = -1;
-    let   sdSkipOpen = false;   // suppresses dropdown on programmatic focus
+    let   sdHiIdx = -1;
 
     function sdBuild(q) {
       const query = (q || '').toLowerCase().trim();
@@ -572,7 +571,7 @@
       sdInput.dispatchEvent(new Event('change'));  // triggers auto-fill + SKU hint
     }
 
-    sdInput.addEventListener('focus',   () => { if (sdSkipOpen) { sdSkipOpen = false; return; } sdOpen(sdInput.value); });
+    sdInput.addEventListener('focus',   () => sdOpen(sdInput.value));
     sdInput.addEventListener('input',   () => { sdHiIdx = -1; sdOpen(sdInput.value); });
     sdInput.addEventListener('blur',    () => setTimeout(sdClose, 150));
     sdInput.addEventListener('keydown', e => {
@@ -612,8 +611,6 @@
 
       updateSkuHint(document.getElementById('inp-pname').value.trim());
       overlay.classList.add('open');
-      sdSkipOpen = true;
-      sdInput.focus();
     }
 
     function closeModal() {
