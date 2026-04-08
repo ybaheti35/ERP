@@ -87,6 +87,12 @@
 
     @keyframes fade-up { from { opacity:0; transform:translateY(20px); } to { opacity:1; transform:translateY(0); } }
     .au { animation: fade-up 0.5s ease both; } .au-1 { animation-delay: 0.07s; } .au-2 { animation-delay: 0.14s; } .au-3 { animation-delay: 0.21s; }
+
+    /* ── Month navigation bar ── */
+    .month-nav-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; }
+    .month-nav { display: flex; align-items: center; gap: 10px; }
+    .month-label { font-family: var(--font2); font-size: 1rem; font-weight: 600; color: var(--text); min-width: 140px; text-align: center; }
+    .btn-ghost:disabled { opacity: 0.4; cursor: not-allowed; pointer-events: none; }
   </style>
 </head>
 <body>
@@ -125,7 +131,18 @@
       </nav>
     </div>
     <div class="page-content">
-      <div style="display:flex;justify-content:flex-end;margin-bottom:8px;">
+      <div class="month-nav-bar au au-1">
+        <div class="month-nav">
+          <button class="btn-ghost" id="btnPrev">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M8 2L3 7l5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Prev
+          </button>
+          <span class="month-label" id="monthLabel">Loading…</span>
+          <button class="btn-ghost" id="btnNext">
+            Next
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M6 2l5 5-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
         <button class="btn-ghost" id="btnExport">
           <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 1v7M4 6l2.5 2.5L9 6M1 11.5h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           Export CSV
@@ -180,8 +197,22 @@
 
   <script>
     const API = 'https://erp-satyam-1.onrender.com';
-    let CONSUMP_DATA = null; // populated after loadConsumption()
-    let MAT_DATA     = null; // populated after loadMaterialBreakdown()
+
+    // Exported snapshots used by the CSV export handlers
+    let CONSUMP_DATA = null;
+    let MAT_DATA     = null;
+
+    // Raw data stores — populated once on load, reused for every month change
+    let RAW_RM       = {};   // { 'DD/MM/YYYY': qty }
+    let RAW_PROD     = {};   // { 'DD/MM/YYYY': qty }
+    let MAT_MAP      = {};   // { productName: { 'DD/MM/YYYY': qty } }
+    let MAT_PRODUCTS = [];   // ordered product list from Master
+
+    // Month navigation state
+    let ALL_MONTHS   = [];   // ['YYYY-MM', ...] sorted ascending
+    let viewMonthKey = null; // currently displayed 'YYYY-MM'
+
+    const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
     function fmt(v) {
       if (v === null || v === undefined) return '—';
@@ -190,209 +221,242 @@
       return n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
     }
 
-    async function loadConsumption() {
-      const tbody     = document.getElementById('tableBody');
-      const headerRow = document.getElementById('headerRow');
+    function sortDMY(arr) {
+      return arr.slice().sort((a, b) => {
+        const [ad, am, ay] = a.split('/').map(Number);
+        const [bd, bm, by] = b.split('/').map(Number);
+        return (ay - by) || (am - bm) || (ad - bd);
+      });
+    }
 
-      // Sort dd/mm/yyyy strings chronologically
-      function sortDMY(arr) {
-        return arr.slice().sort((a, b) => {
-          const [ad, am, ay] = a.split('/').map(Number);
-          const [bd, bm, by] = b.split('/').map(Number);
-          return (ay - by) || (am - bm) || (ad - bd);
+    // 'DD/MM/YYYY' → 'YYYY-MM'
+    function monthKeyFromDMY(dmy) {
+      const parts = (dmy || '').split('/');
+      if (parts.length !== 3) return '';
+      return `${parts[2]}-${parts[1].padStart(2, '0')}`;
+    }
+
+    function monthLabel(key) {
+      const [y, m] = key.split('-');
+      return `${MONTH_NAMES[parseInt(m, 10) - 1]} ${y}`;
+    }
+
+    // ── Render summary table for a given month key ────────────────────────────
+    function renderSummaryForMonth(key) {
+      const headerRow = document.getElementById('headerRow');
+      const tbody     = document.getElementById('tableBody');
+
+      const allDates = sortDMY([...new Set([...Object.keys(RAW_RM), ...Object.keys(RAW_PROD)])]);
+      const dates    = allDates.filter(d => monthKeyFromDMY(d) === key);
+
+      let rmTotal = 0, prodTotal = 0;
+      const rmVals   = dates.map(d => { const v = RAW_RM[d]   || 0; rmTotal   += v; return v; });
+      const prodVals = dates.map(d => { const v = RAW_PROD[d] || 0; prodTotal += v; return v; });
+      const wastVals = rmVals.map((v, i) => v - prodVals[i]);
+      const wastTotal = rmTotal - prodTotal;
+
+      CONSUMP_DATA = { dates, rmVals, prodVals, wastVals, rmTotal, prodTotal, wastTotal };
+
+      headerRow.innerHTML = '<th>Detail</th><th class="col-total">Total</th>';
+      dates.forEach(d => {
+        const th = document.createElement('th');
+        th.textContent = d;
+        headerRow.appendChild(th);
+      });
+
+      function makeRow(label, total, vals, cls) {
+        const tr = document.createElement('tr');
+        if (cls) tr.className = cls;
+        tr.innerHTML = `<td>${label}</td><td class="col-total">${fmt(total)}</td>`;
+        vals.forEach(v => {
+          const td = document.createElement('td');
+          td.textContent = fmt(v);
+          tr.appendChild(td);
         });
+        return tr;
       }
 
-      try {
-        // Fetch live In + Out data — no cache so edits reflect immediately
-        const [inRes, outRes] = await Promise.all([
-          fetch(`${API}/api/ims/in`,  { cache: 'no-store' }),
-          fetch(`${API}/api/ims/out`, { cache: 'no-store' }),
-        ]);
-        if (!inRes.ok)  throw new Error(`In API HTTP ${inRes.status}`);
-        if (!outRes.ok) throw new Error(`Out API HTTP ${outRes.status}`);
-        const inData  = await inRes.json();
-        const outData = await outRes.json();
-        if (inData.error)  throw new Error(inData.error);
-        if (outData.error) throw new Error(outData.error);
+      tbody.innerHTML = '';
+      if (dates.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="2"><div class="state-msg">No data for this month.</div></td></tr>';
+      } else {
+        tbody.appendChild(makeRow('RM Consumption', rmTotal,   rmVals,   'row-rm'));
+        tbody.appendChild(makeRow('Production',     prodTotal, prodVals, 'row-prod'));
+        tbody.appendChild(makeRow('Wastage',        wastTotal, wastVals, 'row-wastage'));
+      }
+    }
 
-        // RM Consumption: Out rows where handover_to = 'D&N Shift', grouped by date, sum dispatch_qty
-        const rm = {};
+    // ── Render per-material table for a given month key ───────────────────────
+    function renderMatForMonth(key) {
+      const matBody      = document.getElementById('matBody');
+      const matHeaderRow = document.getElementById('matHeaderRow');
+
+      // All dates present in the breakdown data
+      const allMatDates = sortDMY([...new Set(Object.values(MAT_MAP).flatMap(m => Object.keys(m)))]);
+      const dates       = allMatDates.filter(d => monthKeyFromDMY(d) === key);
+
+      matHeaderRow.innerHTML = '<th>FG Product</th><th class="col-total">Total</th>';
+      dates.forEach(d => {
+        const th = document.createElement('th');
+        th.className   = 'mat-date';
+        th.textContent = d;
+        matHeaderRow.appendChild(th);
+      });
+
+      matBody.innerHTML = '';
+      const matRows = [];
+
+      for (const prod of MAT_PRODUCTS) {
+        const tr     = document.createElement('tr');
+        const rowMap = MAT_MAP[prod] || {};
+        let rowTotal = 0;
+        const vals = dates.map(d => { const v = rowMap[d] || 0; rowTotal += v; return v; });
+
+        matRows.push([prod, rowTotal, ...vals]);
+
+        const nameTd = document.createElement('td');
+        nameTd.textContent = prod;
+        nameTd.title       = prod;
+        tr.appendChild(nameTd);
+
+        const totalTd = document.createElement('td');
+        totalTd.className   = 'col-total';
+        totalTd.textContent = fmt(rowTotal);
+        tr.appendChild(totalTd);
+
+        vals.forEach(v => {
+          const td = document.createElement('td');
+          td.textContent = v > 0 ? fmt(v) : '0';
+          if (v === 0) td.className = 'cell-zero';
+          tr.appendChild(td);
+        });
+
+        matBody.appendChild(tr);
+      }
+
+      MAT_DATA = { dates, rows: matRows };
+
+      // Re-apply any active search filter
+      const q = document.getElementById('matSearch').value.toLowerCase().trim();
+      if (q) {
+        document.querySelectorAll('#matBody tr').forEach(tr => {
+          const name = (tr.firstElementChild?.textContent || '').toLowerCase();
+          tr.style.display = name.includes(q) ? '' : 'none';
+        });
+      }
+    }
+
+    // ── Switch to a month and re-render both tables ───────────────────────────
+    function renderMonth(key) {
+      viewMonthKey = key;
+      document.getElementById('monthLabel').textContent = monthLabel(key);
+      const idx = ALL_MONTHS.indexOf(key);
+      document.getElementById('btnPrev').disabled = idx <= 0;
+      document.getElementById('btnNext').disabled = idx >= ALL_MONTHS.length - 1;
+      renderSummaryForMonth(key);
+      renderMatForMonth(key);
+    }
+
+    // ── Fetch all data, then render latest month ──────────────────────────────
+    async function loadAll() {
+      document.getElementById('tableBody').innerHTML  = '<tr><td colspan="2"><div class="state-msg"><div class="spinner"></div>Loading…</div></td></tr>';
+      document.getElementById('matBody').innerHTML    = '<tr><td colspan="2"><div class="state-msg"><div class="spinner"></div>Loading…</div></td></tr>';
+      document.getElementById('monthLabel').textContent = 'Loading…';
+      document.getElementById('btnPrev').disabled = true;
+      document.getElementById('btnNext').disabled = true;
+
+      try {
+        const [inRes, outRes, masterRes, bkdRes] = await Promise.all([
+          fetch(`${API}/api/ims/in`,               { cache: 'no-store' }),
+          fetch(`${API}/api/ims/out`,              { cache: 'no-store' }),
+          fetch(`${API}/api/ims/master`,           { cache: 'no-store' }),
+          fetch(`${API}/api/ims/product-breakdown`, { cache: 'no-store' }),
+        ]);
+        if (!inRes.ok)     throw new Error(`In API HTTP ${inRes.status}`);
+        if (!outRes.ok)    throw new Error(`Out API HTTP ${outRes.status}`);
+        if (!masterRes.ok) throw new Error(`Master API HTTP ${masterRes.status}`);
+        if (!bkdRes.ok)    throw new Error(`Breakdown API HTTP ${bkdRes.status}`);
+
+        const [inData, outData, masterData, bkdData] = await Promise.all([
+          inRes.json(), outRes.json(), masterRes.json(), bkdRes.json(),
+        ]);
+        if (inData.error)     throw new Error(inData.error);
+        if (outData.error)    throw new Error(outData.error);
+        if (masterData.error) throw new Error(masterData.error);
+        if (bkdData.error)    throw new Error(bkdData.error);
+
+        // RM Consumption: Out rows where handover_to = 'D&N Shift'
+        RAW_RM = {};
         for (const r of outData) {
           if (r.handover_to !== 'D&N Shift') continue;
           const d = (r.date || '').trim();
           if (!d) continue;
-          rm[d] = (rm[d] || 0) + (parseFloat(r.dispatch_qty) || 0);
+          RAW_RM[d] = (RAW_RM[d] || 0) + (parseFloat(r.dispatch_qty) || 0);
         }
 
-        // Production: In rows where party_name = 'Production Unit 2 D&N Shift', grouped by received_date, sum qty
-        // received_date is the business date axis for this page (matches Excel SUMIFS logic)
-        const prod = {};
+        // Production: In rows where party_name = 'Production Unit 2 D&N Shift'
+        RAW_PROD = {};
         for (const r of inData) {
           if (r.party_name !== 'Production Unit 2 D&N Shift') continue;
           const d = (r.received_date || '').trim();
           if (!d) continue;
-          prod[d] = (prod[d] || 0) + (parseFloat(r.qty) || 0);
+          RAW_PROD[d] = (RAW_PROD[d] || 0) + (parseFloat(r.qty) || 0);
         }
 
-        // Dates: union of all relevant Out dates + In inc_dates, sorted chronologically
-        const dates = sortDMY([...new Set([...Object.keys(rm), ...Object.keys(prod)])]);
+        // Product list from Master (source of truth, preserves grade/name order)
+        MAT_PRODUCTS = masterData.map(r => (r.item_name || '').trim()).filter(Boolean);
 
-        // Compute row totals
-        let rmTotal = 0, prodTotal = 0;
-        const rmVals   = dates.map(d => { const v = rm[d]   || 0; rmTotal   += v; return v; });
-        const prodVals = dates.map(d => { const v = prod[d] || 0; prodTotal += v; return v; });
-        const wastVals = rmVals.map((v, i) => v - prodVals[i]);
-        const wastTotal = rmTotal - prodTotal;
-        CONSUMP_DATA = { dates, rmVals, prodVals, wastVals, rmTotal, prodTotal, wastTotal };
-
-        // Reset header then add date columns (safe against double-load)
-        headerRow.innerHTML = '<th>Detail</th><th class="col-total">Total</th>';
-        dates.forEach(d => {
-          const th = document.createElement('th');
-          th.textContent = d;
-          headerRow.appendChild(th);
-        });
-
-        function makeRow(label, total, vals, cls) {
-          const tr = document.createElement('tr');
-          if (cls) tr.className = cls;
-          tr.innerHTML = `<td>${label}</td><td class="col-total">${fmt(total)}</td>`;
-          vals.forEach(v => {
-            const td = document.createElement('td');
-            td.textContent = fmt(v);
-            tr.appendChild(td);
-          });
-          return tr;
-        }
-
-        tbody.innerHTML = '';
-        if (dates.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="2"><div class="state-msg">No data found.</div></td></tr>';
-        } else {
-          tbody.appendChild(makeRow('RM Consumption', rmTotal,   rmVals,   'row-rm'));
-          tbody.appendChild(makeRow('Production',     prodTotal, prodVals, 'row-prod'));
-          tbody.appendChild(makeRow('Wastage',        wastTotal, wastVals, 'row-wastage'));
-        }
-
-        // Fire per-material breakdown independently (non-blocking), passes summary dates as context
-        loadMaterialBreakdown(dates);
-
-      } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="2"><div class="state-msg">Error: ${err.message}</div></td></tr>`;
-        loadMaterialBreakdown([]);
-      }
-    }
-
-    // ── Per-material breakdown ─────────────────────────────────────────────────
-    // Formula equivalent: SUMIFS(qty, received_date = date_col, product = product_row, party_name = PARTY)
-    async function loadMaterialBreakdown(topDates) {
-      const matBody      = document.getElementById('matBody');
-      const matHeaderRow = document.getElementById('matHeaderRow');
-      const PARTY        = 'Production Unit 2 D&N Shift';
-
-      // Sort dd/mm/yyyy strings chronologically
-      function sortDMY(arr) {
-        return arr.slice().sort((a, b) => {
-          const [ad, am, ay] = a.split('/').map(Number);
-          const [bd, bm, by] = b.split('/').map(Number);
-          return (ay - by) || (am - bm) || (ad - bd);
-        });
-      }
-
-      try {
-        // Fetch master (product list) and the Supabase-backed product-wise breakdown table
-        // received_date is the business date axis (matches Excel SUMIFS logic)
-        const [masterRes, bkdRes] = await Promise.all([
-          fetch(`${API}/api/ims/master`,                { cache: 'no-store' }),
-          fetch(`${API}/api/ims/product-breakdown`, { cache: 'no-store' }),
-        ]);
-        if (!masterRes.ok) throw new Error(`Master API HTTP ${masterRes.status}`);
-        if (!bkdRes.ok)    throw new Error(`Breakdown API HTTP ${bkdRes.status}`);
-        const masterData = await masterRes.json();
-        const bkdData    = await bkdRes.json();
-        if (masterData.error) throw new Error(masterData.error);
-        if (bkdData.error)    throw new Error(bkdData.error);
-
-        // Product list comes from Master (source of truth), in master order (grade, item_name)
-        const products = masterData.map(r => (r.item_name || '').trim()).filter(Boolean);
-
-        if (products.length === 0) {
-          matBody.innerHTML = `<tr><td colspan="2"><div class="state-msg">No products found in Master.</div></td></tr>`;
-          return;
-        }
-
-        // Build: product → breakdown_date → qty  (from ims_product_wise_breakdown via Supabase)
-        // breakdown_date arrives as DD/MM/YYYY (converted by the backend)
-        const map           = {};   // { productName: { date: qty } }
-        const receivedDates = new Set();
-
+        // Per-material breakdown map
+        MAT_MAP = {};
         for (const r of bkdData) {
           const prod = (r.product_name || '').trim();
           const date = (r.breakdown_date || '').trim();
           const qty  = parseFloat(r.qty) || 0;
           if (!prod || !date) continue;
-          if (!map[prod]) map[prod] = {};
-          map[prod][date] = (map[prod][date] || 0) + qty;
-          receivedDates.add(date);
+          if (!MAT_MAP[prod]) MAT_MAP[prod] = {};
+          MAT_MAP[prod][date] = (MAT_MAP[prod][date] || 0) + qty;
         }
 
-        // Date columns: union of topDates + breakdown dates, sorted chronologically
-        const dates    = sortDMY([...new Set([...topDates, ...receivedDates])]);
-        const colCount = dates.length + 2; // product + total + date cols
+        // Compute all available months from the union of all dates
+        const allDates = [
+          ...Object.keys(RAW_RM),
+          ...Object.keys(RAW_PROD),
+          ...Object.values(MAT_MAP).flatMap(m => Object.keys(m)),
+        ];
+        const monthSet = new Set(allDates.map(monthKeyFromDMY).filter(Boolean));
+        ALL_MONTHS = [...monthSet].sort(); // 'YYYY-MM' lexicographic sort is correct
 
-        // Build date column headers (reset to avoid duplicates on reload)
-        matHeaderRow.innerHTML = '<th>FG Product</th><th class="col-total">Total</th>';
-        dates.forEach(d => {
-          const th = document.createElement('th');
-          th.className   = 'mat-date';
-          th.textContent = d;
-          matHeaderRow.appendChild(th);
-        });
-
-        // Build one row per product
-        matBody.innerHTML = '';
-        const matRows = []; // collected for CSV export
-        for (const prod of products) {
-          const tr     = document.createElement('tr');
-          const rowMap = map[prod] || {};   // safe: master products may have no In activity
-          let rowTotal = 0;
-          const vals = dates.map(d => {
-            const v = rowMap[d] || 0;
-            rowTotal += v;
-            return v;
-          });
-
-          // Capture for export alongside DOM build (no separate recomputation)
-          matRows.push([prod, rowTotal, ...vals]);
-
-          const nameTd = document.createElement('td');
-          nameTd.textContent = prod;
-          nameTd.title       = prod;   // tooltip for truncated names
-          tr.appendChild(nameTd);
-
-          const totalTd = document.createElement('td');
-          totalTd.className   = 'col-total';
-          totalTd.textContent = fmt(rowTotal);
-          tr.appendChild(totalTd);
-
-          vals.forEach(v => {
-            const td = document.createElement('td');
-            td.textContent = v > 0 ? fmt(v) : '0';
-            if (v === 0) td.className = 'cell-zero';
-            tr.appendChild(td);
-          });
-
-          matBody.appendChild(tr);
+        if (ALL_MONTHS.length === 0) {
+          document.getElementById('tableBody').innerHTML = '<tr><td colspan="2"><div class="state-msg">No data found.</div></td></tr>';
+          document.getElementById('matBody').innerHTML   = '<tr><td colspan="2"><div class="state-msg">No data found.</div></td></tr>';
+          document.getElementById('monthLabel').textContent = 'No data';
+          return;
         }
-        MAT_DATA = { dates, rows: matRows };
+
+        // Default to the latest available month
+        renderMonth(ALL_MONTHS[ALL_MONTHS.length - 1]);
 
       } catch (err) {
-        matBody.innerHTML = `<tr><td colspan="2"><div class="state-msg">Error loading breakdown: ${err.message}</div></td></tr>`;
+        document.getElementById('tableBody').innerHTML = `<tr><td colspan="2"><div class="state-msg">Error: ${err.message}</div></td></tr>`;
+        document.getElementById('matBody').innerHTML   = `<tr><td colspan="2"><div class="state-msg">Error: ${err.message}</div></td></tr>`;
+        document.getElementById('monthLabel').textContent = 'Error';
       }
     }
 
-    // ── Export CSV ────────────────────────────────────────────────────────────
+    // ── Month navigation ──────────────────────────────────────────────────────
+    document.getElementById('btnPrev').addEventListener('click', () => {
+      if (!viewMonthKey) return;
+      const idx = ALL_MONTHS.indexOf(viewMonthKey);
+      if (idx > 0) renderMonth(ALL_MONTHS[idx - 1]);
+    });
+
+    document.getElementById('btnNext').addEventListener('click', () => {
+      if (!viewMonthKey) return;
+      const idx = ALL_MONTHS.indexOf(viewMonthKey);
+      if (idx < ALL_MONTHS.length - 1) renderMonth(ALL_MONTHS[idx + 1]);
+    });
+
+    // ── Export CSV — exports only the currently visible month ─────────────────
     document.getElementById('btnExport').addEventListener('click', () => {
       if (!CONSUMP_DATA) return;
       const { dates, rmVals, prodVals, wastVals, rmTotal, prodTotal, wastTotal } = CONSUMP_DATA;
@@ -406,7 +470,7 @@
     // ── Per-material export CSV ───────────────────────────────────────────────
     document.getElementById('btnExportMat').addEventListener('click', () => {
       if (!MAT_DATA) return;
-      const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+      const today = new Date().toISOString().slice(0, 10);
       exportToCSV(
         `ims-product-wise-breakdown-${today}`,
         ['FG Product', 'Total', ...MAT_DATA.dates],
@@ -423,11 +487,11 @@
       });
     });
 
-    loadConsumption();
+    loadAll();
 
-    // Refresh data when the tab regains focus after being hidden (e.g. user edits IN/OUT in another tab)
+    // Refresh when tab regains focus (user may have edited IN/OUT in another tab)
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') loadConsumption();
+      if (document.visibilityState === 'visible') loadAll();
     });
   </script>
   <script src="ims-export.js"></script>
