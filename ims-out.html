@@ -133,13 +133,13 @@
     /* ── Modal ── */
     .overlay { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(14,23,38,0.45); backdrop-filter: blur(4px); opacity: 0; pointer-events: none; transition: opacity 0.22s; }
     .overlay.open { opacity: 1; pointer-events: auto; }
-    .modal { background: var(--white); border-radius: 20px; width: 100%; max-width: 540px; box-shadow: var(--shadow-lg); transform: translateY(16px); transition: transform 0.22s; overflow: hidden; }
+    .modal { background: var(--white); border-radius: 20px; width: 100%; max-width: 600px; box-shadow: var(--shadow-lg); transform: translateY(16px); transition: transform 0.22s; overflow: visible; }
     .overlay.open .modal { transform: translateY(0); }
     .modal-head { padding: 22px 28px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
     .modal-title { font-family: var(--font2); font-size: 1.05rem; font-weight: 700; color: var(--text); }
     .modal-close { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border); background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 1rem; transition: all 0.15s; }
     .modal-close:hover { border-color: var(--border-md); background: var(--bg3); color: var(--text); }
-    .modal-body { padding: 22px 28px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .modal-body { padding: 24px 32px 28px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
     .form-row { display: flex; flex-direction: column; gap: 5px; }
     .form-row.full { grid-column: 1 / -1; }
     .form-label { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
@@ -165,8 +165,8 @@
 
     /* ── Searchable dropdown ── */
     .searchdrop-wrap { position: relative; }
-    .searchdrop-list { position: absolute; top: calc(100% + 5px); left: 50%; transform: translateX(-50%); width: max(100%, 420px); background: var(--white); border: 1px solid var(--border-md); border-radius: 10px; max-height: 360px; overflow-y: auto; z-index: 9999; box-shadow: var(--shadow-md); padding: 4px; }
-    .searchdrop-item { padding: 10px 14px; font-size: 0.84rem; color: var(--text); cursor: pointer; border-radius: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .searchdrop-list { position: absolute; top: calc(100% + 4px); left: 0; right: 0; background: var(--white); border: 1px solid var(--border-md); border-radius: 10px; max-height: 300px; overflow-y: auto; z-index: 9999; box-shadow: var(--shadow-md); padding: 4px; }
+    .searchdrop-item { padding: 10px 14px; font-size: 0.84rem; color: var(--text); cursor: pointer; border-radius: 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .searchdrop-item:hover, .searchdrop-item.sd-hi { background: var(--blue-lt); color: var(--blue); }
     .searchdrop-empty { padding: 10px 14px; font-size: 0.82rem; color: var(--muted); font-style: italic; text-align: center; }
 
