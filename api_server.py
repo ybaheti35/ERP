@@ -1,6 +1,5 @@
 import os
 import json
-import sqlite3
 import psycopg
 from psycopg.rows import dict_row
 import http.server
@@ -18,7 +17,6 @@ import po_fulfillment
 import zone_placement
 
 DIR         = os.path.dirname(os.path.abspath(__file__))
-DB_PATH     = os.path.join(DIR, 'satyam_erp.db')
 UPLOADS_DIR = os.path.join(DIR, 'uploads')
 PORT        = int(os.environ.get("PORT", 8083))
 
@@ -103,12 +101,6 @@ API_ROUTES = {
 }
 
 
-def get_db():
-    con = sqlite3.connect(DB_PATH)
-    con.row_factory = sqlite3.Row
-    return con
-
-
 def get_supabase_conn():
     """Return a psycopg connection to Supabase (Postgres). Rows are returned as dicts."""
     return psycopg.connect(os.environ['SUPABASE_DB_URL'], row_factory=dict_row)
@@ -161,7 +153,6 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         elif path == '/api/ims/product-breakdown':
             self._get_product_wise_breakdown()
         elif path == '/api/ims/stock-history-month':
-            print('[DEBUG] matched /api/ims/stock-history-month', flush=True)
             self._get_stock_history_month()
         elif path == '/api/ims/finished-goods-summary':
             self._get_finished_goods_summary()
@@ -2316,13 +2307,6 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 # ----------------------------------------------------------------------
 # Startup
 # ----------------------------------------------------------------------
-if not os.path.exists(DB_PATH):
-    print()
-    print("  WARNING: satyam_erp.db not found.")
-    print("  Run the setup script first:")
-    print("    python satyam_erp_setup.py")
-    print()
-
 po_db.ensure_po_tables()
 invoice_db.ensure_invoice_tables()
 zone_placement.ensure_zone_tables()
@@ -2332,7 +2316,7 @@ print()
 print("  Satyam Polyplast ERP — API + Static Server")
 print("  ─────────────────────────────────────────")
 print(f"  Server:  http://0.0.0.0:{PORT}")
-print(f"  DB:      satyam_erp.db")
+print(f"  DB:      Supabase (Postgres)")
 print("  Press Ctrl+C to stop\n")
 
 socketserver.TCPServer.allow_reuse_address = True
