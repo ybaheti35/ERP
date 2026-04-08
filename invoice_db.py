@@ -54,7 +54,13 @@ def _insert_lines(cur, inv_id: int, lines: list):
                     batch_no, no_of_packs, pack_unit, total_qty, uom,
                     price_per_uom, amount, sort_order,
                     product_name, quantity, unit, rate)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+               VALUES (
+                   %s,
+                   %s::TEXT, %s::TEXT, %s::TEXT, %s::TEXT,
+                   %s::DOUBLE PRECISION, %s::TEXT, %s::DOUBLE PRECISION, %s::TEXT,
+                   %s::DOUBLE PRECISION, %s::DOUBLE PRECISION, %s,
+                   %s::TEXT, %s::DOUBLE PRECISION, %s::TEXT, %s::DOUBLE PRECISION
+               )""",
             (
                 inv_id,
                 line.get('product_no'),
@@ -98,12 +104,14 @@ def store_invoice(parsed: dict, file_name: str, file_path: str = None) -> dict:
         inv_number    = parsed.get('supplier_invoice_number')
 
         # Duplicate check: same invoice number + same supplier
+        # IS NOT DISTINCT FROM handles NULL equality without a bare %s IS NULL expression
+        # (which Postgres cannot type-infer).
         if inv_number:
             cur.execute(
                 """SELECT id FROM invoice_headers
                    WHERE supplier_invoice_number = %s
-                     AND (supplier_name = %s OR (supplier_name IS NULL AND %s IS NULL))""",
-                (inv_number, supplier_name, supplier_name)
+                     AND supplier_name IS NOT DISTINCT FROM %s::TEXT""",
+                (inv_number, supplier_name)
             )
             if cur.fetchone():
                 raise ValueError(
@@ -112,7 +120,8 @@ def store_invoice(parsed: dict, file_name: str, file_path: str = None) -> dict:
 
         # Insert document record
         cur.execute(
-            'INSERT INTO invoice_documents (file_name, file_path, imported_at) VALUES (%s, %s, %s) RETURNING id',
+            """INSERT INTO invoice_documents (file_name, file_path, imported_at)
+               VALUES (%s, %s::TEXT, %s) RETURNING id""",
             (file_name, file_path, now)
         )
         doc_id = cur.fetchone()['id']
@@ -122,7 +131,7 @@ def store_invoice(parsed: dict, file_name: str, file_path: str = None) -> dict:
             """INSERT INTO invoice_headers
                    (supplier_name, supplier_invoice_number, invoice_date,
                     our_po_number, total_amount, document_id, created_at)
-               VALUES (%s, %s, %s, %s, %s, %s, %s)
+               VALUES (%s::TEXT, %s::TEXT, %s::TEXT, %s::TEXT, %s::DOUBLE PRECISION, %s, %s)
                RETURNING id""",
             (
                 supplier_name,
@@ -165,7 +174,7 @@ def create_invoice(header: dict, lines: list) -> dict:
             """INSERT INTO invoice_headers
                    (supplier_name, supplier_invoice_number, invoice_date,
                     our_po_number, total_amount, document_id, created_at)
-               VALUES (%s, %s, %s, %s, %s, NULL, %s)
+               VALUES (%s::TEXT, %s::TEXT, %s::TEXT, %s::TEXT, %s::DOUBLE PRECISION, NULL, %s)
                RETURNING id""",
             (
                 header.get('supplier_name') or None,
@@ -199,11 +208,11 @@ def update_invoice(inv_id: int, header: dict, lines: list) -> None:
     try:
         cur.execute(
             """UPDATE invoice_headers SET
-                   supplier_name           = %s,
-                   supplier_invoice_number = %s,
-                   invoice_date            = %s,
-                   our_po_number           = %s,
-                   total_amount            = %s
+                   supplier_name           = %s::TEXT,
+                   supplier_invoice_number = %s::TEXT,
+                   invoice_date            = %s::TEXT,
+                   our_po_number           = %s::TEXT,
+                   total_amount            = %s::DOUBLE PRECISION
                WHERE id = %s""",
             (
                 header.get('supplier_name') or None,
