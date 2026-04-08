@@ -24,11 +24,14 @@ Public API
 
 import os
 import re
-import sqlite3
+import psycopg
+from psycopg.rows import dict_row
 from difflib import SequenceMatcher
 
-DIR     = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(DIR, 'satyam_erp.db')
+
+def _get_conn():
+    """Open a psycopg connection to Supabase. Rows are returned as dicts."""
+    return psycopg.connect(os.environ['SUPABASE_DB_URL'], row_factory=dict_row)
 
 # Minimum description similarity (0–1) to count as a product match
 SIMILARITY_THRESHOLD = 0.50
@@ -100,8 +103,7 @@ def compute_fulfillment() -> dict:
           }
         }
     """
-    con = sqlite3.connect(DB_PATH)
-    con.row_factory = sqlite3.Row
+    con = _get_conn()
     try:
         return _run(con)
     finally:
@@ -109,8 +111,10 @@ def compute_fulfillment() -> dict:
 
 
 def _run(con) -> dict:
+    cur = con.cursor()
+
     # ── Load POs ──────────────────────────────────────────────────────────────
-    po_rows = con.execute("""
+    cur.execute("""
         SELECT
             h.id            AS po_id,
             h.voucher_no,
@@ -124,7 +128,8 @@ def _run(con) -> dict:
         FROM po_headers h
         LEFT JOIN po_line_items l ON l.po_id = h.id
         ORDER BY h.id ASC, l.sort_order ASC
-    """).fetchall()
+    """)
+    po_rows = cur.fetchall()
 
     pos      = {}   # po_id  -> po dict
     po_order = []   # insertion sequence
@@ -164,7 +169,7 @@ def _run(con) -> dict:
             supplier_index.setdefault(sn, []).append(pid)
 
     # ── Load invoices ─────────────────────────────────────────────────────────
-    inv_rows = con.execute("""
+    cur.execute("""
         SELECT
             h.id                                                    AS inv_id,
             h.supplier_invoice_number,
@@ -178,7 +183,8 @@ def _run(con) -> dict:
         FROM invoice_headers h
         LEFT JOIN invoice_line_items l ON l.invoice_id = h.id
         ORDER BY h.id ASC, l.sort_order ASC
-    """).fetchall()
+    """)
+    inv_rows = cur.fetchall()
 
     invs      = {}
     inv_order = []
