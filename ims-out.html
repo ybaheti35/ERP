@@ -165,8 +165,8 @@
 
     /* ── Searchable dropdown ── */
     .searchdrop-wrap { position: relative; }
-    .searchdrop-list { position: absolute; top: calc(100% + 4px); left: 0; right: 0; background: var(--white); border: 1px solid var(--border-md); border-radius: 10px; max-height: 220px; overflow-y: auto; z-index: 300; box-shadow: var(--shadow-md); padding: 4px; }
-    .searchdrop-item { padding: 8px 12px; font-size: 0.84rem; color: var(--text); cursor: pointer; border-radius: 7px; }
+    .searchdrop-list { position: absolute; top: calc(100% + 5px); left: 50%; transform: translateX(-50%); width: max(100%, 420px); background: var(--white); border: 1px solid var(--border-md); border-radius: 10px; max-height: 360px; overflow-y: auto; z-index: 9999; box-shadow: var(--shadow-md); padding: 4px; }
+    .searchdrop-item { padding: 10px 14px; font-size: 0.84rem; color: var(--text); cursor: pointer; border-radius: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .searchdrop-item:hover, .searchdrop-item.sd-hi { background: var(--blue-lt); color: var(--blue); }
     .searchdrop-empty { padding: 10px 14px; font-size: 0.82rem; color: var(--muted); font-style: italic; text-align: center; }
 
