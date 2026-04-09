@@ -206,9 +206,6 @@
           <label class="form-label" for="inp-cat">Category</label>
           <select id="inp-cat" class="form-inp">
             <option value="">— select category —</option>
-            <option value="Raw Material">Raw Material</option>
-            <option value="Finish Goods">Finish Goods</option>
-            <option value="Spare Parts">Spare Parts</option>
           </select>
         </div>
         <div class="form-row">
@@ -347,9 +344,11 @@
   </div><!-- /page-shell -->
 
   <script>
-    const API_BASE = 'https://erp-satyam-1.onrender.com/api/ims/master';
-    let MASTER   = [];
-    let GRADES   = [];
+    const API_BASE    = 'https://erp-satyam-1.onrender.com/api/ims/master';
+    const API_CAT_URL = 'https://erp-satyam-1.onrender.com/api/ims/dropdown/categories';
+    let MASTER     = [];
+    let GRADES     = [];
+    let CATEGORIES = [];   // [{id, value}, …] from managed dropdown
     let editId   = null;
     let FILTERED = [];
 
@@ -367,19 +366,37 @@
       sel.value = current;
     }
 
+    function populateCategorySelect() {
+      const sel = document.getElementById('inp-cat');
+      const current = sel.value;
+      sel.innerHTML = '<option value="">— select category —</option>';
+      CATEGORIES.forEach(c => {
+        const o = document.createElement('option');
+        o.value = c.value;
+        o.textContent = c.value;
+        sel.appendChild(o);
+      });
+      sel.value = current;
+    }
+
     async function loadData() {
       try {
-        const [masterRes, gradesRes] = await Promise.all([
+        const [masterRes, gradesRes, catsRes] = await Promise.all([
           fetch(API_BASE),
-          fetch('https://erp-satyam-1.onrender.com/api/ims/dropdown/grades')
+          fetch('https://erp-satyam-1.onrender.com/api/ims/dropdown/grades'),
+          fetch(API_CAT_URL),
         ]);
         if (!masterRes.ok) throw new Error(`HTTP ${masterRes.status}`);
         if (!gradesRes.ok) throw new Error(`HTTP ${gradesRes.status}`);
-        MASTER = await masterRes.json();
-        GRADES = await gradesRes.json();
-        if (MASTER.error) throw new Error(MASTER.error);
-        if (GRADES.error) throw new Error(GRADES.error);
+        if (!catsRes.ok)   throw new Error(`HTTP ${catsRes.status}`);
+        MASTER     = await masterRes.json();
+        GRADES     = await gradesRes.json();
+        CATEGORIES = await catsRes.json();
+        if (MASTER.error)     throw new Error(MASTER.error);
+        if (GRADES.error)     throw new Error(GRADES.error);
+        if (CATEGORIES.error) throw new Error(CATEGORIES.error);
         populateGradeSelect();
+        populateCategorySelect();
         init();
       } catch (err) {
         document.getElementById('loadingState').innerHTML =
@@ -397,14 +414,13 @@
 
     // ── Populate filter dropdowns ─────────────────────────────────────────────
     function populateFilters() {
-      const cats   = [...new Set(MASTER.map(r => r.category).filter(Boolean))].sort();
+      // Category filter: use managed CATEGORIES list (same source as Dropdown page)
       const grades = [...new Set(MASTER.map(r => r.grade).filter(Boolean))].sort();
       const selCat   = document.getElementById('selCategory');
       const selGrade = document.getElementById('selGrade');
-      // Keep existing options if re-populating
       selCat.innerHTML   = '<option value="">All Categories</option>';
       selGrade.innerHTML = '<option value="">All Grades</option>';
-      cats.forEach(c => { const o = document.createElement('option'); o.value = c; o.textContent = c; selCat.appendChild(o); });
+      CATEGORIES.forEach(c => { const o = document.createElement('option'); o.value = c.value; o.textContent = c.value; selCat.appendChild(o); });
       grades.forEach(g => { const o = document.createElement('option'); o.value = g; o.textContent = g; selGrade.appendChild(o); });
     }
 
