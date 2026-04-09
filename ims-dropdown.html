@@ -82,8 +82,10 @@
     .panel-head { padding: 20px 22px 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
     .panel-title-row { display: flex; align-items: center; gap: 10px; }
     .panel-icon { width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1rem; flex-shrink: 0; }
-    .panel-icon-hd { background: rgba(26,101,240,0.08); border: 1px solid rgba(26,101,240,0.18); }
-    .panel-icon-gr { background: rgba(8,145,178,0.08); border: 1px solid rgba(8,145,178,0.18); }
+    .panel-icon-hd  { background: rgba(26,101,240,0.08); border: 1px solid rgba(26,101,240,0.18); }
+    .panel-icon-gr  { background: rgba(8,145,178,0.08); border: 1px solid rgba(8,145,178,0.18); }
+    .panel-icon-cat { background: rgba(124,58,237,0.08); border: 1px solid rgba(124,58,237,0.18); }
+    .left-col { display: flex; flex-direction: column; gap: 20px; }
     .panel-title { font-family: var(--font2); font-size: 1.05rem; font-weight: 700; color: var(--text); }
     .panel-count { font-size: 0.76rem; font-weight: 600; padding: 2px 9px; border-radius: 20px; background: var(--bg3); border: 1px solid var(--border); color: var(--muted); }
     .btn-add-sm { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 8px; background: var(--blue); color: #fff; font-size: 0.79rem; font-weight: 600; border: none; cursor: pointer; transition: background 0.18s, box-shadow 0.18s; white-space: nowrap; flex-shrink: 0; }
@@ -259,13 +261,19 @@
           <div class="stat-chip-value" id="statGR">—</div>
         </div>
         <div class="stat-chip">
+          <div class="stat-chip-label">Categories</div>
+          <div class="stat-chip-value" id="statCAT">—</div>
+        </div>
+        <div class="stat-chip">
           <div class="stat-chip-label">Total Entries</div>
           <div class="stat-chip-value" id="statTotal">—</div>
         </div>
       </div>
 
-      <!-- Two-panel layout -->
+      <!-- Two-panel layout: left col has Handover Details + Category stacked, right has Grades -->
       <div class="two-panel au au-3">
+
+        <div class="left-col">
 
         <!-- ── Panel 1: Handover Details ── -->
         <div class="panel-card" id="panelHD">
@@ -298,7 +306,40 @@
           </div>
         </div>
 
-        <!-- ── Panel 2: Grades ── -->
+        <!-- ── Panel 2: Category ── -->
+        <div class="panel-card" id="panelCAT">
+          <div class="panel-head">
+            <div class="panel-title-row">
+              <div class="panel-icon panel-icon-cat">🗂️</div>
+              <span class="panel-title">Category</span>
+              <span class="panel-count" id="catCount">—</span>
+            </div>
+            <button class="btn-add-sm" id="btnAddCAT">
+              <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
+                <path d="M5.5 1v9M1 5.5h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+              </svg>
+              Add
+            </button>
+          </div>
+          <div class="panel-search-wrap">
+            <div class="search-inner">
+              <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
+                <circle cx="5.5" cy="5.5" r="4.2" stroke="currentColor" stroke-width="1.25"/>
+                <path d="M9 9l2.5 2.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/>
+              </svg>
+              <input id="searchCAT" class="inp-search" type="text" placeholder="Search categories…" />
+            </div>
+          </div>
+          <div class="panel-list-wrap">
+            <div id="catBody">
+              <div class="panel-state"><div class="spinner"></div><span>Loading…</span></div>
+            </div>
+          </div>
+        </div>
+
+        </div><!-- /.left-col -->
+
+        <!-- ── Panel 3: Grades ── -->
         <div class="panel-card" id="panelGR">
           <div class="panel-head">
             <div class="panel-title-row">
@@ -336,13 +377,15 @@
   <script>
     const API_HD  = 'https://erp-satyam-1.onrender.com/api/ims/dropdown/handover-details';
     const API_GR  = 'https://erp-satyam-1.onrender.com/api/ims/dropdown/grades';
+    const API_CAT = 'https://erp-satyam-1.onrender.com/api/ims/dropdown/categories';
 
     // ── State ───────────────────────────────────────────────────────────────
-    let HD_DATA = [];   // [{id, value}, …]
-    let GR_DATA = [];   // [{id, value}, …]
+    let HD_DATA  = [];   // [{id, value}, …]
+    let GR_DATA  = [];   // [{id, value}, …]
+    let CAT_DATA = [];   // [{id, value}, …]
 
     // Current modal context
-    let modalCtx = null;  // { type: 'hd'|'gr', mode: 'add'|'edit', id?: number }
+    let modalCtx = null;  // { type: 'hd'|'gr'|'cat', mode: 'add'|'edit', id?: number }
 
     // ── Helpers ─────────────────────────────────────────────────────────────
     function esc(s) {
@@ -361,7 +404,8 @@
     function updateStats() {
       document.getElementById('statHD').textContent    = HD_DATA.length;
       document.getElementById('statGR').textContent    = GR_DATA.length;
-      document.getElementById('statTotal').textContent = HD_DATA.length + GR_DATA.length;
+      document.getElementById('statCAT').textContent   = CAT_DATA.length;
+      document.getElementById('statTotal').textContent = HD_DATA.length + GR_DATA.length + CAT_DATA.length;
     }
 
     // ── Render handover details list ─────────────────────────────────────────
@@ -408,24 +452,51 @@
       body.innerHTML = `<ul class="panel-list">${items}</ul>`;
     }
 
+    // ── Render category list ─────────────────────────────────────────────────
+    function renderCAT() {
+      const q   = document.getElementById('searchCAT').value.trim().toLowerCase();
+      const arr = q ? CAT_DATA.filter(r => r.value.toLowerCase().includes(q)) : CAT_DATA;
+      document.getElementById('catCount').textContent = CAT_DATA.length;
+      const body = document.getElementById('catBody');
+      if (!arr.length) {
+        body.innerHTML = `<div class="panel-state">${q ? 'No results for "' + esc(q) + '"' : 'No categories yet.'}</div>`;
+        return;
+      }
+      const items = arr.map((r, i) => `
+        <li class="panel-item">
+          <span class="item-num">${i + 1}</span>
+          <span class="item-val">${esc(r.value)}</span>
+          <div class="action-btns">
+            <button class="btn-action btn-edit"   title="Edit"   onclick="openEdit('cat',${r.id},'${esc(r.value).replace(/'/g,"&#39;")}')">✎</button>
+            <button class="btn-action btn-delete" title="Delete" onclick="deleteItem('cat',${r.id})">🗑</button>
+          </div>
+        </li>`).join('');
+      body.innerHTML = `<ul class="panel-list">${items}</ul>`;
+    }
+
     // ── Fetch data ───────────────────────────────────────────────────────────
     async function loadAll() {
-      const [hdRes, grRes] = await Promise.all([fetch(API_HD), fetch(API_GR)]);
-      HD_DATA = await hdRes.json();
-      GR_DATA = await grRes.json();
+      const [hdRes, grRes, catRes] = await Promise.all([fetch(API_HD), fetch(API_GR), fetch(API_CAT)]);
+      HD_DATA  = await hdRes.json();
+      GR_DATA  = await grRes.json();
+      CAT_DATA = await catRes.json();
       renderHD();
       renderGR();
+      renderCAT();
       updateStats();
     }
 
     // ── Modal ────────────────────────────────────────────────────────────────
+    function typeLabel(type) {
+      return type === 'hd' ? 'Handover Detail' : type === 'gr' ? 'Grade' : 'Category';
+    }
+
     function openAdd(type) {
       modalCtx = { type, mode: 'add' };
-      const typeLabel = type === 'hd' ? 'Handover Detail' : 'Grade';
-      document.getElementById('modalTitle').textContent = `Add ${typeLabel}`;
+      document.getElementById('modalTitle').textContent = `Add ${typeLabel(type)}`;
       document.getElementById('btnSubmit').textContent  = 'Add';
       document.getElementById('inp-val').value          = '';
-      document.getElementById('inp-val').placeholder    = type === 'hd' ? 'e.g. Night Shift' : 'e.g. Polymer';
+      document.getElementById('inp-val').placeholder    = type === 'hd' ? 'e.g. Night Shift' : type === 'gr' ? 'e.g. Polymer' : 'e.g. Finish Goods';
       document.getElementById('inp-val').classList.remove('err');
       document.getElementById('err-val').classList.remove('show');
       document.getElementById('overlay').classList.add('open');
@@ -434,8 +505,7 @@
 
     function openEdit(type, id, currentValue) {
       modalCtx = { type, mode: 'edit', id };
-      const typeLabel = type === 'hd' ? 'Handover Detail' : 'Grade';
-      document.getElementById('modalTitle').textContent = `Edit ${typeLabel}`;
+      document.getElementById('modalTitle').textContent = `Edit ${typeLabel(type)}`;
       document.getElementById('btnSubmit').textContent  = 'Save Changes';
       document.getElementById('inp-val').value          = currentValue;
       document.getElementById('inp-val').classList.remove('err');
@@ -467,7 +537,7 @@
 
       try {
         const { type, mode, id } = modalCtx;
-        const url      = type === 'hd' ? API_HD : API_GR;
+        const url      = type === 'hd' ? API_HD : type === 'gr' ? API_GR : API_CAT;
         const method   = mode === 'add' ? 'POST' : 'PUT';
         const endpoint = mode === 'add' ? url : `${url}/${id}`;
 
@@ -479,18 +549,19 @@
         const data = await res.json();
         if (data.error) throw new Error(data.error);
 
+        const dataset = type === 'hd' ? HD_DATA : type === 'gr' ? GR_DATA : CAT_DATA;
         if (mode === 'add') {
-          const newRow = { id: data.id, value };
-          if (type === 'hd') { HD_DATA.push(newRow); HD_DATA.sort((a,b) => a.value.localeCompare(b.value)); }
-          else                { GR_DATA.push(newRow); GR_DATA.sort((a,b) => a.value.localeCompare(b.value)); }
+          dataset.push({ id: data.id, value });
+          dataset.sort((a, b) => a.value.localeCompare(b.value));
           toast(`Added "${value}"`, 'success');
         } else {
-          if (type === 'hd') { const r = HD_DATA.find(x => x.id === id); if (r) r.value = value; HD_DATA.sort((a,b) => a.value.localeCompare(b.value)); }
-          else                { const r = GR_DATA.find(x => x.id === id); if (r) r.value = value; GR_DATA.sort((a,b) => a.value.localeCompare(b.value)); }
+          const r = dataset.find(x => x.id === id);
+          if (r) r.value = value;
+          dataset.sort((a, b) => a.value.localeCompare(b.value));
           toast(`Updated to "${value}"`, 'success');
         }
 
-        if (type === 'hd') renderHD(); else renderGR();
+        if (type === 'hd') renderHD(); else if (type === 'gr') renderGR(); else renderCAT();
         updateStats();
         closeModal();
       } catch (err) {
@@ -503,19 +574,20 @@
 
     // ── Delete ───────────────────────────────────────────────────────────────
     async function deleteItem(type, id) {
-      const arr  = type === 'hd' ? HD_DATA : GR_DATA;
+      const arr  = type === 'hd' ? HD_DATA : type === 'gr' ? GR_DATA : CAT_DATA;
       const row  = arr.find(r => r.id === id);
       if (!row) return;
       if (!confirm(`Delete "${row.value}"?`)) return;
 
       try {
-        const url = type === 'hd' ? API_HD : API_GR;
+        const url = type === 'hd' ? API_HD : type === 'gr' ? API_GR : API_CAT;
         const res  = await fetch(`${url}/${id}`, { method: 'DELETE' });
         const data = await res.json();
         if (data.error) throw new Error(data.error);
 
-        if (type === 'hd') { HD_DATA = HD_DATA.filter(r => r.id !== id); renderHD(); }
-        else                { GR_DATA = GR_DATA.filter(r => r.id !== id); renderGR(); }
+        if (type === 'hd')       { HD_DATA  = HD_DATA.filter(r  => r.id !== id); renderHD(); }
+        else if (type === 'gr')  { GR_DATA  = GR_DATA.filter(r  => r.id !== id); renderGR(); }
+        else                     { CAT_DATA = CAT_DATA.filter(r => r.id !== id); renderCAT(); }
         updateStats();
         toast(`Deleted "${row.value}"`, 'success');
       } catch (err) {
@@ -524,21 +596,24 @@
     }
 
     // ── Event wiring ─────────────────────────────────────────────────────────
-    document.getElementById('btnAddHD').addEventListener('click', () => openAdd('hd'));
-    document.getElementById('btnAddGR').addEventListener('click', () => openAdd('gr'));
+    document.getElementById('btnAddHD').addEventListener('click',  () => openAdd('hd'));
+    document.getElementById('btnAddGR').addEventListener('click',  () => openAdd('gr'));
+    document.getElementById('btnAddCAT').addEventListener('click', () => openAdd('cat'));
     document.getElementById('btnClose').addEventListener('click',  closeModal);
     document.getElementById('btnCancel').addEventListener('click', closeModal);
     document.getElementById('btnSubmit').addEventListener('click', submitModal);
     document.getElementById('overlay').addEventListener('click', e => { if (e.target === document.getElementById('overlay')) closeModal(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); if (e.key === 'Enter' && document.getElementById('overlay').classList.contains('open')) submitModal(); });
 
-    document.getElementById('searchHD').addEventListener('input', renderHD);
-    document.getElementById('searchGR').addEventListener('input', renderGR);
+    document.getElementById('searchHD').addEventListener('input',  renderHD);
+    document.getElementById('searchGR').addEventListener('input',  renderGR);
+    document.getElementById('searchCAT').addEventListener('input', renderCAT);
 
     // ── Init ─────────────────────────────────────────────────────────────────
     loadAll().catch(err => {
-      document.getElementById('hdBody').innerHTML = `<div class="panel-state">Failed to load: ${esc(err.message)}</div>`;
-      document.getElementById('grBody').innerHTML = `<div class="panel-state">Failed to load: ${esc(err.message)}</div>`;
+      document.getElementById('hdBody').innerHTML  = `<div class="panel-state">Failed to load: ${esc(err.message)}</div>`;
+      document.getElementById('grBody').innerHTML  = `<div class="panel-state">Failed to load: ${esc(err.message)}</div>`;
+      document.getElementById('catBody').innerHTML = `<div class="panel-state">Failed to load: ${esc(err.message)}</div>`;
     });
   </script>
 </body>

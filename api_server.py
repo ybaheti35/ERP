@@ -69,6 +69,7 @@ API_ROUTES = {
     '/api/ims/master/options',
     '/api/ims/dropdown/handover-details',
     '/api/ims/dropdown/grades',
+    '/api/ims/dropdown/categories',
     '/api/ims/rm',
     '/api/ims/consumption',
     '/api/ims/product-breakdown',
@@ -146,6 +147,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_dropdown_items('handover_detail')
         elif path == '/api/ims/dropdown/grades':
             self._get_dropdown_items('grade')
+        elif path == '/api/ims/dropdown/categories':
+            self._get_dropdown_items('category')
         elif path == '/api/ims/rm':
             self._get_rm()
         elif path == '/api/ims/consumption':
@@ -211,6 +214,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_dropdown_item('handover_detail')
         elif path == '/api/ims/dropdown/grades':
             self._post_dropdown_item('grade')
+        elif path == '/api/ims/dropdown/categories':
+            self._post_dropdown_item('category')
         elif path == '/api/ims/rm':
             self._post_rm()
         elif path == '/api/ims/stock':
@@ -2307,9 +2312,31 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 # ----------------------------------------------------------------------
 # Startup
 # ----------------------------------------------------------------------
+def _seed_category_values():
+    """Ensure the three default Category dropdown values exist. Idempotent."""
+    import psycopg as _pg
+    defaults = ['Finish Goods', 'Raw Material', 'Spare Parts']
+    con = _pg.connect(os.environ['SUPABASE_DB_URL'])
+    try:
+        cur = con.cursor()
+        for val in defaults:
+            cur.execute(
+                "INSERT INTO inventory_dropdown_values (dropdown_type, value, import_run_id) "
+                "SELECT 'category', %s, NULL "
+                "WHERE NOT EXISTS ("
+                "  SELECT 1 FROM inventory_dropdown_values "
+                "  WHERE dropdown_type = 'category' AND value = %s"
+                ")",
+                (val, val)
+            )
+        con.commit()
+    finally:
+        con.close()
+
 po_db.ensure_po_tables()
 invoice_db.ensure_invoice_tables()
 zone_placement.ensure_zone_tables()
+_seed_category_values()
 os.makedirs(UPLOADS_DIR, exist_ok=True)
 
 print()
