@@ -70,6 +70,7 @@ API_ROUTES = {
     '/api/ims/dropdown/handover-details',
     '/api/ims/dropdown/grades',
     '/api/ims/dropdown/categories',
+    '/api/ims/dropdown/party-names',
     '/api/ims/rm',
     '/api/ims/consumption',
     '/api/ims/product-breakdown',
@@ -149,6 +150,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_dropdown_items('grade')
         elif path == '/api/ims/dropdown/categories':
             self._get_dropdown_items('category')
+        elif path == '/api/ims/dropdown/party-names':
+            self._get_dropdown_items('party_name')
         elif path == '/api/ims/rm':
             self._get_rm()
         elif path == '/api/ims/consumption':
@@ -216,6 +219,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_dropdown_item('grade')
         elif path == '/api/ims/dropdown/categories':
             self._post_dropdown_item('category')
+        elif path == '/api/ims/dropdown/party-names':
+            self._post_dropdown_item('party_name')
         elif path == '/api/ims/rm':
             self._post_rm()
         elif path == '/api/ims/stock':
@@ -2312,6 +2317,24 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 # ----------------------------------------------------------------------
 # Startup
 # ----------------------------------------------------------------------
+def _seed_party_name_values():
+    """Ensure the default Party Name dropdown value exists. Idempotent."""
+    import psycopg as _pg
+    con = _pg.connect(os.environ['SUPABASE_DB_URL'])
+    try:
+        cur = con.cursor()
+        cur.execute(
+            "INSERT INTO inventory_dropdown_values (dropdown_type, value, import_run_id) "
+            "SELECT 'party_name', 'Production Unit 2 D&N Shift', NULL "
+            "WHERE NOT EXISTS ("
+            "  SELECT 1 FROM inventory_dropdown_values "
+            "  WHERE dropdown_type = 'party_name' AND value = 'Production Unit 2 D&N Shift'"
+            ")"
+        )
+        con.commit()
+    finally:
+        con.close()
+
 def _seed_category_values():
     """Ensure the three default Category dropdown values exist. Idempotent."""
     import psycopg as _pg
@@ -2337,6 +2360,7 @@ po_db.ensure_po_tables()
 invoice_db.ensure_invoice_tables()
 zone_placement.ensure_zone_tables()
 _seed_category_values()
+_seed_party_name_values()
 os.makedirs(UPLOADS_DIR, exist_ok=True)
 
 print()

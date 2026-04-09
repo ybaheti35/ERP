@@ -85,7 +85,8 @@
     .panel-icon-hd  { background: rgba(26,101,240,0.08); border: 1px solid rgba(26,101,240,0.18); }
     .panel-icon-gr  { background: rgba(8,145,178,0.08); border: 1px solid rgba(8,145,178,0.18); }
     .panel-icon-cat { background: rgba(124,58,237,0.08); border: 1px solid rgba(124,58,237,0.18); }
-    .left-col { display: flex; flex-direction: column; gap: 20px; }
+    .panel-icon-pn  { background: rgba(217,119,6,0.08);  border: 1px solid rgba(217,119,6,0.18); }
+    .left-col, .right-col { display: flex; flex-direction: column; gap: 20px; }
     .panel-title { font-family: var(--font2); font-size: 1.05rem; font-weight: 700; color: var(--text); }
     .panel-count { font-size: 0.76rem; font-weight: 600; padding: 2px 9px; border-radius: 20px; background: var(--bg3); border: 1px solid var(--border); color: var(--muted); }
     .btn-add-sm { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 8px; background: var(--blue); color: #fff; font-size: 0.79rem; font-weight: 600; border: none; cursor: pointer; transition: background 0.18s, box-shadow 0.18s; white-space: nowrap; flex-shrink: 0; }
@@ -265,6 +266,10 @@
           <div class="stat-chip-value" id="statCAT">—</div>
         </div>
         <div class="stat-chip">
+          <div class="stat-chip-label">Party Names</div>
+          <div class="stat-chip-value" id="statPN">—</div>
+        </div>
+        <div class="stat-chip">
           <div class="stat-chip-label">Total Entries</div>
           <div class="stat-chip-value" id="statTotal">—</div>
         </div>
@@ -339,6 +344,8 @@
 
         </div><!-- /.left-col -->
 
+        <div class="right-col">
+
         <!-- ── Panel 3: Grades ── -->
         <div class="panel-card" id="panelGR">
           <div class="panel-head">
@@ -370,6 +377,39 @@
           </div>
         </div>
 
+        <!-- ── Panel 4: Party Name ── -->
+        <div class="panel-card" id="panelPN">
+          <div class="panel-head">
+            <div class="panel-title-row">
+              <div class="panel-icon panel-icon-pn">🏭</div>
+              <span class="panel-title">Party Name</span>
+              <span class="panel-count" id="pnCount">—</span>
+            </div>
+            <button class="btn-add-sm" id="btnAddPN">
+              <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
+                <path d="M5.5 1v9M1 5.5h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+              </svg>
+              Add
+            </button>
+          </div>
+          <div class="panel-search-wrap">
+            <div class="search-inner">
+              <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
+                <circle cx="5.5" cy="5.5" r="4.2" stroke="currentColor" stroke-width="1.25"/>
+                <path d="M9 9l2.5 2.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/>
+              </svg>
+              <input id="searchPN" class="inp-search" type="text" placeholder="Search party names…" />
+            </div>
+          </div>
+          <div class="panel-list-wrap">
+            <div id="pnBody">
+              <div class="panel-state"><div class="spinner"></div><span>Loading…</span></div>
+            </div>
+          </div>
+        </div>
+
+        </div><!-- /.right-col -->
+
       </div><!-- /.two-panel -->
     </div><!-- /.page-content -->
   </div><!-- /.page-shell -->
@@ -378,14 +418,16 @@
     const API_HD  = 'https://erp-satyam-1.onrender.com/api/ims/dropdown/handover-details';
     const API_GR  = 'https://erp-satyam-1.onrender.com/api/ims/dropdown/grades';
     const API_CAT = 'https://erp-satyam-1.onrender.com/api/ims/dropdown/categories';
+    const API_PN  = 'https://erp-satyam-1.onrender.com/api/ims/dropdown/party-names';
 
     // ── State ───────────────────────────────────────────────────────────────
     let HD_DATA  = [];   // [{id, value}, …]
     let GR_DATA  = [];   // [{id, value}, …]
     let CAT_DATA = [];   // [{id, value}, …]
+    let PN_DATA  = [];   // [{id, value}, …]
 
     // Current modal context
-    let modalCtx = null;  // { type: 'hd'|'gr'|'cat', mode: 'add'|'edit', id?: number }
+    let modalCtx = null;  // { type: 'hd'|'gr'|'cat'|'pn', mode: 'add'|'edit', id?: number }
 
     // ── Helpers ─────────────────────────────────────────────────────────────
     function esc(s) {
@@ -405,7 +447,8 @@
       document.getElementById('statHD').textContent    = HD_DATA.length;
       document.getElementById('statGR').textContent    = GR_DATA.length;
       document.getElementById('statCAT').textContent   = CAT_DATA.length;
-      document.getElementById('statTotal').textContent = HD_DATA.length + GR_DATA.length + CAT_DATA.length;
+      document.getElementById('statPN').textContent    = PN_DATA.length;
+      document.getElementById('statTotal').textContent = HD_DATA.length + GR_DATA.length + CAT_DATA.length + PN_DATA.length;
     }
 
     // ── Render handover details list ─────────────────────────────────────────
@@ -474,21 +517,45 @@
       body.innerHTML = `<ul class="panel-list">${items}</ul>`;
     }
 
+    // ── Render party name list ───────────────────────────────────────────────
+    function renderPN() {
+      const q   = document.getElementById('searchPN').value.trim().toLowerCase();
+      const arr = q ? PN_DATA.filter(r => r.value.toLowerCase().includes(q)) : PN_DATA;
+      document.getElementById('pnCount').textContent = PN_DATA.length;
+      const body = document.getElementById('pnBody');
+      if (!arr.length) {
+        body.innerHTML = `<div class="panel-state">${q ? 'No results for "' + esc(q) + '"' : 'No party names yet.'}</div>`;
+        return;
+      }
+      const items = arr.map((r, i) => `
+        <li class="panel-item">
+          <span class="item-num">${i + 1}</span>
+          <span class="item-val">${esc(r.value)}</span>
+          <div class="action-btns">
+            <button class="btn-action btn-edit"   title="Edit"   onclick="openEdit('pn',${r.id},'${esc(r.value).replace(/'/g,"&#39;")}')">✎</button>
+            <button class="btn-action btn-delete" title="Delete" onclick="deleteItem('pn',${r.id})">🗑</button>
+          </div>
+        </li>`).join('');
+      body.innerHTML = `<ul class="panel-list">${items}</ul>`;
+    }
+
     // ── Fetch data ───────────────────────────────────────────────────────────
     async function loadAll() {
-      const [hdRes, grRes, catRes] = await Promise.all([fetch(API_HD), fetch(API_GR), fetch(API_CAT)]);
+      const [hdRes, grRes, catRes, pnRes] = await Promise.all([fetch(API_HD), fetch(API_GR), fetch(API_CAT), fetch(API_PN)]);
       HD_DATA  = await hdRes.json();
       GR_DATA  = await grRes.json();
       CAT_DATA = await catRes.json();
+      PN_DATA  = await pnRes.json();
       renderHD();
       renderGR();
       renderCAT();
+      renderPN();
       updateStats();
     }
 
     // ── Modal ────────────────────────────────────────────────────────────────
     function typeLabel(type) {
-      return type === 'hd' ? 'Handover Detail' : type === 'gr' ? 'Grade' : 'Category';
+      return type === 'hd' ? 'Handover Detail' : type === 'gr' ? 'Grade' : type === 'cat' ? 'Category' : 'Party Name';
     }
 
     function openAdd(type) {
@@ -496,7 +563,7 @@
       document.getElementById('modalTitle').textContent = `Add ${typeLabel(type)}`;
       document.getElementById('btnSubmit').textContent  = 'Add';
       document.getElementById('inp-val').value          = '';
-      document.getElementById('inp-val').placeholder    = type === 'hd' ? 'e.g. Night Shift' : type === 'gr' ? 'e.g. Polymer' : 'e.g. Finish Goods';
+      document.getElementById('inp-val').placeholder    = type === 'hd' ? 'e.g. Night Shift' : type === 'gr' ? 'e.g. Polymer' : type === 'cat' ? 'e.g. Finish Goods' : 'e.g. Production Unit 2 D&N Shift';
       document.getElementById('inp-val').classList.remove('err');
       document.getElementById('err-val').classList.remove('show');
       document.getElementById('overlay').classList.add('open');
@@ -537,7 +604,7 @@
 
       try {
         const { type, mode, id } = modalCtx;
-        const url      = type === 'hd' ? API_HD : type === 'gr' ? API_GR : API_CAT;
+        const url      = type === 'hd' ? API_HD : type === 'gr' ? API_GR : type === 'cat' ? API_CAT : API_PN;
         const method   = mode === 'add' ? 'POST' : 'PUT';
         const endpoint = mode === 'add' ? url : `${url}/${id}`;
 
@@ -549,7 +616,7 @@
         const data = await res.json();
         if (data.error) throw new Error(data.error);
 
-        const dataset = type === 'hd' ? HD_DATA : type === 'gr' ? GR_DATA : CAT_DATA;
+        const dataset = type === 'hd' ? HD_DATA : type === 'gr' ? GR_DATA : type === 'cat' ? CAT_DATA : PN_DATA;
         if (mode === 'add') {
           dataset.push({ id: data.id, value });
           dataset.sort((a, b) => a.value.localeCompare(b.value));
@@ -561,7 +628,7 @@
           toast(`Updated to "${value}"`, 'success');
         }
 
-        if (type === 'hd') renderHD(); else if (type === 'gr') renderGR(); else renderCAT();
+        if (type === 'hd') renderHD(); else if (type === 'gr') renderGR(); else if (type === 'cat') renderCAT(); else renderPN();
         updateStats();
         closeModal();
       } catch (err) {
@@ -574,20 +641,21 @@
 
     // ── Delete ───────────────────────────────────────────────────────────────
     async function deleteItem(type, id) {
-      const arr  = type === 'hd' ? HD_DATA : type === 'gr' ? GR_DATA : CAT_DATA;
+      const arr  = type === 'hd' ? HD_DATA : type === 'gr' ? GR_DATA : type === 'cat' ? CAT_DATA : PN_DATA;
       const row  = arr.find(r => r.id === id);
       if (!row) return;
       if (!confirm(`Delete "${row.value}"?`)) return;
 
       try {
-        const url = type === 'hd' ? API_HD : type === 'gr' ? API_GR : API_CAT;
+        const url = type === 'hd' ? API_HD : type === 'gr' ? API_GR : type === 'cat' ? API_CAT : API_PN;
         const res  = await fetch(`${url}/${id}`, { method: 'DELETE' });
         const data = await res.json();
         if (data.error) throw new Error(data.error);
 
         if (type === 'hd')       { HD_DATA  = HD_DATA.filter(r  => r.id !== id); renderHD(); }
         else if (type === 'gr')  { GR_DATA  = GR_DATA.filter(r  => r.id !== id); renderGR(); }
-        else                     { CAT_DATA = CAT_DATA.filter(r => r.id !== id); renderCAT(); }
+        else if (type === 'cat') { CAT_DATA = CAT_DATA.filter(r => r.id !== id); renderCAT(); }
+        else                     { PN_DATA  = PN_DATA.filter(r  => r.id !== id); renderPN(); }
         updateStats();
         toast(`Deleted "${row.value}"`, 'success');
       } catch (err) {
@@ -599,6 +667,7 @@
     document.getElementById('btnAddHD').addEventListener('click',  () => openAdd('hd'));
     document.getElementById('btnAddGR').addEventListener('click',  () => openAdd('gr'));
     document.getElementById('btnAddCAT').addEventListener('click', () => openAdd('cat'));
+    document.getElementById('btnAddPN').addEventListener('click',  () => openAdd('pn'));
     document.getElementById('btnClose').addEventListener('click',  closeModal);
     document.getElementById('btnCancel').addEventListener('click', closeModal);
     document.getElementById('btnSubmit').addEventListener('click', submitModal);
@@ -608,12 +677,14 @@
     document.getElementById('searchHD').addEventListener('input',  renderHD);
     document.getElementById('searchGR').addEventListener('input',  renderGR);
     document.getElementById('searchCAT').addEventListener('input', renderCAT);
+    document.getElementById('searchPN').addEventListener('input',  renderPN);
 
     // ── Init ─────────────────────────────────────────────────────────────────
     loadAll().catch(err => {
       document.getElementById('hdBody').innerHTML  = `<div class="panel-state">Failed to load: ${esc(err.message)}</div>`;
       document.getElementById('grBody').innerHTML  = `<div class="panel-state">Failed to load: ${esc(err.message)}</div>`;
       document.getElementById('catBody').innerHTML = `<div class="panel-state">Failed to load: ${esc(err.message)}</div>`;
+      document.getElementById('pnBody').innerHTML  = `<div class="panel-state">Failed to load: ${esc(err.message)}</div>`;
     });
   </script>
 </body>
