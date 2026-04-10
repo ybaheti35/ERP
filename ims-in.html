@@ -227,10 +227,10 @@
         </div>
         <div class="form-row">
           <label class="form-label" for="inp-party">Party Name</label>
-          <input id="inp-party" class="form-inp" type="text" placeholder="e.g. Production Unit 2" autocomplete="off" list="party-suggestions" />
-          <datalist id="party-suggestions">
-            <option value="Production Unit 2 D&N Shift"></option>
-          </datalist>
+          <div class="searchdrop-wrap">
+            <input id="inp-party" class="form-inp" type="text" placeholder="Select or type a party name…" autocomplete="off" />
+            <div class="searchdrop-list" id="pnList" hidden></div>
+          </div>
         </div>
         <div class="form-row">
           <label class="form-label" for="inp-invoice">Invoice Number</label>
@@ -376,10 +376,12 @@
   <script>
     const API_BASE        = 'https://erp-satyam-1.onrender.com/api/ims/in';
     const API_MASTER_OPTS = 'https://erp-satyam-1.onrender.com/api/ims/master/options';
+    const API_PN          = 'https://erp-satyam-1.onrender.com/api/ims/dropdown/party-names';
     let IN_DATA  = [];
     let editId   = null;
     let OPTS_ALL = [];   // [{sku_code, item_name}, …]  All Master options
     let FILTERED = [];
+    let PN_DATA  = [];   // Party Name managed dropdown values
 
     function escAttr(s) {
       return String(s ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -399,6 +401,16 @@
         if (!Array.isArray(OPTS_ALL)) OPTS_ALL = [];
       } catch (err) {
         console.error('Failed to load master options:', err);
+      }
+    }
+
+    async function loadPartyNames() {
+      try {
+        const res  = await fetch(API_PN);
+        const json = await res.json();
+        PN_DATA = Array.isArray(json) ? json.map(item => item.value).filter(Boolean) : [];
+      } catch (err) {
+        console.error('Failed to load party names:', err);
       }
     }
 
@@ -589,6 +601,63 @@
       }
     });
 
+    // ── Searchable Party Name dropdown (creatable) ────────────────────────────
+    const pnList  = document.getElementById('pnList');
+    const pnInput = document.getElementById('inp-party');
+    let   pnHiIdx = -1;
+
+    function pnBuild(q) {
+      const query = (q || '').toLowerCase().trim();
+      const opts  = PN_DATA.filter(v => !query || v.toLowerCase().includes(query));
+      if (!opts.length) {
+        pnList.innerHTML = query
+          ? `<div class="searchdrop-empty">New: "${esc(q)}"</div>`
+          : '<div class="searchdrop-empty">No party names found</div>';
+      } else {
+        pnList.innerHTML = opts.map(v => `<div class="searchdrop-item" data-val="${escAttr(v)}">${esc(v)}</div>`).join('');
+        pnList.querySelectorAll('.searchdrop-item').forEach(el =>
+          el.addEventListener('mousedown', e => { e.preventDefault(); pnSelect(el.dataset.val); })
+        );
+      }
+      pnHiIdx = -1;
+    }
+
+    function pnOpen(q) { pnBuild(q); pnList.hidden = false; }
+    function pnClose()  { pnList.hidden = true; pnHiIdx = -1; }
+
+    function pnHi(idx) {
+      const items = pnList.querySelectorAll('.searchdrop-item');
+      items.forEach(el => el.classList.remove('sd-hi'));
+      if (idx >= 0 && idx < items.length) {
+        items[idx].classList.add('sd-hi');
+        items[idx].scrollIntoView({ block: 'nearest' });
+      }
+      pnHiIdx = idx;
+    }
+
+    function pnSelect(val) {
+      pnInput.value = val;
+      pnClose();
+    }
+
+    pnInput.addEventListener('focus',   () => pnOpen(pnInput.value));
+    pnInput.addEventListener('input',   () => { pnHiIdx = -1; pnOpen(pnInput.value); });
+    pnInput.addEventListener('blur',    () => setTimeout(pnClose, 150));
+    pnInput.addEventListener('keydown', e => {
+      const items = pnList.querySelectorAll('.searchdrop-item');
+      if (e.key === 'ArrowDown') {
+        e.preventDefault(); pnHi(Math.min(pnHiIdx + 1, items.length - 1));
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault(); pnHi(Math.max(pnHiIdx - 1, 0));
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (pnHiIdx >= 0 && items[pnHiIdx]) pnSelect(items[pnHiIdx].dataset.val);
+        else pnClose();
+      } else if (e.key === 'Escape') {
+        pnClose();
+      }
+    });
+
     // ── Modal ─────────────────────────────────────────────────────────────────
     const overlay = document.getElementById('overlay');
 
@@ -616,6 +685,7 @@
     function closeModal() {
       overlay.classList.remove('open');
       sdClose();
+      pnClose();
       editId = null;
       document.getElementById('skuHint').textContent = '';
     }
@@ -719,6 +789,21 @@
           if (!json.ok) throw new Error(json.error || 'Create failed');
           IN_DATA.push({ ...payload, id: json.id, is_valid_master: json.is_valid_master });
           if (json.is_valid_master) knownValidNames.add(payload.product_name);
+          // Auto-save new party name to managed table
+          const partyVal = (payload.party_name || '').trim();
+          if (partyVal) {
+            const alreadyExists = PN_DATA.some(v => v.toLowerCase() === partyVal.toLowerCase());
+            if (!alreadyExists) {
+              try {
+                await fetch(API_PN, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ value: partyVal }),
+                });
+                PN_DATA.push(partyVal);
+              } catch (_) { /* non-blocking */ }
+            }
+          }
           toast('Entry added', 'success');
         }
         closeModal();
@@ -802,6 +887,7 @@
 
     loadData();
     loadFormOptions();
+    loadPartyNames();
   </script>
   <script src="ims-export.js"></script>
 </body>
