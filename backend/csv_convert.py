@@ -1,7 +1,8 @@
+import os
 import pandas as pd
+from paths import CSV_DIR
 
-# load your CSV
-df = pd.read_csv("ims-product-wise-breakdown-2026-04-03_20260403.csv")
+df = pd.read_csv(os.path.join(CSV_DIR, "ims-product-wise-breakdown-2026-04-03_20260403.csv"))
 
 # rename first column
 df = df.rename(columns={"FG Product": "product_name"})
@@ -32,6 +33,6 @@ df_long["breakdown_date"] = pd.to_datetime(
 df_long = df_long[["product_name", "party_name", "breakdown_date", "qty"]]
 
 # save new CSV
-df_long.to_csv("ims_breakdown_clean.csv", index=False)
+df_long.to_csv(os.path.join(CSV_DIR, "ims_breakdown_clean.csv"), index=False)
 
 print("✅ Done: ims_breakdown_clean.csv created")

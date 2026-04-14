@@ -16,9 +16,9 @@ import invoice_db
 import po_fulfillment
 import zone_placement
 
-DIR         = os.path.dirname(os.path.abspath(__file__))
-UPLOADS_DIR = os.path.join(DIR, 'uploads')
-PORT        = int(os.environ.get("PORT", 8083))
+from paths import FRONTEND_DIR, UPLOADS_DIR, PROJECT_ROOT
+DIR  = FRONTEND_DIR
+PORT = int(os.environ.get("PORT", 8083))
 
 CORS_HEADERS = {
     'Access-Control-Allow-Origin':  '*',

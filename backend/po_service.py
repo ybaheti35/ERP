@@ -11,11 +11,12 @@ import os
 import pdfplumber
 from po_parser import parse_po_text
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+from paths import PDF_DIR
+BASE_DIR = PDF_DIR
 
 PO_FILES = [
-    os.path.join(BASE_DIR, 'PO-1.pdf'),
-    os.path.join(BASE_DIR, 'PO-2.pdf'),
+    os.path.join(PDF_DIR, 'PO-1.pdf'),
+    os.path.join(PDF_DIR, 'PO-2.pdf'),
 ]
 
 

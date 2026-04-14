@@ -14,15 +14,15 @@ import os
 import csv
 import sqlite3
 
-BASE_DIR             = os.path.dirname(os.path.abspath(__file__))
-DB_PATH              = os.path.join(BASE_DIR, 'satyam_erp.db')
-CSV_PATH             = os.path.join(BASE_DIR, 'Grade_Wise_Stock.csv')
-MASTER_CSV_PATH      = os.path.join(BASE_DIR, 'Master.csv')
-IN_CSV_PATH          = os.path.join(BASE_DIR, 'In.csv')
-OUT_CSV_PATH         = os.path.join(BASE_DIR, 'Out.csv')
-INVENTORY_CSV_PATH   = os.path.join(BASE_DIR, 'Inventory.csv')
-DROPDOWN_CSV_PATH    = os.path.join(BASE_DIR, 'Dropdown.csv')
-RM_CSV_PATH          = os.path.join(BASE_DIR, 'RM.csv')
+from paths import CSV_DIR, DB_PATH
+
+CSV_PATH             = os.path.join(CSV_DIR, 'Grade_Wise_Stock.csv')
+MASTER_CSV_PATH      = os.path.join(CSV_DIR, 'Master.csv')
+IN_CSV_PATH          = os.path.join(CSV_DIR, 'In.csv')
+OUT_CSV_PATH         = os.path.join(CSV_DIR, 'Out.csv')
+INVENTORY_CSV_PATH   = os.path.join(CSV_DIR, 'Inventory.csv')
+DROPDOWN_CSV_PATH    = os.path.join(CSV_DIR, 'Dropdown.csv')
+RM_CSV_PATH          = os.path.join(CSV_DIR, 'RM.csv')
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
