@@ -2314,6 +2314,9 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     def _get_production_pi(self):
         try:
             from urllib.parse import parse_qs, urlparse
+            from decimal import Decimal
+            import datetime as _dt
+
             qs = parse_qs(urlparse(self.path).query)
             search = (qs.get('search', [''])[0] or '').strip()
             from_date = qs.get('from_date', [None])[0]
@@ -2340,16 +2343,22 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
             where = (' WHERE ' + ' AND '.join(clauses)) if clauses else ''
             cur.execute(
-                f"SELECT * FROM production_pi_details{where} ORDER BY pi_date DESC, id DESC",
+                f"SELECT * FROM production_pi_details{where} ORDER BY pi_date DESC NULLS LAST, id DESC",
                 params
             )
-            from decimal import Decimal
+
             def _safe(v):
-                return float(v) if isinstance(v, Decimal) else v
+                if isinstance(v, Decimal):
+                    return float(v)
+                if isinstance(v, (_dt.date, _dt.datetime)):
+                    return v.isoformat()
+                return v
+
             rows = [{k: _safe(v) for k, v in dict(r).items()} for r in cur.fetchall()]
             con.close()
             self.send_json(rows)
         except Exception as exc:
+            print(f'[production-pi GET] ERROR: {exc}', flush=True)
             self.send_json({'error': str(exc)}, status=500)
 
     def _post_production_pi(self):
@@ -2400,6 +2409,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             con.close()
             self.send_json({'ok': True, 'id': new_id})
         except Exception as exc:
+            print(f'[production-pi POST] ERROR: {exc}', flush=True)
             self.send_json({'error': str(exc)}, status=500)
 
     def _put_production_pi(self, item_id):
@@ -2449,6 +2459,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             con.close()
             self.send_json({'ok': True})
         except Exception as exc:
+            print(f'[production-pi PUT] ERROR: {exc}', flush=True)
             self.send_json({'error': str(exc)}, status=500)
 
     def _delete_production_pi(self, item_id):
@@ -2460,6 +2471,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             con.close()
             self.send_json({'ok': True})
         except Exception as exc:
+            print(f'[production-pi DELETE] ERROR: {exc}', flush=True)
             self.send_json({'error': str(exc)}, status=500)
 
     # ------------------------------------------------------------------
