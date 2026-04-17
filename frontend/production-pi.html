@@ -57,6 +57,16 @@
     .page-title-tag { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--blue); background: rgba(26,101,240,0.08); border: 1px solid rgba(26,101,240,0.2); padding: 3px 10px; border-radius: 6px; white-space: nowrap; position: relative; top: -4px; }
     .page-subtitle { font-size: 0.9rem; color: var(--muted); font-weight: 400; }
 
+    /* ── Module Tab Bar ── */
+    .module-tab-wrap { max-width: 1320px; margin: 0 auto; padding: 0 5%; }
+    .module-tabs { display: flex; align-items: center; gap: 2px; background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 5px; box-shadow: var(--shadow-sm); overflow-x: auto; scrollbar-width: none; }
+    .module-tabs::-webkit-scrollbar { display: none; }
+    .module-tab { display: inline-flex; align-items: center; gap: 7px; padding: 8px 18px; border-radius: 8px; font-size: 0.8rem; font-weight: 500; color: var(--muted); white-space: nowrap; text-decoration: none; flex-shrink: 0; border: 1px solid transparent; transition: all 0.18s; }
+    .module-tab:hover { background: var(--bg3); color: var(--text); border-color: var(--border); }
+    .module-tab.tab-active { background: rgba(26,101,240,0.07); color: var(--blue); font-weight: 600; border-color: rgba(26,101,240,0.2); }
+    .tab-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--blue); flex-shrink: 0; display: none; }
+    .module-tab.tab-active .tab-dot { display: block; }
+
     /* ── Page Content ── */
     .page-content { max-width: 1320px; margin: 0 auto; padding: 28px 5% 80px; display: flex; flex-direction: column; gap: 20px; }
 
@@ -288,6 +298,15 @@
         </div>
         <div class="page-subtitle">Production — Proforma Invoice Details</div>
       </div>
+    </div>
+
+    <div class="module-tab-wrap">
+      <nav class="module-tabs" role="tablist" aria-label="Production">
+        <a class="module-tab tab-active" href="production-pi.html" aria-current="page">
+          <span class="tab-dot"></span>PI Details
+        </a>
+        <a class="module-tab" href="production-sheet.html">Production Sheet</a>
+      </nav>
     </div>
 
     <div class="page-content">

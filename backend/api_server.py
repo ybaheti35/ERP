@@ -101,6 +101,7 @@ API_ROUTES = {
     '/api/step2/pallets/move',
     '/api/step2/zone/item/delete',
     '/api/production-pi',
+    '/api/production-sheet',
 }
 
 
@@ -207,6 +208,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_pallets_all()
         elif path == '/api/production-pi':
             self._get_production_pi()
+        elif path == '/api/production-sheet':
+            self._get_production_sheet()
         else:
             super().do_GET()
 
@@ -256,6 +259,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_zone_item_delete()
         elif path == '/api/production-pi':
             self._post_production_pi()
+        elif path == '/api/production-sheet':
+            self._post_production_sheet()
         else:
             self._send_error(404)
 
@@ -319,6 +324,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 self._put_production_pi(item_id)
             except (ValueError, IndexError):
                 self._send_error(400)
+        elif path.startswith('/api/production-sheet/'):
+            try:
+                item_id = int(path.split('/')[-1])
+                self._put_production_sheet(item_id)
+            except (ValueError, IndexError):
+                self._send_error(400)
         else:
             self._send_error(404)
 
@@ -380,6 +391,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             try:
                 item_id = int(path.split('/')[-1])
                 self._delete_production_pi(item_id)
+            except (ValueError, IndexError):
+                self._send_error(400)
+        elif path.startswith('/api/production-sheet/'):
+            try:
+                item_id = int(path.split('/')[-1])
+                self._delete_production_sheet(item_id)
             except (ValueError, IndexError):
                 self._send_error(400)
         else:
@@ -2405,6 +2422,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                  data.get('remark'))
             )
             new_id = cur.fetchone()['id']
+            if (data.get('order_confirm') or '').strip() == 'Confirm':
+                self._sync_to_production_sheet(cur, data)
             con.commit()
             con.close()
             self.send_json({'ok': True, 'id': new_id})
@@ -2455,6 +2474,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                  data.get('order_confirm'), data.get('sign_pi_order_by'),
                  data.get('remark'), item_id)
             )
+            if (data.get('order_confirm') or '').strip() == 'Confirm':
+                self._sync_to_production_sheet(cur, data)
             con.commit()
             con.close()
             self.send_json({'ok': True})
@@ -2472,6 +2493,198 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'ok': True})
         except Exception as exc:
             print(f'[production-pi DELETE] ERROR: {exc}', flush=True)
+            self.send_json({'error': str(exc)}, status=500)
+
+    # ------------------------------------------------------------------
+    # Order → Production Sheet sync
+    # ------------------------------------------------------------------
+    def _sync_to_production_sheet(self, cur, pi_row):
+        """Upsert a confirmed PI order into production_sheet.
+        Uses pi_product_key (pi_no||'__'||product_name) for duplicate prevention.
+        If the row already exists, update order fields; never duplicate."""
+        pi_no = (pi_row.get('pi_no') or '').strip()
+        product_name = (pi_row.get('product_name') or '').strip()
+        if not pi_no or not product_name:
+            return
+        pi_product_key = f"{pi_no}__{product_name}"
+        order_qty = float(pi_row.get('qty') or 0)
+
+        cur.execute(
+            "SELECT id, production_qty FROM production_sheet WHERE pi_product_key = %s",
+            (pi_product_key,)
+        )
+        existing = cur.fetchone()
+
+        if existing:
+            prod_qty = float(existing['production_qty'] or 0)
+            remaining = order_qty - prod_qty
+            cur.execute(
+                """UPDATE production_sheet SET
+                   pi_date=%s, pi_no=%s, product_name=%s,
+                   order_qty=%s, unit=%s, remaining_qty=%s
+                   WHERE id=%s""",
+                (pi_row.get('pi_date') or None, pi_no, product_name,
+                 order_qty, pi_row.get('unit'), remaining, existing['id'])
+            )
+        else:
+            cur.execute(
+                """INSERT INTO production_sheet
+                   (pi_date, pi_no, product_name, order_qty, unit,
+                    production_qty, remaining_qty, pi_product_key)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
+                (pi_row.get('pi_date') or None, pi_no, product_name,
+                 order_qty, pi_row.get('unit'),
+                 0, order_qty, pi_product_key)
+            )
+
+    # ------------------------------------------------------------------
+    # Production Sheet CRUD
+    # ------------------------------------------------------------------
+    def _get_production_sheet(self):
+        try:
+            from urllib.parse import parse_qs, urlparse
+            from decimal import Decimal
+            import datetime as _dt
+
+            qs = parse_qs(urlparse(self.path).query)
+            search = (qs.get('search', [''])[0] or '').strip()
+
+            con = get_supabase_conn()
+            cur = con.cursor()
+
+            clauses = []
+            params = []
+            if search:
+                clauses.append("""(
+                    pi_no ILIKE %s OR product_name ILIKE %s
+                    OR dispatch_notes ILIKE %s OR export_remark ILIKE %s
+                    OR plant ILIKE %s
+                )""")
+                like = f'%{search}%'
+                params.extend([like, like, like, like, like])
+
+            where = (' WHERE ' + ' AND '.join(clauses)) if clauses else ''
+            cur.execute(
+                f"SELECT * FROM production_sheet{where} ORDER BY created_at DESC NULLS LAST, id DESC",
+                params
+            )
+
+            def _safe(v):
+                if isinstance(v, Decimal):
+                    return float(v)
+                if isinstance(v, (_dt.date, _dt.datetime)):
+                    return v.isoformat()
+                return v
+
+            rows = [{k: _safe(v) for k, v in dict(r).items()} for r in cur.fetchall()]
+            con.close()
+            self.send_json(rows)
+        except Exception as exc:
+            print(f'[production-sheet GET] ERROR: {exc}', flush=True)
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_production_sheet(self):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body = self.rfile.read(length)
+            data = json.loads(body)
+
+            pi_no = (data.get('pi_no') or '').strip()
+            product_name = (data.get('product_name') or '').strip()
+            if not pi_no:
+                self.send_json({'error': 'pi_no is required'}, status=400)
+                return
+            if not product_name:
+                self.send_json({'error': 'product_name is required'}, status=400)
+                return
+
+            order_qty = float(data.get('order_qty') or 0)
+            production_qty = float(data.get('production_qty') or 0)
+            remaining_qty = order_qty - production_qty
+
+            pi_product_key = data.get('pi_product_key') or f"{pi_no}__{product_name}"
+
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute(
+                """INSERT INTO production_sheet
+                   (pi_date, pi_no, product_name, order_qty, unit,
+                    production_qty, remaining_qty, dispatch_notes, export_remark,
+                    production_end_date, pi_remove_flag, misc_date,
+                    pi_product_key, plant)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                   RETURNING id""",
+                (data.get('pi_date') or None, pi_no, product_name,
+                 order_qty, data.get('unit'),
+                 production_qty, remaining_qty,
+                 data.get('dispatch_notes'), data.get('export_remark'),
+                 data.get('production_end_date') or None,
+                 data.get('pi_remove_flag'), data.get('misc_date') or None,
+                 pi_product_key, data.get('plant'))
+            )
+            new_id = cur.fetchone()['id']
+            con.commit()
+            con.close()
+            self.send_json({'ok': True, 'id': new_id})
+        except Exception as exc:
+            print(f'[production-sheet POST] ERROR: {exc}', flush=True)
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _put_production_sheet(self, item_id):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body = self.rfile.read(length)
+            data = json.loads(body)
+
+            pi_no = (data.get('pi_no') or '').strip()
+            product_name = (data.get('product_name') or '').strip()
+            if not pi_no:
+                self.send_json({'error': 'pi_no is required'}, status=400)
+                return
+            if not product_name:
+                self.send_json({'error': 'product_name is required'}, status=400)
+                return
+
+            order_qty = float(data.get('order_qty') or 0)
+            production_qty = float(data.get('production_qty') or 0)
+            remaining_qty = order_qty - production_qty
+
+            pi_product_key = data.get('pi_product_key') or f"{pi_no}__{product_name}"
+
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute(
+                """UPDATE production_sheet SET
+                   pi_date=%s, pi_no=%s, product_name=%s,
+                   order_qty=%s, unit=%s, production_qty=%s, remaining_qty=%s,
+                   dispatch_notes=%s, export_remark=%s,
+                   production_end_date=%s, pi_remove_flag=%s, misc_date=%s,
+                   pi_product_key=%s, plant=%s
+                   WHERE id=%s""",
+                (data.get('pi_date') or None, pi_no, product_name,
+                 order_qty, data.get('unit'), production_qty, remaining_qty,
+                 data.get('dispatch_notes'), data.get('export_remark'),
+                 data.get('production_end_date') or None,
+                 data.get('pi_remove_flag'), data.get('misc_date') or None,
+                 pi_product_key, data.get('plant'), item_id)
+            )
+            con.commit()
+            con.close()
+            self.send_json({'ok': True})
+        except Exception as exc:
+            print(f'[production-sheet PUT] ERROR: {exc}', flush=True)
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _delete_production_sheet(self, item_id):
+        try:
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute("DELETE FROM production_sheet WHERE id=%s", (item_id,))
+            con.commit()
+            con.close()
+            self.send_json({'ok': True})
+        except Exception as exc:
+            print(f'[production-sheet DELETE] ERROR: {exc}', flush=True)
             self.send_json({'error': str(exc)}, status=500)
 
     # ------------------------------------------------------------------

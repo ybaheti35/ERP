@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script>if(!localStorage.getItem('ims_logged_in'))window.location.replace('login.html');</script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Production Sheet — Production | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #f0f4fb; --bg2: #ffffff; --bg3: #f8fafd;
+      --border: rgba(14,23,38,0.08); --border-md: rgba(14,23,38,0.13);
+      --blue: #1a65f0; --blue-dim: #1450cc; --blue-lt: rgba(26,101,240,0.07);
+      --cyan: #0891b2; --steel: #475569; --red: #b91c1c;
+      --text: #0e1726; --text-2: #334155; --white: #ffffff; --muted: #64748b;
+      --card-bg: #ffffff;
+      --shadow-sm: 0 1px 3px rgba(14,23,38,0.06), 0 2px 8px rgba(14,23,38,0.04);
+      --shadow-md: 0 4px 12px rgba(14,23,38,0.08), 0 8px 24px rgba(14,23,38,0.05);
+      --shadow-lg: 0 16px 48px rgba(14,23,38,0.14), 0 4px 16px rgba(14,23,38,0.08);
+      --font: 'Inter', sans-serif; --font2: 'Space Grotesk', sans-serif;
+    }
+    html { scroll-behavior: smooth; }
+    body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.6; overflow-x: hidden; }
+    a { text-decoration: none; color: inherit; }
+    ::selection { background: rgba(26,101,240,0.15); }
+    ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: var(--bg); } ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+
+    nav { position: fixed; top: 0; left: 0; right: 0; z-index: 100; display: flex; align-items: center; justify-content: space-between; padding: 0 5%; height: 68px; background: rgba(255,255,255,0.9); backdrop-filter: blur(20px); border-bottom: 1px solid var(--border); box-shadow: 0 1px 8px rgba(14,23,38,0.05); }
+    .nav-logo { font-family: var(--font2); font-size: 1.1rem; font-weight: 700; letter-spacing: 0.02em; display: flex; align-items: center; gap: 10px; color: var(--text); }
+    .nav-logo-mark { width: 32px; height: 32px; background: linear-gradient(135deg, var(--blue), var(--cyan)); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 900; color: #fff; }
+    .nav-right { display: flex; align-items: center; gap: 16px; }
+    .nav-module-badge { display: flex; align-items: center; gap: 7px; padding: 5px 14px; border-radius: 100px; background: rgba(26,101,240,0.07); border: 1px solid rgba(26,101,240,0.2); font-size: 0.75rem; font-weight: 600; color: var(--blue); letter-spacing: 0.06em; text-transform: uppercase; }
+    .module-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 5px rgba(26,101,240,0.5); animation: blink 2s ease-in-out infinite; }
+    @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0.25;} }
+    .btn-ghost { padding: 8px 18px; border-radius: 8px; border: 1px solid var(--border-md); background: transparent; font-size: 0.82rem; font-weight: 500; color: var(--steel); cursor: pointer; transition: all 0.2s; display: inline-flex; align-items: center; gap: 6px; }
+    .btn-ghost:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
+
+    .page-shell { padding-top: 68px; min-height: 100vh; background: radial-gradient(ellipse 70% 35% at 50% 0%, rgba(26,101,240,0.06) 0%, transparent 55%); }
+
+    .breadcrumb-bar { max-width: 1320px; margin: 0 auto; padding: 20px 5% 0; display: flex; align-items: center; gap: 8px; font-size: 0.78rem; color: var(--muted); }
+    .breadcrumb-bar a { color: var(--muted); transition: color 0.2s; }
+    .breadcrumb-bar a:hover { color: var(--blue); }
+    .breadcrumb-sep { color: rgba(14,23,38,0.2); }
+    .breadcrumb-bar .current { color: var(--steel); font-weight: 500; }
+
+    .page-header { max-width: 1320px; margin: 0 auto; padding: 28px 5% 20px; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+    .page-header-left { display: flex; flex-direction: column; gap: 4px; }
+    .page-title-row { display: flex; align-items: baseline; gap: 16px; }
+    .page-title { font-family: var(--font2); font-size: clamp(2.6rem, 6vw, 4.2rem); font-weight: 700; letter-spacing: -0.03em; line-height: 1; background: linear-gradient(135deg, #0e1726 0%, #1a65f0 55%, #0891b2 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    .page-title-tag { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--blue); background: rgba(26,101,240,0.08); border: 1px solid rgba(26,101,240,0.2); padding: 3px 10px; border-radius: 6px; white-space: nowrap; position: relative; top: -4px; }
+    .page-subtitle { font-size: 0.9rem; color: var(--muted); font-weight: 400; }
+
+    .module-tab-wrap { max-width: 1320px; margin: 0 auto; padding: 0 5%; }
+    .module-tabs { display: flex; align-items: center; gap: 2px; background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 5px; box-shadow: var(--shadow-sm); overflow-x: auto; scrollbar-width: none; }
+    .module-tabs::-webkit-scrollbar { display: none; }
+    .module-tab { display: inline-flex; align-items: center; gap: 7px; padding: 8px 18px; border-radius: 8px; font-size: 0.8rem; font-weight: 500; color: var(--muted); white-space: nowrap; text-decoration: none; flex-shrink: 0; border: 1px solid transparent; transition: all 0.18s; }
+    .module-tab:hover { background: var(--bg3); color: var(--text); border-color: var(--border); }
+    .module-tab.tab-active { background: rgba(26,101,240,0.07); color: var(--blue); font-weight: 600; border-color: rgba(26,101,240,0.2); }
+    .tab-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--blue); flex-shrink: 0; display: none; }
+    .module-tab.tab-active .tab-dot { display: block; }
+
+    .page-content { max-width: 1320px; margin: 0 auto; padding: 28px 5% 80px; display: flex; flex-direction: column; gap: 20px; }
+
+    .stat-strip { display: flex; gap: 14px; flex-wrap: wrap; }
+    .stat-chip { background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 14px 20px; display: flex; flex-direction: column; gap: 2px; min-width: 140px; box-shadow: var(--shadow-sm); flex: 1; }
+    .stat-chip-label { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+    .stat-chip-value { font-family: var(--font2); font-size: 1.55rem; font-weight: 700; color: var(--text); line-height: 1.1; }
+    .stat-chip-value.warn { color: #d97706; }
+
+    .filter-bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .search-wrap { position: relative; flex: 1; min-width: 200px; }
+    .search-wrap svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+    .inp-search { width: 100%; padding: 9px 12px 9px 36px; border-radius: 9px; border: 1px solid var(--border-md); background: var(--white); font-size: 0.84rem; color: var(--text); outline: none; font-family: var(--font); transition: border-color 0.18s, box-shadow 0.18s; }
+    .inp-search:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(26,101,240,0.1); }
+    .inp-search::placeholder { color: var(--muted); }
+    .filter-sel { padding: 9px 12px; border-radius: 9px; border: 1px solid var(--border-md); background: var(--white); font-size: 0.84rem; color: var(--text); font-family: var(--font); outline: none; cursor: pointer; transition: border-color 0.18s; }
+    .filter-sel:focus { border-color: var(--blue); }
+    .filter-count { font-size: 0.8rem; color: var(--muted); white-space: nowrap; padding: 0 4px; }
+    .btn-add { display: inline-flex; align-items: center; gap: 7px; padding: 9px 18px; border-radius: 9px; background: var(--blue); color: #fff; font-size: 0.84rem; font-weight: 600; border: none; cursor: pointer; transition: background 0.18s, box-shadow 0.18s; white-space: nowrap; flex-shrink: 0; }
+    .btn-add:hover { background: var(--blue-dim); box-shadow: 0 4px 12px rgba(26,101,240,0.3); }
+
+    .table-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; overflow: hidden; position: relative; box-shadow: var(--shadow-sm); }
+    .table-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; z-index: 1; background: linear-gradient(90deg, transparent 5%, var(--blue) 30%, var(--cyan) 65%, transparent 95%); }
+    .table-scroll { overflow-x: auto; max-height: 60vh; overflow-y: auto; }
+    .table-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+    .table-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    thead { position: sticky; top: 0; z-index: 2; }
+    thead th { background: var(--bg3); padding: 11px 14px; text-align: left; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
+    thead th:first-child { padding-left: 20px; width: 46px; }
+    thead th:last-child  { padding-right: 20px; width: 68px; }
+    tbody tr { border-bottom: 1px solid var(--border); transition: background 0.12s; }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: var(--bg3); }
+    tbody td { padding: 10px 14px; vertical-align: middle; color: var(--text-2); }
+    tbody td:first-child { padding-left: 20px; color: var(--muted); font-size: 0.77rem; font-variant-numeric: tabular-nums; }
+    tbody td:last-child  { padding-right: 20px; }
+
+    .cell-name  { font-weight: 500; color: var(--text); }
+    .cell-mono  { font-family: var(--font2); font-size: 0.78rem; color: var(--steel); }
+    .cell-num   { font-variant-numeric: tabular-nums; }
+    .empty-row td { padding: 56px 20px; text-align: center; color: var(--muted); font-size: 0.88rem; }
+
+    .action-btns { display: flex; gap: 4px; align-items: center; }
+    .btn-action { width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--border); background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 0.78rem; color: var(--muted); transition: all 0.15s; padding: 0; }
+    .btn-edit:hover   { border-color: rgba(26,101,240,0.35); background: rgba(26,101,240,0.07); color: var(--blue); }
+    .btn-delete:hover { border-color: rgba(185,28,28,0.3);   background: rgba(185,28,28,0.07);  color: var(--red); }
+
+    .state-overlay { display: flex; align-items: center; justify-content: center; padding: 80px 40px; gap: 10px; color: var(--muted); font-size: 0.9rem; }
+    .spinner { width: 20px; height: 20px; border: 2px solid var(--border-md); border-top-color: var(--blue); border-radius: 50%; animation: spin 0.7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .overlay { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(14,23,38,0.45); backdrop-filter: blur(4px); opacity: 0; pointer-events: none; transition: opacity 0.22s; }
+    .overlay.open { opacity: 1; pointer-events: auto; }
+    .modal { background: var(--white); border-radius: 20px; width: 100%; max-width: 720px; box-shadow: var(--shadow-lg); transform: translateY(16px); transition: transform 0.22s; overflow: visible; }
+    .overlay.open .modal { transform: translateY(0); }
+    .modal-head { padding: 22px 28px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+    .modal-title { font-family: var(--font2); font-size: 1.05rem; font-weight: 700; color: var(--text); }
+    .modal-close { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border); background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 1rem; transition: all 0.15s; }
+    .modal-close:hover { border-color: var(--border-md); background: var(--bg3); color: var(--text); }
+    .modal-body { padding: 22px 28px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; max-height: 70vh; overflow-y: auto; }
+    .form-row { display: flex; flex-direction: column; gap: 5px; }
+    .form-row.full { grid-column: 1 / -1; }
+    .form-label { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+    .form-label .req { color: var(--blue); margin-left: 2px; }
+    .form-inp { width: 100%; padding: 10px 13px; border-radius: 9px; border: 1px solid var(--border-md); font-size: 0.86rem; font-family: var(--font); color: var(--text); background: var(--bg3); outline: none; transition: border-color 0.18s, background 0.18s, box-shadow 0.18s; }
+    .form-inp:focus { border-color: var(--blue); background: var(--white); box-shadow: 0 0 0 3px rgba(26,101,240,0.1); }
+    .form-inp.err { border-color: #dc2626; }
+    .form-inp[readonly] { background: var(--bg3); color: var(--steel); }
+    .err-msg { font-size: 0.76rem; color: #dc2626; display: none; }
+    .err-msg.show { display: block; }
+    .modal-foot { padding: 16px 28px 24px; display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
+    .btn-cancel { padding: 10px 20px; border-radius: 9px; border: 1px solid var(--border-md); background: transparent; font-size: 0.84rem; font-weight: 500; color: var(--steel); cursor: pointer; transition: all 0.18s; }
+    .btn-cancel:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
+    .btn-submit { padding: 10px 22px; border-radius: 9px; background: var(--blue); color: #fff; font-size: 0.84rem; font-weight: 600; border: none; cursor: pointer; transition: background 0.18s, box-shadow 0.18s; }
+    .btn-submit:hover { background: var(--blue-dim); box-shadow: 0 4px 12px rgba(26,101,240,0.3); }
+    .btn-submit:disabled { opacity: 0.6; cursor: not-allowed; box-shadow: none; }
+
+    .toast-wrap { position: fixed; bottom: 28px; right: 28px; z-index: 300; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+    .toast { display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-radius: 12px; background: var(--text); color: #fff; font-size: 0.84rem; font-weight: 500; box-shadow: var(--shadow-md); min-width: 220px; max-width: 340px; animation: toast-in 0.25s ease; }
+    .toast.success .toast-icon { color: #4ade80; }
+    .toast.error   .toast-icon { color: #f87171; }
+    .toast-icon { font-size: 1rem; flex-shrink: 0; }
+    @keyframes toast-in { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+
+    @keyframes fade-up { from { opacity:0; transform:translateY(18px); } to { opacity:1; transform:translateY(0); } }
+    .au   { animation: fade-up 0.5s ease both; }
+    .au-1 { animation-delay: 0.07s; }
+    .au-2 { animation-delay: 0.14s; }
+    .au-3 { animation-delay: 0.21s; }
+    .au-4 { animation-delay: 0.28s; }
+  </style>
+</head>
+<body>
+
+  <nav>
+    <a class="nav-logo" href="index.html">
+      <div class="nav-logo-mark">SP</div>
+      Satyam PlastFab
+    </a>
+    <div class="nav-right">
+      <div class="nav-module-badge"><span class="module-dot"></span>Production</div>
+      <a href="index.html" class="btn-ghost">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path d="M8 2L3 7l5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Back to Home
+      </a>
+    </div>
+  </nav>
+
+  <!-- Modal -->
+  <div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal">
+      <div class="modal-head">
+        <span class="modal-title" id="modalTitle">Add Production Entry</span>
+        <button class="modal-close" id="btnClose" aria-label="Close">&#x2715;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-row">
+          <label class="form-label" for="inp-pidate">PI Date</label>
+          <input id="inp-pidate" class="form-inp" type="date" />
+        </div>
+        <div class="form-row">
+          <label class="form-label" for="inp-pino">PI No <span class="req">*</span></label>
+          <input id="inp-pino" class="form-inp" type="text" placeholder="e.g. PI-001" autocomplete="off" />
+          <span class="err-msg" id="err-pino"></span>
+        </div>
+        <div class="form-row">
+          <label class="form-label" for="inp-product">Product Name <span class="req">*</span></label>
+          <input id="inp-product" class="form-inp" type="text" placeholder="Product name" autocomplete="off" />
+          <span class="err-msg" id="err-product"></span>
+        </div>
+        <div class="form-row">
+          <label class="form-label" for="inp-orderqty">Order Qty <span class="req">*</span></label>
+          <input id="inp-orderqty" class="form-inp" type="number" placeholder="0" min="0" step="any" />
+          <span class="err-msg" id="err-orderqty"></span>
+        </div>
+        <div class="form-row">
+          <label class="form-label" for="inp-unit">Unit</label>
+          <input id="inp-unit" class="form-inp" type="text" placeholder="e.g. KG, MT" autocomplete="off" />
+        </div>
+        <div class="form-row">
+          <label class="form-label" for="inp-prodqty">Production Qty</label>
+          <input id="inp-prodqty" class="form-inp" type="number" placeholder="0" min="0" step="any" />
+        </div>
+        <div class="form-row">
+          <label class="form-label" for="inp-remainqty">Remaining Qty</label>
+          <input id="inp-remainqty" class="form-inp" type="text" readonly tabindex="-1" placeholder="Auto-calculated" />
+        </div>
+        <div class="form-row">
+          <label class="form-label" for="inp-plant">Plant</label>
+          <input id="inp-plant" class="form-inp" type="text" placeholder="Plant" autocomplete="off" />
+        </div>
+        <div class="form-row full">
+          <label class="form-label" for="inp-dispatch">Dispatch Notes</label>
+          <input id="inp-dispatch" class="form-inp" type="text" placeholder="Dispatch notes" autocomplete="off" />
+        </div>
+        <div class="form-row full">
+          <label class="form-label" for="inp-exportremark">Export Remark</label>
+          <input id="inp-exportremark" class="form-inp" type="text" placeholder="Export remark" autocomplete="off" />
+        </div>
+        <div class="form-row">
+          <label class="form-label" for="inp-enddate">Production End Date</label>
+          <input id="inp-enddate" class="form-inp" type="date" />
+        </div>
+        <div class="form-row">
+          <label class="form-label" for="inp-removeflag">PI Remove Flag</label>
+          <input id="inp-removeflag" class="form-inp" type="text" placeholder="Flag" autocomplete="off" />
+        </div>
+        <div class="form-row">
+          <label class="form-label" for="inp-miscdate">Misc Date</label>
+          <input id="inp-miscdate" class="form-inp" type="date" />
+        </div>
+        <div class="form-row">
+          <label class="form-label" for="inp-pikey">PI Product Key</label>
+          <input id="inp-pikey" class="form-inp" type="text" readonly tabindex="-1" placeholder="Auto-generated" />
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn-cancel" id="btnCancel">Cancel</button>
+        <button class="btn-submit" id="btnSubmit">Add Entry</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-wrap" id="toastWrap"></div>
+
+  <div class="page-shell">
+
+    <div class="breadcrumb-bar au">
+      <a href="index.html">Home</a>
+      <span class="breadcrumb-sep">/</span>
+      <span>Modules</span>
+      <span class="breadcrumb-sep">/</span>
+      <span class="current">Production — Production Sheet</span>
+    </div>
+
+    <div class="page-header">
+      <div class="page-header-left au au-1">
+        <div class="page-title-row">
+          <h1 class="page-title">Production</h1>
+          <span class="page-title-tag">Sheet</span>
+        </div>
+        <div class="page-subtitle">Production — Production Sheet Tracking</div>
+      </div>
+    </div>
+
+    <div class="module-tab-wrap">
+      <nav class="module-tabs" role="tablist" aria-label="Production">
+        <a class="module-tab" href="production-pi.html">PI Details</a>
+        <a class="module-tab tab-active" href="production-sheet.html" aria-current="page">
+          <span class="tab-dot"></span>Production Sheet
+        </a>
+      </nav>
+    </div>
+
+    <div class="page-content">
+
+      <div class="stat-strip au au-2">
+        <div class="stat-chip">
+          <div class="stat-chip-label">Total Entries</div>
+          <div class="stat-chip-value" id="statTotal">—</div>
+        </div>
+        <div class="stat-chip">
+          <div class="stat-chip-label">Total Order Qty</div>
+          <div class="stat-chip-value" id="statOrderQty">—</div>
+        </div>
+        <div class="stat-chip">
+          <div class="stat-chip-label">Total Remaining Qty</div>
+          <div class="stat-chip-value warn" id="statRemainQty">—</div>
+        </div>
+      </div>
+
+      <div class="filter-bar au au-3">
+        <div class="search-wrap">
+          <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
+            <path d="M6.5 11a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9ZM13 13l-2.5-2.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+          <input id="inpSearch" class="inp-search" type="text" placeholder="Search PI no, product, plant, dispatch…" autocomplete="off" />
+        </div>
+        <span class="filter-count" id="filterCount"></span>
+        <button class="btn-add" id="btnAdd">
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
+            <path d="M6.5 1v11M1 6.5h11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+          Add Entry
+        </button>
+      </div>
+
+      <div class="table-card au au-4">
+        <div class="table-scroll">
+          <div class="state-overlay" id="loadingState">
+            <div class="spinner"></div> Loading production sheet…
+          </div>
+          <table id="psTable" style="display:none;">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>PI Date</th>
+                <th>PI No</th>
+                <th>Product Name</th>
+                <th>Order Qty</th>
+                <th>Unit</th>
+                <th>Production Qty</th>
+                <th>Remaining Qty</th>
+                <th>Plant</th>
+                <th>Dispatch Notes</th>
+                <th>Export Remark</th>
+                <th>Prod. End Date</th>
+                <th>PI Remove Flag</th>
+                <th>PI Product Key</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="psBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = 'https://erp-satyam-1.onrender.com/api/production-sheet';
+    let PS_DATA = [];
+    let editId  = null;
+
+    function esc(s) {
+      return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    async function loadData() {
+      try {
+        const res = await fetch(API_BASE);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        PS_DATA = await res.json();
+        if (PS_DATA.error) throw new Error(PS_DATA.error);
+        init();
+      } catch (err) {
+        document.getElementById('loadingState').innerHTML =
+          '<span style="color:#dc2626;">Could not load data: ' + esc(err.message) + '</span>';
+      }
+    }
+
+    function updateStats() {
+      const total     = PS_DATA.length;
+      const orderQty  = PS_DATA.reduce((s, r) => s + (r.order_qty || 0), 0);
+      const remainQty = PS_DATA.reduce((s, r) => s + (r.remaining_qty || 0), 0);
+
+      document.getElementById('statTotal').textContent    = total.toLocaleString();
+      document.getElementById('statOrderQty').textContent = orderQty.toLocaleString();
+      document.getElementById('statRemainQty').textContent= remainQty.toLocaleString();
+    }
+
+    function render() {
+      const q = document.getElementById('inpSearch').value.trim().toLowerCase();
+
+      const filtered = PS_DATA.slice().sort((a, b) => {
+        const ca = a.created_at || '', cb = b.created_at || '';
+        if (ca !== cb) return ca < cb ? 1 : -1;
+        return (b.id || 0) - (a.id || 0);
+      }).filter(r => {
+        if (!q) return true;
+        const hay = [r.pi_no, r.product_name, r.plant, r.dispatch_notes, r.export_remark, r.pi_product_key].join(' ').toLowerCase();
+        return hay.includes(q);
+      });
+
+      document.getElementById('filterCount').textContent =
+        filtered.length === PS_DATA.length
+          ? PS_DATA.length + ' entries'
+          : filtered.length + ' of ' + PS_DATA.length;
+
+      const tbody = document.getElementById('psBody');
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr class="empty-row"><td colspan="15">No entries match the current filters.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((r, i) => {
+        return '<tr data-id="' + r.id + '">' +
+          '<td>' + (i + 1) + '</td>' +
+          '<td>' + esc(r.pi_date || '—') + '</td>' +
+          '<td class="cell-mono">' + esc(r.pi_no || '—') + '</td>' +
+          '<td class="cell-name">' + esc(r.product_name || '—') + '</td>' +
+          '<td class="cell-num">' + (r.order_qty != null ? Number(r.order_qty).toLocaleString() : '—') + '</td>' +
+          '<td>' + esc(r.unit || '—') + '</td>' +
+          '<td class="cell-num">' + (r.production_qty != null ? Number(r.production_qty).toLocaleString() : '—') + '</td>' +
+          '<td class="cell-num">' + (r.remaining_qty != null ? Number(r.remaining_qty).toLocaleString() : '—') + '</td>' +
+          '<td>' + esc(r.plant || '—') + '</td>' +
+          '<td>' + esc(r.dispatch_notes || '—') + '</td>' +
+          '<td>' + esc(r.export_remark || '—') + '</td>' +
+          '<td>' + esc(r.production_end_date || '—') + '</td>' +
+          '<td>' + esc(r.pi_remove_flag || '—') + '</td>' +
+          '<td class="cell-mono">' + esc(r.pi_product_key || '—') + '</td>' +
+          '<td><div class="action-btns">' +
+            '<button class="btn-action btn-edit" data-id="' + r.id + '" title="Edit">&#x270F;&#xFE0F;</button>' +
+            '<button class="btn-action btn-delete" data-id="' + r.id + '" title="Delete">&#x1F5D1;&#xFE0F;</button>' +
+          '</div></td>' +
+        '</tr>';
+      }).join('');
+    }
+
+    // ── Auto-calculate remaining qty ──────────────────────────────────────────
+    function calcRemaining() {
+      const oq = parseFloat(document.getElementById('inp-orderqty').value) || 0;
+      const pq = parseFloat(document.getElementById('inp-prodqty').value) || 0;
+      document.getElementById('inp-remainqty').value = (oq - pq).toFixed(2);
+    }
+    function calcPiKey() {
+      const pi = document.getElementById('inp-pino').value.trim();
+      const pr = document.getElementById('inp-product').value.trim();
+      document.getElementById('inp-pikey').value = (pi && pr) ? pi + '__' + pr : '';
+    }
+    document.getElementById('inp-orderqty').addEventListener('input', calcRemaining);
+    document.getElementById('inp-prodqty').addEventListener('input', calcRemaining);
+    document.getElementById('inp-pino').addEventListener('input', calcPiKey);
+    document.getElementById('inp-product').addEventListener('input', calcPiKey);
+
+    // ── Modal ─────────────────────────────────────────────────────────────────
+    const overlay = document.getElementById('overlay');
+
+    function openModal(item) {
+      editId = item ? item.id : null;
+      const isEdit = editId !== null;
+      document.getElementById('modalTitle').textContent = isEdit ? 'Edit Production Entry' : 'Add Production Entry';
+      document.getElementById('btnSubmit').textContent  = isEdit ? 'Save Changes' : 'Add Entry';
+      clearErrors();
+
+      if (isEdit) {
+        document.getElementById('inp-pidate').value      = item.pi_date || '';
+        document.getElementById('inp-pino').value        = item.pi_no || '';
+        document.getElementById('inp-product').value     = item.product_name || '';
+        document.getElementById('inp-orderqty').value    = item.order_qty != null ? item.order_qty : '';
+        document.getElementById('inp-unit').value        = item.unit || '';
+        document.getElementById('inp-prodqty').value     = item.production_qty != null ? item.production_qty : '';
+        document.getElementById('inp-remainqty').value   = item.remaining_qty != null ? item.remaining_qty : '';
+        document.getElementById('inp-plant').value       = item.plant || '';
+        document.getElementById('inp-dispatch').value    = item.dispatch_notes || '';
+        document.getElementById('inp-exportremark').value= item.export_remark || '';
+        document.getElementById('inp-enddate').value     = item.production_end_date || '';
+        document.getElementById('inp-removeflag').value  = item.pi_remove_flag || '';
+        document.getElementById('inp-miscdate').value    = item.misc_date || '';
+        document.getElementById('inp-pikey').value       = item.pi_product_key || '';
+      } else {
+        document.querySelectorAll('.modal-body .form-inp').forEach(el => el.value = '');
+      }
+      overlay.classList.add('open');
+    }
+
+    function closeModal() {
+      overlay.classList.remove('open');
+      editId = null;
+    }
+
+    function clearErrors() {
+      document.querySelectorAll('.form-inp.err').forEach(el => el.classList.remove('err'));
+      document.querySelectorAll('.err-msg.show').forEach(el => { el.textContent = ''; el.classList.remove('show'); });
+    }
+
+    function setErr(id, msg) {
+      document.getElementById('inp-' + id).classList.add('err');
+      const el = document.getElementById('err-' + id);
+      el.textContent = msg;
+      el.classList.add('show');
+    }
+
+    function validate() {
+      clearErrors();
+      let ok = true;
+      if (!document.getElementById('inp-pino').value.trim()) {
+        setErr('pino', 'PI No is required'); ok = false;
+      }
+      if (!document.getElementById('inp-product').value.trim()) {
+        setErr('product', 'Product name is required'); ok = false;
+      }
+      const oq = parseFloat(document.getElementById('inp-orderqty').value);
+      if (isNaN(oq) || oq < 0) {
+        setErr('orderqty', 'Order qty must be >= 0'); ok = false;
+      }
+      return ok;
+    }
+
+    // ── Submit ────────────────────────────────────────────────────────────────
+    document.getElementById('btnSubmit').addEventListener('click', async () => {
+      if (!validate()) return;
+      const btn = document.getElementById('btnSubmit');
+      btn.disabled = true;
+
+      const payload = {
+        pi_date:             document.getElementById('inp-pidate').value || null,
+        pi_no:               document.getElementById('inp-pino').value.trim(),
+        product_name:        document.getElementById('inp-product').value.trim(),
+        order_qty:           parseFloat(document.getElementById('inp-orderqty').value) || 0,
+        unit:                document.getElementById('inp-unit').value.trim() || null,
+        production_qty:      parseFloat(document.getElementById('inp-prodqty').value) || 0,
+        remaining_qty:       parseFloat(document.getElementById('inp-remainqty').value) || 0,
+        dispatch_notes:      document.getElementById('inp-dispatch').value.trim() || null,
+        export_remark:       document.getElementById('inp-exportremark').value.trim() || null,
+        production_end_date: document.getElementById('inp-enddate').value || null,
+        pi_remove_flag:      document.getElementById('inp-removeflag').value.trim() || null,
+        misc_date:           document.getElementById('inp-miscdate').value || null,
+        pi_product_key:      document.getElementById('inp-pikey').value.trim() || null,
+        plant:               document.getElementById('inp-plant').value.trim() || null,
+      };
+
+      try {
+        const url    = editId !== null ? API_BASE + '/' + editId : API_BASE;
+        const method = editId !== null ? 'PUT' : 'POST';
+        const res    = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        const json   = await res.json();
+        if (!json.ok) throw new Error(json.error || 'Request failed');
+
+        if (editId !== null) {
+          const idx = PS_DATA.findIndex(r => r.id === editId);
+          if (idx !== -1) Object.assign(PS_DATA[idx], payload);
+          toast('Entry updated', 'success');
+        } else {
+          payload.id = json.id;
+          PS_DATA.push(payload);
+          toast('Entry added', 'success');
+        }
+        closeModal();
+        updateStats();
+        render();
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // ── Delete ────────────────────────────────────────────────────────────────
+    async function deleteEntry(id) {
+      if (!confirm('Delete this production entry?')) return;
+      try {
+        const res  = await fetch(API_BASE + '/' + id, { method: 'DELETE' });
+        const json = await res.json();
+        if (!json.ok) throw new Error(json.error || 'Delete failed');
+        PS_DATA = PS_DATA.filter(r => r.id !== id);
+        toast('Entry deleted', 'success');
+        updateStats();
+        render();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    }
+
+    function toast(msg, type) {
+      const wrap = document.getElementById('toastWrap');
+      const el   = document.createElement('div');
+      el.className = 'toast ' + (type || '');
+      el.innerHTML = '<span class="toast-icon">' + (type === 'success' ? '&#x2714;' : '&#x26A0;') + '</span>' + esc(msg);
+      wrap.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3000);
+    }
+
+    document.getElementById('psBody').addEventListener('click', e => {
+      const btn = e.target.closest('[data-id]');
+      if (!btn) return;
+      const id = parseInt(btn.dataset.id, 10);
+      if (btn.classList.contains('btn-edit')) {
+        const item = PS_DATA.find(r => r.id === id);
+        if (item) openModal(item);
+      } else if (btn.classList.contains('btn-delete')) {
+        deleteEntry(id);
+      }
+    });
+
+    document.getElementById('btnAdd').addEventListener('click', () => openModal(null));
+    document.getElementById('btnClose').addEventListener('click', closeModal);
+    document.getElementById('btnCancel').addEventListener('click', closeModal);
+    overlay.addEventListener('click', e => { if (e.target === overlay) closeModal(); });
+    document.getElementById('inpSearch').addEventListener('input', render);
+
+    function init() {
+      document.getElementById('loadingState').style.display = 'none';
+      document.getElementById('psTable').style.display = '';
+      updateStats();
+      render();
+    }
+
+    loadData();
+  </script>
+  <script src="js/auth.js"></script>
+
+</body>
+</html>
