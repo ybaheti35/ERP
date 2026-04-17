@@ -100,6 +100,7 @@ API_ROUTES = {
     '/api/step2/pallets/delete',
     '/api/step2/pallets/move',
     '/api/step2/zone/item/delete',
+    '/api/production-pi',
 }
 
 
@@ -204,6 +205,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_pallets_saved()
         elif path == '/api/step2/pallets/all':
             self._get_pallets_all()
+        elif path == '/api/production-pi':
+            self._get_production_pi()
         else:
             super().do_GET()
 
@@ -251,6 +254,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_pallets_move()
         elif path == '/api/step2/zone/item/delete':
             self._post_zone_item_delete()
+        elif path == '/api/production-pi':
+            self._post_production_pi()
         else:
             self._send_error(404)
 
@@ -308,6 +313,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 self._put_invoice(inv_id)
             except (ValueError, IndexError):
                 self._send_error(400)
+        elif path.startswith('/api/production-pi/'):
+            try:
+                item_id = int(path.split('/')[-1])
+                self._put_production_pi(item_id)
+            except (ValueError, IndexError):
+                self._send_error(400)
         else:
             self._send_error(404)
 
@@ -363,6 +374,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             try:
                 inv_id = int(path.split('/')[-1])
                 self._delete_invoice(inv_id)
+            except (ValueError, IndexError):
+                self._send_error(400)
+        elif path.startswith('/api/production-pi/'):
+            try:
+                item_id = int(path.split('/')[-1])
+                self._delete_production_pi(item_id)
             except (ValueError, IndexError):
                 self._send_error(400)
         else:
@@ -2288,6 +2305,160 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 'unmatched_qty': round(unmatched, 3),
                 'is_matched': is_matched,
             })
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    # ------------------------------------------------------------------
+    # Production PI
+    # ------------------------------------------------------------------
+    def _get_production_pi(self):
+        try:
+            from urllib.parse import parse_qs, urlparse
+            qs = parse_qs(urlparse(self.path).query)
+            search = (qs.get('search', [''])[0] or '').strip()
+            from_date = qs.get('from_date', [None])[0]
+            to_date = qs.get('to_date', [None])[0]
+
+            con = get_supabase_conn()
+            cur = con.cursor()
+
+            clauses = []
+            params = []
+            if search:
+                clauses.append("""(
+                    pi_no ILIKE %s OR party_name ILIKE %s OR product_name ILIKE %s
+                    OR port ILIKE %s OR remark ILIKE %s
+                )""")
+                like = f'%{search}%'
+                params.extend([like, like, like, like, like])
+            if from_date:
+                clauses.append("pi_date >= %s")
+                params.append(from_date)
+            if to_date:
+                clauses.append("pi_date <= %s")
+                params.append(to_date)
+
+            where = (' WHERE ' + ' AND '.join(clauses)) if clauses else ''
+            cur.execute(
+                f"SELECT * FROM production_pi_details{where} ORDER BY pi_date DESC, id DESC",
+                params
+            )
+            from decimal import Decimal
+            def _safe(v):
+                return float(v) if isinstance(v, Decimal) else v
+            rows = [{k: _safe(v) for k, v in dict(r).items()} for r in cur.fetchall()]
+            con.close()
+            self.send_json(rows)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_production_pi(self):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body = self.rfile.read(length)
+            data = json.loads(body)
+
+            pi_no = (data.get('pi_no') or '').strip()
+            if not pi_no:
+                self.send_json({'error': 'pi_no is required'}, status=400)
+                return
+            qty = float(data.get('qty') or 0)
+            if qty <= 0:
+                self.send_json({'error': 'qty must be > 0'}, status=400)
+                return
+            unit_price = float(data.get('unit_price') or 0)
+            if unit_price < 0:
+                self.send_json({'error': 'unit_price must be >= 0'}, status=400)
+                return
+            pi_date = (data.get('pi_date') or '').strip()
+            if pi_date:
+                from datetime import date as _date
+                if pi_date > str(_date.today()):
+                    self.send_json({'error': 'pi_date cannot be in the future'}, status=400)
+                    return
+
+            total_price = qty * unit_price
+
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute(
+                """INSERT INTO production_pi_details
+                   (pi_date, pi_no, party_name, product_name, qty, unit,
+                    unit_price, total_price, currency, port, order_confirm,
+                    sign_pi_order_by, remark)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                   RETURNING id""",
+                (pi_date or None, pi_no,
+                 data.get('party_name'), data.get('product_name'),
+                 qty, data.get('unit'), unit_price, total_price,
+                 data.get('currency'), data.get('port'),
+                 data.get('order_confirm'), data.get('sign_pi_order_by'),
+                 data.get('remark'))
+            )
+            new_id = cur.fetchone()['id']
+            con.commit()
+            con.close()
+            self.send_json({'ok': True, 'id': new_id})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _put_production_pi(self, item_id):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body = self.rfile.read(length)
+            data = json.loads(body)
+
+            pi_no = (data.get('pi_no') or '').strip()
+            if not pi_no:
+                self.send_json({'error': 'pi_no is required'}, status=400)
+                return
+            qty = float(data.get('qty') or 0)
+            if qty <= 0:
+                self.send_json({'error': 'qty must be > 0'}, status=400)
+                return
+            unit_price = float(data.get('unit_price') or 0)
+            if unit_price < 0:
+                self.send_json({'error': 'unit_price must be >= 0'}, status=400)
+                return
+            pi_date = (data.get('pi_date') or '').strip()
+            if pi_date:
+                from datetime import date as _date
+                if pi_date > str(_date.today()):
+                    self.send_json({'error': 'pi_date cannot be in the future'}, status=400)
+                    return
+
+            total_price = qty * unit_price
+
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute(
+                """UPDATE production_pi_details SET
+                   pi_date=%s, pi_no=%s, party_name=%s, product_name=%s,
+                   qty=%s, unit=%s, unit_price=%s, total_price=%s,
+                   currency=%s, port=%s, order_confirm=%s,
+                   sign_pi_order_by=%s, remark=%s
+                   WHERE id=%s""",
+                (pi_date or None, pi_no,
+                 data.get('party_name'), data.get('product_name'),
+                 qty, data.get('unit'), unit_price, total_price,
+                 data.get('currency'), data.get('port'),
+                 data.get('order_confirm'), data.get('sign_pi_order_by'),
+                 data.get('remark'), item_id)
+            )
+            con.commit()
+            con.close()
+            self.send_json({'ok': True})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _delete_production_pi(self, item_id):
+        try:
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute("DELETE FROM production_pi_details WHERE id=%s", (item_id,))
+            con.commit()
+            con.close()
+            self.send_json({'ok': True})
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 
