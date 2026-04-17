@@ -332,6 +332,8 @@
           <option value="1">Matched</option>
           <option value="0">Unmatched</option>
         </select>
+        <input id="filterDateFrom" class="filter-sel" type="date" title="Start date" />
+        <input id="filterDateTo"   class="filter-sel" type="date" title="End date" />
         <span class="filter-count" id="filterCount"></span>
         <button class="btn-add" id="btnAdd">
           <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
@@ -472,12 +474,19 @@
     function render() {
       const q        = document.getElementById('inpSearch').value.trim().toLowerCase();
       const validity = document.getElementById('selValidity').value;
+      const dateFrom = document.getElementById('filterDateFrom').value;
+      const dateTo   = document.getElementById('filterDateTo').value;
 
       const filtered = sortIn(IN_DATA).filter(r => {
         if (validity !== '' && String(r.is_valid_master) !== validity) return false;
         if (q) {
           const hay = [r.product_name, r.product, r.party_name, r.invoice_number].join(' ').toLowerCase();
           if (!hay.includes(q)) return false;
+        }
+        if (dateFrom || dateTo) {
+          const rd = parseDate(r.received_date);
+          if (dateFrom && rd < new Date(dateFrom))                          return false;
+          if (dateTo   && rd > new Date(dateTo + 'T23:59:59'))              return false;
         }
         return true;
       });
@@ -867,6 +876,8 @@
     // ── Filters ───────────────────────────────────────────────────────────────
     document.getElementById('inpSearch').addEventListener('input', render);
     document.getElementById('selValidity').addEventListener('change', render);
+    document.getElementById('filterDateFrom').addEventListener('change', render);
+    document.getElementById('filterDateTo').addEventListener('change', render);
 
     // ── Init ──────────────────────────────────────────────────────────────────
     function init() {
