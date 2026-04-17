@@ -143,6 +143,13 @@
     .btn-submit:hover { background: var(--blue-dim); box-shadow: 0 4px 12px rgba(26,101,240,0.3); }
     .btn-submit:disabled { opacity: 0.6; cursor: not-allowed; box-shadow: none; }
 
+    /* ── Searchable dropdown ── */
+    .searchdrop-wrap { position: relative; }
+    .searchdrop-list { position: absolute; top: calc(100% + 4px); left: 0; right: 0; background: var(--white); border: 1px solid var(--border-md); border-radius: 10px; max-height: 220px; overflow-y: auto; z-index: 300; box-shadow: var(--shadow-md); padding: 4px; }
+    .searchdrop-item { padding: 8px 12px; font-size: 0.84rem; color: var(--text); cursor: pointer; border-radius: 7px; }
+    .searchdrop-item:hover, .searchdrop-item.sd-hi { background: var(--blue-lt); color: var(--blue); }
+    .searchdrop-empty { padding: 10px 14px; font-size: 0.82rem; color: var(--muted); font-style: italic; text-align: center; }
+
     /* ── Toast ── */
     .toast-wrap { position: fixed; bottom: 28px; right: 28px; z-index: 300; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
     .toast { display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-radius: 12px; background: var(--text); color: #fff; font-size: 0.84rem; font-weight: 500; box-shadow: var(--shadow-md); min-width: 220px; max-width: 340px; animation: toast-in 0.25s ease; }
@@ -198,11 +205,17 @@
         </div>
         <div class="form-row">
           <label class="form-label" for="inp-party">Party Name</label>
-          <input id="inp-party" class="form-inp" type="text" placeholder="Party name" autocomplete="off" />
+          <div class="searchdrop-wrap">
+            <input id="inp-party" class="form-inp" type="text" placeholder="Search or select party…" autocomplete="off" />
+            <div class="searchdrop-list" id="partyList" hidden></div>
+          </div>
         </div>
         <div class="form-row">
           <label class="form-label" for="inp-product">Product Name</label>
-          <input id="inp-product" class="form-inp" type="text" placeholder="Product name" autocomplete="off" />
+          <div class="searchdrop-wrap">
+            <input id="inp-product" class="form-inp" type="text" placeholder="Search or select product…" autocomplete="off" />
+            <div class="searchdrop-list" id="productList" hidden></div>
+          </div>
         </div>
         <div class="form-row">
           <label class="form-label" for="inp-qty">Qty <span class="req">*</span></label>
@@ -349,13 +362,119 @@
   </div><!-- /page-shell -->
 
   <script>
-    const API_BASE = 'https://erp-satyam-1.onrender.com/api/production-pi';
-    let PI_DATA  = [];
-    let editId   = null;
+    const API_BASE        = 'https://erp-satyam-1.onrender.com/api/production-pi';
+    const API_MASTER_OPTS = 'https://erp-satyam-1.onrender.com/api/ims/master/options';
+    const API_HD_OPTS     = 'https://erp-satyam-1.onrender.com/api/ims/dropdown/handover-details';
+    let PI_DATA    = [];
+    let editId     = null;
+    let OPTS_ALL   = [];
+    let HD_DATA    = [];
 
     function esc(s) {
       return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
     }
+    function escAttr(s) {
+      return String(s ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    async function loadFormOptions() {
+      try {
+        const res  = await fetch(API_MASTER_OPTS);
+        OPTS_ALL   = await res.json();
+        if (!Array.isArray(OPTS_ALL)) OPTS_ALL = [];
+      } catch (err) { console.error('Failed to load master options:', err); }
+    }
+
+    async function loadHandoverDetails() {
+      try {
+        const res  = await fetch(API_HD_OPTS);
+        const json = await res.json();
+        HD_DATA = Array.isArray(json) ? json.map(item => item.value).filter(Boolean) : [];
+      } catch (err) { console.error('Failed to load handover details:', err); }
+    }
+
+    // ── Searchable dropdown factory (same as IMS pages) ───────────────────────
+    function makeSD(input, list, getOpts, opts) {
+      const cfg = opts || {};
+      let hiIdx     = -1;
+      let committed = '';
+
+      function build(q) {
+        const query = (q || '').toLowerCase().trim();
+        const all   = getOpts().filter(v => v && (!query || v.toLowerCase().includes(query)));
+        if (!all.length) {
+          list.innerHTML = cfg.creatableEmpty && query
+            ? '<div class="searchdrop-empty">New: "' + esc(q) + '"</div>'
+            : '<div class="searchdrop-empty">No matching options</div>';
+        } else {
+          list.innerHTML = all.map(v =>
+            '<div class="searchdrop-item" data-val="' + escAttr(v) + '">' + esc(v) + '</div>'
+          ).join('');
+          list.querySelectorAll('.searchdrop-item').forEach(el =>
+            el.addEventListener('mousedown', e => { e.preventDefault(); select(el.dataset.val); })
+          );
+        }
+        hiIdx = -1;
+      }
+
+      function open(q)  { build(q); list.hidden = false; }
+      function close()  { list.hidden = true; hiIdx = -1; }
+
+      function highlight(idx) {
+        const items = list.querySelectorAll('.searchdrop-item');
+        items.forEach(el => el.classList.remove('sd-hi'));
+        if (idx >= 0 && idx < items.length) {
+          items[idx].classList.add('sd-hi');
+          items[idx].scrollIntoView({ block: 'nearest' });
+        }
+        hiIdx = idx;
+      }
+
+      function select(val) {
+        committed   = val;
+        input.value = val;
+        close();
+        input.dispatchEvent(new Event('change'));
+      }
+
+      function commit() {
+        if (cfg.creatable) { committed = input.value.trim(); close(); return; }
+        const q   = input.value.trim();
+        const all = getOpts().filter(Boolean);
+        if (all.includes(q)) { committed = q; close(); return; }
+        const matches = all.filter(v => v.toLowerCase().includes(q.toLowerCase()));
+        if (matches.length) { select(matches[0]); return; }
+        input.value = committed;
+        close();
+        if (committed !== q) input.dispatchEvent(new Event('change'));
+      }
+
+      input.addEventListener('focus',   () => open(input.value));
+      input.addEventListener('input',   () => { hiIdx = -1; open(input.value); });
+      input.addEventListener('blur',    () => setTimeout(commit, 150));
+      input.addEventListener('keydown', e => {
+        const items = list.querySelectorAll('.searchdrop-item');
+        if      (e.key === 'ArrowDown') { e.preventDefault(); highlight(Math.min(hiIdx + 1, items.length - 1)); }
+        else if (e.key === 'ArrowUp')   { e.preventDefault(); highlight(Math.max(hiIdx - 1, 0)); }
+        else if (e.key === 'Enter')     { e.preventDefault(); if (hiIdx >= 0 && items[hiIdx]) select(items[hiIdx].dataset.val); else if (items.length === 1) select(items[0].dataset.val); else close(); }
+        else if (e.key === 'Escape')    { input.value = committed; close(); }
+      });
+
+      function setValue(val) { committed = val; input.value = val; }
+      return { close, setValue };
+    }
+
+    // ── Init dropdowns ────────────────────────────────────────────────────────
+    const sdProduct = makeSD(
+      document.getElementById('inp-product'),
+      document.getElementById('productList'),
+      () => OPTS_ALL.map(o => o.sku_code)
+    );
+    const sdParty = makeSD(
+      document.getElementById('inp-party'),
+      document.getElementById('partyList'),
+      () => HD_DATA
+    );
 
     // ── Fetch ────────────────────────────────────────────────────────────────
     async function loadData() {
@@ -462,11 +581,14 @@
       document.getElementById('btnSubmit').textContent  = isEdit ? 'Save Changes'  : 'Add Entry';
       clearErrors();
 
+      sdProduct.close();
+      sdParty.close();
+
       if (isEdit) {
         document.getElementById('inp-pidate').value    = item.pi_date || '';
         document.getElementById('inp-pino').value      = item.pi_no || '';
-        document.getElementById('inp-party').value     = item.party_name || '';
-        document.getElementById('inp-product').value   = item.product_name || '';
+        sdParty.setValue(item.party_name || '');
+        sdProduct.setValue(item.product_name || '');
         document.getElementById('inp-qty').value       = item.qty != null ? item.qty : '';
         document.getElementById('inp-unit').value      = item.unit || '';
         document.getElementById('inp-unitprice').value = item.unit_price != null ? item.unit_price : '';
@@ -481,12 +603,16 @@
           if (el.tagName === 'SELECT') el.selectedIndex = 0;
           else el.value = '';
         });
+        sdProduct.setValue('');
+        sdParty.setValue('');
       }
       overlay.classList.add('open');
     }
 
     function closeModal() {
       overlay.classList.remove('open');
+      sdProduct.close();
+      sdParty.close();
       editId = null;
     }
 
@@ -632,6 +758,8 @@
     }
 
     loadData();
+    loadFormOptions();
+    loadHandoverDetails();
   </script>
   <script src="js/auth.js"></script>
 
