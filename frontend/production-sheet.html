@@ -90,19 +90,33 @@
     table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
     thead { position: sticky; top: 0; z-index: 2; }
     thead th { background: var(--bg3); padding: 11px 14px; text-align: left; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
-    thead th:first-child { padding-left: 20px; width: 46px; }
+    thead th:first-child { padding-left: 14px; width: 36px; }
     thead th:last-child  { padding-right: 20px; width: 68px; }
     tbody tr { border-bottom: 1px solid var(--border); transition: background 0.12s; }
     tbody tr:last-child { border-bottom: none; }
     tbody tr:hover { background: var(--bg3); }
+    tbody tr.detail-row:hover { background: var(--bg3); }
     tbody td { padding: 10px 14px; vertical-align: middle; color: var(--text-2); }
-    tbody td:first-child { padding-left: 20px; color: var(--muted); font-size: 0.77rem; font-variant-numeric: tabular-nums; }
+    tbody td:first-child { padding-left: 14px; }
+    tbody td:nth-child(2) { color: var(--muted); font-size: 0.77rem; font-variant-numeric: tabular-nums; }
     tbody td:last-child  { padding-right: 20px; }
 
     .cell-name  { font-weight: 500; color: var(--text); }
     .cell-mono  { font-family: var(--font2); font-size: 0.78rem; color: var(--steel); }
     .cell-num   { font-variant-numeric: tabular-nums; }
     .empty-row td { padding: 56px 20px; text-align: center; color: var(--muted); font-size: 0.88rem; }
+
+    .btn-expand { width: 24px; height: 24px; border-radius: 6px; border: 1px solid var(--border); background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--muted); transition: all 0.15s; padding: 0; }
+    .btn-expand:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-lt); }
+    .btn-expand svg { transition: transform 0.2s; }
+    .btn-expand.open svg { transform: rotate(90deg); }
+    tr.detail-row { display: none; }
+    tr.detail-row.open { display: table-row; }
+    tr.detail-row td { padding: 0 20px 14px 46px; background: var(--bg3); border-bottom: 1px solid var(--border); }
+    .detail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 24px; padding: 12px 0 4px; }
+    .detail-item { display: flex; flex-direction: column; gap: 2px; }
+    .detail-label { font-size: 0.68rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+    .detail-value { font-size: 0.82rem; color: var(--text-2); }
 
     .action-btns { display: flex; gap: 4px; align-items: center; }
     .btn-action { width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--border); background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 0.78rem; color: var(--muted); transition: all 0.15s; padding: 0; }
@@ -319,6 +333,7 @@
           <table id="psTable" style="display:none;">
             <thead>
               <tr>
+                <th style="width:36px;"></th>
                 <th>#</th>
                 <th>PI Date</th>
                 <th>PI No</th>
@@ -327,12 +342,6 @@
                 <th>Unit</th>
                 <th>Production Qty</th>
                 <th>Remaining Qty</th>
-                <th>Plant</th>
-                <th>Dispatch Notes</th>
-                <th>Export Remark</th>
-                <th>Prod. End Date</th>
-                <th>PI Remove Flag</th>
-                <th>PI Product Key</th>
                 <th></th>
               </tr>
             </thead>
@@ -396,12 +405,28 @@
 
       const tbody = document.getElementById('psBody');
       if (!filtered.length) {
-        tbody.innerHTML = '<tr class="empty-row"><td colspan="15">No entries match the current filters.</td></tr>';
+        tbody.innerHTML = '<tr class="empty-row"><td colspan="10">No entries match the current filters.</td></tr>';
         return;
       }
 
+      const chevron = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M4.5 2.5L8 6l-3.5 3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
       tbody.innerHTML = filtered.map((r, i) => {
+        const detailFields = [
+          ['Plant', r.plant],
+          ['Dispatch Notes', r.dispatch_notes],
+          ['Export Remark', r.export_remark],
+          ['Prod. End Date', r.production_end_date],
+          ['PI Remove Flag', r.pi_remove_flag],
+          ['Misc Date', r.misc_date],
+          ['PI Product Key', r.pi_product_key],
+        ];
+        const detailHtml = detailFields.map(([label, val]) =>
+          '<div class="detail-item"><span class="detail-label">' + esc(label) + '</span><span class="detail-value">' + esc(val || '—') + '</span></div>'
+        ).join('');
+
         return '<tr data-id="' + r.id + '">' +
+          '<td><button class="btn-expand" data-expand="' + r.id + '">' + chevron + '</button></td>' +
           '<td>' + (i + 1) + '</td>' +
           '<td>' + esc(r.pi_date || '—') + '</td>' +
           '<td class="cell-mono">' + esc(r.pi_no || '—') + '</td>' +
@@ -410,17 +435,12 @@
           '<td>' + esc(r.unit || '—') + '</td>' +
           '<td class="cell-num">' + (r.production_qty != null ? Number(r.production_qty).toLocaleString() : '—') + '</td>' +
           '<td class="cell-num">' + (r.remaining_qty != null ? Number(r.remaining_qty).toLocaleString() : '—') + '</td>' +
-          '<td>' + esc(r.plant || '—') + '</td>' +
-          '<td>' + esc(r.dispatch_notes || '—') + '</td>' +
-          '<td>' + esc(r.export_remark || '—') + '</td>' +
-          '<td>' + esc(r.production_end_date || '—') + '</td>' +
-          '<td>' + esc(r.pi_remove_flag || '—') + '</td>' +
-          '<td class="cell-mono">' + esc(r.pi_product_key || '—') + '</td>' +
           '<td><div class="action-btns">' +
             '<button class="btn-action btn-edit" data-id="' + r.id + '" title="Edit">&#x270F;&#xFE0F;</button>' +
             '<button class="btn-action btn-delete" data-id="' + r.id + '" title="Delete">&#x1F5D1;&#xFE0F;</button>' +
           '</div></td>' +
-        '</tr>';
+        '</tr>' +
+        '<tr class="detail-row" data-detail="' + r.id + '"><td colspan="10"><div class="detail-grid">' + detailHtml + '</div></td></tr>';
       }).join('');
     }
 
@@ -579,6 +599,16 @@
     }
 
     document.getElementById('psBody').addEventListener('click', e => {
+      const expandBtn = e.target.closest('[data-expand]');
+      if (expandBtn) {
+        const rid = expandBtn.dataset.expand;
+        const detailRow = document.querySelector('tr.detail-row[data-detail="' + rid + '"]');
+        if (detailRow) {
+          detailRow.classList.toggle('open');
+          expandBtn.classList.toggle('open');
+        }
+        return;
+      }
       const btn = e.target.closest('[data-id]');
       if (!btn) return;
       const id = parseInt(btn.dataset.id, 10);
