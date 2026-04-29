@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <script>if(localStorage.getItem('ims_logged_in'))window.location.replace('index.html');</script>
+  <script>if(localStorage.getItem('ims_logged_in') && localStorage.getItem('erp_token'))window.location.replace('index.html');</script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Login — Satyam PlastFab ERP</title>
@@ -177,15 +177,25 @@
 
   <script src="js/auth.js"></script>
   <script>
-    function handleLogin(e) {
+    async function handleLogin(e) {
       e.preventDefault();
+      const btn = document.querySelector('.btn-login');
+      const errEl = document.getElementById('errorMsg');
+      errEl.classList.remove('visible');
+      btn.disabled = true;
+      btn.textContent = 'Signing in…';
       const u = document.getElementById('username').value.trim();
       const p = document.getElementById('password').value;
-      const ok = login(u, p);
-      if (!ok) {
-        document.getElementById('errorMsg').classList.add('visible');
+      const result = await login(u, p);
+      if (result.ok) {
+        window.location.replace('index.html');
+      } else {
+        errEl.textContent = result.error || 'Incorrect username or password.';
+        errEl.classList.add('visible');
         document.getElementById('password').value = '';
         document.getElementById('password').focus();
+        btn.disabled = false;
+        btn.textContent = 'Sign In';
       }
     }
   </script>

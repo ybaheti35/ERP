@@ -6,6 +6,7 @@ import http.server
 import socketserver
 import sys
 import pdfplumber
+import secrets
 from datetime import datetime
 
 # Allow importing sibling modules (po_service, po_parser)
@@ -23,8 +24,10 @@ PORT = int(os.environ.get("PORT", 8083))
 CORS_HEADERS = {
     'Access-Control-Allow-Origin':  '*',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 }
+
+SESSIONS = {}
 
 def _parse_multipart(body: bytes, boundary: str) -> dict:
     """
@@ -102,6 +105,9 @@ API_ROUTES = {
     '/api/step2/zone/item/delete',
     '/api/production-pi',
     '/api/production-sheet',
+    '/api/login',
+    '/api/logout',
+    '/api/me',
 }
 
 
@@ -210,6 +216,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_production_pi()
         elif path == '/api/production-sheet':
             self._get_production_sheet()
+        elif path == '/api/me':
+            self._get_me()
         else:
             super().do_GET()
 
@@ -261,6 +269,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_production_pi()
         elif path == '/api/production-sheet':
             self._post_production_sheet()
+        elif path == '/api/login':
+            self._post_login()
+        elif path == '/api/logout':
+            self._post_logout()
         else:
             self._send_error(404)
 
@@ -2690,6 +2702,82 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
+    # ------------------------------------------------------------------
+    # Auth helpers
+    # ------------------------------------------------------------------
+    def _get_session_user(self):
+        auth = self.headers.get('Authorization', '')
+        if auth.startswith('Bearer '):
+            token = auth[7:]
+            return SESSIONS.get(token)
+        return None
+
+    def _post_login(self):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body = self.rfile.read(length)
+            data = json.loads(body)
+            username = (data.get('username') or '').strip()
+            password = data.get('password') or ''
+            if not username or not password:
+                self.send_json({'ok': False, 'error': 'Username and password required'}, status=400)
+                return
+            con = get_supabase_conn()
+            try:
+                cur = con.cursor()
+                cur.execute(
+                    "SELECT id, username, password_hash, full_name, role, is_active FROM erp_users WHERE username = %s",
+                    (username,)
+                )
+                user = cur.fetchone()
+            finally:
+                con.close()
+            if not user:
+                self.send_json({'ok': False, 'error': 'Invalid username or password'}, status=401)
+                return
+            if not user['is_active']:
+                self.send_json({'ok': False, 'error': 'Account is deactivated'}, status=401)
+                return
+            if password != user['password_hash']:
+                self.send_json({'ok': False, 'error': 'Invalid username or password'}, status=401)
+                return
+            token = secrets.token_hex(32)
+            SESSIONS[token] = {
+                'user_id': user['id'],
+                'username': user['username'],
+                'full_name': user['full_name'],
+                'role': user['role'],
+            }
+            self.send_json({
+                'ok': True,
+                'token': token,
+                'user': {
+                    'username': user['username'],
+                    'full_name': user['full_name'],
+                    'role': user['role'],
+                }
+            })
+        except Exception as exc:
+            print(f'[login POST] ERROR: {exc}', flush=True)
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _post_logout(self):
+        auth = self.headers.get('Authorization', '')
+        if auth.startswith('Bearer '):
+            token = auth[7:]
+            SESSIONS.pop(token, None)
+        length = int(self.headers.get('Content-Length', 0))
+        if length:
+            self.rfile.read(length)
+        self.send_json({'ok': True})
+
+    def _get_me(self):
+        user = self._get_session_user()
+        if not user:
+            self.send_json({'ok': False, 'error': 'Not authenticated'}, status=401)
+            return
+        self.send_json({'ok': True, 'user': user})
+
     def send_json(self, data, status=200):
         payload = json.dumps(data).encode()
         self.send_response(status)
