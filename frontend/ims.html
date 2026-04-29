@@ -3,9 +3,18 @@
 <head>
   <script>if(!localStorage.getItem('erp_token'))window.location.replace('login.html');</script>
   <meta charset="UTF-8" />
-  <meta http-equiv="refresh" content="0; url=ims-grade-wise.html" />
   <title>IMS — Satyam Polyplast ERP</title>
 </head>
-<body>  <script src="js/auth.js"></script>
+<body>
+  <script src="js/auth.js"></script>
+  <script>
+    window.__erpAuthReady.then(function () {
+      if (typeof window.isManager === 'function' && window.isManager()) {
+        window.location.replace('ims-grade-wise.html');
+      } else {
+        window.location.replace('ims-inventory.html');
+      }
+    });
+  </script>
 </body>
 </html>

@@ -3,6 +3,85 @@ const _TOKEN_KEY  = 'erp_token';
 const _USER_KEY   = 'erp_user';
 const API_ORIGIN  = 'https://erp-satyam-1.onrender.com';
 
+/** Mirrors backend.permissions.STAFF_MATRIX (manager bypasses via can()). */
+const STAFF_MATRIX = {
+  dashboard: ['view'],
+  ims_master: [],
+  ims_inventory: ['view'],
+  ims_in: ['view', 'add', 'edit'],
+  ims_out: ['view', 'add', 'edit'],
+  ims_grade_wise: [],
+  ims_month_wise_consumption: ['view'],
+  ims_stock_history: ['view'],
+  ims_rm: [],
+  ims_dropdown: [],
+  ims_finished_goods: ['view'],
+  receiving_processing: ['view', 'add', 'edit', 'delete', 'export', 'confirm'],
+  production_pi: ['view', 'add', 'edit', 'delete', 'export', 'confirm'],
+  production_sheet: ['view', 'add', 'edit', 'delete', 'export', 'confirm'],
+  orders: ['view', 'add', 'edit', 'delete', 'export', 'confirm'],
+  invoices: ['view', 'add', 'edit', 'delete', 'export', 'confirm'],
+  exports: ['view', 'add', 'edit', 'delete', 'export', 'confirm'],
+  palletization: ['view', 'add', 'edit', 'delete', 'export', 'confirm'],
+  zone_placement: ['view', 'add', 'edit', 'delete', 'export', 'confirm'],
+  users: [],
+};
+
+/** IMS tab href basename → permission module */
+const IMS_TAB_HREF_MODULE = {
+  'ims-master.html': 'ims_master',
+  'ims-inventory.html': 'ims_inventory',
+  'ims-in.html': 'ims_in',
+  'ims-out.html': 'ims_out',
+  'ims-grade-wise.html': 'ims_grade_wise',
+  'ims-month-wise-consumption.html': 'ims_month_wise_consumption',
+  'ims-stock-history.html': 'ims_stock_history',
+  'ims-rm.html': 'ims_rm',
+  'ims-dropdown.html': 'ims_dropdown',
+  'ims-finished-goods.html': 'ims_finished_goods',
+};
+
+/** Direct URL blocking for pages staff cannot open */
+const PAGE_GUARD_RULES = [
+  { file: 'ims-master.html', module: 'ims_master', redirect: 'ims-inventory.html' },
+  { file: 'ims-grade-wise.html', module: 'ims_grade_wise', redirect: 'ims-inventory.html' },
+  { file: 'ims-rm.html', module: 'ims_rm', redirect: 'ims-inventory.html' },
+  { file: 'ims-dropdown.html', module: 'ims_dropdown', redirect: 'ims-inventory.html' },
+];
+
+function pageBasename() {
+  const parts = location.pathname.split('/').filter(Boolean);
+  return parts[parts.length - 1] || '';
+}
+
+function normalizeRole(role) {
+  if (!role) return 'staff';
+  const r = String(role).trim().toLowerCase();
+  if (r === 'manager') return 'manager';
+  if (r === 'staff' || r === 'employee') return 'staff';
+  return 'staff';
+}
+
+function getCurrentUser() {
+  try { return JSON.parse(localStorage.getItem(_USER_KEY)); } catch (_) { return null; }
+}
+
+function currentUserRole() {
+  return normalizeRole(getCurrentUser()?.role);
+}
+
+function isManager() {
+  return currentUserRole() === 'manager';
+}
+
+function can(module, action) {
+  const role = currentUserRole();
+  if (role === 'manager') return true;
+  const allowed = STAFF_MATRIX[module];
+  if (!allowed || !allowed.length) return false;
+  return allowed.includes(action);
+}
+
 function getAuthHeaders() {
   const token = localStorage.getItem(_TOKEN_KEY);
   const h = { 'Content-Type': 'application/json' };
@@ -67,10 +146,77 @@ async function checkAuth() {
   }
 }
 
-function getCurrentUser() {
-  try { return JSON.parse(localStorage.getItem(_USER_KEY)); } catch(_) { return null; }
+function enforcePagePermission() {
+  const base = pageBasename();
+  const rule = PAGE_GUARD_RULES.find((r) => r.file === base);
+  if (!rule) return;
+  if (can(rule.module, 'view')) return;
+  window.location.replace(rule.redirect);
 }
 
-if (!location.pathname.endsWith('login.html')) {
-  checkAuth();
+function applyPermissionVisibility() {
+  document.querySelectorAll('a.module-tab[href]').forEach((a) => {
+    const href = a.getAttribute('href');
+    if (!href) return;
+    const base = href.split('/').pop();
+    const mod = IMS_TAB_HREF_MODULE[base];
+    if (!mod) return;
+    if (!can(mod, 'view')) {
+      a.style.display = 'none';
+    }
+  });
+
+  const base = pageBasename();
+
+  if (base === 'ims-in.html' || base === 'ims-out.html') {
+    const mod = base === 'ims-in.html' ? 'ims_in' : 'ims_out';
+    if (!can(mod, 'delete')) {
+      document.querySelectorAll('.btn-delete').forEach((b) => {
+        b.style.display = 'none';
+      });
+    }
+    if (!can(mod, 'export')) {
+      const ex = document.getElementById('btnExport');
+      if (ex) ex.style.display = 'none';
+    }
+  }
+
+  if (base === 'ims-inventory.html' && !can('ims_inventory', 'export')) {
+    const ex = document.getElementById('btnExport');
+    if (ex) ex.style.display = 'none';
+  }
+
+  if (base === 'ims-month-wise-consumption.html' && !can('ims_month_wise_consumption', 'export')) {
+    ['btnExport', 'btnExportMat'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    });
+  }
+
+  if (base === 'ims-stock-history.html' && !can('ims_stock_history', 'export')) {
+    const ex = document.getElementById('btnExport');
+    if (ex) ex.style.display = 'none';
+  }
+
+  if (base === 'ims-finished-goods.html' && !can('ims_finished_goods', 'export')) {
+    document.querySelectorAll('button.btn-ghost').forEach((b) => {
+      if ((b.textContent || '').includes('Export CSV')) b.style.display = 'none';
+    });
+  }
 }
+
+window.__erpAuthReady = (async () => {
+  if (location.pathname.endsWith('login.html')) return null;
+  const u = await checkAuth();
+  if (!u) return null;
+  enforcePagePermission();
+  applyPermissionVisibility();
+  return u;
+})();
+
+window.getCurrentUser = getCurrentUser;
+window.currentUserRole = currentUserRole;
+window.isManager = isManager;
+window.can = can;
+window.applyPermissionVisibility = applyPermissionVisibility;
+window.enforcePagePermission = enforcePagePermission;

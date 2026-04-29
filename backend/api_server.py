@@ -16,6 +16,7 @@ import po_db
 import invoice_db
 import po_fulfillment
 import zone_placement
+import permissions
 
 from paths import FRONTEND_DIR, UPLOADS_DIR, PROJECT_ROOT
 DIR  = FRONTEND_DIR
@@ -136,6 +137,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split('?')[0]
 
+        if path.startswith('/api/'):
+            if not permissions.ensure_api_permission(self, 'GET', path, SESSIONS):
+                return
+
         if path == '/api/ims/stock':
             self._get_stock()
         elif path == '/api/ims/summary':
@@ -227,6 +232,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         path = self.path.split('?')[0]
 
+        if path.startswith('/api/'):
+            if not permissions.ensure_api_permission(self, 'POST', path, SESSIONS):
+                return
+
         if path == '/api/ims/dropdown/handover-details':
             self._post_dropdown_item('handover_detail')
         elif path == '/api/ims/dropdown/grades':
@@ -281,6 +290,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     # ------------------------------------------------------------------
     def do_PUT(self):
         path = self.path.split('?')[0]
+
+        if path.startswith('/api/'):
+            if not permissions.ensure_api_permission(self, 'PUT', path, SESSIONS):
+                return
 
         if path.startswith('/api/ims/dropdown/') and len(path.split('/')) == 6:
             try:
@@ -350,6 +363,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     # ------------------------------------------------------------------
     def do_DELETE(self):
         path = self.path.split('?')[0]
+
+        if path.startswith('/api/'):
+            if not permissions.ensure_api_permission(self, 'DELETE', path, SESSIONS):
+                return
 
         if path.startswith('/api/ims/dropdown/') and len(path.split('/')) == 6:
             try:

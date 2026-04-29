@@ -1,0 +1,306 @@
+"""
+Centralized role-based authorization for api_server.
+
+Roles (normalized lowercase): manager, staff (employee maps to staff).
+
+Managers may perform any action. Staff permissions follow STAFF_MATRIX.
+
+ensure_api_permission() uses Bearer SESSIONS (same as login flow).
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any, Optional
+
+ROLE_MANAGER = "manager"
+ROLE_STAFF = "staff"
+
+ACTIONS = frozenset({"view", "add", "edit", "delete", "export", "confirm"})
+
+STAFF_MATRIX: dict[str, frozenset[str]] = {
+    "dashboard": frozenset({"view"}),
+    "ims_master": frozenset(),
+    "ims_inventory": frozenset({"view"}),
+    "ims_in": frozenset({"view", "add", "edit"}),
+    "ims_out": frozenset({"view", "add", "edit"}),
+    "ims_grade_wise": frozenset(),
+    "ims_month_wise_consumption": frozenset({"view"}),
+    "ims_stock_history": frozenset({"view"}),
+    "ims_rm": frozenset(),
+    "ims_dropdown": frozenset(),
+    "ims_finished_goods": frozenset({"view"}),
+    "receiving_processing": frozenset(ACTIONS),
+    "production_pi": frozenset(ACTIONS),
+    "production_sheet": frozenset(ACTIONS),
+    "orders": frozenset(ACTIONS),
+    "invoices": frozenset(ACTIONS),
+    "exports": frozenset(ACTIONS),
+    "palletization": frozenset(ACTIONS),
+    "zone_placement": frozenset(ACTIONS),
+    "users": frozenset(),
+}
+
+
+def normalize_role(role: Optional[str]) -> str:
+    if not role:
+        return ROLE_STAFF
+    r = str(role).strip().lower()
+    if r == ROLE_MANAGER:
+        return ROLE_MANAGER
+    if r in (ROLE_STAFF, "employee"):
+        return ROLE_STAFF
+    return ROLE_STAFF
+
+
+def staff_has(role: str, module: str, action: str) -> bool:
+    if normalize_role(role) == ROLE_MANAGER:
+        return True
+    allowed = STAFF_MATRIX.get(module)
+    if not allowed:
+        return False
+    return action in allowed
+
+
+def get_session_user(headers: Any, sessions: dict) -> Optional[dict]:
+    auth = headers.get("Authorization", "") if hasattr(headers, "get") else ""
+    if auth.startswith("Bearer "):
+        token = auth[7:]
+        return sessions.get(token)
+    return None
+
+
+def route_requires_permission(method: str, path: str) -> tuple[str, str]:
+    """Return (logical_module, action) for permission checks."""
+    path = path.split("?")[0]
+    if path and not path.startswith("/"):
+        path = "/" + path
+    m = method.upper()
+
+    if path.startswith("/api/step2/"):
+        if m == "DELETE" and re.match(r"^/api/step2/(po|invoice)/\d+$", path):
+            return ("receiving_processing", "delete")
+        if m == "POST" and (
+            path.endswith("/delete")
+            or "/pallets/delete" in path
+            or "/zone/item/delete" in path
+        ):
+            return ("receiving_processing", "delete")
+        if m == "POST":
+            return ("receiving_processing", "add")
+        if m == "PUT":
+            return ("receiving_processing", "edit")
+        return ("receiving_processing", "view")
+
+    if path.startswith("/api/production-pi"):
+        if m == "DELETE":
+            return ("production_pi", "delete")
+        if m == "POST":
+            return ("production_pi", "add")
+        if m == "PUT":
+            return ("production_pi", "edit")
+        return ("production_pi", "view")
+
+    if path.startswith("/api/production-sheet"):
+        if m == "DELETE":
+            return ("production_sheet", "delete")
+        if m == "POST":
+            return ("production_sheet", "add")
+        if m == "PUT":
+            return ("production_sheet", "edit")
+        return ("production_sheet", "view")
+
+    if path.startswith("/api/ims/"):
+        if path == "/api/ims/master/options":
+            return ("lookup_master_options", "view")
+
+        if "/api/ims/dropdown/" in path:
+            if m == "GET":
+                return ("lookup_dropdown", "view")
+            if m == "POST":
+                return ("ims_dropdown", "add")
+            if re.match(r"^/api/ims/dropdown/[^/]+/\d+$", path):
+                if m == "PUT":
+                    return ("ims_dropdown", "edit")
+                if m == "DELETE":
+                    return ("ims_dropdown", "delete")
+
+        if path == "/api/ims/master":
+            if m == "GET":
+                return ("ims_master_read", "view")
+            if m == "POST":
+                return ("ims_master", "add")
+
+        if re.match(r"^/api/ims/master/\d+$", path):
+            if m == "DELETE":
+                return ("ims_master", "delete")
+            if m == "PUT":
+                return ("ims_master", "edit")
+
+        if path == "/api/ims/inventory":
+            return ("ims_inventory", "view")
+        if path == "/api/ims/product-history":
+            return ("ims_inventory", "view")
+
+        if path == "/api/ims/in":
+            if m == "POST":
+                return ("ims_in", "add")
+            return ("ims_in", "view")
+        if re.match(r"^/api/ims/in/\d+$", path):
+            if m == "DELETE":
+                return ("ims_in", "delete")
+            if m == "PUT":
+                return ("ims_in", "edit")
+
+        if path == "/api/ims/out":
+            if m == "POST":
+                return ("ims_out", "add")
+            return ("ims_out", "view")
+        if re.match(r"^/api/ims/out/\d+$", path):
+            if m == "DELETE":
+                return ("ims_out", "delete")
+            if m == "PUT":
+                return ("ims_out", "edit")
+
+        if path == "/api/ims/stock":
+            if m == "POST":
+                return ("ims_grade_wise", "add")
+            return ("ims_grade_wise", "view")
+        if re.match(r"^/api/ims/stock/\d+$", path):
+            if m == "DELETE":
+                return ("ims_grade_wise", "delete")
+            if m == "PUT":
+                return ("ims_grade_wise", "edit")
+
+        if path == "/api/ims/summary":
+            return ("ims_grade_wise", "view")
+        if path == "/api/ims/fact-check":
+            return ("ims_grade_wise", "view")
+
+        if path in ("/api/ims/consumption", "/api/ims/product-breakdown"):
+            return ("ims_month_wise_consumption", "view")
+
+        if path.startswith("/api/ims/stock-history-month"):
+            return ("ims_stock_history", "view")
+
+        if path == "/api/ims/rm":
+            if m == "POST":
+                return ("ims_rm", "add")
+            return ("ims_rm", "view")
+        if re.match(r"^/api/ims/rm/\d+$", path):
+            if m == "DELETE":
+                return ("ims_rm", "delete")
+            if m == "PUT":
+                return ("ims_rm", "edit")
+
+        if path == "/api/ims/product-stock":
+            return ("ims_out", "view")
+
+        if path.startswith("/api/ims/finished-goods"):
+            if m == "GET":
+                return ("ims_finished_goods", "view")
+            return ("ims_finished_goods", "edit")
+
+        # Unrecognized IMS route — deny staff (managers short-circuit earlier).
+        return ("deny_all", "deny")
+
+    return ("deny_all", "deny")
+
+
+def _resolve_staff(route_module: str, route_action: str, role: str) -> bool:
+    if route_module == "deny_all":
+        return False
+
+    if route_module == "lookup_master_options":
+        return (
+            staff_has(role, "ims_in", "view")
+            or staff_has(role, "ims_out", "view")
+            or staff_has(role, "ims_inventory", "view")
+            or staff_has(role, "production_pi", "view")
+            or staff_has(role, "receiving_processing", "view")
+        )
+
+    if route_module == "lookup_dropdown":
+        return (
+            staff_has(role, "ims_in", "view")
+            or staff_has(role, "ims_out", "view")
+            or staff_has(role, "zone_placement", "view")
+            or staff_has(role, "receiving_processing", "view")
+        )
+
+    if route_module == "ims_master_read":
+        return staff_has(role, "ims_master", "view") or staff_has(
+            role, "ims_month_wise_consumption", "view"
+        )
+
+    return staff_has(role, route_module, route_action)
+
+
+def staff_request_allowed(method: str, path: str, role: str) -> bool:
+    mod, act = route_requires_permission(method, path)
+    return _resolve_staff(mod, act, role)
+
+
+def ensure_api_permission(handler, method: str, path: str, sessions: dict) -> bool:
+    """
+    Call before executing /api handlers (except POST /api/login).
+
+    Returns True to proceed; False if a JSON error response was already sent.
+    """
+    path_clean = path.split("?")[0]
+
+    if method.upper() == "POST" and path_clean == "/api/login":
+        return True
+
+    user = get_session_user(handler.headers, sessions)
+
+    if path_clean == "/api/logout" or (
+        method.upper() == "GET" and path_clean == "/api/me"
+    ):
+        if not user:
+            handler.send_json({"ok": False, "error": "Not authenticated"}, status=401)
+            return False
+        return True
+
+    if not user:
+        handler.send_json({"ok": False, "error": "Not authenticated"}, status=401)
+        return False
+
+    role = normalize_role(user.get("role"))
+    if role == ROLE_MANAGER:
+        return True
+
+    if staff_request_allowed(method, path_clean, role):
+        return True
+
+    handler.send_json({"ok": False, "error": "Forbidden"}, status=403)
+    return False
+
+
+def require_auth(handler, sessions: dict) -> Optional[dict]:
+    user = get_session_user(handler.headers, sessions)
+    if not user:
+        handler.send_json({"ok": False, "error": "Not authenticated"}, status=401)
+        return None
+    return user
+
+
+def require_manager(handler, sessions: dict) -> Optional[dict]:
+    user = require_auth(handler, sessions)
+    if user is None:
+        return None
+    if normalize_role(user.get("role")) != ROLE_MANAGER:
+        handler.send_json({"ok": False, "error": "Forbidden"}, status=403)
+        return None
+    return user
+
+
+def require_permission(handler, sessions: dict, module: str, action: str) -> Optional[dict]:
+    user = require_auth(handler, sessions)
+    if user is None:
+        return None
+    role = normalize_role(user.get("role"))
+    if not staff_has(role, module, action):
+        handler.send_json({"ok": False, "error": "Forbidden"}, status=403)
+        return None
+    return user
