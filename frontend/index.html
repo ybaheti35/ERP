@@ -60,10 +60,7 @@
     }
     .btn-ghost:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
     .btn-logout {
-      position: fixed;
-      top: 16px;
-      right: 24px;
-      z-index: 200;
+      position: static;
       padding: 9px 20px;
       border-radius: 8px;
       border: 1px solid var(--border-md);
@@ -77,6 +74,33 @@
       transition: all 0.2s;
     }
     .btn-logout:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
+    .top-bar-actions {
+      position: fixed;
+      top: 16px;
+      right: 24px;
+      z-index: 200;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .btn-manage-users {
+      display: none;
+      padding: 9px 18px;
+      border-radius: 8px;
+      border: 1px solid rgba(26,101,240,0.28);
+      font-size: 0.85rem;
+      font-weight: 600;
+      font-family: var(--font);
+      background: rgba(26,101,240,0.09);
+      color: var(--blue);
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.2s;
+    }
+    .btn-manage-users:hover {
+      background: rgba(26,101,240,0.14);
+      border-color: var(--blue);
+    }
     /* ─── Hero ──────────────────────────────────────────────────── */
     .hero {
       min-height: 100vh;
@@ -300,8 +324,12 @@
   </style>
 </head>
 <body>
+  <script src="js/auth.js"></script>
 
-  <button class="btn-logout" onclick="logout()">Logout</button>
+  <div class="top-bar-actions">
+    <a href="users.html" id="btnManageUsers" class="btn-manage-users">Manage Users</a>
+    <button type="button" class="btn-logout" onclick="logout()">Logout</button>
+  </div>
 
 
   <!-- ══ HERO ══════════════════════════════════════════════════════ -->
@@ -458,7 +486,6 @@
 
     // Hamburger
   </script>
-  <script src="js/auth.js"></script>
 
 </body>
 </html>

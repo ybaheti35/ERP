@@ -47,6 +47,7 @@ const PAGE_GUARD_RULES = [
   { file: 'ims-grade-wise.html', module: 'ims_grade_wise', redirect: 'ims-inventory.html' },
   { file: 'ims-rm.html', module: 'ims_rm', redirect: 'ims-inventory.html' },
   { file: 'ims-dropdown.html', module: 'ims_dropdown', redirect: 'ims-inventory.html' },
+  { file: 'users.html', module: 'users', redirect: 'index.html' },
 ];
 
 function pageBasename() {
@@ -229,6 +230,11 @@ function applyPermissionVisibility() {
     document.querySelectorAll('button.btn-ghost').forEach((b) => {
       if ((b.textContent || '').includes('Export CSV')) b.style.display = 'none';
     });
+  }
+
+  const mu = document.getElementById('btnManageUsers');
+  if (mu) {
+    mu.style.display = isManager() ? '' : 'none';
   }
 }
 

@@ -109,6 +109,7 @@ API_ROUTES = {
     '/api/login',
     '/api/logout',
     '/api/me',
+    '/api/users',
 }
 
 
@@ -223,6 +224,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_production_sheet()
         elif path == '/api/me':
             self._get_me()
+        elif path == '/api/users':
+            self._get_users()
         else:
             super().do_GET()
 
@@ -282,6 +285,18 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_login()
         elif path == '/api/logout':
             self._post_logout()
+        elif path.startswith('/api/users/') and path.endswith('/reset-password'):
+            parts = [p for p in path.split('/') if p]
+            try:
+                if len(parts) >= 4 and parts[-1] == 'reset-password':
+                    uid = int(parts[-2])
+                    self._post_users_reset_password(uid)
+                else:
+                    self._send_error(400)
+            except ValueError:
+                self._send_error(400)
+        elif path == '/api/users':
+            self._post_users_create()
         else:
             self._send_error(404)
 
@@ -355,6 +370,16 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 self._put_production_sheet(item_id)
             except (ValueError, IndexError):
                 self._send_error(400)
+        elif path.startswith('/api/users/'):
+            parts = [p for p in path.split('/') if p]
+            if len(parts) == 3 and parts[0] == 'api' and parts[1] == 'users':
+                try:
+                    uid = int(parts[2])
+                    self._put_users(uid)
+                except ValueError:
+                    self._send_error(400)
+            else:
+                self._send_error(404)
         else:
             self._send_error(404)
 
@@ -428,6 +453,16 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 self._delete_production_sheet(item_id)
             except (ValueError, IndexError):
                 self._send_error(400)
+        elif path.startswith('/api/users/'):
+            parts = [p for p in path.split('/') if p]
+            if len(parts) == 3 and parts[0] == 'api' and parts[1] == 'users':
+                try:
+                    uid = int(parts[2])
+                    self._delete_users(uid)
+                except ValueError:
+                    self._send_error(400)
+            else:
+                self._send_error(404)
         else:
             self._send_error(404)
 
@@ -2715,6 +2750,224 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         except Exception as exc:
             print(f'[production-sheet DELETE] ERROR: {exc}', flush=True)
             self.send_json({'error': str(exc)}, status=500)
+
+    # ------------------------------------------------------------------
+    # ERP Users (manager-only API)
+    # ------------------------------------------------------------------
+
+    def _serialize_user_row(self, row):
+        out = dict(row)
+        out.pop('password_hash', None)
+        for k in ('created_at', 'updated_at'):
+            v = out.get(k)
+            if v is not None and hasattr(v, 'isoformat'):
+                out[k] = v.isoformat()
+        return out
+
+    def _get_users(self):
+        if permissions.require_manager(self, SESSIONS) is None:
+            return
+        from urllib.parse import parse_qs, urlparse
+
+        qs = parse_qs(urlparse(self.path).query)
+        q = (qs.get('q') or [''])[0].strip()
+        role_f = (qs.get('role') or [''])[0].strip().lower()
+        active_f = (qs.get('active') or [''])[0].strip().lower()
+        try:
+            con = get_supabase_conn()
+            cur = con.cursor()
+            sql = """SELECT id, username, full_name, role, is_active, created_at, updated_at
+                     FROM erp_users WHERE 1=1"""
+            params = []
+            if q:
+                sql += " AND (username ILIKE %s OR COALESCE(full_name, '') ILIKE %s)"
+                wild = '%' + q + '%'
+                params.extend([wild, wild])
+            if role_f in ('manager', 'staff', 'employee'):
+                sql += " AND lower(role::text) = %s"
+                params.append(role_f)
+            if active_f == 'true':
+                sql += " AND is_active IS TRUE"
+            elif active_f == 'false':
+                sql += " AND is_active IS FALSE"
+            sql += " ORDER BY id ASC"
+            cur.execute(sql, params)
+            rows = cur.fetchall()
+            con.close()
+            users = [self._serialize_user_row(r) for r in rows]
+            self.send_json({'ok': True, 'users': users})
+        except Exception as exc:
+            print(f'[users GET] ERROR: {exc}', flush=True)
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _post_users_create(self):
+        if permissions.require_manager(self, SESSIONS) is None:
+            return
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body = self.rfile.read(length)
+            data = json.loads(body)
+            username = (data.get('username') or '').strip()
+            password = data.get('password') or ''
+            role = (data.get('role') or '').strip().lower()
+            full_name = data.get('full_name')
+            if full_name is not None:
+                full_name = str(full_name).strip() or None
+            is_active = data.get('is_active', True)
+            if not username or not password:
+                self.send_json({'ok': False, 'error': 'Username and password required'}, status=400)
+                return
+            if role not in ('manager', 'staff', 'employee'):
+                self.send_json({'ok': False, 'error': 'invalid role'}, status=400)
+                return
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute(
+                """INSERT INTO erp_users (username, password_hash, full_name, role, is_active)
+                   VALUES (%s, %s, %s, %s, %s)
+                   RETURNING id, username, full_name, role, is_active, created_at, updated_at""",
+                (username, password, full_name, role, bool(is_active)),
+            )
+            row = cur.fetchone()
+            con.commit()
+            con.close()
+            self.send_json({'ok': True, 'user': self._serialize_user_row(row)})
+        except Exception as exc:
+            err_l = str(exc).lower()
+            if 'unique' in err_l or 'duplicate' in err_l:
+                self.send_json({'ok': False, 'error': 'Username already exists'}, status=409)
+                return
+            print(f'[users POST] ERROR: {exc}', flush=True)
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _put_users(self, user_id):
+        mu = permissions.require_manager(self, SESSIONS)
+        if mu is None:
+            return
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body = self.rfile.read(length)
+            data = json.loads(body) if length else {}
+            username = data.get('username')
+            if username is not None:
+                username = str(username).strip()
+            full_name = data.get('full_name')
+            if full_name is not None:
+                full_name = str(full_name).strip() or None
+            role = data.get('role')
+            if role is not None:
+                role = str(role).strip().lower()
+                if role not in ('manager', 'staff', 'employee'):
+                    self.send_json({'ok': False, 'error': 'invalid role'}, status=400)
+                    return
+            is_active = data.get('is_active')
+            password = data.get('password')
+
+            if int(mu['user_id']) == int(user_id):
+                if is_active is False:
+                    self.send_json({'ok': False, 'error': 'You cannot deactivate your own account'}, status=400)
+                    return
+                if role is not None and role != 'manager':
+                    self.send_json({'ok': False, 'error': 'You cannot remove your own manager role'}, status=400)
+                    return
+
+            con = get_supabase_conn()
+            cur = con.cursor()
+            fields = []
+            vals = []
+            if username is not None:
+                fields.append('username=%s')
+                vals.append(username)
+            if full_name is not None:
+                fields.append('full_name=%s')
+                vals.append(full_name)
+            if role is not None:
+                fields.append('role=%s')
+                vals.append(role)
+            if is_active is not None:
+                fields.append('is_active=%s')
+                vals.append(bool(is_active))
+            if password:
+                fields.append('password_hash=%s')
+                vals.append(password)
+
+            if not fields:
+                con.close()
+                self.send_json({'ok': False, 'error': 'No fields to update'}, status=400)
+                return
+
+            vals.append(user_id)
+            sql = 'UPDATE erp_users SET ' + ', '.join(fields) + ', updated_at = NOW() WHERE id=%s'
+            cur.execute(sql, vals)
+            if cur.rowcount == 0:
+                con.close()
+                self.send_json({'ok': False, 'error': 'User not found'}, status=404)
+                return
+            cur.execute(
+                'SELECT id, username, full_name, role, is_active, created_at, updated_at FROM erp_users WHERE id=%s',
+                (user_id,),
+            )
+            row = cur.fetchone()
+            con.commit()
+            con.close()
+            self.send_json({'ok': True, 'user': self._serialize_user_row(row)})
+        except Exception as exc:
+            err_l = str(exc).lower()
+            if 'unique' in err_l or 'duplicate' in err_l:
+                self.send_json({'ok': False, 'error': 'Username already exists'}, status=409)
+                return
+            print(f'[users PUT] ERROR: {exc}', flush=True)
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _post_users_reset_password(self, user_id):
+        if permissions.require_manager(self, SESSIONS) is None:
+            return
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body = self.rfile.read(length)
+            data = json.loads(body) if length else {}
+            password = data.get('password') or ''
+            if not password:
+                self.send_json({'ok': False, 'error': 'password required'}, status=400)
+                return
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute(
+                'UPDATE erp_users SET password_hash=%s, updated_at = NOW() WHERE id=%s',
+                (password, user_id),
+            )
+            if cur.rowcount == 0:
+                con.close()
+                self.send_json({'ok': False, 'error': 'User not found'}, status=404)
+                return
+            con.commit()
+            con.close()
+            self.send_json({'ok': True})
+        except Exception as exc:
+            print(f'[users reset-password] ERROR: {exc}', flush=True)
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _delete_users(self, user_id):
+        mu = permissions.require_manager(self, SESSIONS)
+        if mu is None:
+            return
+        if int(mu['user_id']) == int(user_id):
+            self.send_json({'ok': False, 'error': 'You cannot delete your own account'}, status=400)
+            return
+        try:
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute('DELETE FROM erp_users WHERE id=%s', (user_id,))
+            if cur.rowcount == 0:
+                con.close()
+                self.send_json({'ok': False, 'error': 'User not found'}, status=404)
+                return
+            con.commit()
+            con.close()
+            self.send_json({'ok': True})
+        except Exception as exc:
+            print(f'[users DELETE] ERROR: {exc}', flush=True)
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
 
     # ------------------------------------------------------------------
     # Helpers

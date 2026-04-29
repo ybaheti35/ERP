@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script>if(!localStorage.getItem('erp_token'))window.location.replace('login.html');</script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Users — Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #f0f4fb; --bg2: #ffffff; --border: rgba(14,23,38,0.08); --border-md: rgba(14,23,38,0.13);
+      --blue: #1a65f0; --blue-lt: rgba(26,101,240,0.07); --cyan: #0891b2;
+      --text: #0e1726; --muted: #64748b; --steel: #475569; --red: #b91c1c;
+      --shadow-sm: 0 1px 3px rgba(14,23,38,0.06); --radius: 12px;
+      --font: 'Inter', sans-serif; --font2: 'Space Grotesk', sans-serif;
+    }
+    html { scroll-behavior: smooth; }
+    body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.55; }
+    a { color: inherit; text-decoration: none; }
+
+    nav {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 50;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 5%; height: 68px;
+      background: rgba(255,255,255,0.92); backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border); box-shadow: 0 1px 8px rgba(14,23,38,0.05);
+    }
+    .nav-logo { font-family: var(--font2); font-weight: 700; font-size: 1.05rem; display: flex; align-items: center; gap: 10px; }
+    .nav-logo-mark {
+      width: 32px; height: 32px; border-radius: 8px;
+      background: linear-gradient(135deg, var(--blue), var(--cyan));
+      display: flex; align-items: center; justify-content: center; color: #fff; font-size: 0.75rem; font-weight: 900;
+    }
+    .nav-links { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+    .btn-ghost {
+      padding: 8px 18px; border-radius: 8px; border: 1px solid var(--border-md);
+      background: transparent; font-size: 0.82rem; font-weight: 500; color: var(--steel);
+      cursor: pointer; transition: all 0.2s;
+    }
+    .btn-ghost:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
+    .btn-primary {
+      padding: 8px 18px; border-radius: 8px; border: none;
+      background: linear-gradient(135deg, var(--blue), #1450cc);
+      font-size: 0.82rem; font-weight: 600; color: #fff; cursor: pointer;
+      box-shadow: 0 2px 10px rgba(26,101,240,0.25);
+    }
+    .btn-primary:hover { filter: brightness(1.05); }
+
+    .page-shell { padding: 92px 5% 64px; max-width: 1100px; margin: 0 auto; }
+    .page-title { font-family: var(--font2); font-size: clamp(1.75rem, 4vw, 2.25rem); font-weight: 700; margin-bottom: 6px; }
+    .page-sub { font-size: 0.92rem; color: var(--muted); margin-bottom: 28px; }
+
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
+      margin-bottom: 18px;
+    }
+    .toolbar label { font-size: 0.72rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; display: block; margin-bottom: 4px; }
+    .inp, select.inp {
+      padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border-md);
+      font-size: 0.88rem; background: #fff; min-width: 140px;
+    }
+
+    .table-card {
+      background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius);
+      box-shadow: var(--shadow-sm); overflow: hidden;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--border); }
+    th { font-weight: 600; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: #f8fafd; }
+    tbody tr:hover { background: rgba(26,101,240,0.03); }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: 600; }
+    .badge-mgr { background: rgba(26,101,240,0.12); color: var(--blue); }
+    .badge-staff { background: rgba(8,145,178,0.12); color: var(--cyan); }
+    .badge-off { background: rgba(185,28,28,0.1); color: var(--red); }
+
+    .row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .row-actions button {
+      padding: 4px 10px; font-size: 0.78rem; border-radius: 6px;
+      border: 1px solid var(--border-md); background: #fff; cursor: pointer; color: var(--steel);
+    }
+    .row-actions button:hover { border-color: var(--blue); color: var(--blue); }
+
+    .overlay {
+      position: fixed; inset: 0; z-index: 100;
+      background: rgba(14,23,38,0.45); backdrop-filter: blur(6px);
+      display: none; align-items: center; justify-content: center; padding: 24px;
+    }
+    .overlay.visible { display: flex; }
+    .modal {
+      background: #fff; border-radius: var(--radius); max-width: 440px; width: 100%;
+      padding: 24px 26px; box-shadow: 0 16px 48px rgba(14,23,38,0.18); border: 1px solid var(--border);
+    }
+    .modal h3 { font-family: var(--font2); font-size: 1.15rem; margin-bottom: 16px; }
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+    .field input, .field select {
+      width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border-md); font-size: 0.9rem;
+    }
+    .field-inline { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
+    .msg-err { color: var(--red); font-size: 0.85rem; margin-top: 8px; display: none; }
+    .msg-err.visible { display: block; }
+    .muted-small { font-size: 0.78rem; color: var(--muted); margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <script src="js/auth.js"></script>
+
+  <nav>
+    <a class="nav-logo" href="index.html">
+      <span class="nav-logo-mark">SP</span>
+      Satyam PlastFab ERP
+    </a>
+    <div class="nav-links">
+      <a href="index.html" class="btn-ghost">← Home</a>
+      <button type="button" class="btn-ghost" onclick="logout()">Logout</button>
+    </div>
+  </nav>
+
+  <div class="page-shell">
+    <h1 class="page-title">Users</h1>
+    <p class="page-sub">Manage ERP accounts (managers only)</p>
+
+    <div class="toolbar">
+      <div>
+        <label for="filterSearch">Search</label>
+        <input id="filterSearch" class="inp" type="text" placeholder="Username or name…" autocomplete="off" />
+      </div>
+      <div>
+        <label for="filterRole">Role</label>
+        <select id="filterRole" class="inp">
+          <option value="">All roles</option>
+          <option value="manager">Manager</option>
+          <option value="staff">Staff</option>
+          <option value="employee">Employee</option>
+        </select>
+      </div>
+      <div>
+        <label for="filterActive">Status</label>
+        <select id="filterActive" class="inp">
+          <option value="">All</option>
+          <option value="true">Active</option>
+          <option value="false">Inactive</option>
+        </select>
+      </div>
+      <div style="align-self:flex-end;margin-left:auto;">
+        <button type="button" class="btn-primary" id="btnAddUser">+ Add User</button>
+      </div>
+    </div>
+
+    <div class="table-card">
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Username</th>
+              <th>Full name</th>
+              <th>Role</th>
+              <th>Active</th>
+              <th>Created</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="userRows">
+            <tr><td colspan="6" style="text-align:center;padding:36px;color:var(--muted);">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <p class="muted-small">Passwords are stored as configured by your administrator.</p>
+  </div>
+
+  <!-- Add modal -->
+  <div id="modalAdd" class="overlay" role="dialog" aria-modal="true">
+    <div class="modal">
+      <h3>Add user</h3>
+      <div id="addErr" class="msg-err"></div>
+      <div class="field"><label for="add_username">Username *</label><input id="add_username" autocomplete="off" /></div>
+      <div class="field"><label for="add_full_name">Full name</label><input id="add_full_name" autocomplete="off" /></div>
+      <div class="field"><label for="add_role">Role *</label>
+        <select id="add_role"><option value="staff">Staff</option><option value="manager">Manager</option></select>
+      </div>
+      <div class="field"><label for="add_password">Password *</label><input id="add_password" type="password" autocomplete="new-password" /></div>
+      <div class="field-inline">
+        <input id="add_active" type="checkbox" checked />
+        <label for="add_active" style="margin:0;font-weight:500;color:var(--text);">Active</label>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-ghost" data-close="add">Cancel</button>
+        <button type="button" class="btn-primary" id="btnAddSubmit">Create</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit modal -->
+  <div id="modalEdit" class="overlay" role="dialog" aria-modal="true">
+    <div class="modal">
+      <h3>Edit user</h3>
+      <div id="editErr" class="msg-err"></div>
+      <input type="hidden" id="edit_id" />
+      <div class="field"><label for="edit_username">Username *</label><input id="edit_username" autocomplete="off" /></div>
+      <div class="field"><label for="edit_full_name">Full name</label><input id="edit_full_name" autocomplete="off" /></div>
+      <div class="field"><label for="edit_role">Role *</label>
+        <select id="edit_role"><option value="staff">Staff</option><option value="manager">Manager</option><option value="employee">Employee</option></select>
+      </div>
+      <div class="field-inline">
+        <input id="edit_active" type="checkbox" />
+        <label for="edit_active" style="margin:0;font-weight:500;color:var(--text);">Active</label>
+      </div>
+      <p class="muted-small">Optional: set a new password below (leave blank to keep current).</p>
+      <div class="field"><label for="edit_password">New password</label><input id="edit_password" type="password" autocomplete="new-password" /></div>
+      <div class="modal-actions">
+        <button type="button" class="btn-ghost" data-close="edit">Cancel</button>
+        <button type="button" class="btn-primary" id="btnEditSubmit">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reset password modal -->
+  <div id="modalReset" class="overlay" role="dialog" aria-modal="true">
+    <div class="modal">
+      <h3>Reset password</h3>
+      <div id="resetErr" class="msg-err"></div>
+      <input type="hidden" id="reset_id" />
+      <div class="field"><label for="reset_password">New password *</label><input id="reset_password" type="password" autocomplete="new-password" /></div>
+      <div class="modal-actions">
+        <button type="button" class="btn-ghost" data-close="reset">Cancel</button>
+        <button type="button" class="btn-primary" id="btnResetSubmit">Update password</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API = 'https://erp-satyam-1.onrender.com';
+
+    function esc(s) {
+      if (s == null || s === '') return '';
+      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function fmtDate(iso) {
+      if (!iso) return '—';
+      try {
+        const d = new Date(iso);
+        return isNaN(d.getTime()) ? esc(iso) : d.toLocaleString();
+      } catch (_) { return esc(iso); }
+    }
+
+    function roleBadge(role) {
+      const r = (role || '').toLowerCase();
+      const cls = r === 'manager' ? 'badge badge-mgr' : 'badge badge-staff';
+      return `<span class="${cls}">${esc(role || '—')}</span>`;
+    }
+
+    async function loadUsers() {
+      const q = document.getElementById('filterSearch').value.trim();
+      const role = document.getElementById('filterRole').value;
+      const active = document.getElementById('filterActive').value;
+      const params = new URLSearchParams();
+      if (q) params.set('q', q);
+      if (role) params.set('role', role);
+      if (active) params.set('active', active);
+      const qs = params.toString();
+      const url = API + '/api/users' + (qs ? '?' + qs : '');
+      const res = await authFetch(url);
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Failed to load users');
+      renderRows(data.users || []);
+    }
+
+    function renderRows(users) {
+      const tbody = document.getElementById('userRows');
+      if (!users.length) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:28px;color:var(--muted);">No users match filters.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = users.map(u => {
+        const active = u.is_active ? '<span style="color:#065f46;font-weight:600;">Yes</span>' : '<span class="badge badge-off">No</span>';
+        return `<tr data-id="${u.id}">
+          <td>${esc(u.username)}</td>
+          <td>${esc(u.full_name || '—')}</td>
+          <td>${roleBadge(u.role)}</td>
+          <td>${active}</td>
+          <td style="white-space:nowrap;font-size:0.82rem;color:var(--muted);">${fmtDate(u.created_at)}</td>
+          <td class="row-actions">
+            <button type="button" data-act="edit">Edit</button>
+            <button type="button" data-act="reset">Reset password</button>
+            <button type="button" data-act="toggle">${u.is_active ? 'Deactivate' : 'Activate'}</button>
+            <button type="button" data-act="del" style="color:var(--red);border-color:rgba(185,28,28,0.25);">Delete</button>
+          </td>
+        </tr>`;
+      }).join('');
+
+      tbody.querySelectorAll('button[data-act]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const tr = btn.closest('tr');
+          const id = parseInt(tr.dataset.id, 10);
+          const act = btn.dataset.act;
+          const row = users.find(x => x.id === id);
+          if (act === 'edit') openEdit(row);
+          else if (act === 'reset') openReset(id);
+          else if (act === 'toggle') toggleActive(row);
+          else if (act === 'del') deleteUser(id);
+        });
+      });
+    }
+
+    function showErr(elId, msg) {
+      const el = document.getElementById(elId);
+      el.textContent = msg || '';
+      el.classList.toggle('visible', !!msg);
+    }
+
+    document.getElementById('btnAddUser').addEventListener('click', () => {
+      showErr('addErr', '');
+      document.getElementById('add_username').value = '';
+      document.getElementById('add_full_name').value = '';
+      document.getElementById('add_role').value = 'staff';
+      document.getElementById('add_password').value = '';
+      document.getElementById('add_active').checked = true;
+      document.getElementById('modalAdd').classList.add('visible');
+    });
+
+    document.querySelectorAll('[data-close]').forEach(b => {
+      b.addEventListener('click', () => {
+        const map = { add: 'modalAdd', edit: 'modalEdit', reset: 'modalReset' };
+        document.getElementById(map[b.dataset.close]).classList.remove('visible');
+      });
+    });
+
+    document.getElementById('modalAdd').addEventListener('click', e => { if (e.target.id === 'modalAdd') e.target.classList.remove('visible'); });
+    document.getElementById('modalEdit').addEventListener('click', e => { if (e.target.id === 'modalEdit') e.target.classList.remove('visible'); });
+    document.getElementById('modalReset').addEventListener('click', e => { if (e.target.id === 'modalReset') e.target.classList.remove('visible'); });
+
+    document.getElementById('btnAddSubmit').addEventListener('click', async () => {
+      showErr('addErr', '');
+      const payload = {
+        username: document.getElementById('add_username').value.trim(),
+        full_name: document.getElementById('add_full_name').value.trim() || null,
+        role: document.getElementById('add_role').value,
+        password: document.getElementById('add_password').value,
+        is_active: document.getElementById('add_active').checked,
+      };
+      try {
+        const res = await authFetch(API + '/api/users', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || 'Create failed');
+        document.getElementById('modalAdd').classList.remove('visible');
+        await loadUsers();
+      } catch (err) {
+        showErr('addErr', err.message);
+      }
+    });
+
+    function openEdit(row) {
+      showErr('editErr', '');
+      document.getElementById('edit_id').value = row.id;
+      document.getElementById('edit_username').value = row.username || '';
+      document.getElementById('edit_full_name').value = row.full_name || '';
+      document.getElementById('edit_role').value = (row.role || 'staff').toLowerCase();
+      document.getElementById('edit_active').checked = !!row.is_active;
+      document.getElementById('edit_password').value = '';
+      document.getElementById('modalEdit').classList.add('visible');
+    }
+
+    document.getElementById('btnEditSubmit').addEventListener('click', async () => {
+      showErr('editErr', '');
+      const id = document.getElementById('edit_id').value;
+      const payload = {
+        username: document.getElementById('edit_username').value.trim(),
+        full_name: document.getElementById('edit_full_name').value.trim() || null,
+        role: document.getElementById('edit_role').value,
+        is_active: document.getElementById('edit_active').checked,
+      };
+      const pw = document.getElementById('edit_password').value;
+      if (pw) payload.password = pw;
+      try {
+        const res = await authFetch(API + '/api/users/' + id, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || 'Save failed');
+        document.getElementById('modalEdit').classList.remove('visible');
+        await loadUsers();
+      } catch (err) {
+        showErr('editErr', err.message);
+      }
+    });
+
+    function openReset(id) {
+      showErr('resetErr', '');
+      document.getElementById('reset_id').value = id;
+      document.getElementById('reset_password').value = '';
+      document.getElementById('modalReset').classList.add('visible');
+    }
+
+    document.getElementById('btnResetSubmit').addEventListener('click', async () => {
+      showErr('resetErr', '');
+      const id = document.getElementById('reset_id').value;
+      const password = document.getElementById('reset_password').value;
+      try {
+        const res = await authFetch(API + '/api/users/' + id + '/reset-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password }),
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || 'Reset failed');
+        document.getElementById('modalReset').classList.remove('visible');
+      } catch (err) {
+        showErr('resetErr', err.message);
+      }
+    });
+
+    async function toggleActive(row) {
+      if (!confirm(`Set "${row.username}" to ${row.is_active ? 'inactive' : 'active'}?`)) return;
+      try {
+        const res = await authFetch(API + '/api/users/' + row.id, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ is_active: !row.is_active }),
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || 'Update failed');
+        await loadUsers();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function deleteUser(id) {
+      if (!confirm('Permanently delete this user?')) return;
+      try {
+        const res = await authFetch(API + '/api/users/' + id, { method: 'DELETE' });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || 'Delete failed');
+        await loadUsers();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    ['filterSearch', 'filterRole', 'filterActive'].forEach(id => {
+      document.getElementById(id).addEventListener('change', () => loadUsers().catch(e => console.error(e)));
+    });
+    document.getElementById('filterSearch').addEventListener('input', debounce(() => loadUsers().catch(() => {}), 320));
+
+    function debounce(fn, ms) {
+      let t;
+      return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+    }
+
+    window.__erpAuthReady.then(async () => {
+      if (!isManager()) {
+        window.location.replace('index.html');
+        return;
+      }
+      try {
+        await loadUsers();
+      } catch (e) {
+        document.getElementById('userRows').innerHTML =
+          `<tr><td colspan="6" style="text-align:center;padding:28px;color:var(--red);">${esc(e.message)}</td></tr>`;
+      }
+    });
+  </script>
+</body>
+</html>
