@@ -168,6 +168,8 @@
   </style>
 </head>
 <body>
+  <script src="js/auth.js"></script>
+
 
   <nav>
     <a class="nav-logo" href="index.html">
@@ -382,9 +384,9 @@
     async function loadData() {
       try {
         const [masterRes, gradesRes, catsRes] = await Promise.all([
-          fetch(API_BASE),
-          fetch('https://erp-satyam-1.onrender.com/api/ims/dropdown/grades'),
-          fetch(API_CAT_URL),
+          authFetch(API_BASE),
+          authFetch('https://erp-satyam-1.onrender.com/api/ims/dropdown/grades'),
+          authFetch(API_CAT_URL),
         ]);
         if (!masterRes.ok) throw new Error(`HTTP ${masterRes.status}`);
         if (!gradesRes.ok) throw new Error(`HTTP ${gradesRes.status}`);
@@ -542,14 +544,14 @@
       try {
         let res, json;
         if (editId !== null) {
-          res  = await fetch(`${API_BASE}/${editId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+          res  = await authFetch(`${API_BASE}/${editId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
           json = await res.json();
           if (!json.ok) throw new Error(json.error || 'Update failed');
           const idx = MASTER.findIndex(r => r.id === editId);
           if (idx !== -1) Object.assign(MASTER[idx], payload);
           toast('Item updated successfully', 'success');
         } else {
-          res  = await fetch(API_BASE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+          res  = await authFetch(API_BASE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
           json = await res.json();
           if (!json.ok) throw new Error(json.error || 'Create failed');
           MASTER.push({ ...payload, id: json.id });
@@ -584,7 +586,7 @@
         if (!item) return;
         if (!confirm(`Delete "${item.item_name}"?\nThis cannot be undone.`)) return;
         try {
-          const res  = await fetch(`${API_BASE}/${id}`, { method: 'DELETE' });
+          const res  = await authFetch(`${API_BASE}/${id}`, { method: 'DELETE' });
           const json = await res.json();
           if (!json.ok) throw new Error(json.error || 'Delete failed');
           MASTER = MASTER.filter(r => r.id !== id);
@@ -640,6 +642,5 @@
     loadData();
   </script>
   <script src="js/ims-export.js"></script>
-  <script src="js/auth.js"></script>
 </body>
 </html>

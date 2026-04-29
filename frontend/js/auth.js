@@ -89,6 +89,36 @@ function getAuthHeaders() {
   return h;
 }
 
+function clearAuthStorage() {
+  localStorage.removeItem(_TOKEN_KEY);
+  localStorage.removeItem(_USER_KEY);
+  localStorage.removeItem(_AUTH_KEY);
+}
+
+/**
+ * fetch() wrapper for protected API calls: merges Bearer token, preserves method/body.
+ * On HTTP 401 clears auth and redirects to login.html.
+ */
+async function authFetch(url, options = {}) {
+  const token = localStorage.getItem(_TOKEN_KEY);
+  const opts = { ...options };
+  const h = new Headers(options.headers != null ? options.headers : {});
+  if (token) {
+    h.set('Authorization', 'Bearer ' + token);
+  }
+  if (opts.body instanceof FormData) {
+    h.delete('Content-Type');
+  }
+  opts.headers = h;
+  const res = await fetch(url, opts);
+  if (res.status === 401) {
+    clearAuthStorage();
+    window.location.replace('login.html');
+    throw new Error('Unauthorized');
+  }
+  return res;
+}
+
 async function login(username, password) {
   try {
     const res = await fetch(API_ORIGIN + '/api/login', {
@@ -123,25 +153,22 @@ async function logout() {
 async function checkAuth() {
   const token = localStorage.getItem(_TOKEN_KEY);
   if (!token) {
-    localStorage.removeItem(_AUTH_KEY);
+    clearAuthStorage();
     window.location.replace('login.html');
     return null;
   }
   try {
-    const res = await fetch(API_ORIGIN + '/api/me', {
-      headers: { 'Authorization': 'Bearer ' + token },
-    });
+    const res = await authFetch(API_ORIGIN + '/api/me', {});
     const json = await res.json();
     if (!json.ok) {
-      localStorage.removeItem(_TOKEN_KEY);
-      localStorage.removeItem(_USER_KEY);
-      localStorage.removeItem(_AUTH_KEY);
+      clearAuthStorage();
       window.location.replace('login.html');
       return null;
     }
     localStorage.setItem(_USER_KEY, JSON.stringify(json.user));
     return json.user;
-  } catch (_) {
+  } catch (err) {
+    if (err && err.message === 'Unauthorized') return null;
     return JSON.parse(localStorage.getItem(_USER_KEY) || 'null');
   }
 }
@@ -220,3 +247,5 @@ window.isManager = isManager;
 window.can = can;
 window.applyPermissionVisibility = applyPermissionVisibility;
 window.enforcePagePermission = enforcePagePermission;
+window.authFetch = authFetch;
+window.getAuthHeaders = getAuthHeaders;

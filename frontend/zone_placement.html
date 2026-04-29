@@ -373,6 +373,8 @@
   </style>
 </head>
 <body>
+  <script src="js/auth.js"></script>
+
 
   <nav>
     <a class="nav-logo" href="index.html">
@@ -547,8 +549,8 @@
   async function init() {
     try {
       const [configData, itemsData] = await Promise.all([
-        fetch(`${API}/api/step2/zone/config`).then(r => r.json()),
-        fetch(`${API}/api/step2/zone/items`).then(r => r.json()),
+        authFetch(`${API}/api/step2/zone/config`).then(r => r.json()),
+        authFetch(`${API}/api/step2/zone/items`).then(r => r.json()),
       ]);
 
       if (configData.error) throw new Error(configData.error);
@@ -737,7 +739,7 @@
     }
 
     try {
-      const data = await fetch(
+      const data = await authFetch(
         `${API}/api/step2/zone/recommend?invoice_id=${invoiceId}&line_id=${lineId}`
       ).then(r => r.json());
 
@@ -994,7 +996,7 @@
     const rec    = _rec || {};
 
     try {
-      const res = await fetch(`${API}/api/step2/zone/confirm`, {
+      const res = await authFetch(`${API}/api/step2/zone/confirm`, {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1043,7 +1045,7 @@
       showToast(`Placed in Zone ${zone}`, '✓');
 
       // Refresh config counts from server (pallet_counts update in background)
-      fetch(`${API}/api/step2/zone/config`).then(r => r.json()).then(cfg => {
+      authFetch(`${API}/api/step2/zone/config`).then(r => r.json()).then(cfg => {
         if (cfg.zone_counts)   _config.zone_counts   = cfg.zone_counts;
         if (cfg.pallet_counts) _config.pallet_counts = cfg.pallet_counts;
         renderMap(_rec?.recommended_zone || null, zone, false);
@@ -1083,7 +1085,7 @@
     cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
     try {
-      const data = await fetch(`${API}/api/step2/zone/contents?zone=${zone}`).then(r => r.json());
+      const data = await authFetch(`${API}/api/step2/zone/contents?zone=${zone}`).then(r => r.json());
       if (data.error) throw new Error(data.error);
       renderZoneContents(data, zone);
     } catch (err) {
@@ -1249,7 +1251,7 @@
     const actionsEl = document.getElementById('plt-actions-plt-row-' + CSS.escape(palletId));
     if (actionsEl) actionsEl.innerHTML = '<span style="font-size:0.72rem;color:var(--muted)">Deleting…</span>';
     try {
-      const res  = await fetch(`${API}/api/step2/pallets/delete`, {
+      const res  = await authFetch(`${API}/api/step2/pallets/delete`, {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ pallet_id: palletId }),
@@ -1259,7 +1261,7 @@
       showToast(`Pallet ${palletId} deleted`, '✓');
       // Refresh zone contents and map pallet counts
       await viewZone(zone);
-      fetch(`${API}/api/step2/zone/config`).then(r => r.json()).then(cfg => {
+      authFetch(`${API}/api/step2/zone/config`).then(r => r.json()).then(cfg => {
         if (cfg.pallet_counts) { _config.pallet_counts = cfg.pallet_counts; renderMap(_rec?.recommended_zone || null, _selected?.confirmed_zone || null, false); }
       }).catch(() => {});
     } catch (err) {
@@ -1291,7 +1293,7 @@
     const actionsEl = document.getElementById('plt-actions-plt-row-' + CSS.escape(palletId));
     if (actionsEl) actionsEl.innerHTML = '<span style="font-size:0.72rem;color:var(--muted)">Moving…</span>';
     try {
-      const res  = await fetch(`${API}/api/step2/pallets/move`, {
+      const res  = await authFetch(`${API}/api/step2/pallets/move`, {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ pallet_id: palletId, new_zone: newZone }),
@@ -1301,7 +1303,7 @@
       showToast(`Pallet moved → Zone ${newZone}`, '✓');
       // Refresh zone view and map counts
       await viewZone(currentZone);
-      fetch(`${API}/api/step2/zone/config`).then(r => r.json()).then(cfg => {
+      authFetch(`${API}/api/step2/zone/config`).then(r => r.json()).then(cfg => {
         if (cfg.pallet_counts) { _config.pallet_counts = cfg.pallet_counts; renderMap(_rec?.recommended_zone || null, _selected?.confirmed_zone || null, false); }
       }).catch(() => {});
     } catch (err) {
@@ -1339,7 +1341,7 @@
     const actEl = document.getElementById(`untracked-act-${invoiceId}-${lineId}`);
     if (actEl) actEl.innerHTML = '<span style="font-size:0.72rem;color:var(--muted)">Removing…</span>';
     try {
-      const res  = await fetch(`${API}/api/step2/zone/item/delete`, {
+      const res  = await authFetch(`${API}/api/step2/zone/item/delete`, {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ item_type: 'legacy', invoice_id: invoiceId, line_id: lineId }),
@@ -1348,7 +1350,7 @@
       if (!data.ok) throw new Error(data.error || 'Delete failed');
       showToast('Item removed from zone', '✓');
       await viewZone(zone);
-      fetch(`${API}/api/step2/zone/config`).then(r => r.json()).then(cfg => {
+      authFetch(`${API}/api/step2/zone/config`).then(r => r.json()).then(cfg => {
         if (cfg.zone_counts)   _config.zone_counts   = cfg.zone_counts;
         if (cfg.pallet_counts) _config.pallet_counts = cfg.pallet_counts;
         renderMap(_rec?.recommended_zone || null, _selected?.confirmed_zone || null, false);
@@ -1362,7 +1364,5 @@
   // ── Boot ──────────────────────────────────────────────────────────────────────
   init();
   </script>
-
-  <script src="js/auth.js"></script>
 </body>
 </html>

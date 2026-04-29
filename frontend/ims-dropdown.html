@@ -169,6 +169,8 @@
   </style>
 </head>
 <body>
+  <script src="js/auth.js"></script>
+
 
   <nav>
     <a class="nav-logo" href="index.html">
@@ -541,7 +543,7 @@
 
     // ── Fetch data ───────────────────────────────────────────────────────────
     async function loadAll() {
-      const [hdRes, grRes, catRes, pnRes] = await Promise.all([fetch(API_HD), fetch(API_GR), fetch(API_CAT), fetch(API_PN)]);
+      const [hdRes, grRes, catRes, pnRes] = await Promise.all([authFetch(API_HD), authFetch(API_GR), authFetch(API_CAT), authFetch(API_PN)]);
       HD_DATA  = await hdRes.json();
       GR_DATA  = await grRes.json();
       CAT_DATA = await catRes.json();
@@ -608,7 +610,7 @@
         const method   = mode === 'add' ? 'POST' : 'PUT';
         const endpoint = mode === 'add' ? url : `${url}/${id}`;
 
-        const res  = await fetch(endpoint, {
+        const res  = await authFetch(endpoint, {
           method,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ value })
@@ -648,7 +650,7 @@
 
       try {
         const url = type === 'hd' ? API_HD : type === 'gr' ? API_GR : type === 'cat' ? API_CAT : API_PN;
-        const res  = await fetch(`${url}/${id}`, { method: 'DELETE' });
+        const res  = await authFetch(`${url}/${id}`, { method: 'DELETE' });
         const data = await res.json();
         if (data.error) throw new Error(data.error);
 
@@ -687,6 +689,5 @@
       document.getElementById('pnBody').innerHTML  = `<div class="panel-state">Failed to load: ${esc(err.message)}</div>`;
     });
   </script>
-  <script src="js/auth.js"></script>
 </body>
 </html>

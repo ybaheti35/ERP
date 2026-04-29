@@ -194,6 +194,8 @@
   </style>
 </head>
 <body>
+  <script src="js/auth.js"></script>
+
 
   <nav>
     <a class="nav-logo" href="index.html">
@@ -365,7 +367,7 @@
     // ── Fetch ─────────────────────────────────────────────────────────────────
     async function loadData() {
       try {
-        const res = await fetch(API_BASE);
+        const res = await authFetch(API_BASE);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         INV_DATA = await res.json();
         if (INV_DATA.error) throw new Error(INV_DATA.error);
@@ -486,7 +488,7 @@
       histOverlay.classList.add('open');
 
       try {
-        const res  = await fetch(`https://erp-satyam-1.onrender.com/api/ims/product-history?product_name=${encodeURIComponent(productName)}`);
+        const res  = await authFetch(`https://erp-satyam-1.onrender.com/api/ims/product-history?product_name=${encodeURIComponent(productName)}`);
         if (!res.ok) throw new Error('API ' + res.status);
         const data = await res.json();
         if (data.error) throw new Error(data.error);
@@ -565,6 +567,5 @@
     loadData();
   </script>
   <script src="js/ims-export.js"></script>
-  <script src="js/auth.js"></script>
 </body>
 </html>

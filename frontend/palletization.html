@@ -285,6 +285,8 @@
   </style>
 </head>
 <body>
+  <script src="js/auth.js"></script>
+
 
   <nav>
     <a class="nav-logo" href="index.html">
@@ -518,7 +520,7 @@
 
   async function loadInvoiceList() {
     try {
-      const res  = await fetch(`${API}/api/step2/invoice-list`);
+      const res  = await authFetch(`${API}/api/step2/invoice-list`);
       const data = await res.json();
 
       if (data.error) throw new Error(data.error);
@@ -581,7 +583,7 @@
     showEl('loadingDetail');
 
     try {
-      const res  = await fetch(`${API}/api/step2/invoice/${invId}`);
+      const res  = await authFetch(`${API}/api/step2/invoice/${invId}`);
       const data = await res.json();
 
       if (data.error) throw new Error(data.error);
@@ -855,7 +857,7 @@
     // Try to use saved pallet records first
     let usedSaved = false;
     try {
-      const res = await fetch(`${API}/api/step2/pallets/saved?invoice_id=${inv.id}`);
+      const res = await authFetch(`${API}/api/step2/pallets/saved?invoice_id=${inv.id}`);
       if (res.ok) {
         const savedData = await res.json();
         if (!savedData.error && savedData.total_pallets > 0) {
@@ -1048,7 +1050,6 @@
     </div>
   </div>
   <div class="labels">${labelsHtml}</div>
-  <script src="js/auth.js"></script>
 </body>
 </html>`;
   }
@@ -1090,7 +1091,7 @@
     saveBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.4" stroke-dasharray="28" stroke-dashoffset="10"><animateTransform attributeName="transform" type="rotate" from="0 8 8" to="360 8 8" dur="0.7s" repeatCount="indefinite"/></circle></svg> Saving…';
 
     try {
-      const res = await fetch(`${API}/api/step2/pallets/save`, {
+      const res = await authFetch(`${API}/api/step2/pallets/save`, {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({
@@ -1127,7 +1128,7 @@
 
   async function checkSavedState(invId) {
     try {
-      const res = await fetch(`${API}/api/step2/pallets/saved?invoice_id=${invId}`);
+      const res = await authFetch(`${API}/api/step2/pallets/saved?invoice_id=${invId}`);
       if (!res.ok) return;
       const data = await res.json();
       if (data.error) return;
@@ -1186,7 +1187,7 @@
     const countEl = document.getElementById('allPalletsCount');
     bodyEl.innerHTML = '<div class="all-pallets-empty"><div class="spinner"></div><div>Loading…</div></div>';
     try {
-      const res  = await fetch(`${API}/api/step2/pallets/all`);
+      const res  = await authFetch(`${API}/api/step2/pallets/all`);
       const data = await res.json();
       if (data.error) throw new Error(data.error);
       _allPallets = Array.isArray(data) ? data : [];
@@ -1347,7 +1348,7 @@
     const actEl = document.getElementById('ap-act-' + palletId);
     if (actEl) actEl.innerHTML = '<span style="font-size:0.72rem;color:var(--muted)">Deleting…</span>';
     try {
-      const res  = await fetch(`${API}/api/step2/pallets/delete`, {
+      const res  = await authFetch(`${API}/api/step2/pallets/delete`, {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ pallet_id: palletId }),
@@ -1370,7 +1371,5 @@
   loadInvoiceList();
   loadAllPallets();
   </script>
-
-  <script src="js/auth.js"></script>
 </body>
 </html>

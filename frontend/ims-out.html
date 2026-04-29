@@ -217,6 +217,8 @@
   </style>
 </head>
 <body>
+  <script src="js/auth.js"></script>
+
 
   <nav>
     <a class="nav-logo" href="index.html">
@@ -454,9 +456,9 @@
     async function loadFormOptions() {
       try {
         const [rawRes, fgRes, hdRes] = await Promise.all([
-          fetch(`${API_MASTER_OPTS}`),
-          fetch(`${API_MASTER_OPTS}?category=Finish+Goods`),
-          fetch(API_HD_OPTS),
+          authFetch(`${API_MASTER_OPTS}`),
+          authFetch(`${API_MASTER_OPTS}?category=Finish+Goods`),
+          authFetch(API_HD_OPTS),
         ]);
         OPTS_RAW = await rawRes.json();
         OPTS_FG  = await fgRes.json();
@@ -493,7 +495,7 @@
     // ── Fetch ────────────────────────────────────────────────────────────────
     async function loadData() {
       try {
-        const res = await fetch(API_BASE);
+        const res = await authFetch(API_BASE);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         OUT_DATA = await res.json();
         if (OUT_DATA.error) throw new Error(OUT_DATA.error);
@@ -767,7 +769,7 @@
       const qty     = parseFloat(entry.qtyInput.value);
       if (!product || isNaN(qty) || qty <= 0) { entry.warnEl.hidden = true; return; }
       try {
-        const res  = await fetch(`${API_PRODUCT_STOCK}?product=${encodeURIComponent(product)}`);
+        const res  = await authFetch(`${API_PRODUCT_STOCK}?product=${encodeURIComponent(product)}`);
         if (!res.ok) return;
         const data = await res.json();
         if (data.stock == null) return;
@@ -794,7 +796,7 @@
       const qty     = parseFloat(document.getElementById('inp-qty').value);
       if (!product || isNaN(qty) || qty <= 0) { clearStockWarning(); return; }
       try {
-        const res  = await fetch(`${API_PRODUCT_STOCK}?product=${encodeURIComponent(product)}`);
+        const res  = await authFetch(`${API_PRODUCT_STOCK}?product=${encodeURIComponent(product)}`);
         if (!res.ok) return;
         const data = await res.json();
         if (data.stock == null) return;
@@ -979,7 +981,7 @@
         };
         btn.disabled = true;
         try {
-          const res  = await fetch(`${API_BASE}/${editId}`, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+          const res  = await authFetch(`${API_BASE}/${editId}`, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
           const json = await res.json();
           if (!json.ok) throw new Error(json.error || 'Update failed');
           const idx = OUT_DATA.findIndex(r => r.id === editId);
@@ -1017,7 +1019,7 @@
           dispatch_qty: parseFloat(entry.qtyInput.value) || null,
         };
         try {
-          const res  = await fetch(API_BASE, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+          const res  = await authFetch(API_BASE, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
           const json = await res.json();
           if (!json.ok) throw new Error(json.error || 'Create failed');
           OUT_DATA.push({ ...payload, id: json.id, is_valid_master: json.is_valid_master });
@@ -1067,7 +1069,7 @@
         if (!item) return;
         if (!confirm(`Delete entry for "${item.product_name}"?\nThis cannot be undone.`)) return;
         try {
-          const res  = await fetch(`${API_BASE}/${id}`, { method: 'DELETE' });
+          const res  = await authFetch(`${API_BASE}/${id}`, { method: 'DELETE' });
           const json = await res.json();
           if (!json.ok) throw new Error(json.error || 'Delete failed');
           OUT_DATA = OUT_DATA.filter(r => r.id !== id);
@@ -1132,6 +1134,5 @@
     loadFormOptions();
   </script>
   <script src="js/ims-export.js"></script>
-  <script src="js/auth.js"></script>
 </body>
 </html>

@@ -178,6 +178,8 @@
   </style>
 </head>
 <body>
+  <script src="js/auth.js"></script>
+
 
   <nav>
     <a class="nav-logo" href="index.html">
@@ -398,7 +400,7 @@
 
     async function loadFormOptions() {
       try {
-        const res  = await fetch(API_MASTER_OPTS);
+        const res  = await authFetch(API_MASTER_OPTS);
         OPTS_ALL   = await res.json();
         if (!Array.isArray(OPTS_ALL)) OPTS_ALL = [];
       } catch (err) { console.error('Failed to load master options:', err); }
@@ -406,7 +408,7 @@
 
     async function loadHandoverDetails() {
       try {
-        const res  = await fetch(API_HD_OPTS);
+        const res  = await authFetch(API_HD_OPTS);
         const json = await res.json();
         HD_DATA = Array.isArray(json) ? json.map(item => item.value).filter(Boolean) : [];
       } catch (err) { console.error('Failed to load handover details:', err); }
@@ -498,7 +500,7 @@
     // ── Fetch ────────────────────────────────────────────────────────────────
     async function loadData() {
       try {
-        const res = await fetch(API_BASE);
+        const res = await authFetch(API_BASE);
         if (!res.ok) throw new Error('HTTP ' + res.status);
         PI_DATA = await res.json();
         if (PI_DATA.error) throw new Error(PI_DATA.error);
@@ -697,7 +699,7 @@
       try {
         const url    = editId !== null ? API_BASE + '/' + editId : API_BASE;
         const method = editId !== null ? 'PUT' : 'POST';
-        const res    = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        const res    = await authFetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
         const json   = await res.json();
         if (!json.ok) throw new Error(json.error || 'Request failed');
 
@@ -724,7 +726,7 @@
     async function deleteEntry(id) {
       if (!confirm('Delete this PI entry?')) return;
       try {
-        const res  = await fetch(API_BASE + '/' + id, { method: 'DELETE' });
+        const res  = await authFetch(API_BASE + '/' + id, { method: 'DELETE' });
         const json = await res.json();
         if (!json.ok) throw new Error(json.error || 'Delete failed');
         PI_DATA = PI_DATA.filter(r => r.id !== id);
@@ -780,7 +782,5 @@
     loadFormOptions();
     loadHandoverDetails();
   </script>
-  <script src="js/auth.js"></script>
-
 </body>
 </html>

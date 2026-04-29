@@ -160,6 +160,8 @@
   </style>
 </head>
 <body>
+  <script src="js/auth.js"></script>
+
 
   <nav>
     <a class="nav-logo" href="index.html">
@@ -449,7 +451,7 @@
   async function load() {
     const container = document.getElementById('pageContent');
     try {
-      const res  = await fetch(`${API}/api/step2/po-fulfillment`);
+      const res  = await authFetch(`${API}/api/step2/po-fulfillment`);
       const data = await res.json();
 
       if (data.error) {
@@ -494,7 +496,5 @@
 
   load();
   </script>
-
-  <script src="js/auth.js"></script>
 </body>
 </html>

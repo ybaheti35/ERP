@@ -651,6 +651,8 @@
   </style>
 </head>
 <body>
+  <script src="js/auth.js"></script>
+
 
   <!-- ══ NAV ══════════════════════════════════════════════════════ -->
   <nav>
@@ -1252,7 +1254,7 @@
       try {
         if (editId !== null) {
           // ── Edit mode: PUT ──────────────────────────────────
-          const res = await fetch(`${API}/api/ims/stock/${editId}`, {
+          const res = await authFetch(`${API}/api/ims/stock/${editId}`, {
             method:  'PUT',
             headers: { 'Content-Type': 'application/json' },
             body:    JSON.stringify(payload),
@@ -1267,7 +1269,7 @@
           showToast(`"${payload.product}" updated.`);
         } else {
           // ── Add mode: POST ──────────────────────────────────
-          const res = await fetch(`${API}/api/ims/stock`, {
+          const res = await authFetch(`${API}/api/ims/stock`, {
             method:  'POST',
             headers: { 'Content-Type': 'application/json' },
             body:    JSON.stringify(payload),
@@ -1302,7 +1304,7 @@
         if (!item) return;
         if (!confirm(`Delete "${item.product}"?\nThis cannot be undone.`)) return;
         try {
-          const res = await fetch(`${API}/api/ims/stock/${id}`, { method: 'DELETE' });
+          const res = await authFetch(`${API}/api/ims/stock/${id}`, { method: 'DELETE' });
           if (!res.ok) throw new Error('API error ' + res.status);
           INVENTORY = INVENTORY.filter(r => r.id !== id);
           updatePillCounts();
@@ -1320,8 +1322,8 @@
       let stockRes, summaryRes;
       try {
         [stockRes, summaryRes] = await Promise.all([
-          fetch(`${API}/api/ims/stock`),
-          fetch(`${API}/api/ims/summary`),
+          authFetch(`${API}/api/ims/stock`),
+          authFetch(`${API}/api/ims/summary`),
         ]);
       } catch (err) {
         console.error('[loadData] Network error:', err);
@@ -1385,7 +1387,7 @@
       const bar    = document.getElementById('factBar');
 
       try {
-        const res  = await fetch(`${API}/api/ims/fact-check`);
+        const res  = await authFetch(`${API}/api/ims/fact-check`);
         if (!res.ok) throw new Error('API ' + res.status);
         const d = await res.json();
 
@@ -1432,6 +1434,5 @@
     loadFactCheck();
   </script>
   <script src="js/ims-export.js"></script>
-  <script src="js/auth.js"></script>
 </body>
 </html>

@@ -97,6 +97,8 @@
   </style>
 </head>
 <body>
+  <script src="js/auth.js"></script>
+
   <nav>
     <a class="nav-logo" href="index.html"><div class="nav-logo-mark">SP</div>Satyam Polyplast</a>
     <div class="nav-right">
@@ -215,7 +217,7 @@
 
       try {
         const params = (month && year) ? `?month=${month}&year=${year}` : '';
-        const res = await fetch(`${API}/api/ims/stock-history-month${params}`, { cache: 'no-store' });
+        const res = await authFetch(`${API}/api/ims/stock-history-month${params}`, { cache: 'no-store' });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (data.error) throw new Error(data.error);
@@ -324,6 +326,5 @@
     loadHistory();
   </script>
   <script src="js/ims-export.js"></script>
-  <script src="js/auth.js"></script>
 </body>
 </html>

@@ -96,6 +96,8 @@
   </style>
 </head>
 <body>
+  <script src="js/auth.js"></script>
+
   <nav>
     <a class="nav-logo" href="index.html"><div class="nav-logo-mark">SP</div>Satyam Polyplast</a>
     <div class="nav-right">
@@ -367,10 +369,10 @@
 
       try {
         const [inRes, outRes, masterRes, bkdRes] = await Promise.all([
-          fetch(`${API}/api/ims/in`,               { cache: 'no-store' }),
-          fetch(`${API}/api/ims/out`,              { cache: 'no-store' }),
-          fetch(`${API}/api/ims/master`,           { cache: 'no-store' }),
-          fetch(`${API}/api/ims/product-breakdown`, { cache: 'no-store' }),
+          authFetch(`${API}/api/ims/in`,               { cache: 'no-store' }),
+          authFetch(`${API}/api/ims/out`,              { cache: 'no-store' }),
+          authFetch(`${API}/api/ims/master`,           { cache: 'no-store' }),
+          authFetch(`${API}/api/ims/product-breakdown`, { cache: 'no-store' }),
         ]);
         if (!inRes.ok)     throw new Error(`In API HTTP ${inRes.status}`);
         if (!outRes.ok)    throw new Error(`Out API HTTP ${outRes.status}`);
@@ -495,6 +497,5 @@
     });
   </script>
   <script src="js/ims-export.js"></script>
-  <script src="js/auth.js"></script>
 </body>
 </html>

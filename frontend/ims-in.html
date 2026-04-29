@@ -205,6 +205,8 @@
   </style>
 </head>
 <body>
+  <script src="js/auth.js"></script>
+
 
   <nav>
     <a class="nav-logo" href="index.html">
@@ -426,7 +428,7 @@
 
     async function loadFormOptions() {
       try {
-        const res  = await fetch(API_MASTER_OPTS);
+        const res  = await authFetch(API_MASTER_OPTS);
         OPTS_ALL   = await res.json();
         if (!Array.isArray(OPTS_ALL)) OPTS_ALL = [];
       } catch (err) {
@@ -436,7 +438,7 @@
 
     async function loadPartyNames() {
       try {
-        const res  = await fetch(API_PN);
+        const res  = await authFetch(API_PN);
         const json = await res.json();
         PN_DATA = Array.isArray(json) ? json.map(item => item.value).filter(Boolean) : [];
       } catch (err) {
@@ -474,7 +476,7 @@
     // ── Fetch ────────────────────────────────────────────────────────────────
     async function loadData() {
       try {
-        const res = await fetch(API_BASE);
+        const res = await authFetch(API_BASE);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         IN_DATA = await res.json();
         if (IN_DATA.error) throw new Error(IN_DATA.error);
@@ -881,7 +883,7 @@
         };
         btn.disabled = true;
         try {
-          const res  = await fetch(`${API_BASE}/${editId}`, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+          const res  = await authFetch(`${API_BASE}/${editId}`, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
           const json = await res.json();
           if (!json.ok) throw new Error(json.error || 'Update failed');
           const idx = IN_DATA.findIndex(r => r.id === editId);
@@ -920,7 +922,7 @@
           qty:          parseFloat(entry.qtyInput.value) || null,
         };
         try {
-          const res  = await fetch(API_BASE, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+          const res  = await authFetch(API_BASE, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
           const json = await res.json();
           if (!json.ok) throw new Error(json.error || 'Create failed');
           IN_DATA.push({ ...payload, id: json.id, is_valid_master: json.is_valid_master });
@@ -941,7 +943,7 @@
         const alreadyExists = PN_DATA.some(v => v.toLowerCase() === partyVal.toLowerCase());
         if (!alreadyExists) {
           try {
-            await fetch(API_PN, {
+            await authFetch(API_PN, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ value: partyVal }),
@@ -985,7 +987,7 @@
         if (!item) return;
         if (!confirm(`Delete entry for "${item.product_name}"?\nThis cannot be undone.`)) return;
         try {
-          const res  = await fetch(`${API_BASE}/${id}`, { method: 'DELETE' });
+          const res  = await authFetch(`${API_BASE}/${id}`, { method: 'DELETE' });
           const json = await res.json();
           if (!json.ok) throw new Error(json.error || 'Delete failed');
           IN_DATA = IN_DATA.filter(r => r.id !== id);
@@ -1043,6 +1045,5 @@
     loadPartyNames();
   </script>
   <script src="js/ims-export.js"></script>
-  <script src="js/auth.js"></script>
 </body>
 </html>

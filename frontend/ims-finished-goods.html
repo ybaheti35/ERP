@@ -133,6 +133,8 @@
   </style>
 </head>
 <body>
+  <script src="js/auth.js"></script>
+
   <nav>
     <a class="nav-logo" href="index.html"><div class="nav-logo-mark">SP</div>Satyam Polyplast</a>
     <div class="nav-right">
@@ -234,7 +236,7 @@
       const tbody = document.getElementById('summaryBody');
       tbody.innerHTML = '<tr><td colspan="6"><div class="state-msg"><div class="spinner"></div>Loading…</div></td></tr>';
       try {
-        const res = await fetch(`${API}/api/ims/finished-goods-summary`, { cache: 'no-store' });
+        const res = await authFetch(`${API}/api/ims/finished-goods-summary`, { cache: 'no-store' });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (data.error) throw new Error(data.error);
@@ -375,9 +377,9 @@
 
       // Fire both fetches in parallel
       const [histResult, matResult] = await Promise.allSettled([
-        fetch(`${API}/api/ims/finished-goods-history?product=${encodeURIComponent(product)}`, { cache: 'no-store' })
+        authFetch(`${API}/api/ims/finished-goods-history?product=${encodeURIComponent(product)}`, { cache: 'no-store' })
           .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
-        fetch(`${API}/api/ims/finished-goods-materials?product=${encodeURIComponent(product)}`, { cache: 'no-store' })
+        authFetch(`${API}/api/ims/finished-goods-materials?product=${encodeURIComponent(product)}`, { cache: 'no-store' })
           .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }),
       ]);
 
@@ -513,6 +515,5 @@
     loadSummary();
   </script>
   <script src="js/ims-export.js"></script>
-  <script src="js/auth.js"></script>
 </body>
 </html>

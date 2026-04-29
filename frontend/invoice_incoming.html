@@ -193,6 +193,8 @@
   </style>
 </head>
 <body>
+  <script src="js/auth.js"></script>
+
 
   <nav>
     <a class="nav-logo" href="index.html">
@@ -522,7 +524,7 @@
       container.innerHTML = '<div class="state-overlay"><div class="spinner"></div> Loading…</div>';
       _invoiceMap = {};
       try {
-        const res  = await fetch(BASE + '/api/step2/all-invoices');
+        const res  = await authFetch(BASE + '/api/step2/all-invoices');
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (data.error) throw new Error(data.error);
@@ -561,7 +563,7 @@
       try {
         const fd = new FormData();
         fd.append('file', file, file.name);
-        const res  = await fetch(BASE + '/api/step2/upload-invoice', { method: 'POST', body: fd });
+        const res  = await authFetch(BASE + '/api/step2/upload-invoice', { method: 'POST', body: fd });
         const data = await res.json();
 
         if (res.status === 409 || data.status === 'duplicate') {
@@ -752,13 +754,13 @@
       try {
         let res;
         if (_editingId) {
-          res = await fetch(BASE + '/api/step2/invoice/' + _editingId, {
+          res = await authFetch(BASE + '/api/step2/invoice/' + _editingId, {
             method:  'PUT',
             headers: { 'Content-Type': 'application/json' },
             body:    JSON.stringify(payload),
           });
         } else {
-          res = await fetch(BASE + '/api/step2/invoice', {
+          res = await authFetch(BASE + '/api/step2/invoice', {
             method:  'POST',
             headers: { 'Content-Type': 'application/json' },
             body:    JSON.stringify(payload),
@@ -808,7 +810,7 @@
       closeConfirm();
 
       try {
-        const res  = await fetch(BASE + '/api/step2/invoice/' + id, { method: 'DELETE' });
+        const res  = await authFetch(BASE + '/api/step2/invoice/' + id, { method: 'DELETE' });
         const data = await res.json();
         if (!res.ok) {
           showMsg(`Delete failed: ${data.error || 'Unknown error.'}`, 'error');
@@ -824,7 +826,5 @@
       }
     }
   </script>
-
-  <script src="js/auth.js"></script>
 </body>
 </html>
