@@ -74,6 +74,12 @@
       transition: all 0.2s;
     }
     .btn-logout:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
+    .top-bar-left {
+      position: fixed;
+      top: 16px;
+      left: 24px;
+      z-index: 200;
+    }
     .top-bar-actions {
       position: fixed;
       top: 16px;
@@ -326,8 +332,10 @@
 <body>
   <script src="js/auth.js"></script>
 
-  <div class="top-bar-actions">
+  <div class="top-bar-left">
     <a href="users.html" id="btnManageUsers" class="btn-manage-users">Manage Users</a>
+  </div>
+  <div class="top-bar-actions">
     <button type="button" class="btn-logout" onclick="logout()">Logout</button>
   </div>
 

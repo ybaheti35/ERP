@@ -234,7 +234,9 @@ function applyPermissionVisibility() {
 
   const mu = document.getElementById('btnManageUsers');
   if (mu) {
-    mu.style.display = isManager() ? '' : 'none';
+    // Must set explicit display: clearing inline style leaves .btn-manage-users { display:none } in CSS.
+    mu.style.display = isManager() ? 'inline-flex' : 'none';
+    mu.style.alignItems = 'center';
   }
 }
 
