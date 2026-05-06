@@ -30,6 +30,30 @@ CORS_HEADERS = {
 
 SESSIONS = {}
 
+ERP_ALLOWED_USER_ROLES = frozenset(
+    {"manager", "staff", "employee", "marketing", "production"}
+)
+
+_ERP_USERS_ROLE_CONSTRAINT_ATTEMPTED = False
+
+
+def _ensure_erp_users_role_constraint(cur):
+    """Widen erp_users.role CHECK to include marketing and production (PostgreSQL)."""
+    global _ERP_USERS_ROLE_CONSTRAINT_ATTEMPTED
+    if _ERP_USERS_ROLE_CONSTRAINT_ATTEMPTED:
+        return
+    try:
+        cur.execute("ALTER TABLE erp_users DROP CONSTRAINT IF EXISTS erp_users_role_check")
+        cur.execute(
+            """ALTER TABLE erp_users ADD CONSTRAINT erp_users_role_check
+               CHECK (role IN ('manager','staff','employee','marketing','production'))"""
+        )
+    except Exception as exc:
+        print(f"[erp_users] role constraint migrate: {exc}", flush=True)
+    finally:
+        _ERP_USERS_ROLE_CONSTRAINT_ATTEMPTED = True
+
+
 # Ensured once per process so Order Sheet → Production Sheet sync can persist confirm_date.
 _PRODUCTION_SHEET_CONFIRM_DATE_ENSURE_ATTEMPTED = False
 
@@ -2824,6 +2848,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         try:
             con = get_supabase_conn()
             cur = con.cursor()
+            _ensure_erp_users_role_constraint(cur)
             sql = """SELECT id, username, full_name, role, is_active, created_at, updated_at
                      FROM erp_users WHERE 1=1"""
             params = []
@@ -2831,7 +2856,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 sql += " AND (username ILIKE %s OR COALESCE(full_name, '') ILIKE %s)"
                 wild = '%' + q + '%'
                 params.extend([wild, wild])
-            if role_f in ('manager', 'staff', 'employee'):
+            if role_f in ERP_ALLOWED_USER_ROLES:
                 sql += " AND lower(role::text) = %s"
                 params.append(role_f)
             if active_f == 'true':
@@ -2865,11 +2890,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             if not username or not password:
                 self.send_json({'ok': False, 'error': 'Username and password required'}, status=400)
                 return
-            if role not in ('manager', 'staff', 'employee'):
+            if role not in ERP_ALLOWED_USER_ROLES:
                 self.send_json({'ok': False, 'error': 'invalid role'}, status=400)
                 return
             con = get_supabase_conn()
             cur = con.cursor()
+            _ensure_erp_users_role_constraint(cur)
             cur.execute(
                 """INSERT INTO erp_users (username, password_hash, full_name, role, is_active)
                    VALUES (%s, %s, %s, %s, %s)
@@ -2905,7 +2931,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             role = data.get('role')
             if role is not None:
                 role = str(role).strip().lower()
-                if role not in ('manager', 'staff', 'employee'):
+                if role not in ERP_ALLOWED_USER_ROLES:
                     self.send_json({'ok': False, 'error': 'invalid role'}, status=400)
                     return
             is_active = data.get('is_active')
@@ -2921,6 +2947,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
             con = get_supabase_conn()
             cur = con.cursor()
+            _ensure_erp_users_role_constraint(cur)
             fields = []
             vals = []
             if username is not None:

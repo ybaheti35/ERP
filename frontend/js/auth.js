@@ -3,7 +3,9 @@ const _TOKEN_KEY  = 'erp_token';
 const _USER_KEY   = 'erp_user';
 const API_ORIGIN  = 'https://erp-satyam-1.onrender.com';
 
-/** Mirrors backend.permissions.STAFF_MATRIX (manager bypasses via can()). */
+const PERMS_ALL = ['view', 'add', 'edit', 'delete', 'export', 'confirm'];
+
+/** Mirrors backend STAFF_MATRIX (manager bypasses via can()). */
 const STAFF_MATRIX = {
   dashboard: ['view'],
   ims_master: [],
@@ -17,14 +19,31 @@ const STAFF_MATRIX = {
   ims_dropdown: ['view', 'add', 'edit', 'delete'],
   ims_finished_goods: ['view'],
   receiving_processing: ['view', 'add', 'edit', 'delete', 'export', 'confirm'],
-  production_pi: ['view', 'add', 'edit', 'delete', 'export', 'confirm'],
-  production_sheet: ['view', 'add', 'edit', 'delete', 'export', 'confirm'],
+  production_pi: PERMS_ALL,
+  production_sheet: PERMS_ALL,
+  job_card: PERMS_ALL,
   orders: ['view', 'add', 'edit', 'delete', 'export', 'confirm'],
   invoices: ['view', 'add', 'edit', 'delete', 'export', 'confirm'],
   exports: ['view', 'add', 'edit', 'delete', 'export', 'confirm'],
   palletization: ['view', 'add', 'edit', 'delete', 'export', 'confirm'],
   zone_placement: ['view', 'add', 'edit', 'delete', 'export', 'confirm'],
   users: [],
+};
+
+const MARKETING_MATRIX = {
+  production_pi: PERMS_ALL,
+};
+
+const PRODUCTION_MATRIX = {
+  production_sheet: PERMS_ALL,
+  job_card: PERMS_ALL,
+};
+
+/** Production module nav tabs → permission module */
+const PRODUCTION_TAB_MODULE = {
+  'production-pi.html': 'production_pi',
+  'production-sheet.html': 'production_sheet',
+  'job-card.html': 'job_card',
 };
 
 /** IMS tab href basename → permission module */
@@ -47,7 +66,6 @@ const PAGE_GUARD_RULES = [
   { file: 'ims-grade-wise.html', module: 'ims_grade_wise', redirect: 'ims-inventory.html' },
   { file: 'ims-rm.html', module: 'ims_rm', redirect: 'ims-inventory.html' },
   { file: 'ims-dropdown.html', module: 'ims_dropdown', redirect: 'ims-inventory.html' },
-  { file: 'job-card.html', module: 'production_pi', redirect: 'production-pi.html' },
   { file: 'users.html', module: 'users', redirect: 'index.html' },
 ];
 
@@ -61,6 +79,8 @@ function normalizeRole(role) {
   const r = String(role).trim().toLowerCase();
   if (r === 'manager') return 'manager';
   if (r === 'staff' || r === 'employee') return 'staff';
+  if (r === 'marketing') return 'marketing';
+  if (r === 'production') return 'production';
   return 'staff';
 }
 
@@ -76,10 +96,17 @@ function isManager() {
   return currentUserRole() === 'manager';
 }
 
+function matrixForRole(role) {
+  if (role === 'marketing') return MARKETING_MATRIX;
+  if (role === 'production') return PRODUCTION_MATRIX;
+  return STAFF_MATRIX;
+}
+
 function can(module, action) {
   const role = currentUserRole();
   if (role === 'manager') return true;
-  const allowed = STAFF_MATRIX[module];
+  const matrix = matrixForRole(role);
+  const allowed = matrix[module];
   if (!allowed || !allowed.length) return false;
   return allowed.includes(action);
 }
@@ -139,6 +166,13 @@ async function login(username, password) {
   }
 }
 
+function loginLandingHref(user) {
+  const r = String(user && user.role != null ? user.role : '').trim().toLowerCase();
+  if (r === 'marketing') return 'production-pi.html';
+  if (r === 'production') return 'production-sheet.html';
+  return 'index.html';
+}
+
 async function logout() {
   try {
     await fetch(API_ORIGIN + '/api/logout', {
@@ -177,6 +211,21 @@ async function checkAuth() {
 
 function enforcePagePermission() {
   const base = pageBasename();
+  const role = currentUserRole();
+
+  if (role === 'marketing') {
+    if (base !== 'production-pi.html') {
+      window.location.replace('production-pi.html');
+    }
+    return;
+  }
+  if (role === 'production') {
+    if (base !== 'production-sheet.html' && base !== 'job-card.html') {
+      window.location.replace('production-sheet.html');
+    }
+    return;
+  }
+
   const rule = PAGE_GUARD_RULES.find((r) => r.file === base);
   if (!rule) return;
   if (can(rule.module, 'view')) return;
@@ -188,10 +237,27 @@ function applyPermissionVisibility() {
     const href = a.getAttribute('href');
     if (!href) return;
     const base = href.split('/').pop();
-    const mod = IMS_TAB_HREF_MODULE[base];
-    if (!mod) return;
-    if (!can(mod, 'view')) {
-      a.style.display = 'none';
+    const imsMod = IMS_TAB_HREF_MODULE[base];
+    if (imsMod) {
+      if (!can(imsMod, 'view')) {
+        a.style.display = 'none';
+      }
+      return;
+    }
+    const prodMod = PRODUCTION_TAB_MODULE[base];
+    if (prodMod) {
+      if (!can(prodMod, 'view')) {
+        a.style.display = 'none';
+      }
+      return;
+    }
+  });
+
+  document.querySelectorAll('[data-perm-module]').forEach((el) => {
+    const mod = el.getAttribute('data-perm-module');
+    const act = el.getAttribute('data-perm-action') || 'view';
+    if (!can(mod, act)) {
+      el.style.display = 'none';
     }
   });
 
@@ -254,6 +320,7 @@ window.getCurrentUser = getCurrentUser;
 window.currentUserRole = currentUserRole;
 window.isManager = isManager;
 window.can = can;
+window.loginLandingHref = loginLandingHref;
 window.applyPermissionVisibility = applyPermissionVisibility;
 window.enforcePagePermission = enforcePagePermission;
 window.authFetch = authFetch;

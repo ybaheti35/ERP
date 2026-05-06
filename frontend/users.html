@@ -74,6 +74,8 @@
     .badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: 600; }
     .badge-mgr { background: rgba(26,101,240,0.12); color: var(--blue); }
     .badge-staff { background: rgba(8,145,178,0.12); color: var(--cyan); }
+    .badge-mkt { background: rgba(217,119,6,0.12); color: #d97706; }
+    .badge-prod { background: rgba(124,58,237,0.12); color: #7c3aed; }
     .badge-off { background: rgba(185,28,28,0.1); color: var(--red); }
 
     .row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -136,6 +138,8 @@
           <option value="manager">Manager</option>
           <option value="staff">Staff</option>
           <option value="employee">Employee</option>
+          <option value="marketing">Marketing</option>
+          <option value="production">Production</option>
         </select>
       </div>
       <div>
@@ -181,7 +185,13 @@
       <div class="field"><label for="add_username">Username *</label><input id="add_username" autocomplete="off" /></div>
       <div class="field"><label for="add_full_name">Full name</label><input id="add_full_name" autocomplete="off" /></div>
       <div class="field"><label for="add_role">Role *</label>
-        <select id="add_role"><option value="staff">Staff</option><option value="manager">Manager</option></select>
+        <select id="add_role">
+          <option value="staff">Staff</option>
+          <option value="employee">Employee</option>
+          <option value="marketing">Marketing</option>
+          <option value="production">Production</option>
+          <option value="manager">Manager</option>
+        </select>
       </div>
       <div class="field"><label for="add_password">Password *</label><input id="add_password" type="password" autocomplete="new-password" /></div>
       <div class="field-inline">
@@ -204,7 +214,13 @@
       <div class="field"><label for="edit_username">Username *</label><input id="edit_username" autocomplete="off" /></div>
       <div class="field"><label for="edit_full_name">Full name</label><input id="edit_full_name" autocomplete="off" /></div>
       <div class="field"><label for="edit_role">Role *</label>
-        <select id="edit_role"><option value="staff">Staff</option><option value="manager">Manager</option><option value="employee">Employee</option></select>
+        <select id="edit_role">
+          <option value="staff">Staff</option>
+          <option value="employee">Employee</option>
+          <option value="marketing">Marketing</option>
+          <option value="production">Production</option>
+          <option value="manager">Manager</option>
+        </select>
       </div>
       <div class="field-inline">
         <input id="edit_active" type="checkbox" />
@@ -251,7 +267,10 @@
 
     function roleBadge(role) {
       const r = (role || '').toLowerCase();
-      const cls = r === 'manager' ? 'badge badge-mgr' : 'badge badge-staff';
+      let cls = 'badge badge-staff';
+      if (r === 'manager') cls = 'badge badge-mgr';
+      else if (r === 'marketing') cls = 'badge badge-mkt';
+      else if (r === 'production') cls = 'badge badge-prod';
       return `<span class="${cls}">${esc(role || '—')}</span>`;
     }
 

@@ -1,7 +1,17 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <script>if(localStorage.getItem('ims_logged_in') && localStorage.getItem('erp_token'))window.location.replace('index.html');</script>
+  <script>
+    try {
+      if (localStorage.getItem('erp_token')) {
+        var u = JSON.parse(localStorage.getItem('erp_user') || 'null');
+        var rr = (u && u.role || '').toString().toLowerCase();
+        if (rr === 'marketing') window.location.replace('production-pi.html');
+        else if (rr === 'production') window.location.replace('production-sheet.html');
+        else window.location.replace('index.html');
+      }
+    } catch (_) {}
+  </script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Login — Satyam PlastFab ERP</title>
@@ -188,7 +198,10 @@
       const p = document.getElementById('password').value;
       const result = await login(u, p);
       if (result.ok) {
-        window.location.replace('index.html');
+        var dest = typeof loginLandingHref === 'function'
+          ? loginLandingHref(result.user)
+          : 'index.html';
+        window.location.replace(dest);
       } else {
         errEl.textContent = result.error || 'Incorrect username or password.';
         errEl.classList.add('visible');

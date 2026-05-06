@@ -1,9 +1,9 @@
 """
 Centralized role-based authorization for api_server.
 
-Roles (normalized lowercase): manager, staff (employee maps to staff).
+Roles (normalized lowercase): manager, staff (employee → staff), marketing, production.
 
-Managers may perform any action. Staff permissions follow STAFF_MATRIX.
+Managers may perform any action. Other roles use role-specific permission matrices.
 
 ensure_api_permission() uses Bearer SESSIONS (same as login flow).
 """
@@ -15,9 +15,12 @@ from typing import Any, Optional
 
 ROLE_MANAGER = "manager"
 ROLE_STAFF = "staff"
+ROLE_MARKETING = "marketing"
+ROLE_PRODUCTION = "production"
 
 ACTIONS = frozenset({"view", "add", "edit", "delete", "export", "confirm"})
 
+# Staff / employee (unchanged broad access).
 STAFF_MATRIX: dict[str, frozenset[str]] = {
     "dashboard": frozenset({"view"}),
     "ims_master": frozenset(),
@@ -33,12 +36,22 @@ STAFF_MATRIX: dict[str, frozenset[str]] = {
     "receiving_processing": frozenset(ACTIONS),
     "production_pi": frozenset(ACTIONS),
     "production_sheet": frozenset(ACTIONS),
+    "job_card": frozenset(ACTIONS),
     "orders": frozenset(ACTIONS),
     "invoices": frozenset(ACTIONS),
     "exports": frozenset(ACTIONS),
     "palletization": frozenset(ACTIONS),
     "zone_placement": frozenset(ACTIONS),
     "users": frozenset(),
+}
+
+MARKETING_MATRIX: dict[str, frozenset[str]] = {
+    "production_pi": frozenset(ACTIONS),
+}
+
+PRODUCTION_MATRIX: dict[str, frozenset[str]] = {
+    "production_sheet": frozenset(ACTIONS),
+    "job_card": frozenset(ACTIONS),
 }
 
 
@@ -50,13 +63,28 @@ def normalize_role(role: Optional[str]) -> str:
         return ROLE_MANAGER
     if r in (ROLE_STAFF, "employee"):
         return ROLE_STAFF
+    if r == ROLE_MARKETING:
+        return ROLE_MARKETING
+    if r == ROLE_PRODUCTION:
+        return ROLE_PRODUCTION
     return ROLE_STAFF
 
 
+def _matrix_for_role(role_normalized: str) -> dict[str, frozenset[str]]:
+    if role_normalized == ROLE_MARKETING:
+        return MARKETING_MATRIX
+    if role_normalized == ROLE_PRODUCTION:
+        return PRODUCTION_MATRIX
+    return STAFF_MATRIX
+
+
 def staff_has(role: str, module: str, action: str) -> bool:
-    if normalize_role(role) == ROLE_MANAGER:
+    """Permission check for non-manager users (name kept for callers)."""
+    r = normalize_role(role)
+    if r == ROLE_MANAGER:
         return True
-    allowed = STAFF_MATRIX.get(module)
+    matrix = _matrix_for_role(r)
+    allowed = matrix.get(module)
     if not allowed:
         return False
     return action in allowed
@@ -115,6 +143,9 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
             return ("lookup_master_options", "view")
 
         if "/api/ims/dropdown/" in path:
+            # Order Sheet party list: GET only, scoped to production_pi viewers.
+            if path.rstrip("/") == "/api/ims/dropdown/handover-details" and m == "GET":
+                return ("lookup_handover_order_sheet", "view")
             if m == "GET":
                 return ("lookup_dropdown", "view")
             if m == "POST":
@@ -219,6 +250,9 @@ def _resolve_staff(route_module: str, route_action: str, role: str) -> bool:
             or staff_has(role, "production_pi", "view")
             or staff_has(role, "receiving_processing", "view")
         )
+
+    if route_module == "lookup_handover_order_sheet":
+        return staff_has(role, "production_pi", "view")
 
     if route_module == "lookup_dropdown":
         return (

@@ -380,7 +380,7 @@
       <div class="modules-grid">
 
         <!-- Inventory Management (Legacy) -->
-        <a class="feature-card clickable reveal" href="ims-inventory.html">
+        <a class="feature-card clickable reveal" href="ims-inventory.html" data-perm-module="ims_inventory" data-perm-action="view">
           <div class="feature-icon icon-blue">
             <div class="feature-icon-inner"></div>
             📦
@@ -394,7 +394,7 @@
         </a>
 
         <!-- Receiving and Processing -->
-        <a class="feature-card clickable reveal reveal-delay-1" href="step2.html">
+        <a class="feature-card clickable reveal reveal-delay-1" href="step2.html" data-perm-module="receiving_processing" data-perm-action="view">
           <div class="feature-icon icon-cyan">
             <div class="feature-icon-inner"></div>
             📄
@@ -407,8 +407,8 @@
           </div>
         </a>
 
-        <!-- Production -->
-        <a class="feature-card clickable reveal reveal-delay-2" href="production-pi.html">
+        <!-- Order Sheet -->
+        <a class="feature-card clickable reveal reveal-delay-2" href="production-pi.html" data-perm-module="production_pi" data-perm-action="view">
           <div class="feature-icon icon-orange">
             <div class="feature-icon-inner"></div>
             🏭
@@ -421,8 +421,36 @@
           </div>
         </a>
 
+        <!-- Production Sheet -->
+        <a class="feature-card clickable reveal reveal-delay-2" href="production-sheet.html" data-perm-module="production_sheet" data-perm-action="view">
+          <div class="feature-icon icon-orange">
+            <div class="feature-icon-inner"></div>
+            📋
+          </div>
+          <div class="feature-title">Production Sheet</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </a>
+
+        <!-- Job Card -->
+        <a class="feature-card clickable reveal reveal-delay-2" href="job-card.html" data-perm-module="job_card" data-perm-action="view">
+          <div class="feature-icon icon-orange">
+            <div class="feature-icon-inner"></div>
+            🗂️
+          </div>
+          <div class="feature-title">Job Card</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </a>
+
         <!-- Invoicing -->
-        <div class="feature-card reveal reveal-delay-1">
+        <div class="feature-card reveal reveal-delay-1" data-perm-module="invoices" data-perm-action="view">
           <div class="feature-icon icon-blue">
             <div class="feature-icon-inner"></div>
             🧾
@@ -431,7 +459,7 @@
         </div>
 
         <!-- Sales (Export) -->
-        <a class="feature-card clickable reveal reveal-delay-2" href="exports.html">
+        <a class="feature-card clickable reveal reveal-delay-2" href="exports.html" data-perm-module="exports" data-perm-action="view">
           <div class="feature-icon icon-cyan">
             <div class="feature-icon-inner"></div>
             🌐
@@ -445,7 +473,7 @@
         </a>
 
         <!-- Analytics -->
-        <div class="feature-card reveal reveal-delay-3">
+        <div class="feature-card reveal reveal-delay-3" data-perm-module="dashboard" data-perm-action="view">
           <div class="feature-icon icon-orange">
             <div class="feature-icon-inner"></div>
             📊
@@ -462,9 +490,9 @@
     <div class="footer-minimal-inner">
       <span>© 2026 Satyam PlastFab Limited. All rights reserved.</span>
       <nav class="footer-links-row">
-        <a href="ims-inventory.html">Inventory</a>
-        <a href="step2.html">Inbound Ops</a>
-        <a href="exports.html">Exports</a>
+        <a href="ims-inventory.html" data-perm-module="ims_inventory" data-perm-action="view">Inventory</a>
+        <a href="step2.html" data-perm-module="receiving_processing" data-perm-action="view">Inbound Ops</a>
+        <a href="exports.html" data-perm-module="exports" data-perm-action="view">Exports</a>
       </nav>
     </div>
   </footer>
