@@ -94,6 +94,10 @@ def _ensure_production_pi_finished_date_column(cur):
 
 _JOB_CARD_SCHEMA_READY = False
 
+# One job card = one machine + date + shift; capacity = 100 kg/h × 8 h = 800 kg/shift.
+JOB_CARD_ALLOWED_MACHINES = frozenset({"F1", "A1", "C1", "LAB 1", "LAB 2", "W 1"})
+JOB_CARD_MAX_PLANNED_KG_PER_SHIFT = 800
+
 
 def _ensure_job_card_tables(cur):
     """Create production_job_cards + production_job_card_items when missing."""
@@ -340,8 +344,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_job_cards()
         elif path == '/api/job-cards/finished-goods-options':
             self._get_job_card_finished_goods_options()
-        elif path == '/api/job-cards/pi-options':
-            self._get_job_card_pi_options()
+        elif path == '/api/job-cards/open-pi-options':
+            self._get_job_card_open_pi_options()
         elif path == '/api/me':
             self._get_me()
         elif path == '/api/users':
@@ -2940,6 +2944,15 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             })
         return out, None
 
+    def _job_card_planned_capacity_error(self, items_norm):
+        """Enforce max planned kg per machine/shift (sum of line items)."""
+        total = sum(float(it['planned_qty']) for it in items_norm)
+        if total > JOB_CARD_MAX_PLANNED_KG_PER_SHIFT:
+            return (
+                'Total planned quantity for this machine/shift cannot exceed 800 kg.'
+            )
+        return None
+
     def _parse_job_card_parent_fields(self, data):
         jd_raw = data.get('job_date')
         if jd_raw is None or str(jd_raw).strip() == '':
@@ -2954,6 +2967,15 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             return None, None, None, None, None, 'shift is required'
         if not machine:
             return None, None, None, None, None, 'machine is required'
+        if machine not in JOB_CARD_ALLOWED_MACHINES:
+            return (
+                None,
+                None,
+                None,
+                None,
+                None,
+                'machine must be one of: F1, A1, C1, LAB 1, LAB 2, W 1',
+            )
         status = (data.get('status') or 'Pending').strip() or 'Pending'
         notes_raw = data.get('notes')
         notes = (
@@ -3075,7 +3097,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             print(f'[job-cards FG options] ERROR: {exc}', flush=True)
             self.send_json({'error': str(exc)}, status=500)
 
-    def _get_job_card_pi_options(self):
+    def _get_job_card_open_pi_options(self):
+        """Production Sheet rows for a finish good with remaining capacity on the PI line."""
         from urllib.parse import parse_qs, urlparse
 
         qs = parse_qs(urlparse(self.path).query)
@@ -3086,22 +3109,29 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         try:
             con = get_supabase_conn()
             cur = con.cursor()
-            _ensure_production_pi_finished_date_column(cur)
             cur.execute(
                 """
-                SELECT DISTINCT pi_no
-                FROM production_pi_details
+                SELECT pi_no, product_name, remaining_qty, unit
+                FROM production_sheet
                 WHERE LOWER(TRIM(COALESCE(product_name,''))) = LOWER(TRIM(%s))
-                ORDER BY pi_no DESC
-                LIMIT 300
+                  AND COALESCE(remaining_qty, 0) > 0
+                ORDER BY pi_no DESC NULLS LAST, id DESC
                 """,
                 (product_name,),
             )
-            rows = [r['pi_no'] for r in cur.fetchall() if r.get('pi_no')]
+            rows = []
+            for r in cur.fetchall():
+                d = dict(r)
+                rows.append({
+                    'pi_no': d.get('pi_no'),
+                    'product_name': d.get('product_name'),
+                    'remaining_qty': self._job_cards_safe_val(d.get('remaining_qty')),
+                    'unit': d.get('unit'),
+                })
             con.close()
             self.send_json(rows)
         except Exception as exc:
-            print(f'[job-cards PI options] ERROR: {exc}', flush=True)
+            print(f'[job-cards open-pi-options] ERROR: {exc}', flush=True)
             self.send_json({'error': str(exc)}, status=500)
 
     def _post_job_card(self):
@@ -3121,6 +3151,11 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             )
             if ierr:
                 self.send_json({'error': ierr}, status=400)
+                return
+
+            cap_err = self._job_card_planned_capacity_error(items_norm)
+            if cap_err:
+                self.send_json({'error': cap_err}, status=400)
                 return
 
             con = get_supabase_conn()
@@ -3186,6 +3221,11 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             )
             if ierr:
                 self.send_json({'error': ierr}, status=400)
+                return
+
+            cap_err = self._job_card_planned_capacity_error(items_norm)
+            if cap_err:
+                self.send_json({'error': cap_err}, status=400)
                 return
 
             con = get_supabase_conn()

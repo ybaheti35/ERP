@@ -125,6 +125,12 @@
     .btn-rm-row:disabled { opacity: 0.35; cursor: not-allowed; color: var(--muted); }
     .modal-foot { padding: 14px 22px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
 
+    .capacity-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; padding: 12px 14px; background: var(--bg3); border: 1px solid var(--border); border-radius: 12px; font-size: 0.84rem; color: var(--text-2); }
+    .capacity-strip strong { color: var(--text); font-weight: 600; }
+    .cap-err { display: none; width: 100%; padding: 10px 12px; border-radius: 9px; background: rgba(185,28,28,0.08); border: 1px solid rgba(185,28,28,0.25); color: #991b1b; font-size: 0.82rem; font-weight: 500; }
+    .cap-err.show { display: block; }
+    .btn-add:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+
     #toast { position: fixed; bottom: 24px; right: 24px; z-index: 300; padding: 12px 18px; border-radius: 10px; background: var(--text); color: #fff; font-size: 0.84rem; box-shadow: var(--shadow-md); opacity: 0; pointer-events: none; transition: opacity 0.25s; max-width: min(420px, 92vw); }
     #toast.show { opacity: 1; pointer-events: auto; }
 
@@ -211,7 +217,6 @@
   </div>
 
   <datalist id="jcFgList"></datalist>
-  <datalist id="jcPiList"></datalist>
 
   <div id="jcOverlay" class="overlay hidden" aria-hidden="true">
     <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="jcModalTitle">
@@ -235,7 +240,15 @@
           </div>
           <div class="field">
             <label for="mMachine">Machine</label>
-            <input type="text" id="mMachine" placeholder="e.g. Machine 3" autocomplete="off" />
+            <select id="mMachine">
+              <option value="">Select machine…</option>
+              <option value="F1">F1</option>
+              <option value="A1">A1</option>
+              <option value="C1">C1</option>
+              <option value="LAB 1">LAB 1</option>
+              <option value="LAB 2">LAB 2</option>
+              <option value="W 1">W 1</option>
+            </select>
           </div>
           <div class="field">
             <label for="mStatus">Overall status</label>
@@ -261,15 +274,21 @@
             <thead>
               <tr>
                 <th>Product</th>
-                <th style="width:100px;">Planned qty</th>
+                <th style="width:110px;">Planned qty (kg)</th>
                 <th style="width:88px;">Unit</th>
-                <th style="width:120px;">Linked PI</th>
+                <th style="width:140px;">Linked PI</th>
                 <th style="width:110px;">Line status</th>
                 <th style="width:72px;"></th>
               </tr>
             </thead>
             <tbody id="lineItemsBody"></tbody>
           </table>
+        </div>
+
+        <div class="capacity-strip" aria-live="polite">
+          <span><strong>Total planned:</strong> <span id="capTotal">0</span> kg / <span id="capMax">800</span> kg</span>
+          <span><strong>Remaining capacity:</strong> <span id="capRemain">800</span> kg</span>
+          <div id="capErr" class="cap-err" role="alert"></div>
         </div>
       </div>
       <div class="modal-foot">
@@ -314,14 +333,72 @@
         return 'pending';
       }
 
+      const MACHINE_IDS = ['F1', 'A1', 'C1', 'LAB 1', 'LAB 2', 'W 1'];
+      const JC_MAX_KG = 800;
+
       let fgLoaded = false;
       let editingId = null;
       let cardsCache = [];
-      let piFetchTimer = null;
       let cachedCardsById = {};
 
       function can(act) {
         return window.can && window.can('job_card', act);
+      }
+
+      function ensureMachineOption(val) {
+        const sel = document.getElementById('mMachine');
+        if (!val) return;
+        var exists = Array.from(sel.options).some(function (o) { return o.value === val; });
+        if (!exists) {
+          var o = document.createElement('option');
+          o.value = val;
+          o.textContent = val + ' (legacy)';
+          sel.appendChild(o);
+        }
+        sel.value = val;
+      }
+
+      function resetMachineSelect() {
+        var sel = document.getElementById('mMachine');
+        var html = '<option value="">Select machine…</option>';
+        MACHINE_IDS.forEach(function (m) {
+          html += '<option value="' + esc(m) + '">' + esc(m) + '</option>';
+        });
+        sel.innerHTML = html;
+      }
+
+      function modalTotalPlannedKg() {
+        var tbody = document.getElementById('lineItemsBody');
+        var total = 0;
+        tbody.querySelectorAll('tr').forEach(function (tr) {
+          var v = parseFloat(tr.querySelector('.ln-qty').value);
+          if (!isNaN(v) && v > 0) total += v;
+        });
+        return total;
+      }
+
+      function updateCapacityBar() {
+        var total = modalTotalPlannedKg();
+        document.getElementById('capTotal').textContent = String(Math.round(total * 1000) / 1000);
+        var rem = Math.max(0, JC_MAX_KG - total);
+        document.getElementById('capRemain').textContent = String(Math.round(rem * 1000) / 1000);
+        var errEl = document.getElementById('capErr');
+        var over = total > JC_MAX_KG;
+        var msg = 'Total planned quantity for this machine/shift cannot exceed 800 kg.';
+        if (over) {
+          errEl.textContent = msg;
+          errEl.classList.add('show');
+        } else {
+          errEl.textContent = '';
+          errEl.classList.remove('show');
+        }
+        var saveBtn = document.getElementById('jcSaveBtn');
+        var modalOpen = !document.getElementById('jcOverlay').classList.contains('hidden');
+        if (modalOpen && over) {
+          saveBtn.disabled = true;
+        } else if (modalOpen) {
+          saveBtn.disabled = false;
+        }
       }
 
       async function loadFgOptions() {
@@ -344,26 +421,48 @@
         fgLoaded = true;
       }
 
-      function schedulePiRefresh(productInput, piInput) {
-        clearTimeout(piFetchTimer);
-        piFetchTimer = setTimeout(function () { refreshPiDatalist(productInput, piInput); }, 280);
+      function scheduleOpenPiRefresh(tr) {
+        clearTimeout(tr._piTimer);
+        tr._piTimer = setTimeout(function () {
+          populateOpenPiSelect(tr);
+        }, 280);
       }
 
-      async function refreshPiDatalist(productInput, piInput) {
-        const pn = (productInput.value || '').trim();
-        const dl = document.getElementById('jcPiList');
-        dl.innerHTML = '';
+      async function populateOpenPiSelect(tr) {
+        var pq = tr.querySelector('.ln-product');
+        var sel = tr.querySelector('.ln-pi-select');
+        var keepVal = sel.value;
+        if (!keepVal && tr.dataset.initialPi) {
+          keepVal = tr.dataset.initialPi;
+          delete tr.dataset.initialPi;
+        }
+        sel.innerHTML = '<option value="">— Optional —</option>';
+        var pn = (pq.value || '').trim();
         if (!pn) return;
         try {
-          const u = API_ORIGIN + '/api/job-cards/pi-options?product_name=' + encodeURIComponent(pn);
-          const res = await window.authFetch(u, {});
-          const nos = await res.json();
+          var u = API_ORIGIN + '/api/job-cards/open-pi-options?product_name=' + encodeURIComponent(pn);
+          var res = await window.authFetch(u, {});
+          var rows = await res.json();
           if (!res.ok) return;
-          nos.forEach(function (pi) {
-            const opt = document.createElement('option');
-            opt.value = pi;
-            dl.appendChild(opt);
+          rows.forEach(function (r) {
+            var pino = r.pi_no != null ? String(r.pi_no) : '';
+            if (!pino) return;
+            var opt = document.createElement('option');
+            opt.value = pino;
+            var rem = r.remaining_qty != null ? r.remaining_qty : '';
+            var un = r.unit != null && String(r.unit).trim() !== '' ? String(r.unit).trim() : '';
+            opt.textContent = pino + (rem !== '' ? ' (' + rem + (un ? ' ' + un : '') + ' open)' : '');
+            sel.appendChild(opt);
           });
+          if (keepVal && Array.from(sel.options).some(function (o) { return o.value === keepVal; })) {
+            sel.value = keepVal;
+          } else if (keepVal) {
+            var ox = document.createElement('option');
+            ox.value = keepVal;
+            ox.textContent = keepVal + ' (saved)';
+            sel.appendChild(ox);
+            sel.value = keepVal;
+          }
         } catch (_) {}
       }
 
@@ -372,9 +471,9 @@
         const tr = document.createElement('tr');
         tr.innerHTML =
           '<td><input type="text" class="ln-product" list="jcFgList" placeholder="Finish good" autocomplete="off" /></td>' +
-          '<td><input type="number" class="ln-qty" min="0" step="any" placeholder="0" /></td>' +
+          '<td><input type="number" class="ln-qty" min="0" step="any" placeholder="0" title="Planned quantity (kg)" /></td>' +
           '<td><input type="text" class="ln-unit" placeholder="kg" /></td>' +
-          '<td><input type="text" class="ln-pi" list="jcPiList" placeholder="Optional" autocomplete="off" /></td>' +
+          '<td><select class="ln-pi-select"><option value="">— Optional —</option></select></td>' +
           '<td><select class="ln-ls">' +
           '<option value="">—</option>' +
           '<option value="Pending">Pending</option>' +
@@ -385,16 +484,21 @@
         tbody.appendChild(tr);
 
         const pq = tr.querySelector('.ln-product');
-        const piIn = tr.querySelector('.ln-pi');
-        pq.addEventListener('input', function () { schedulePiRefresh(pq, piIn); });
-        pq.addEventListener('change', function () { refreshPiDatalist(pq, piIn); });
-        piIn.addEventListener('focus', function () { refreshPiDatalist(pq, piIn); });
+        pq.addEventListener('change', function () {
+          tr.querySelector('.ln-pi-select').innerHTML = '<option value="">— Optional —</option>';
+          populateOpenPiSelect(tr);
+        });
+        pq.addEventListener('input', function () {
+          scheduleOpenPiRefresh(tr);
+        });
 
         if (row) {
           pq.value = row.product_name || '';
           tr.querySelector('.ln-qty').value = row.planned_qty != null ? row.planned_qty : '';
           tr.querySelector('.ln-unit').value = row.unit || '';
-          tr.querySelector('.ln-pi').value = row.linked_pi_no || '';
+          if (row.linked_pi_no) {
+            tr.dataset.initialPi = String(row.linked_pi_no);
+          }
           const ls = row.line_status || '';
           const sel = tr.querySelector('.ln-ls');
           if (ls && !Array.from(sel.options).some(function (o) { return o.value === ls; })) {
@@ -404,6 +508,8 @@
             sel.appendChild(o);
           }
           sel.value = ls || '';
+        } else {
+          tr.querySelector('.ln-unit').value = 'kg';
         }
 
         tr.querySelector('.rm-line').addEventListener('click', function () {
@@ -416,6 +522,7 @@
           syncRemoveButtons();
         });
         syncRemoveButtons();
+        populateOpenPiSelect(tr);
       }
 
       function syncRemoveButtons() {
@@ -425,6 +532,7 @@
           const btn = tr.querySelector('.rm-line');
           btn.disabled = rows.length <= 1;
         });
+        updateCapacityBar();
       }
 
       function clearModalLines() {
@@ -434,6 +542,7 @@
       function openModalCreate() {
         editingId = null;
         document.getElementById('jcModalTitle').textContent = 'Create job card';
+        resetMachineSelect();
         document.getElementById('mJobDate').value = document.getElementById('filterDate').value || todayISO();
         document.getElementById('mShift').value = 'Shift 1';
         document.getElementById('mMachine').value = '';
@@ -444,16 +553,18 @@
         document.getElementById('jcOverlay').classList.remove('hidden');
         document.getElementById('jcOverlay').setAttribute('aria-hidden', 'false');
         loadFgOptions();
+        updateCapacityBar();
       }
 
       function openModalEdit(card) {
         editingId = card.id;
         document.getElementById('jcModalTitle').textContent = 'Edit job card';
+        resetMachineSelect();
         var jd = card.job_date;
         if (jd && typeof jd === 'string') jd = jd.slice(0, 10);
         document.getElementById('mJobDate').value = jd || '';
         document.getElementById('mShift').value = card.shift || 'Shift 1';
-        document.getElementById('mMachine').value = card.machine || '';
+        ensureMachineOption(card.machine);
         document.getElementById('mStatus').value = card.status || 'Pending';
         document.getElementById('mNotes').value = card.notes || '';
         clearModalLines();
@@ -462,6 +573,7 @@
         document.getElementById('jcOverlay').classList.remove('hidden');
         document.getElementById('jcOverlay').setAttribute('aria-hidden', 'false');
         loadFgOptions();
+        updateCapacityBar();
       }
 
       function closeModal() {
@@ -478,7 +590,7 @@
           const qtyRaw = tr.querySelector('.ln-qty').value;
           var planned_qty = parseFloat(qtyRaw);
           const unit = (tr.querySelector('.ln-unit').value || '').trim();
-          const linked_pi_no = (tr.querySelector('.ln-pi').value || '').trim();
+          const linked_pi_no = (tr.querySelector('.ln-pi-select').value || '').trim();
           const line_status = (tr.querySelector('.ln-ls').value || '').trim();
           items.push({
             product_name: product_name,
@@ -503,13 +615,19 @@
         if (!p.job_date) return 'Date is required.';
         if (!p.shift) return 'Shift is required.';
         if (!p.machine) return 'Machine is required.';
+        if (MACHINE_IDS.indexOf(p.machine) < 0) return 'Please select a valid machine.';
         if (!p.items.length) return 'Add at least one product line.';
+        var totalKg = 0;
         for (var i = 0; i < p.items.length; i++) {
           var it = p.items[i];
           if (!it.product_name) return 'Product name is required on row ' + (i + 1) + '.';
           if (!(typeof it.planned_qty === 'number') || isNaN(it.planned_qty) || it.planned_qty <= 0) {
             return 'Planned qty must be greater than zero on row ' + (i + 1) + '.';
           }
+          totalKg += it.planned_qty;
+        }
+        if (totalKg > JC_MAX_KG) {
+          return 'Total planned quantity for this machine/shift cannot exceed 800 kg.';
         }
         return null;
       }
@@ -545,6 +663,7 @@
           await loadCards();
         } finally {
           btn.disabled = false;
+          updateCapacityBar();
         }
       }
 
@@ -664,7 +783,7 @@
             '</div>' +
             '<div class="jc-lines-wrap">' +
               '<table class="jc-lines">' +
-                '<thead><tr><th>Product</th><th>Qty</th><th>Unit</th><th>PI</th><th>Line</th></tr></thead>' +
+                '<thead><tr><th>Product</th><th>Qty (kg)</th><th>Unit</th><th>PI</th><th>Line</th></tr></thead>' +
                 '<tbody>' + lines + '</tbody>' +
               '</table>' +
             '</div>';
@@ -729,6 +848,10 @@
         });
         document.getElementById('btnAddLine').addEventListener('click', function () { addModalLine(null); });
         document.getElementById('jcSaveBtn').addEventListener('click', saveModal);
+
+        document.getElementById('lineItemsBody').addEventListener('input', function (e) {
+          if (e.target.classList.contains('ln-qty')) updateCapacityBar();
+        });
 
         var reloadDebounced = debounce(loadCards, 320);
         ['filterDate', 'filterShift', 'filterStatus'].forEach(function (id) {
