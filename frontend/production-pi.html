@@ -232,6 +232,10 @@
           <span class="err-msg" id="err-pidate"></span>
         </div>
         <div class="form-row">
+          <label class="form-label" for="inp-finisheddate">Finished Date</label>
+          <input id="inp-finisheddate" class="form-inp" type="date" title="Target production completion date" />
+        </div>
+        <div class="form-row">
           <label class="form-label" for="inp-pino">PI No <span class="req">*</span></label>
           <input id="inp-pino" class="form-inp" type="text" placeholder="e.g. PI-001" autocomplete="off" />
           <span class="err-msg" id="err-pino"></span>
@@ -318,6 +322,7 @@
           <span class="tab-dot"></span>Order Sheet
         </a>
         <a class="module-tab" href="production-sheet.html">Production Sheet</a>
+        <a class="module-tab" href="job-card.html">Job Card</a>
       </nav>
     </div>
 
@@ -369,6 +374,7 @@
               <tr>
                 <th>#</th>
                 <th>PI Date</th>
+                <th>Finished Date</th>
                 <th>PI No</th>
                 <th>Party Name</th>
                 <th>Product Name</th>
@@ -576,6 +582,7 @@
     function buildParentPayload() {
       return {
         pi_date:          document.getElementById('inp-pidate').value || null,
+        finished_date:    document.getElementById('inp-finisheddate').value || null,
         pi_no:            document.getElementById('inp-pino').value.trim(),
         party_name:       document.getElementById('inp-party').value.trim() || null,
         currency:         document.getElementById('inp-currency').value.trim() || null,
@@ -635,7 +642,7 @@
         return (b.id || 0) - (a.id || 0);
       }).filter(r => {
         if (q) {
-          const hay = [r.pi_no, r.party_name, r.product_name, r.port, r.remark, r.sign_pi_order_by].join(' ').toLowerCase();
+          const hay = [r.pi_no, r.party_name, r.product_name, r.port, r.remark, r.sign_pi_order_by, r.finished_date].join(' ').toLowerCase();
           if (!hay.includes(q)) return false;
         }
         if (dateFrom && r.pi_date && r.pi_date < dateFrom) return false;
@@ -650,7 +657,7 @@
 
       const tbody = document.getElementById('piBody');
       if (!filtered.length) {
-        tbody.innerHTML = '<tr class="empty-row"><td colspan="15">No entries match the current filters.</td></tr>';
+        tbody.innerHTML = '<tr class="empty-row"><td colspan="16">No entries match the current filters.</td></tr>';
         return;
       }
 
@@ -675,6 +682,7 @@
         return '<tr data-id="' + r.id + '" class="' + rowStripeClass(r.pi_no) + '">' +
           '<td>' + (i + 1) + '</td>' +
           '<td>' + esc(r.pi_date || '—') + '</td>' +
+          '<td>' + esc(r.finished_date || '—') + '</td>' +
           '<td class="cell-mono">' + esc(r.pi_no || '—') + '</td>' +
           '<td class="cell-name">' + esc(r.party_name || '—') + '</td>' +
           '<td class="cell-name">' + esc(r.product_name || '—') + '</td>' +
@@ -700,6 +708,7 @@
 
     function resetParentFieldsForAdd() {
       document.getElementById('inp-pidate').value = '';
+      document.getElementById('inp-finisheddate').value = '';
       document.getElementById('inp-pino').value = '';
       document.getElementById('inp-currency').value = '';
       document.getElementById('inp-port').value = '';
@@ -725,6 +734,7 @@
 
       if (isEdit) {
         document.getElementById('inp-pidate').value    = item.pi_date || '';
+        document.getElementById('inp-finisheddate').value = item.finished_date || '';
         document.getElementById('inp-pino').value      = item.pi_no || '';
         sdParty.setValue(item.party_name || '');
         document.getElementById('inp-currency').value  = item.currency || '';

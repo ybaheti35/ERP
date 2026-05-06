@@ -47,6 +47,7 @@ const PAGE_GUARD_RULES = [
   { file: 'ims-grade-wise.html', module: 'ims_grade_wise', redirect: 'ims-inventory.html' },
   { file: 'ims-rm.html', module: 'ims_rm', redirect: 'ims-inventory.html' },
   { file: 'ims-dropdown.html', module: 'ims_dropdown', redirect: 'ims-inventory.html' },
+  { file: 'job-card.html', module: 'production_pi', redirect: 'production-pi.html' },
   { file: 'users.html', module: 'users', redirect: 'index.html' },
 ];
 

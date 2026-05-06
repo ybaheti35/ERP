@@ -49,6 +49,24 @@ def _ensure_production_sheet_confirm_date_column(cur):
         _PRODUCTION_SHEET_CONFIRM_DATE_ENSURE_ATTEMPTED = True
 
 
+_PRODUCTION_PI_FINISHED_DATE_ENSURE_ATTEMPTED = False
+
+
+def _ensure_production_pi_finished_date_column(cur):
+    """Add finished_date if missing (PostgreSQL). Safe no-op when column exists."""
+    global _PRODUCTION_PI_FINISHED_DATE_ENSURE_ATTEMPTED
+    if _PRODUCTION_PI_FINISHED_DATE_ENSURE_ATTEMPTED:
+        return
+    try:
+        cur.execute(
+            "ALTER TABLE production_pi_details ADD COLUMN IF NOT EXISTS finished_date DATE"
+        )
+    except Exception as exc:
+        print(f"[production_pi_details] finished_date column ensure: {exc}", flush=True)
+    finally:
+        _PRODUCTION_PI_FINISHED_DATE_ENSURE_ATTEMPTED = True
+
+
 def _parse_multipart(body: bytes, boundary: str) -> dict:
     """
     Parse a multipart/form-data body.
@@ -2424,6 +2442,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
             con = get_supabase_conn()
             cur = con.cursor()
+            _ensure_production_pi_finished_date_column(cur)
 
             clauses = []
             params = []
@@ -2486,23 +2505,26 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     self.send_json({'error': 'pi_date cannot be in the future'}, status=400)
                     return
 
+            finished_date = (data.get('finished_date') or '').strip() or None
+
             total_price = qty * unit_price
 
             con = get_supabase_conn()
             cur = con.cursor()
+            _ensure_production_pi_finished_date_column(cur)
             cur.execute(
                 """INSERT INTO production_pi_details
                    (pi_date, pi_no, party_name, product_name, qty, unit,
                     unit_price, total_price, currency, port, order_confirm,
-                    sign_pi_order_by, remark)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                    sign_pi_order_by, remark, finished_date)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                    RETURNING id""",
                 (pi_date or None, pi_no,
                  data.get('party_name'), data.get('product_name'),
                  qty, data.get('unit'), unit_price, total_price,
                  data.get('currency'), data.get('port'),
                  data.get('order_confirm'), data.get('sign_pi_order_by'),
-                 data.get('remark'))
+                 data.get('remark'), finished_date)
             )
             new_id = cur.fetchone()['id']
             if (data.get('order_confirm') or '').strip() == 'Confirm':
@@ -2539,23 +2561,26 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     self.send_json({'error': 'pi_date cannot be in the future'}, status=400)
                     return
 
+            finished_date = (data.get('finished_date') or '').strip() or None
+
             total_price = qty * unit_price
 
             con = get_supabase_conn()
             cur = con.cursor()
+            _ensure_production_pi_finished_date_column(cur)
             cur.execute(
                 """UPDATE production_pi_details SET
                    pi_date=%s, pi_no=%s, party_name=%s, product_name=%s,
                    qty=%s, unit=%s, unit_price=%s, total_price=%s,
                    currency=%s, port=%s, order_confirm=%s,
-                   sign_pi_order_by=%s, remark=%s
+                   sign_pi_order_by=%s, remark=%s, finished_date=%s
                    WHERE id=%s""",
                 (pi_date or None, pi_no,
                  data.get('party_name'), data.get('product_name'),
                  qty, data.get('unit'), unit_price, total_price,
                  data.get('currency'), data.get('port'),
                  data.get('order_confirm'), data.get('sign_pi_order_by'),
-                 data.get('remark'), item_id)
+                 data.get('remark'), finished_date, item_id)
             )
             if (data.get('order_confirm') or '').strip() == 'Confirm':
                 self._sync_to_production_sheet(cur, data)
