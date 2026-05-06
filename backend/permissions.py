@@ -28,7 +28,7 @@ STAFF_MATRIX: dict[str, frozenset[str]] = {
     "ims_month_wise_consumption": frozenset({"view"}),
     "ims_stock_history": frozenset({"view"}),
     "ims_rm": frozenset(),
-    "ims_dropdown": frozenset(),
+    "ims_dropdown": frozenset({"view", "add", "edit", "delete"}),
     "ims_finished_goods": frozenset({"view"}),
     "receiving_processing": frozenset(ACTIONS),
     "production_pi": frozenset(ACTIONS),
@@ -226,6 +226,7 @@ def _resolve_staff(route_module: str, route_action: str, role: str) -> bool:
             or staff_has(role, "ims_out", "view")
             or staff_has(role, "zone_placement", "view")
             or staff_has(role, "receiving_processing", "view")
+            or staff_has(role, "ims_dropdown", "view")
         )
 
     if route_module == "ims_master_read":

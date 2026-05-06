@@ -14,7 +14,7 @@ const STAFF_MATRIX = {
   ims_month_wise_consumption: ['view'],
   ims_stock_history: ['view'],
   ims_rm: [],
-  ims_dropdown: [],
+  ims_dropdown: ['view', 'add', 'edit', 'delete'],
   ims_finished_goods: ['view'],
   receiving_processing: ['view', 'add', 'edit', 'delete', 'export', 'confirm'],
   production_pi: ['view', 'add', 'edit', 'delete', 'export', 'confirm'],
