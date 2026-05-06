@@ -682,7 +682,7 @@
         return '<tr data-id="' + r.id + '" class="' + rowStripeClass(r.pi_no) + '">' +
           '<td>' + (i + 1) + '</td>' +
           '<td>' + esc(r.pi_date || '—') + '</td>' +
-          '<td>' + esc(r.finished_date || '—') + '</td>' +
+          '<td>' + esc(r.finished_date ? r.finished_date : '-') + '</td>' +
           '<td class="cell-mono">' + esc(r.pi_no || '—') + '</td>' +
           '<td class="cell-name">' + esc(r.party_name || '—') + '</td>' +
           '<td class="cell-name">' + esc(r.product_name || '—') + '</td>' +

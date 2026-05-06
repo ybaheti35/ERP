@@ -74,22 +74,23 @@ def _ensure_production_sheet_confirm_date_column(cur):
         _PRODUCTION_SHEET_CONFIRM_DATE_ENSURE_ATTEMPTED = True
 
 
-_PRODUCTION_PI_FINISHED_DATE_ENSURE_ATTEMPTED = False
 
-
-def _ensure_production_pi_finished_date_column(cur):
-    """Add finished_date if missing (PostgreSQL). Safe no-op when column exists."""
-    global _PRODUCTION_PI_FINISHED_DATE_ENSURE_ATTEMPTED
-    if _PRODUCTION_PI_FINISHED_DATE_ENSURE_ATTEMPTED:
-        return
+def _ensure_production_pi_finished_date_column(con) -> None:
+    """Add finished_date to production_pi_details if missing. Idempotent; commits DDL."""
     try:
-        cur.execute(
-            "ALTER TABLE production_pi_details ADD COLUMN IF NOT EXISTS finished_date DATE"
-        )
+        with con.cursor() as cur:
+            cur.execute(
+                "ALTER TABLE production_pi_details "
+                "ADD COLUMN IF NOT EXISTS finished_date DATE"
+            )
+        con.commit()
     except Exception as exc:
+        try:
+            con.rollback()
+        except Exception:
+            pass
         print(f"[production_pi_details] finished_date column ensure: {exc}", flush=True)
-    finally:
-        _PRODUCTION_PI_FINISHED_DATE_ENSURE_ATTEMPTED = True
+        raise
 
 
 # One job card = one machine + date + shift; capacity = 100 kg/h × 8 h = 800 kg/shift.
@@ -2555,8 +2556,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             to_date = qs.get('to_date', [None])[0]
 
             con = get_supabase_conn()
+            _ensure_production_pi_finished_date_column(con)
             cur = con.cursor()
-            _ensure_production_pi_finished_date_column(cur)
 
             clauses = []
             params = []
@@ -2624,8 +2625,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             total_price = qty * unit_price
 
             con = get_supabase_conn()
+            _ensure_production_pi_finished_date_column(con)
             cur = con.cursor()
-            _ensure_production_pi_finished_date_column(cur)
             cur.execute(
                 """INSERT INTO production_pi_details
                    (pi_date, pi_no, party_name, product_name, qty, unit,
@@ -2680,8 +2681,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             total_price = qty * unit_price
 
             con = get_supabase_conn()
+            _ensure_production_pi_finished_date_column(con)
             cur = con.cursor()
-            _ensure_production_pi_finished_date_column(cur)
             cur.execute(
                 """UPDATE production_pi_details SET
                    pi_date=%s, pi_no=%s, party_name=%s, product_name=%s,
