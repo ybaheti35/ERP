@@ -1,6 +1,7 @@
 import os
 import json
 import psycopg
+from psycopg.errors import UniqueViolation
 from psycopg.rows import dict_row
 import http.server
 import socketserver
@@ -89,6 +90,58 @@ def _ensure_production_pi_finished_date_column(cur):
         print(f"[production_pi_details] finished_date column ensure: {exc}", flush=True)
     finally:
         _PRODUCTION_PI_FINISHED_DATE_ENSURE_ATTEMPTED = True
+
+
+_JOB_CARD_SCHEMA_READY = False
+
+
+def _ensure_job_card_tables(cur):
+    """Create production_job_cards + production_job_card_items when missing."""
+    global _JOB_CARD_SCHEMA_READY
+    if _JOB_CARD_SCHEMA_READY:
+        return
+    try:
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS production_job_cards (
+              id BIGSERIAL PRIMARY KEY,
+              job_date DATE NOT NULL,
+              shift TEXT NOT NULL,
+              machine TEXT NOT NULL,
+              status TEXT NOT NULL DEFAULT 'Pending',
+              notes TEXT,
+              created_at TIMESTAMPTZ DEFAULT NOW(),
+              updated_at TIMESTAMPTZ DEFAULT NOW(),
+              CONSTRAINT uq_job_card_slot UNIQUE (job_date, shift, machine)
+            )
+            """
+        )
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS production_job_card_items (
+              id BIGSERIAL PRIMARY KEY,
+              job_card_id BIGINT NOT NULL
+                REFERENCES production_job_cards(id) ON DELETE CASCADE,
+              product_name TEXT NOT NULL,
+              planned_qty NUMERIC NOT NULL,
+              unit TEXT,
+              linked_pi_no TEXT,
+              line_status TEXT DEFAULT 'Pending',
+              created_at TIMESTAMPTZ DEFAULT NOW(),
+              updated_at TIMESTAMPTZ DEFAULT NOW()
+            )
+            """
+        )
+        cur.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_job_card_items_card
+            ON production_job_card_items(job_card_id)
+            """
+        )
+    except Exception as exc:
+        print(f"[job-cards] schema ensure: {exc}", flush=True)
+    finally:
+        _JOB_CARD_SCHEMA_READY = True
 
 
 def _parse_multipart(body: bytes, boundary: str) -> dict:
@@ -283,6 +336,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_production_pi()
         elif path == '/api/production-sheet':
             self._get_production_sheet()
+        elif path == '/api/job-cards':
+            self._get_job_cards()
+        elif path == '/api/job-cards/finished-goods-options':
+            self._get_job_card_finished_goods_options()
+        elif path == '/api/job-cards/pi-options':
+            self._get_job_card_pi_options()
         elif path == '/api/me':
             self._get_me()
         elif path == '/api/users':
@@ -342,6 +401,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_production_pi()
         elif path == '/api/production-sheet':
             self._post_production_sheet()
+        elif path == '/api/job-cards':
+            self._post_job_card()
         elif path == '/api/login':
             self._post_login()
         elif path == '/api/logout':
@@ -431,6 +492,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 self._put_production_sheet(item_id)
             except (ValueError, IndexError):
                 self._send_error(400)
+        elif path.startswith('/api/job-cards/'):
+            try:
+                jc_id = int(path.split('/')[-1])
+                self._put_job_card(jc_id)
+            except (ValueError, IndexError):
+                self._send_error(400)
         elif path.startswith('/api/users/'):
             parts = [p for p in path.split('/') if p]
             if len(parts) == 3 and parts[0] == 'api' and parts[1] == 'users':
@@ -512,6 +579,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             try:
                 item_id = int(path.split('/')[-1])
                 self._delete_production_sheet(item_id)
+            except (ValueError, IndexError):
+                self._send_error(400)
+        elif path.startswith('/api/job-cards/'):
+            try:
+                jc_id = int(path.split('/')[-1])
+                self._delete_job_card(jc_id)
             except (ValueError, IndexError):
                 self._send_error(400)
         elif path.startswith('/api/users/'):
@@ -2821,6 +2894,397 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'ok': True})
         except Exception as exc:
             print(f'[production-sheet DELETE] ERROR: {exc}', flush=True)
+            self.send_json({'error': str(exc)}, status=500)
+
+    # ------------------------------------------------------------------
+    # Job Cards (one row per machine+date+shift; nested product lines)
+    # ------------------------------------------------------------------
+
+    def _job_cards_safe_val(self, v):
+        from decimal import Decimal
+        import datetime as _dt
+        if isinstance(v, Decimal):
+            return float(v)
+        if isinstance(v, (_dt.date, _dt.datetime)):
+            return v.isoformat()
+        return v
+
+    def _normalize_job_card_items_payload(self, raw_items):
+        if not isinstance(raw_items, list) or len(raw_items) < 1:
+            return None, 'items must be a non-empty array'
+        out = []
+        for i, row in enumerate(raw_items):
+            if not isinstance(row, dict):
+                return None, f'items[{i}] must be an object'
+            pname = (row.get('product_name') or '').strip()
+            if not pname:
+                return None, f'items[{i}].product_name is required'
+            try:
+                pq = float(row.get('planned_qty'))
+            except (TypeError, ValueError):
+                return None, f'items[{i}].planned_qty must be a number'
+            if pq <= 0:
+                return (
+                    None,
+                    f'items[{i}].planned_qty must be greater than zero',
+                )
+            unit = (row.get('unit') or '').strip() or None
+            linked = (row.get('linked_pi_no') or '').strip() or None
+            line_status = (row.get('line_status') or '').strip() or None
+            out.append({
+                'product_name': pname,
+                'planned_qty': pq,
+                'unit': unit,
+                'linked_pi_no': linked,
+                'line_status': line_status,
+            })
+        return out, None
+
+    def _parse_job_card_parent_fields(self, data):
+        jd_raw = data.get('job_date')
+        if jd_raw is None or str(jd_raw).strip() == '':
+            return None, None, None, None, None, 'job_date is required'
+        try:
+            job_date = date.fromisoformat(str(jd_raw)[:10])
+        except ValueError:
+            return None, None, None, None, None, 'job_date must be a valid date'
+        shift = (data.get('shift') or '').strip()
+        machine = (data.get('machine') or '').strip()
+        if not shift:
+            return None, None, None, None, None, 'shift is required'
+        if not machine:
+            return None, None, None, None, None, 'machine is required'
+        status = (data.get('status') or 'Pending').strip() or 'Pending'
+        notes_raw = data.get('notes')
+        notes = (
+            (notes_raw.strip() if isinstance(notes_raw, str) else '') or None
+        )
+        return job_date, shift, machine, status, notes, None
+
+    def _get_job_cards(self):
+        from urllib.parse import parse_qs, urlparse
+        from collections import defaultdict
+
+        try:
+            qs = parse_qs(urlparse(self.path).query)
+            job_date_s = (qs.get('job_date', [''])[0] or '').strip()
+            shift_f = (qs.get('shift', [''])[0] or '').strip()
+            status_f = (qs.get('status', [''])[0] or '').strip()
+            search = (qs.get('search', [''])[0] or '').strip()
+
+            con = get_supabase_conn()
+            cur = con.cursor()
+            _ensure_job_card_tables(cur)
+
+            clauses = []
+            params = []
+            if job_date_s:
+                clauses.append('j.job_date = %s')
+                params.append(job_date_s)
+            if shift_f:
+                clauses.append('j.shift = %s')
+                params.append(shift_f)
+            if status_f:
+                clauses.append('j.status = %s')
+                params.append(status_f)
+            if search:
+                like = f'%{search}%'
+                clauses.append(
+                    """(
+                    j.machine ILIKE %s OR COALESCE(j.notes,'') ILIKE %s
+                    OR EXISTS (
+                      SELECT 1 FROM production_job_card_items i2
+                      WHERE i2.job_card_id = j.id
+                        AND (
+                          i2.product_name ILIKE %s
+                          OR COALESCE(i2.linked_pi_no,'') ILIKE %s
+                        )
+                    )
+                )"""
+                )
+                params.extend([like, like, like, like])
+
+            where = (' WHERE ' + ' AND '.join(clauses)) if clauses else ''
+            cur.execute(
+                f"""SELECT j.id, j.job_date, j.shift, j.machine, j.status, j.notes,
+                           j.created_at, j.updated_at
+                    FROM production_job_cards j
+                    {where}
+                    ORDER BY j.job_date DESC, j.machine ASC""",
+                params,
+            )
+            cards_raw = [dict(r) for r in cur.fetchall()]
+            ids = [r['id'] for r in cards_raw]
+            items_by = defaultdict(list)
+            if ids:
+                cur.execute(
+                    """SELECT id, job_card_id, product_name, planned_qty, unit,
+                              linked_pi_no, line_status, created_at, updated_at
+                       FROM production_job_card_items
+                       WHERE job_card_id = ANY(%s)
+                       ORDER BY job_card_id, id""",
+                    (ids,),
+                )
+                for ir in cur.fetchall():
+                    row = dict(ir)
+                    jc_key = row.pop('job_card_id')
+                    items_by[jc_key].append(
+                        {
+                            k: self._job_cards_safe_val(v)
+                            for k, v in row.items()
+                        }
+                    )
+
+            out = []
+            for r in cards_raw:
+                cid = r['id']
+                card = {
+                    k: self._job_cards_safe_val(v) for k, v in r.items()
+                }
+                card['items'] = items_by.get(cid, [])
+                out.append(card)
+
+            con.close()
+            self.send_json(out)
+        except Exception as exc:
+            print(f'[job-cards GET] ERROR: {exc}', flush=True)
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_job_card_finished_goods_options(self):
+        """IMS Master rows where category = Finish Goods (latest import run)."""
+        try:
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute(
+                """
+                SELECT sku_code, item_name
+                FROM inventory_master
+                WHERE category = %s
+                  AND import_run_id = (
+                      SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master'
+                  )
+                  AND sku_code IS NOT NULL AND sku_code != ''
+                ORDER BY sku_code
+                """,
+                ('Finish Goods',),
+            )
+            rows = [dict(r) for r in cur.fetchall()]
+            con.close()
+            self.send_json(rows)
+        except Exception as exc:
+            print(f'[job-cards FG options] ERROR: {exc}', flush=True)
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_job_card_pi_options(self):
+        from urllib.parse import parse_qs, urlparse
+
+        qs = parse_qs(urlparse(self.path).query)
+        product_name = (qs.get('product_name', [''])[0] or '').strip()
+        if not product_name:
+            self.send_json({'error': 'product_name query param required'}, status=400)
+            return
+        try:
+            con = get_supabase_conn()
+            cur = con.cursor()
+            _ensure_production_pi_finished_date_column(cur)
+            cur.execute(
+                """
+                SELECT DISTINCT pi_no
+                FROM production_pi_details
+                WHERE LOWER(TRIM(COALESCE(product_name,''))) = LOWER(TRIM(%s))
+                ORDER BY pi_no DESC
+                LIMIT 300
+                """,
+                (product_name,),
+            )
+            rows = [r['pi_no'] for r in cur.fetchall() if r.get('pi_no')]
+            con.close()
+            self.send_json(rows)
+        except Exception as exc:
+            print(f'[job-cards PI options] ERROR: {exc}', flush=True)
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_job_card(self):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body = self.rfile.read(length)
+            data = json.loads(body)
+
+            parent = self._parse_job_card_parent_fields(data)
+            job_date, shift, machine, status, notes, err = parent
+            if err:
+                self.send_json({'error': err}, status=400)
+                return
+
+            items_norm, ierr = self._normalize_job_card_items_payload(
+                data.get('items')
+            )
+            if ierr:
+                self.send_json({'error': ierr}, status=400)
+                return
+
+            con = get_supabase_conn()
+            cur = con.cursor()
+            _ensure_job_card_tables(cur)
+            try:
+                cur.execute(
+                    """INSERT INTO production_job_cards
+                       (job_date, shift, machine, status, notes)
+                       VALUES (%s,%s,%s,%s,%s) RETURNING id""",
+                    (job_date, shift, machine, status, notes),
+                )
+                new_id = cur.fetchone()['id']
+                for it in items_norm:
+                    cur.execute(
+                        """INSERT INTO production_job_card_items
+                           (job_card_id, product_name, planned_qty, unit,
+                            linked_pi_no, line_status)
+                           VALUES (%s,%s,%s,%s,%s,%s)""",
+                        (
+                            new_id,
+                            it['product_name'],
+                            it['planned_qty'],
+                            it['unit'],
+                            it['linked_pi_no'],
+                            it['line_status'],
+                        ),
+                    )
+                con.commit()
+            except UniqueViolation:
+                con.rollback()
+                con.close()
+                self.send_json(
+                    {
+                        'error': (
+                            'A job card already exists for this date, '
+                            'shift, and machine.'
+                        ),
+                    },
+                    status=409,
+                )
+                return
+            con.close()
+            self.send_json({'ok': True, 'id': new_id})
+        except Exception as exc:
+            print(f'[job-cards POST] ERROR: {exc}', flush=True)
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _put_job_card(self, jc_id):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body = self.rfile.read(length)
+            data = json.loads(body)
+
+            parent = self._parse_job_card_parent_fields(data)
+            job_date, shift, machine, status, notes, err = parent
+            if err:
+                self.send_json({'error': err}, status=400)
+                return
+
+            items_norm, ierr = self._normalize_job_card_items_payload(
+                data.get('items')
+            )
+            if ierr:
+                self.send_json({'error': ierr}, status=400)
+                return
+
+            con = get_supabase_conn()
+            cur = con.cursor()
+            _ensure_job_card_tables(cur)
+            cur.execute(
+                'SELECT id FROM production_job_cards WHERE id=%s',
+                (jc_id,),
+            )
+            if not cur.fetchone():
+                con.close()
+                self.send_json({'error': 'Job card not found'}, status=404)
+                return
+
+            cur.execute(
+                """SELECT id FROM production_job_cards
+                   WHERE job_date=%s AND shift=%s AND machine=%s AND id <> %s
+                   LIMIT 1""",
+                (job_date, shift, machine, jc_id),
+            )
+            if cur.fetchone():
+                con.close()
+                self.send_json(
+                    {
+                        'error': (
+                            'Another job card already uses this date, '
+                            'shift, and machine.'
+                        ),
+                    },
+                    status=409,
+                )
+                return
+
+            try:
+                cur.execute(
+                    """UPDATE production_job_cards SET
+                       job_date=%s, shift=%s, machine=%s, status=%s, notes=%s,
+                       updated_at=NOW()
+                       WHERE id=%s""",
+                    (job_date, shift, machine, status, notes, jc_id),
+                )
+                cur.execute(
+                    'DELETE FROM production_job_card_items WHERE job_card_id=%s',
+                    (jc_id,),
+                )
+                for it in items_norm:
+                    cur.execute(
+                        """INSERT INTO production_job_card_items
+                           (job_card_id, product_name, planned_qty, unit,
+                            linked_pi_no, line_status)
+                           VALUES (%s,%s,%s,%s,%s,%s)""",
+                        (
+                            jc_id,
+                            it['product_name'],
+                            it['planned_qty'],
+                            it['unit'],
+                            it['linked_pi_no'],
+                            it['line_status'],
+                        ),
+                    )
+                con.commit()
+            except UniqueViolation:
+                con.rollback()
+                con.close()
+                self.send_json(
+                    {
+                        'error': (
+                            'A job card already exists for this date, '
+                            'shift, and machine.'
+                        ),
+                    },
+                    status=409,
+                )
+                return
+            con.close()
+            self.send_json({'ok': True})
+        except Exception as exc:
+            print(f'[job-cards PUT] ERROR: {exc}', flush=True)
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _delete_job_card(self, jc_id):
+        try:
+            con = get_supabase_conn()
+            cur = con.cursor()
+            _ensure_job_card_tables(cur)
+            cur.execute(
+                'DELETE FROM production_job_cards WHERE id=%s RETURNING id',
+                (jc_id,),
+            )
+            deleted = cur.fetchone()
+            if not deleted:
+                con.close()
+                self.send_json({'error': 'Job card not found'}, status=404)
+                return
+            con.commit()
+            con.close()
+            self.send_json({'ok': True})
+        except Exception as exc:
+            print(f'[job-cards DELETE] ERROR: {exc}', flush=True)
             self.send_json({'error': str(exc)}, status=500)
 
     # ------------------------------------------------------------------

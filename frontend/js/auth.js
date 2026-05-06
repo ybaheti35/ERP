@@ -36,7 +36,7 @@ const MARKETING_MATRIX = {
 
 const PRODUCTION_MATRIX = {
   production_sheet: PERMS_ALL,
-  job_card: PERMS_ALL,
+  job_card: ['view'],
 };
 
 /** Production module nav tabs → permission module */

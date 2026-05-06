@@ -51,7 +51,7 @@ MARKETING_MATRIX: dict[str, frozenset[str]] = {
 
 PRODUCTION_MATRIX: dict[str, frozenset[str]] = {
     "production_sheet": frozenset(ACTIONS),
-    "job_card": frozenset(ACTIONS),
+    "job_card": frozenset({"view"}),
 }
 
 
@@ -137,6 +137,20 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
         if m == "PUT":
             return ("production_sheet", "edit")
         return ("production_sheet", "view")
+
+    if path.startswith("/api/job-cards"):
+        if path in ("/api/job-cards/finished-goods-options", "/api/job-cards/pi-options"):
+            return ("job_card", "view")
+        if re.match(r"^/api/job-cards/\d+$", path):
+            if m == "DELETE":
+                return ("job_card", "delete")
+            if m == "PUT":
+                return ("job_card", "edit")
+            return ("job_card", "view")
+        if path == "/api/job-cards":
+            if m == "POST":
+                return ("job_card", "add")
+            return ("job_card", "view")
 
     if path.startswith("/api/ims/"):
         if path == "/api/ims/master/options":
