@@ -7,7 +7,7 @@ import socketserver
 import sys
 import pdfplumber
 import secrets
-from datetime import datetime
+from datetime import datetime, date
 
 # Allow importing sibling modules (po_service, po_parser)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -29,6 +29,25 @@ CORS_HEADERS = {
 }
 
 SESSIONS = {}
+
+# Ensured once per process so Order Sheet → Production Sheet sync can persist confirm_date.
+_PRODUCTION_SHEET_CONFIRM_DATE_ENSURE_ATTEMPTED = False
+
+
+def _ensure_production_sheet_confirm_date_column(cur):
+    """Add confirm_date if missing (PostgreSQL). Safe no-op when column exists."""
+    global _PRODUCTION_SHEET_CONFIRM_DATE_ENSURE_ATTEMPTED
+    if _PRODUCTION_SHEET_CONFIRM_DATE_ENSURE_ATTEMPTED:
+        return
+    try:
+        cur.execute(
+            "ALTER TABLE production_sheet ADD COLUMN IF NOT EXISTS confirm_date DATE"
+        )
+    except Exception as exc:
+        print(f"[production_sheet] confirm_date column ensure: {exc}", flush=True)
+    finally:
+        _PRODUCTION_SHEET_CONFIRM_DATE_ENSURE_ATTEMPTED = True
+
 
 def _parse_multipart(body: bytes, boundary: str) -> dict:
     """
@@ -2566,12 +2585,14 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         """Upsert a confirmed PI order into production_sheet.
         Uses pi_product_key (pi_no||'__'||product_name) for duplicate prevention.
         If the row already exists, update order fields; never duplicate."""
+        _ensure_production_sheet_confirm_date_column(cur)
         pi_no = (pi_row.get('pi_no') or '').strip()
         product_name = (pi_row.get('product_name') or '').strip()
         if not pi_no or not product_name:
             return
         pi_product_key = f"{pi_no}__{product_name}"
         order_qty = float(pi_row.get('qty') or 0)
+        confirm_day = str(date.today())
 
         cur.execute(
             "SELECT id, production_qty FROM production_sheet WHERE pi_product_key = %s",
@@ -2585,20 +2606,22 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             cur.execute(
                 """UPDATE production_sheet SET
                    pi_date=%s, pi_no=%s, product_name=%s,
-                   order_qty=%s, unit=%s, remaining_qty=%s
+                   order_qty=%s, unit=%s, remaining_qty=%s,
+                   confirm_date = COALESCE(confirm_date, %s::date)
                    WHERE id=%s""",
                 (pi_row.get('pi_date') or None, pi_no, product_name,
-                 order_qty, pi_row.get('unit'), remaining, existing['id'])
+                 order_qty, pi_row.get('unit'), remaining,
+                 confirm_day, existing['id'])
             )
         else:
             cur.execute(
                 """INSERT INTO production_sheet
                    (pi_date, pi_no, product_name, order_qty, unit,
-                    production_qty, remaining_qty, pi_product_key)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
+                    production_qty, remaining_qty, pi_product_key, confirm_date)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                 (pi_row.get('pi_date') or None, pi_no, product_name,
                  order_qty, pi_row.get('unit'),
-                 0, order_qty, pi_product_key)
+                 0, order_qty, pi_product_key, confirm_day)
             )
 
     # ------------------------------------------------------------------

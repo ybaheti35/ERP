@@ -103,6 +103,10 @@
     tbody tr { border-bottom: 1px solid var(--border); transition: background 0.12s; }
     tbody tr:last-child { border-bottom: none; }
     tbody tr:hover { background: var(--bg3); }
+    tbody tr.pi-strip-a { background: rgba(209, 250, 229, 0.52); }
+    tbody tr.pi-strip-b { background: rgba(254, 226, 226, 0.42); }
+    tbody tr.pi-strip-a:hover { background: rgba(187, 247, 208, 0.78); }
+    tbody tr.pi-strip-b:hover { background: rgba(254, 202, 202, 0.68); }
     tbody td { padding: 10px 14px; vertical-align: middle; color: var(--text-2); }
     tbody td:first-child { padding-left: 20px; color: var(--muted); font-size: 0.77rem; font-variant-numeric: tabular-nums; }
     tbody td:last-child  { padding-right: 20px; }
@@ -650,6 +654,17 @@
         return;
       }
 
+      const piStripeOrder = [];
+      const piStripeClass = new Map();
+      function rowStripeClass(piNo) {
+        const key = String(piNo ?? '').trim() || '__empty__';
+        if (!piStripeClass.has(key)) {
+          piStripeClass.set(key, piStripeOrder.length % 2 === 0 ? 'pi-strip-a' : 'pi-strip-b');
+          piStripeOrder.push(key);
+        }
+        return piStripeClass.get(key);
+      }
+
       tbody.innerHTML = filtered.map((r, i) => {
         const confirmBadge = r.order_confirm === 'Confirm'
           ? '<span class="badge badge-confirm">Confirm</span>'
@@ -657,7 +672,7 @@
             ? '<span class="badge badge-pending">Pending</span>'
             : esc(r.order_confirm || '—');
 
-        return '<tr data-id="' + r.id + '">' +
+        return '<tr data-id="' + r.id + '" class="' + rowStripeClass(r.pi_no) + '">' +
           '<td>' + (i + 1) + '</td>' +
           '<td>' + esc(r.pi_date || '—') + '</td>' +
           '<td class="cell-mono">' + esc(r.pi_no || '—') + '</td>' +

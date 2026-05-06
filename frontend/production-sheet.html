@@ -337,7 +337,7 @@
               <tr>
                 <th style="width:36px;"></th>
                 <th>#</th>
-                <th>PI Date</th>
+                <th>Confirm Date</th>
                 <th>PI No</th>
                 <th>Product Name</th>
                 <th>Order Qty</th>
@@ -362,6 +362,14 @@
 
     function esc(s) {
       return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    /** Order Sheet confirm sync stores confirm_date; legacy/manual rows fall back to pi_date. */
+    function sheetConfirmDisplay(r) {
+      const v = r.confirm_date != null && r.confirm_date !== ''
+        ? r.confirm_date
+        : (r.pi_date != null && r.pi_date !== '' ? r.pi_date : null);
+      return v != null ? esc(v) : '—';
     }
 
     async function loadData() {
@@ -416,6 +424,7 @@
       tbody.innerHTML = filtered.map((r, i) => {
         const detailFields = [
           ['Plant', r.plant],
+          ['Order PI Date', r.pi_date],
           ['Dispatch Notes', r.dispatch_notes],
           ['Export Remark', r.export_remark],
           ['Prod. End Date', r.production_end_date],
@@ -430,7 +439,7 @@
         return '<tr data-id="' + r.id + '">' +
           '<td><button class="btn-expand" data-expand="' + r.id + '">' + chevron + '</button></td>' +
           '<td>' + (i + 1) + '</td>' +
-          '<td>' + esc(r.pi_date || '—') + '</td>' +
+          '<td>' + sheetConfirmDisplay(r) + '</td>' +
           '<td class="cell-mono">' + esc(r.pi_no || '—') + '</td>' +
           '<td class="cell-name">' + esc(r.product_name || '—') + '</td>' +
           '<td class="cell-num">' + (r.order_qty != null ? Number(r.order_qty).toLocaleString() : '—') + '</td>' +
