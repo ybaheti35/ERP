@@ -129,13 +129,29 @@
     /* ── Modal ── */
     .overlay { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(14,23,38,0.45); backdrop-filter: blur(4px); opacity: 0; pointer-events: none; transition: opacity 0.22s; }
     .overlay.open { opacity: 1; pointer-events: auto; }
-    .modal { background: var(--white); border-radius: 20px; width: 100%; max-width: 680px; box-shadow: var(--shadow-lg); transform: translateY(16px); transition: transform 0.22s; overflow: visible; }
+    .modal { background: var(--white); border-radius: 20px; width: 100%; max-width: 860px; box-shadow: var(--shadow-lg); transform: translateY(16px); transition: transform 0.22s; overflow: visible; }
     .overlay.open .modal { transform: translateY(0); }
     .modal-head { padding: 22px 28px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
     .modal-title { font-family: var(--font2); font-size: 1.05rem; font-weight: 700; color: var(--text); }
     .modal-close { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border); background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 1rem; transition: all 0.15s; }
     .modal-close:hover { border-color: var(--border-md); background: var(--bg3); color: var(--text); }
     .modal-body { padding: 22px 28px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; max-height: 70vh; overflow-y: auto; }
+    .modal-section-title { grid-column: 1 / -1; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 4px 0 2px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+    .modal-section-title:first-of-type { margin-top: 0; }
+    .pi-lines-section { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 10px; }
+    .pi-lines-head { display: grid; grid-template-columns: minmax(140px, 1.6fr) 72px 72px 96px 96px 38px; gap: 8px; align-items: end; padding: 0 2px; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+    .pi-lines-head .pi-col-product { grid-column: 1; }
+    #piLinesContainer { display: flex; flex-direction: column; gap: 10px; }
+    .pi-line-row { display: grid; grid-template-columns: minmax(140px, 1.6fr) 72px 72px 96px 96px 38px; gap: 8px; align-items: start; }
+    .pi-line-row .searchdrop-wrap { min-width: 0; }
+    .pi-line-row .form-inp { padding: 9px 10px; font-size: 0.82rem; }
+    .pi-line-err { grid-column: 1 / -1; font-size: 0.76rem; color: #dc2626; display: none; margin-top: -4px; }
+    .pi-line-err.show { display: block; }
+    .btn-add-product { align-self: flex-start; padding: 8px 14px; border-radius: 9px; border: 1px dashed var(--border-md); background: var(--bg3); font-size: 0.82rem; font-weight: 600; color: var(--steel); cursor: pointer; transition: all 0.18s; font-family: var(--font); }
+    .btn-add-product:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-lt); }
+    .btn-line-remove { width: 34px; height: 34px; margin-top: 0; border-radius: 8px; border: 1px solid var(--border); background: transparent; cursor: pointer; color: var(--muted); font-size: 1rem; line-height: 1; padding: 0; transition: all 0.15s; flex-shrink: 0; justify-self: end; }
+    .btn-line-remove:hover:not(:disabled) { border-color: rgba(185,28,28,0.35); background: rgba(185,28,28,0.07); color: var(--red); }
+    .btn-line-remove:disabled { opacity: 0.35; cursor: not-allowed; }
     .form-row { display: flex; flex-direction: column; gap: 5px; }
     .form-row.full { grid-column: 1 / -1; }
     .form-label { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
@@ -205,6 +221,7 @@
         <button class="modal-close" id="btnClose" aria-label="Close">&#x2715;</button>
       </div>
       <div class="modal-body">
+        <div class="modal-section-title">Common details</div>
         <div class="form-row">
           <label class="form-label" for="inp-pidate">PI Date <span class="req">*</span></label>
           <input id="inp-pidate" class="form-inp" type="date" />
@@ -221,31 +238,6 @@
             <input id="inp-party" class="form-inp" type="text" placeholder="Search or select party…" autocomplete="off" />
             <div class="searchdrop-list" id="partyList" hidden></div>
           </div>
-        </div>
-        <div class="form-row">
-          <label class="form-label" for="inp-product">Product Name</label>
-          <div class="searchdrop-wrap">
-            <input id="inp-product" class="form-inp" type="text" placeholder="Search or select product…" autocomplete="off" />
-            <div class="searchdrop-list" id="productList" hidden></div>
-          </div>
-        </div>
-        <div class="form-row">
-          <label class="form-label" for="inp-qty">Qty <span class="req">*</span></label>
-          <input id="inp-qty" class="form-inp" type="number" placeholder="e.g. 100" min="0" step="any" />
-          <span class="err-msg" id="err-qty"></span>
-        </div>
-        <div class="form-row">
-          <label class="form-label" for="inp-unit">Unit</label>
-          <input id="inp-unit" class="form-inp" type="text" placeholder="e.g. KG, MT" autocomplete="off" />
-        </div>
-        <div class="form-row">
-          <label class="form-label" for="inp-unitprice">Unit Price <span class="req">*</span></label>
-          <input id="inp-unitprice" class="form-inp" type="number" placeholder="e.g. 120.50" min="0" step="any" />
-          <span class="err-msg" id="err-unitprice"></span>
-        </div>
-        <div class="form-row">
-          <label class="form-label" for="inp-totalprice">Total Price</label>
-          <input id="inp-totalprice" class="form-inp" type="text" readonly tabindex="-1" placeholder="Auto-calculated" />
         </div>
         <div class="form-row">
           <label class="form-label" for="inp-currency">Currency</label>
@@ -270,6 +262,20 @@
         <div class="form-row full">
           <label class="form-label" for="inp-remark">Remark</label>
           <input id="inp-remark" class="form-inp" type="text" placeholder="Optional remark" autocomplete="off" />
+        </div>
+
+        <div class="pi-lines-section" id="piLinesSection">
+          <div class="modal-section-title">Products / Line Items</div>
+          <div class="pi-lines-head" aria-hidden="true">
+            <span class="pi-col-product">Product <span class="req">*</span></span>
+            <span>Qty <span class="req">*</span></span>
+            <span>Unit</span>
+            <span>Unit Price <span class="req">*</span></span>
+            <span>Total</span>
+            <span></span>
+          </div>
+          <div id="piLinesContainer"></div>
+          <button type="button" class="btn-add-product" id="btnAddProductRow">+ Add Product</button>
         </div>
       </div>
       <div class="modal-foot">
@@ -485,17 +491,108 @@
       return { close, setValue };
     }
 
-    // ── Init dropdowns ────────────────────────────────────────────────────────
-    const sdProduct = makeSD(
-      document.getElementById('inp-product'),
-      document.getElementById('productList'),
-      () => OPTS_ALL.map(o => o.sku_code)
-    );
+    // ── Party dropdown (parent) ─────────────────────────────────────────────────
     const sdParty = makeSD(
       document.getElementById('inp-party'),
       document.getElementById('partyList'),
       () => HD_DATA
     );
+
+    const piLinesContainer = document.getElementById('piLinesContainer');
+    const btnAddProductRow = document.getElementById('btnAddProductRow');
+
+    function clearLineRows() {
+      piLinesContainer.innerHTML = '';
+    }
+
+    function calcLineTotal(row) {
+      const qty = parseFloat(row.querySelector('.inp-line-qty').value) || 0;
+      const price = parseFloat(row.querySelector('.inp-line-unitprice').value) || 0;
+      row.querySelector('.inp-line-total').value = (qty * price).toFixed(2);
+    }
+
+    function updateLineRemoveButtons() {
+      const n = piLinesContainer.children.length;
+      const editing = editId !== null;
+      piLinesContainer.querySelectorAll('.btn-line-remove').forEach(btn => {
+        btn.disabled = editing || n <= 1;
+      });
+    }
+
+    function addLineRow(data) {
+      const row = document.createElement('div');
+      row.className = 'pi-line-row';
+      row.innerHTML =
+        '<div class="searchdrop-wrap">' +
+          '<input class="form-inp inp-line-product" type="text" placeholder="Search product…" autocomplete="off" />' +
+          '<div class="searchdrop-list inp-line-product-list" hidden></div>' +
+        '</div>' +
+        '<input class="form-inp inp-line-qty" type="number" placeholder="0" min="0" step="any" />' +
+        '<input class="form-inp inp-line-unit" type="text" placeholder="Unit" autocomplete="off" />' +
+        '<input class="form-inp inp-line-unitprice" type="number" placeholder="0" min="0" step="any" />' +
+        '<input class="form-inp inp-line-total" type="text" readonly tabindex="-1" placeholder="—" />' +
+        '<button type="button" class="btn-line-remove" title="Remove row" aria-label="Remove row">&#x2715;</button>' +
+        '<span class="pi-line-err"></span>';
+      piLinesContainer.appendChild(row);
+
+      const inpProd = row.querySelector('.inp-line-product');
+      const listProd = row.querySelector('.inp-line-product-list');
+      const sd = makeSD(inpProd, listProd, () => OPTS_ALL.map(o => o.sku_code));
+      row._sdProduct = sd;
+
+      row.querySelector('.inp-line-qty').addEventListener('input', () => calcLineTotal(row));
+      row.querySelector('.inp-line-unitprice').addEventListener('input', () => calcLineTotal(row));
+      row.querySelector('.btn-line-remove').addEventListener('click', () => removeLineRow(row));
+
+      if (data) {
+        if (data.product_name) sd.setValue(data.product_name);
+        row.querySelector('.inp-line-qty').value = data.qty != null && data.qty !== '' ? data.qty : '';
+        row.querySelector('.inp-line-unit').value = data.unit || '';
+        row.querySelector('.inp-line-unitprice').value = data.unit_price != null && data.unit_price !== '' ? data.unit_price : '';
+        calcLineTotal(row);
+      }
+
+      updateLineRemoveButtons();
+    }
+
+    function removeLineRow(row) {
+      if (editId !== null) return;
+      if (piLinesContainer.children.length <= 1) return;
+      row.remove();
+      updateLineRemoveButtons();
+    }
+
+    btnAddProductRow.addEventListener('click', () => {
+      if (editId !== null) return;
+      sdParty.close();
+      piLinesContainer.querySelectorAll('.pi-line-row').forEach(r => { if (r._sdProduct) r._sdProduct.close(); });
+      addLineRow(null);
+    });
+
+    function buildParentPayload() {
+      return {
+        pi_date:          document.getElementById('inp-pidate').value || null,
+        pi_no:            document.getElementById('inp-pino').value.trim(),
+        party_name:       document.getElementById('inp-party').value.trim() || null,
+        currency:         document.getElementById('inp-currency').value.trim() || null,
+        port:             document.getElementById('inp-port').value.trim() || null,
+        order_confirm:    document.getElementById('inp-confirm').value || null,
+        sign_pi_order_by: document.getElementById('inp-signby').value.trim() || null,
+        remark:           document.getElementById('inp-remark').value.trim() || null,
+      };
+    }
+
+    function buildFullPayload(parent, row) {
+      const qty = parseFloat(row.querySelector('.inp-line-qty').value) || 0;
+      const unitPrice = parseFloat(row.querySelector('.inp-line-unitprice').value) || 0;
+      return Object.assign({}, parent, {
+        product_name: row.querySelector('.inp-line-product').value.trim() || null,
+        qty: qty,
+        unit: row.querySelector('.inp-line-unit').value.trim() || null,
+        unit_price: unitPrice,
+        total_price: qty * unitPrice,
+      });
+    }
 
     // ── Fetch ────────────────────────────────────────────────────────────────
     async function loadData() {
@@ -583,17 +680,19 @@
       }).join('');
     }
 
-    // ── Auto-calculate total price ────────────────────────────────────────────
-    function calcTotal() {
-      const qty   = parseFloat(document.getElementById('inp-qty').value) || 0;
-      const price = parseFloat(document.getElementById('inp-unitprice').value) || 0;
-      document.getElementById('inp-totalprice').value = (qty * price).toFixed(2);
-    }
-    document.getElementById('inp-qty').addEventListener('input', calcTotal);
-    document.getElementById('inp-unitprice').addEventListener('input', calcTotal);
-
     // ── Modal ─────────────────────────────────────────────────────────────────
     const overlay = document.getElementById('overlay');
+
+    function resetParentFieldsForAdd() {
+      document.getElementById('inp-pidate').value = '';
+      document.getElementById('inp-pino').value = '';
+      document.getElementById('inp-currency').value = '';
+      document.getElementById('inp-port').value = '';
+      document.getElementById('inp-signby').value = '';
+      document.getElementById('inp-remark').value = '';
+      document.getElementById('inp-confirm').selectedIndex = 0;
+      sdParty.setValue('');
+    }
 
     function openModal(item) {
       editId = item ? item.id : null;
@@ -602,44 +701,43 @@
       document.getElementById('btnSubmit').textContent  = isEdit ? 'Save Changes'  : 'Add Entry';
       clearErrors();
 
-      sdProduct.close();
       sdParty.close();
+      piLinesContainer.querySelectorAll('.pi-line-row').forEach(r => { if (r._sdProduct) r._sdProduct.close(); });
+
+      btnAddProductRow.style.display = isEdit ? 'none' : '';
+
+      clearLineRows();
 
       if (isEdit) {
         document.getElementById('inp-pidate').value    = item.pi_date || '';
         document.getElementById('inp-pino').value      = item.pi_no || '';
         sdParty.setValue(item.party_name || '');
-        sdProduct.setValue(item.product_name || '');
-        document.getElementById('inp-qty').value       = item.qty != null ? item.qty : '';
-        document.getElementById('inp-unit').value      = item.unit || '';
-        document.getElementById('inp-unitprice').value = item.unit_price != null ? item.unit_price : '';
-        document.getElementById('inp-totalprice').value= item.total_price != null ? item.total_price : '';
         document.getElementById('inp-currency').value  = item.currency || '';
         document.getElementById('inp-port').value      = item.port || '';
         document.getElementById('inp-confirm').value   = item.order_confirm || '';
         document.getElementById('inp-signby').value    = item.sign_pi_order_by || '';
         document.getElementById('inp-remark').value    = item.remark || '';
+        addLineRow(item);
       } else {
-        document.querySelectorAll('.modal-body .form-inp').forEach(el => {
-          if (el.tagName === 'SELECT') el.selectedIndex = 0;
-          else el.value = '';
-        });
-        sdProduct.setValue('');
-        sdParty.setValue('');
+        resetParentFieldsForAdd();
+        addLineRow(null);
       }
+
       overlay.classList.add('open');
     }
 
     function closeModal() {
       overlay.classList.remove('open');
-      sdProduct.close();
       sdParty.close();
+      piLinesContainer.querySelectorAll('.pi-line-row').forEach(r => { if (r._sdProduct) r._sdProduct.close(); });
       editId = null;
     }
 
     function clearErrors() {
-      document.querySelectorAll('.form-inp.err').forEach(el => el.classList.remove('err'));
-      document.querySelectorAll('.err-msg.show').forEach(el => { el.textContent = ''; el.classList.remove('show'); });
+      document.querySelectorAll('.modal-body > .form-row .form-inp.err').forEach(el => el.classList.remove('err'));
+      document.querySelectorAll('.modal-body .err-msg.show').forEach(el => { el.textContent = ''; el.classList.remove('show'); });
+      document.querySelectorAll('.pi-line-row .form-inp.err').forEach(el => el.classList.remove('err'));
+      document.querySelectorAll('.pi-line-err.show').forEach(el => { el.textContent = ''; el.classList.remove('show'); });
     }
 
     function setErr(id, msg) {
@@ -649,20 +747,10 @@
       el.classList.add('show');
     }
 
-    function validate() {
-      clearErrors();
+    function validateParent() {
       let ok = true;
-
       if (!document.getElementById('inp-pino').value.trim()) {
         setErr('pino', 'PI No is required'); ok = false;
-      }
-      const qty = parseFloat(document.getElementById('inp-qty').value);
-      if (isNaN(qty) || qty <= 0) {
-        setErr('qty', 'Qty must be greater than 0'); ok = false;
-      }
-      const up = parseFloat(document.getElementById('inp-unitprice').value);
-      if (isNaN(up) || up < 0) {
-        setErr('unitprice', 'Unit price must be >= 0'); ok = false;
       }
       const piDate = document.getElementById('inp-pidate').value;
       if (piDate) {
@@ -674,49 +762,112 @@
       return ok;
     }
 
+    function validateLineRows() {
+      let ok = true;
+      const rows = [...piLinesContainer.querySelectorAll('.pi-line-row')];
+      rows.forEach((row, idx) => {
+        const msgs = [];
+        const rn = idx + 1;
+        const prodInp = row.querySelector('.inp-line-product');
+        const qtyInp = row.querySelector('.inp-line-qty');
+        const upInp = row.querySelector('.inp-line-unitprice');
+        const prod = prodInp.value.trim();
+        const qty = parseFloat(qtyInp.value);
+        const up = parseFloat(upInp.value);
+
+        if (!prod) {
+          msgs.push('Product name is required');
+          prodInp.classList.add('err');
+        }
+        if (isNaN(qty) || qty <= 0) {
+          msgs.push('Qty must be greater than 0');
+          qtyInp.classList.add('err');
+        }
+        if (isNaN(up) || up < 0) {
+          msgs.push('Unit price must be >= 0');
+          upInp.classList.add('err');
+        }
+        if (msgs.length) {
+          ok = false;
+          const errEl = row.querySelector('.pi-line-err');
+          errEl.textContent = 'Row ' + rn + ': ' + msgs.join('; ');
+          errEl.classList.add('show');
+        }
+      });
+      return ok;
+    }
+
+    function validate() {
+      clearErrors();
+      const a = validateParent();
+      const b = validateLineRows();
+      return a && b;
+    }
+
+    async function rollbackCreated(ids) {
+      for (let i = ids.length - 1; i >= 0; i--) {
+        try {
+          const res = await authFetch(API_BASE + '/' + ids[i], { method: 'DELETE' });
+          const json = await res.json().catch(() => ({}));
+          if (!res.ok || !json.ok) console.error('Rollback delete failed', ids[i], json.error || res.status);
+        } catch (e) { console.error('Rollback delete failed', ids[i], e); }
+      }
+    }
+
     // ── Submit ────────────────────────────────────────────────────────────────
     document.getElementById('btnSubmit').addEventListener('click', async () => {
       if (!validate()) return;
       const btn = document.getElementById('btnSubmit');
       btn.disabled = true;
 
-      const payload = {
-        pi_date:          document.getElementById('inp-pidate').value || null,
-        pi_no:            document.getElementById('inp-pino').value.trim(),
-        party_name:       document.getElementById('inp-party').value.trim() || null,
-        product_name:     document.getElementById('inp-product').value.trim() || null,
-        qty:              parseFloat(document.getElementById('inp-qty').value) || 0,
-        unit:             document.getElementById('inp-unit').value.trim() || null,
-        unit_price:       parseFloat(document.getElementById('inp-unitprice').value) || 0,
-        total_price:      parseFloat(document.getElementById('inp-totalprice').value) || 0,
-        currency:         document.getElementById('inp-currency').value.trim() || null,
-        port:             document.getElementById('inp-port').value.trim() || null,
-        order_confirm:    document.getElementById('inp-confirm').value || null,
-        sign_pi_order_by: document.getElementById('inp-signby').value.trim() || null,
-        remark:           document.getElementById('inp-remark').value.trim() || null,
-      };
+      const parent = buildParentPayload();
 
       try {
-        const url    = editId !== null ? API_BASE + '/' + editId : API_BASE;
-        const method = editId !== null ? 'PUT' : 'POST';
-        const res    = await authFetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-        const json   = await res.json();
-        if (!json.ok) throw new Error(json.error || 'Request failed');
-
         if (editId !== null) {
+          const row = piLinesContainer.querySelector('.pi-line-row');
+          const payload = buildFullPayload(parent, row);
+          const res = await authFetch(API_BASE + '/' + editId, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const json = await res.json();
+          if (!res.ok) throw new Error(json.error || ('HTTP ' + res.status));
+          if (!json.ok) throw new Error(json.error || 'Request failed');
+
           const idx = PI_DATA.findIndex(r => r.id === editId);
           if (idx !== -1) Object.assign(PI_DATA[idx], payload);
           toast('Entry updated', 'success');
+          closeModal();
+          updateStats();
+          render();
         } else {
-          payload.id = json.id;
-          PI_DATA.push(payload);
-          toast('Entry added', 'success');
+          const rows = [...piLinesContainer.querySelectorAll('.pi-line-row')];
+          const payloads = rows.map(row => buildFullPayload(parent, row));
+          const createdIds = [];
+          try {
+            for (let i = 0; i < payloads.length; i++) {
+              const res = await authFetch(API_BASE, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payloads[i]),
+              });
+              const json = await res.json();
+              if (!res.ok) throw new Error(json.error || ('HTTP ' + res.status));
+              if (!json.ok) throw new Error(json.error || ('Failed on row ' + (i + 1)));
+              createdIds.push(json.id);
+            }
+          } catch (batchErr) {
+            await rollbackCreated(createdIds);
+            throw batchErr;
+          }
+          toast(payloads.length === 1 ? 'Entry added' : payloads.length + ' entries added', 'success');
+          closeModal();
+          await loadData();
         }
-        closeModal();
-        updateStats();
-        render();
       } catch (err) {
         toast(err.message, 'error');
+        await loadData();
       } finally {
         btn.disabled = false;
       }
