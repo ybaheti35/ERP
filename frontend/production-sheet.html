@@ -380,24 +380,16 @@
           <input id="jcPsProduct" class="form-inp" type="text" readonly tabindex="-1" />
         </div>
         <div class="form-row">
-          <label class="form-label">Order Qty</label>
-          <input id="jcPsOrderQty" class="form-inp" type="text" readonly tabindex="-1" />
+          <label class="form-label">Remaining Qty (reference)</label>
+          <input id="jcPsRemainQty" class="form-inp" type="text" readonly tabindex="-1" disabled />
         </div>
         <div class="form-row">
-          <label class="form-label">Remaining Qty</label>
-          <input id="jcPsRemainQty" class="form-inp" type="text" readonly tabindex="-1" />
+          <label class="form-label" for="jcPsProdQty">Production Qty <span class="req">*</span></label>
+          <input id="jcPsProdQty" class="form-inp" type="number" min="0" step="any" placeholder="0" />
         </div>
         <div class="form-row">
-          <label class="form-label">Unit</label>
-          <input id="jcPsUnit" class="form-inp" type="text" readonly tabindex="-1" />
-        </div>
-        <div class="form-row">
-          <label class="form-label">Confirm Date</label>
-          <input id="jcPsConfirm" class="form-inp" type="text" readonly tabindex="-1" />
-        </div>
-        <div class="form-row">
-          <label class="form-label">Finished Date</label>
-          <input id="jcPsFinished" class="form-inp" type="text" readonly tabindex="-1" />
+          <label class="form-label" for="jcPsUnit">Unit <span class="req">*</span></label>
+          <input id="jcPsUnit" class="form-inp" type="text" autocomplete="off" placeholder="e.g. KG" />
         </div>
         <div class="form-row">
           <label class="form-label" for="jcPsMachine">Machine <span class="req">*</span></label>
@@ -420,41 +412,29 @@
           <input id="jcPsSupervisor" class="form-inp" type="text" autocomplete="off" />
         </div>
         <div class="form-row">
-          <label class="form-label" for="jcPsPackW">Packing — White</label>
-          <input id="jcPsPackW" class="form-inp" type="text" autocomplete="off" />
-        </div>
-        <div class="form-row">
-          <label class="form-label" for="jcPsPackC">Packing — Color</label>
-          <input id="jcPsPackC" class="form-inp" type="text" autocomplete="off" />
-        </div>
-        <div class="form-row">
-          <label class="form-label" for="jcPsPackP">Packing — Polymer</label>
-          <input id="jcPsPackP" class="form-inp" type="text" autocomplete="off" />
+          <label class="form-label" for="jcPsPackType">Packing Type</label>
+          <select id="jcPsPackType" class="form-inp">
+            <option value="">—</option>
+            <option value="White">White</option>
+            <option value="Colour">Colour</option>
+            <option value="Polymer">Polymer</option>
+          </select>
         </div>
         <div class="form-row">
           <label class="form-label" for="jcPsLot">Lot Number</label>
           <input id="jcPsLot" class="form-inp" type="text" autocomplete="off" />
         </div>
         <div class="form-row">
-          <label class="form-label" for="jcPsJobDate">Job Date</label>
+          <label class="form-label" for="jcPsJobDate">Job Date <span class="req">*</span></label>
           <input id="jcPsJobDate" class="form-inp" type="date" />
         </div>
         <div class="form-row">
-          <label class="form-label" for="jcPsShift">Shift</label>
+          <label class="form-label" for="jcPsShift">Shift <span class="req">*</span></label>
           <select id="jcPsShift" class="form-inp">
             <option value="">—</option>
             <option value="Shift 1">Shift 1</option>
             <option value="Shift 2">Shift 2</option>
             <option value="Shift 3">Shift 3</option>
-          </select>
-        </div>
-        <div class="form-row">
-          <label class="form-label" for="jcPsStatus">Status</label>
-          <select id="jcPsStatus" class="form-inp">
-            <option value="Pending">Pending</option>
-            <option value="In Progress">In Progress</option>
-            <option value="Completed">Completed</option>
-            <option value="Cancelled">Cancelled</option>
           </select>
         </div>
         <div class="form-row full">
@@ -487,17 +467,13 @@
       return v != null ? esc(v) : '—';
     }
 
-    function sheetConfirmPlain(r) {
-      const v = r.confirm_date != null && r.confirm_date !== ''
-        ? r.confirm_date
-        : (r.pi_date != null && r.pi_date !== '' ? r.pi_date : '');
-      return v ? String(v).slice(0, 10) : '';
+    function todayISO() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return y + '-' + m + '-' + day;
     }
-
-    function finishedPlain(r) {
-      return r.production_end_date ? String(r.production_end_date).slice(0, 10) : '';
-    }
-
     function canJob(act) {
       return typeof window.can === 'function' && window.can('job_card', act);
     }
@@ -524,23 +500,17 @@
       document.getElementById('jcPsSheetId').value = String(row.id);
       document.getElementById('jcPsPiNo').value = row.pi_no || '';
       document.getElementById('jcPsProduct').value = row.product_name || '';
-      document.getElementById('jcPsOrderQty').value =
-        row.order_qty != null ? String(row.order_qty) : '';
       document.getElementById('jcPsRemainQty').value =
         row.remaining_qty != null ? String(row.remaining_qty) : '';
+      document.getElementById('jcPsProdQty').value = '';
       document.getElementById('jcPsUnit').value = row.unit || '';
-      document.getElementById('jcPsConfirm').value = sheetConfirmPlain(row);
-      document.getElementById('jcPsFinished').value = finishedPlain(row);
       document.getElementById('jcPsMachine').value = '';
       document.getElementById('jcPsOperator').value = '';
       document.getElementById('jcPsSupervisor').value = '';
-      document.getElementById('jcPsPackW').value = '';
-      document.getElementById('jcPsPackC').value = '';
-      document.getElementById('jcPsPackP').value = '';
+      document.getElementById('jcPsPackType').value = '';
       document.getElementById('jcPsLot').value = '';
-      document.getElementById('jcPsJobDate').value = '';
+      document.getElementById('jcPsJobDate').value = todayISO();
       document.getElementById('jcPsShift').value = '';
-      document.getElementById('jcPsStatus').value = 'Pending';
       document.getElementById('jcPsNotes').value = '';
       document.getElementById('jcOverlay').classList.add('open');
     }
@@ -557,32 +527,51 @@
         toast('Product name is required on this row.', 'error');
         return;
       }
+      const unit = document.getElementById('jcPsUnit').value.trim();
+      if (!unit) {
+        toast('Unit is required.', 'error');
+        return;
+      }
+      const pqRaw = document.getElementById('jcPsProdQty').value;
+      const pq = parseFloat(pqRaw);
+      if (!(pq > 0)) {
+        toast('Production Qty must be greater than zero.', 'error');
+        return;
+      }
+      const rem = row.remaining_qty != null ? Number(row.remaining_qty) : null;
+      if (rem != null && rem > 0 && pq > rem) {
+        toast('Production Qty cannot exceed remaining quantity.', 'error');
+        return;
+      }
       const machine = document.getElementById('jcPsMachine').value.trim();
       if (!machine) {
         toast('Machine is required.', 'error');
         return;
       }
-      const cPlain = sheetConfirmPlain(row);
-      const fPlain = finishedPlain(row);
+      const jobDate = document.getElementById('jcPsJobDate').value;
+      if (!jobDate) {
+        toast('Job Date is required.', 'error');
+        return;
+      }
+      const shift = document.getElementById('jcPsShift').value.trim();
+      if (!shift) {
+        toast('Shift is required.', 'error');
+        return;
+      }
+      const packSel = document.getElementById('jcPsPackType').value.trim();
       const payload = {
         production_sheet_id: sid,
         pi_no: row.pi_no || '',
         product_name: pname,
-        order_qty: row.order_qty != null ? Number(row.order_qty) : null,
-        remaining_qty: row.remaining_qty != null ? Number(row.remaining_qty) : null,
-        unit: row.unit || null,
-        confirm_date: cPlain || null,
-        finished_date: fPlain || null,
+        unit,
+        production_qty: pq,
         machine,
         operator_name: document.getElementById('jcPsOperator').value.trim() || null,
         shift_supervisor: document.getElementById('jcPsSupervisor').value.trim() || null,
-        packing_white: document.getElementById('jcPsPackW').value.trim() || null,
-        packing_color: document.getElementById('jcPsPackC').value.trim() || null,
-        packing_polymer: document.getElementById('jcPsPackP').value.trim() || null,
+        packing_type: packSel || null,
         lot_number: document.getElementById('jcPsLot').value.trim() || null,
-        job_date: document.getElementById('jcPsJobDate').value || null,
-        shift: document.getElementById('jcPsShift').value.trim() || null,
-        status: document.getElementById('jcPsStatus').value.trim() || 'Pending',
+        job_date: jobDate,
+        shift,
         notes: document.getElementById('jcPsNotes').value.trim() || null,
       };
       const btn = document.getElementById('jcPsSubmit');

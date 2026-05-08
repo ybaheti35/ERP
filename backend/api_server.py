@@ -95,6 +95,7 @@ def _ensure_production_pi_finished_date_column(con) -> None:
 
 # Machines allowed on job cards created from Production Sheet.
 JOB_CARD_ALLOWED_MACHINES = frozenset({"F1", "A1", "C1", "LAB 1", "LAB 2", "W 1"})
+JOB_CARD_PACKING_TYPES = frozenset({"White", "Colour", "Polymer"})
 
 
 def _ensure_job_card_tables(con) -> None:
@@ -129,6 +130,8 @@ def _ensure_job_card_tables(con) -> None:
                 ("shift", "TEXT"),
                 ("status", "TEXT"),
                 ("notes", "TEXT"),
+                ("production_qty", "NUMERIC"),
+                ("packing_type", "TEXT"),
                 ("created_at", "TIMESTAMPTZ DEFAULT NOW()"),
                 ("updated_at", "TIMESTAMPTZ DEFAULT NOW()"),
             ]
@@ -137,6 +140,14 @@ def _ensure_job_card_tables(con) -> None:
                     f"ALTER TABLE production_job_cards "
                     f"ADD COLUMN IF NOT EXISTS {cname} {ctyp}"
                 )
+
+            cur.execute(
+                """
+                UPDATE production_job_cards
+                SET production_qty = order_qty
+                WHERE production_qty IS NULL AND order_qty IS NOT NULL
+                """
+            )
 
             cur.execute(
                 """
@@ -3060,9 +3071,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     OR COALESCE(j.operator_name,'') ILIKE %s
                     OR COALESCE(j.shift_supervisor,'') ILIKE %s
                     OR COALESCE(j.notes,'') ILIKE %s
+                    OR COALESCE(j.packing_type,'') ILIKE %s
                 )"""
                 )
-                params.extend([like, like, like, like, like, like, like, like])
+                params.extend([like, like, like, like, like, like, like, like, like])
 
             where = (' WHERE ' + ' AND '.join(clauses)) if clauses else ''
             cur.execute(
@@ -3116,29 +3128,44 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 self.send_json({'error': 'product_name is required'}, status=400)
                 return
 
+            unit = (data.get('unit') or '').strip()
+            if not unit:
+                self.send_json({'error': 'unit is required'}, status=400)
+                return
+
+            pq = self._job_card_parse_opt_float(data.get('production_qty'))
+            if pq is None or pq <= 0:
+                self.send_json(
+                    {'error': 'production_qty must be greater than zero'},
+                    status=400,
+                )
+                return
+
+            job_date = self._job_card_parse_opt_date(data.get('job_date'))
+            if job_date is None:
+                self.send_json({'error': 'job_date is required'}, status=400)
+                return
+
+            shift = (data.get('shift') or '').strip()
+            if not shift:
+                self.send_json({'error': 'shift is required'}, status=400)
+                return
+
+            packing_type_raw = (data.get('packing_type') or '').strip()
+            packing_type = packing_type_raw or None
+            if packing_type and packing_type not in JOB_CARD_PACKING_TYPES:
+                self.send_json(
+                    {'error': 'packing_type must be White, Colour, or Polymer'},
+                    status=400,
+                )
+                return
+
             pi_no = (data.get('pi_no') or '').strip() or None
-            order_qty = self._job_card_parse_opt_float(data.get('order_qty'))
-            remaining_qty = self._job_card_parse_opt_float(
-                data.get('remaining_qty')
-            )
-            unit = (data.get('unit') or '').strip() or None
-            confirm_date = self._job_card_parse_opt_date(
-                data.get('confirm_date')
-            )
-            finished_date = self._job_card_parse_opt_date(
-                data.get('finished_date')
-            )
             operator_name = (data.get('operator_name') or '').strip() or None
             shift_supervisor = (
                 (data.get('shift_supervisor') or '').strip() or None
             )
-            packing_white = (data.get('packing_white') or '').strip() or None
-            packing_color = (data.get('packing_color') or '').strip() or None
-            packing_polymer = (data.get('packing_polymer') or '').strip() or None
             lot_number = (data.get('lot_number') or '').strip() or None
-            job_date = self._job_card_parse_opt_date(data.get('job_date'))
-            shift = (data.get('shift') or '').strip() or None
-            status = (data.get('status') or 'Pending').strip() or 'Pending'
             notes_raw = data.get('notes')
             notes = (
                 (notes_raw.strip() if isinstance(notes_raw, str) else '')
@@ -3165,32 +3192,53 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 )
                 return
 
+            cur.execute(
+                'SELECT remaining_qty FROM production_sheet WHERE id=%s',
+                (ps_id,),
+            )
+            ps_row = cur.fetchone()
+            if not ps_row:
+                con.close()
+                self.send_json({'error': 'production_sheet row not found'}, status=400)
+                return
+            rem = ps_row.get('remaining_qty')
+            try:
+                rem_f = float(rem) if rem is not None else None
+            except (TypeError, ValueError):
+                rem_f = None
+            if rem_f is not None and rem_f > 0 and float(pq) > rem_f:
+                con.close()
+                self.send_json(
+                    {
+                        'error': (
+                            'Production Qty cannot exceed remaining quantity.'
+                        ),
+                    },
+                    status=400,
+                )
+                return
+
+            status = 'Pending'
+
             job_card_no = None
             try:
                 cur.execute(
                     """INSERT INTO production_job_cards (
-                       production_sheet_id, pi_no, product_name, order_qty,
-                       remaining_qty, unit, confirm_date, finished_date,
-                       machine, operator_name, shift_supervisor,
-                       packing_white, packing_color, packing_polymer,
-                       lot_number, job_date, shift, status, notes
-                     ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                       production_sheet_id, pi_no, product_name, production_qty,
+                       unit, machine, operator_name, shift_supervisor,
+                       packing_type, lot_number, job_date, shift, status, notes
+                     ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                      RETURNING id""",
                     (
                         ps_id,
                         pi_no,
                         product_name,
-                        order_qty,
-                        remaining_qty,
+                        pq,
                         unit,
-                        confirm_date,
-                        finished_date,
                         machine,
                         operator_name,
                         shift_supervisor,
-                        packing_white,
-                        packing_color,
-                        packing_polymer,
+                        packing_type,
                         lot_number,
                         job_date,
                         shift,
@@ -3247,16 +3295,43 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 )
                 return
 
+            unit = (data.get('unit') or '').strip()
+            if not unit:
+                self.send_json({'error': 'unit is required'}, status=400)
+                return
+
+            pq = self._job_card_parse_opt_float(data.get('production_qty'))
+            if pq is None or pq <= 0:
+                self.send_json(
+                    {'error': 'production_qty must be greater than zero'},
+                    status=400,
+                )
+                return
+
+            job_date = self._job_card_parse_opt_date(data.get('job_date'))
+            if job_date is None:
+                self.send_json({'error': 'job_date is required'}, status=400)
+                return
+
+            shift = (data.get('shift') or '').strip()
+            if not shift:
+                self.send_json({'error': 'shift is required'}, status=400)
+                return
+
+            packing_type_raw = (data.get('packing_type') or '').strip()
+            packing_type = packing_type_raw or None
+            if packing_type and packing_type not in JOB_CARD_PACKING_TYPES:
+                self.send_json(
+                    {'error': 'packing_type must be White, Colour, or Polymer'},
+                    status=400,
+                )
+                return
+
             operator_name = (data.get('operator_name') or '').strip() or None
             shift_supervisor = (
                 (data.get('shift_supervisor') or '').strip() or None
             )
-            packing_white = (data.get('packing_white') or '').strip() or None
-            packing_color = (data.get('packing_color') or '').strip() or None
-            packing_polymer = (data.get('packing_polymer') or '').strip() or None
             lot_number = (data.get('lot_number') or '').strip() or None
-            job_date = self._job_card_parse_opt_date(data.get('job_date'))
-            shift = (data.get('shift') or '').strip() or None
             status = (data.get('status') or 'Pending').strip() or 'Pending'
             notes_raw = data.get('notes')
             notes = (
@@ -3268,18 +3343,46 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             _ensure_job_card_tables(con)
             cur = con.cursor()
             cur.execute(
-                'SELECT id FROM production_job_cards WHERE id=%s',
+                """SELECT id, production_sheet_id FROM production_job_cards
+                   WHERE id=%s""",
                 (jc_id,),
             )
-            if not cur.fetchone():
+            row = cur.fetchone()
+            if not row:
                 con.close()
                 self.send_json({'error': 'Job card not found'}, status=404)
                 return
 
+            ps_id = row.get('production_sheet_id')
+            if ps_id is not None:
+                cur.execute(
+                    'SELECT remaining_qty FROM production_sheet WHERE id=%s',
+                    (ps_id,),
+                )
+                ps_row = cur.fetchone()
+                if ps_row:
+                    rem = ps_row.get('remaining_qty')
+                    try:
+                        rem_f = float(rem) if rem is not None else None
+                    except (TypeError, ValueError):
+                        rem_f = None
+                    if rem_f is not None and rem_f > 0 and float(pq) > rem_f:
+                        con.close()
+                        self.send_json(
+                            {
+                                'error': (
+                                    'Production Qty cannot exceed remaining '
+                                    'quantity.'
+                                ),
+                            },
+                            status=400,
+                        )
+                        return
+
             cur.execute(
                 """UPDATE production_job_cards SET
                    machine=%s, operator_name=%s, shift_supervisor=%s,
-                   packing_white=%s, packing_color=%s, packing_polymer=%s,
+                   production_qty=%s, unit=%s, packing_type=%s,
                    lot_number=%s, job_date=%s, shift=%s, status=%s, notes=%s,
                    updated_at=NOW()
                    WHERE id=%s""",
@@ -3287,9 +3390,9 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     machine,
                     operator_name,
                     shift_supervisor,
-                    packing_white,
-                    packing_color,
-                    packing_polymer,
+                    pq,
+                    unit,
+                    packing_type,
                     lot_number,
                     job_date,
                     shift,

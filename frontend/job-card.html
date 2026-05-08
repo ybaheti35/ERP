@@ -256,15 +256,16 @@
                 <th>Job Card No</th>
                 <th>PI No</th>
                 <th>Product</th>
-                <th>Order Qty</th>
-                <th>Remaining</th>
+                <th>Production Qty</th>
                 <th>Unit</th>
                 <th>Machine</th>
                 <th>Operator</th>
                 <th>Supervisor</th>
+                <th>Packing Type</th>
                 <th>Lot</th>
-                <th>Packing</th>
-                <th>Status</th>
+                <th>Job Date</th>
+                <th>Shift</th>
+                <th>Notes</th>
                 <th>Created</th>
                 <th>Actions</th>
               </tr>
@@ -298,27 +299,15 @@
             <input type="text" id="eProductName" readonly tabindex="-1" />
           </div>
           <div class="field">
-            <label>Order qty</label>
-            <input type="text" id="eOrderQty" readonly tabindex="-1" />
+            <label for="eProductionQty">Production qty <span class="req">*</span></label>
+            <input type="number" id="eProductionQty" min="0" step="any" />
           </div>
           <div class="field">
-            <label>Remaining qty</label>
-            <input type="text" id="eRemainQty" readonly tabindex="-1" />
+            <label for="eUnitEdit">Unit <span class="req">*</span></label>
+            <input type="text" id="eUnitEdit" autocomplete="off" />
           </div>
           <div class="field">
-            <label>Unit</label>
-            <input type="text" id="eUnit" readonly tabindex="-1" />
-          </div>
-          <div class="field">
-            <label>Confirm date</label>
-            <input type="text" id="eConfirmDate" readonly tabindex="-1" />
-          </div>
-          <div class="field">
-            <label>Finished date</label>
-            <input type="text" id="eFinishedDate" readonly tabindex="-1" />
-          </div>
-          <div class="field">
-            <label for="eMachine">Machine</label>
+            <label for="eMachine">Machine <span class="req">*</span></label>
             <select id="eMachine">
               <option value="">Select…</option>
               <option value="F1">F1</option>
@@ -338,27 +327,24 @@
             <input type="text" id="eSupervisor" autocomplete="off" />
           </div>
           <div class="field">
-            <label for="ePackWhite">Packing — White</label>
-            <input type="text" id="ePackWhite" autocomplete="off" />
-          </div>
-          <div class="field">
-            <label for="ePackColor">Packing — Color</label>
-            <input type="text" id="ePackColor" autocomplete="off" />
-          </div>
-          <div class="field">
-            <label for="ePackPoly">Packing — Polymer</label>
-            <input type="text" id="ePackPoly" autocomplete="off" />
+            <label for="ePackingType">Packing type</label>
+            <select id="ePackingType">
+              <option value="">—</option>
+              <option value="White">White</option>
+              <option value="Colour">Colour</option>
+              <option value="Polymer">Polymer</option>
+            </select>
           </div>
           <div class="field">
             <label for="eLot">Lot number</label>
             <input type="text" id="eLot" autocomplete="off" />
           </div>
           <div class="field">
-            <label for="eJobDate">Job date</label>
+            <label for="eJobDate">Job date <span class="req">*</span></label>
             <input type="date" id="eJobDate" />
           </div>
           <div class="field">
-            <label for="eShift">Shift</label>
+            <label for="eShift">Shift <span class="req">*</span></label>
             <select id="eShift">
               <option value="">—</option>
               <option value="Shift 1">Shift 1</option>
@@ -410,12 +396,6 @@
         toast._t = setTimeout(function () { el.classList.remove('show'); }, 4200);
       }
 
-      function statusPillClass(st) {
-        if (st === 'Completed') return 'done';
-        if (st === 'In Progress') return 'active';
-        return 'pending';
-      }
-
       const MACHINE_IDS = ['F1', 'A1', 'C1', 'LAB 1', 'LAB 2', 'W 1'];
       var editingId = null;
       var cardsCache = [];
@@ -431,18 +411,26 @@
         return isNaN(n) ? esc(v) : n.toLocaleString();
       }
 
-      function sliceDatePlain(v) {
-        if (v == null || v === '') return '';
-        var s = String(v);
-        return s.length >= 10 ? s.slice(0, 10) : s;
+      function packingTypeLabel(c) {
+        if (c.packing_type) return esc(c.packing_type);
+        if (c.packing_white || c.packing_color || c.packing_polymer) {
+          var p = [];
+          if (c.packing_white) p.push('W');
+          if (c.packing_color) p.push('C');
+          if (c.packing_polymer) p.push('P');
+          return esc(p.join('/')) + ' (legacy)';
+        }
+        return '—';
       }
 
-      function packingSummary(c) {
-        var parts = [];
-        if (c.packing_white) parts.push('W:' + String(c.packing_white));
-        if (c.packing_color) parts.push('C:' + String(c.packing_color));
-        if (c.packing_polymer) parts.push('P:' + String(c.packing_polymer));
-        return parts.length ? esc(parts.join(' · ')) : '—';
+      function notesCell(c) {
+        var n = c.notes;
+        if (n == null || String(n).trim() === '') return '—';
+        var s = String(n);
+        if (s.length > 48) {
+          return '<span title="' + esc(s) + '">' + esc(s.slice(0, 45)) + '…</span>';
+        }
+        return esc(s);
       }
 
       function summarize(list) {
@@ -458,19 +446,6 @@
         document.getElementById('statPending').textContent = String(p);
         document.getElementById('statInProg').textContent = String(ip);
         document.getElementById('statDone').textContent = String(done);
-      }
-
-      function statusSelectHtml(c) {
-        var preset = ['Pending', 'In Progress', 'Completed', 'Cancelled'];
-        var choices = preset.slice();
-        if (c.status && preset.indexOf(c.status) < 0) choices.push(c.status);
-        return (
-          '<select class="jc-status-sel" data-jc="' + c.id + '" aria-label="Status">' +
-          choices.map(function (s) {
-            return '<option value="' + esc(s) + '"' + (c.status === s ? ' selected' : '') + '>' + esc(s) + '</option>';
-          }).join('') +
-          '</select>'
-        );
       }
 
       function closeModal() {
@@ -498,23 +473,23 @@
         document.getElementById('eJobCardNo').value = card.job_card_no || '';
         document.getElementById('ePiNo').value = card.pi_no || '';
         document.getElementById('eProductName').value = card.product_name || '';
-        document.getElementById('eOrderQty').value =
-          card.order_qty != null ? String(card.order_qty) : '';
-        document.getElementById('eRemainQty').value =
-          card.remaining_qty != null ? String(card.remaining_qty) : '';
-        document.getElementById('eUnit').value = card.unit || '';
-        document.getElementById('eConfirmDate').value = sliceDatePlain(card.confirm_date);
-        document.getElementById('eFinishedDate').value = sliceDatePlain(card.finished_date);
+        var pq = card.production_qty;
+        document.getElementById('eProductionQty').value =
+          pq != null && pq !== '' ? String(pq) : '';
+        document.getElementById('eUnitEdit').value = card.unit || '';
         ensureMachineOption(card.machine || '');
         document.getElementById('eOperator').value = card.operator_name || '';
         document.getElementById('eSupervisor').value = card.shift_supervisor || '';
-        document.getElementById('ePackWhite').value = card.packing_white || '';
-        document.getElementById('ePackColor').value = card.packing_color || '';
-        document.getElementById('ePackPoly').value = card.packing_polymer || '';
+        var pt = (card.packing_type || '').trim();
+        var psel = document.getElementById('ePackingType');
+        psel.value = '';
+        if (pt && ['White', 'Colour', 'Polymer'].indexOf(pt) >= 0) {
+          psel.value = pt;
+        }
         document.getElementById('eLot').value = card.lot_number || '';
         var jd = card.job_date;
         document.getElementById('eJobDate').value =
-          jd && typeof jd === 'string' ? jd.slice(0, 10) : '';
+          jd != null && jd !== '' ? String(jd).slice(0, 10) : '';
         document.getElementById('eShift').value = card.shift || '';
         document.getElementById('eStatus').value = card.status || 'Pending';
         document.getElementById('eNotes').value = card.notes || '';
@@ -523,13 +498,16 @@
       }
 
       function collectEditPayload() {
+        var pqRaw = document.getElementById('eProductionQty').value;
+        var pq = parseFloat(pqRaw);
+        var packSel = (document.getElementById('ePackingType').value || '').trim();
         return {
           machine: (document.getElementById('eMachine').value || '').trim(),
+          production_qty: pq,
+          unit: (document.getElementById('eUnitEdit').value || '').trim(),
           operator_name: (document.getElementById('eOperator').value || '').trim(),
           shift_supervisor: (document.getElementById('eSupervisor').value || '').trim(),
-          packing_white: (document.getElementById('ePackWhite').value || '').trim(),
-          packing_color: (document.getElementById('ePackColor').value || '').trim(),
-          packing_polymer: (document.getElementById('ePackPoly').value || '').trim(),
+          packing_type: packSel || null,
           lot_number: (document.getElementById('eLot').value || '').trim(),
           job_date: document.getElementById('eJobDate').value || null,
           shift: (document.getElementById('eShift').value || '').trim(),
@@ -547,6 +525,26 @@
         }
         if (MACHINE_IDS.indexOf(p.machine) < 0) {
           toast('Please select a valid machine.', true);
+          return;
+        }
+        if (!p.unit) {
+          toast('Unit is required.', true);
+          return;
+        }
+        if (!(typeof p.production_qty === 'number') || isNaN(p.production_qty) || p.production_qty <= 0) {
+          toast('Production qty must be greater than zero.', true);
+          return;
+        }
+        if (!p.job_date) {
+          toast('Job date is required.', true);
+          return;
+        }
+        if (!p.shift) {
+          toast('Shift is required.', true);
+          return;
+        }
+        if (p.packing_type && ['White', 'Colour', 'Polymer'].indexOf(p.packing_type) < 0) {
+          toast('Invalid packing type.', true);
           return;
         }
         var btn = document.getElementById('jcSaveBtn');
@@ -568,42 +566,6 @@
         } finally {
           btn.disabled = false;
         }
-      }
-
-      async function quickStatusSave(cardId, newStatus) {
-        var c = cachedCardsById[cardId];
-        if (!c) return;
-        var p = {
-          machine: c.machine || '',
-          operator_name: c.operator_name || '',
-          shift_supervisor: c.shift_supervisor || '',
-          packing_white: c.packing_white || '',
-          packing_color: c.packing_color || '',
-          packing_polymer: c.packing_polymer || '',
-          lot_number: c.lot_number || '',
-          job_date: c.job_date ? String(c.job_date).slice(0, 10) : null,
-          shift: c.shift || '',
-          status: newStatus,
-          notes: c.notes || '',
-        };
-        if (!p.machine || MACHINE_IDS.indexOf(p.machine) < 0) {
-          toast('Open Edit to set a valid machine before changing status.', true);
-          await loadCards();
-          return;
-        }
-        var res = await window.authFetch(API_ORIGIN + '/api/job-cards/' + cardId, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(p),
-        });
-        var j = await res.json();
-        if (!res.ok) {
-          toast(j.error || 'Could not update status', true);
-          await loadCards();
-          return;
-        }
-        toast('Status updated.');
-        await loadCards();
       }
 
       async function deleteCard(id) {
@@ -643,9 +605,7 @@
 
         tbody.innerHTML = list.map(function (c) {
           var created = c.created_at ? String(c.created_at).replace('T', ' ').slice(0, 19) : '—';
-          var statusCell = can('edit')
-            ? statusSelectHtml(c)
-            : '<span class="status-pill ' + statusPillClass(c.status) + '">' + esc(c.status || 'Pending') + '</span>';
+          var jd = c.job_date ? String(c.job_date).slice(0, 10) : '—';
 
           var actions = '<div class="jc-actions-inline">';
           if (can('edit')) {
@@ -662,26 +622,22 @@
             '<td class="cell-mono">' + esc(c.job_card_no || '') + '</td>' +
             '<td class="cell-mono">' + esc(c.pi_no || '—') + '</td>' +
             '<td>' + esc(c.product_name || '') + '</td>' +
-            '<td class="cell-num">' + fmtNum(c.order_qty) + '</td>' +
-            '<td class="cell-num">' + fmtNum(c.remaining_qty) + '</td>' +
+            '<td class="cell-num">' + fmtNum(c.production_qty) + '</td>' +
             '<td>' + esc(c.unit || '—') + '</td>' +
             '<td>' + esc(c.machine || '—') + '</td>' +
             '<td>' + esc(c.operator_name || '—') + '</td>' +
             '<td>' + esc(c.shift_supervisor || '—') + '</td>' +
+            '<td>' + packingTypeLabel(c) + '</td>' +
             '<td class="cell-mono">' + esc(c.lot_number || '—') + '</td>' +
-            '<td>' + packingSummary(c) + '</td>' +
-            '<td>' + statusCell + '</td>' +
+            '<td class="cell-mono">' + esc(jd) + '</td>' +
+            '<td>' + esc(c.shift || '—') + '</td>' +
+            '<td>' + notesCell(c) + '</td>' +
             '<td>' + esc(created) + '</td>' +
             '<td>' + actions + '</td>' +
             '</tr>'
           );
         }).join('');
 
-        tbody.querySelectorAll('.jc-status-sel').forEach(function (sel) {
-          sel.addEventListener('change', function () {
-            quickStatusSave(Number(sel.getAttribute('data-jc')), sel.value);
-          });
-        });
         tbody.querySelectorAll('.jc-edit').forEach(function (b) {
           b.addEventListener('click', function () {
             var id = Number(b.getAttribute('data-id'));
