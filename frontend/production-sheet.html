@@ -126,6 +126,16 @@
     .btn-jc { padding: 4px 9px; border-radius: 6px; border: 1px solid rgba(26,101,240,0.35); background: rgba(26,101,240,0.06); font-size: 0.72rem; font-weight: 600; cursor: pointer; color: var(--blue); font-family: var(--font); white-space: nowrap; transition: all 0.15s; }
     .btn-jc:hover { border-color: var(--blue); background: var(--blue-lt); }
     .jc-done-note { font-size: 0.72rem; color: var(--muted); font-weight: 500; white-space: nowrap; }
+    .jc-mini { font-size: 0.74rem; color: var(--steel); margin-bottom: 4px; max-width: 200px; line-height: 1.35; }
+    .alloc-badge { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 100px; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 6px; white-space: nowrap; }
+    .alloc-badge.not_started { background: rgba(185,28,28,0.12); color: #b91c1c; border: 1px solid rgba(185,28,28,0.25); }
+    .alloc-badge.partially_assigned { background: rgba(245,158,11,0.14); color: #b45309; border: 1px solid rgba(245,158,11,0.28); }
+    .alloc-badge.fully_assigned { background: rgba(26,101,240,0.12); color: var(--blue-dim); border: 1px solid rgba(26,101,240,0.25); }
+    .alloc-badge.completed { background: rgba(22,163,74,0.12); color: #15803d; border: 1px solid rgba(22,163,74,0.25); }
+    .alloc-lines { font-size: 0.72rem; color: var(--text-2); line-height: 1.45; white-space: nowrap; }
+    .alloc-lines strong { color: var(--steel); font-weight: 600; }
+    .btn-alloc { padding: 4px 10px; border-radius: 6px; border: 1px solid rgba(14,23,38,0.12); background: var(--white); font-size: 0.72rem; font-weight: 600; cursor: pointer; color: var(--steel); margin-top: 6px; display: inline-flex; font-family: var(--font); }
+    .btn-alloc:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-lt); }
     .a-jc { font-size: 0.72rem; font-weight: 600; color: var(--blue); margin-left: 6px; }
     .a-jc:hover { text-decoration: underline; }
 
@@ -158,6 +168,21 @@
     .btn-submit { padding: 10px 22px; border-radius: 9px; background: var(--blue); color: #fff; font-size: 0.84rem; font-weight: 600; border: none; cursor: pointer; transition: background 0.18s, box-shadow 0.18s; }
     .btn-submit:hover { background: var(--blue-dim); box-shadow: 0 4px 12px rgba(26,101,240,0.3); }
     .btn-submit:disabled { opacity: 0.6; cursor: not-allowed; box-shadow: none; }
+
+    .modal-wide { max-width: 920px; }
+    .alloc-drawer-body { padding: 0 28px 24px; max-height: 62vh; overflow-y: auto; }
+    .alloc-summary { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .alloc-sum-card { background: var(--bg3); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+    .alloc-sum-card label { font-size: 0.68rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); display: block; margin-bottom: 4px; }
+    .alloc-sum-card .val { font-family: var(--font2); font-size: 1.05rem; font-weight: 700; color: var(--text); }
+    .alloc-link-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; margin-top: 8px; }
+    .alloc-link-table th { text-align: left; padding: 8px 10px; background: var(--bg3); border-bottom: 1px solid var(--border); font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); white-space: nowrap; }
+    .alloc-link-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    .alloc-actions-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+    .alloc-prod-pill { display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 100px; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
+    .alloc-prod-pill.pending { background: rgba(100,116,139,0.14); color: #475569; }
+    .alloc-prod-pill.partial { background: rgba(245,158,11,0.16); color: #b45309; }
+    .alloc-prod-pill.completed { background: rgba(22,163,74,0.14); color: #15803d; }
 
     .toast-wrap { position: fixed; bottom: 28px; right: 28px; z-index: 300; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
     .toast { display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-radius: 12px; background: var(--text); color: #fff; font-size: 0.84rem; font-weight: 500; box-shadow: var(--shadow-md); min-width: 220px; max-width: 340px; animation: toast-in 0.25s ease; }
@@ -269,6 +294,16 @@
     </div>
   </div>
 
+  <div class="overlay" id="allocOverlay" role="dialog" aria-modal="true" aria-labelledby="allocTitle">
+    <div class="modal modal-wide">
+      <div class="modal-head">
+        <span class="modal-title" id="allocTitle">Allocation</span>
+        <button type="button" class="modal-close" id="allocClose" aria-label="Close">&#x2715;</button>
+      </div>
+      <div id="allocBody" class="alloc-drawer-body"></div>
+    </div>
+  </div>
+
   <div class="toast-wrap" id="toastWrap"></div>
 
   <div class="page-shell">
@@ -351,6 +386,7 @@
                 <th>Unit</th>
                 <th>Production Qty</th>
                 <th>Remaining Qty</th>
+                <th>Allocation</th>
                 <th>Job Card</th>
                 <th></th>
               </tr>
@@ -380,7 +416,7 @@
           <input id="jcPsProduct" class="form-inp" type="text" readonly tabindex="-1" />
         </div>
         <div class="form-row">
-          <label class="form-label">Remaining Qty (reference)</label>
+          <label class="form-label">Remaining to assign (max new card)</label>
           <input id="jcPsRemainQty" class="form-inp" type="text" readonly tabindex="-1" disabled />
         </div>
         <div class="form-row">
@@ -454,6 +490,7 @@
     const API_JOB = 'https://erp-satyam-1.onrender.com/api/job-cards';
     let PS_DATA = [];
     let editId  = null;
+    let ALLOC_CTX_ROW = null;
 
     function esc(s) {
       return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -478,16 +515,152 @@
       return typeof window.can === 'function' && window.can('job_card', act);
     }
 
+    function fmtLocale(n) {
+      const x = Number(n);
+      return Number.isFinite(x) ? x.toLocaleString() : '—';
+    }
+
+    function prodPillSpan(ps) {
+      const p = (ps || 'Pending').trim();
+      let cls = 'pending';
+      if (p === 'Completed') cls = 'completed';
+      else if (p === 'Partially Completed') cls = 'partial';
+      return '<span class="alloc-prod-pill ' + cls + '">' + esc(p) + '</span>';
+    }
+
+    function allocationCell(r) {
+      const key = r.allocation_status_key || 'not_started';
+      const label = r.allocation_status || 'Not Started';
+      const u = r.unit ? String(r.unit) : '';
+      const suffix = u ? ' ' + esc(u) : '';
+      const oq = r.order_qty != null ? Number(r.order_qty) : 0;
+      const aq = r.assigned_qty != null ? Number(r.assigned_qty) : 0;
+      const pq = r.produced_qty != null ? Number(r.produced_qty) : 0;
+      let ra = r.remaining_to_assign;
+      let rp = r.remaining_to_produce;
+      if (!Number.isFinite(ra)) ra = oq - aq;
+      if (!Number.isFinite(rp)) rp = oq - pq;
+      return (
+        '<div><span class="alloc-badge ' + esc(key) + '">' + esc(label) + '</span></div>' +
+        '<div class="alloc-lines">' +
+        '<div><strong>Assigned:</strong> ' + esc(fmtLocale(aq)) + ' / ' + esc(fmtLocale(oq)) + suffix + '</div>' +
+        '<div><strong>Produced:</strong> ' + esc(fmtLocale(pq)) + ' / ' + esc(fmtLocale(oq)) + suffix + '</div>' +
+        '<div><strong>Remain assign:</strong> ' + esc(fmtLocale(ra)) + suffix + '</div>' +
+        '<div><strong>Remain produce:</strong> ' + esc(fmtLocale(rp)) + suffix + '</div>' +
+        '</div>'
+      );
+    }
+
     function jobCardCell(r) {
-      const jc = r.job_card;
-      if (jc && jc.job_card_id) {
-        return '<span class="cell-mono">' + esc(jc.job_card_no || '') + '</span>' +
-          '<a class="a-jc" href="job-card.html">View</a>';
+      const jcs = r.job_cards || [];
+      let html = '';
+      if (jcs.length) {
+        html += '<div class="jc-mini">';
+        jcs.slice(0, 3).forEach(function (j) {
+          html += '<div class="cell-mono">' + esc(j.job_card_no || '') + '</div>';
+        });
+        if (jcs.length > 3) {
+          html += '<div class="jc-done-note">+' + (jcs.length - 3) + ' more</div>';
+        }
+        html += '</div>';
       }
-      if (canJob('add')) {
-        return '<button type="button" class="btn-jc" data-jc-create="' + r.id + '">Create Job Card</button>';
+      const maxA = r.remaining_to_assign != null ? Number(r.remaining_to_assign) : null;
+      const canCreate = canJob('add') && (maxA == null || maxA > 0);
+      if (canCreate) {
+        html += '<button type="button" class="btn-jc" data-jc-create="' + r.id + '">Create Job Card</button>';
       }
-      return '<span class="jc-done-note">—</span>';
+      if (!jcs.length && !canCreate) {
+        return '<span class="jc-done-note">—</span>';
+      }
+      html += '<div><a class="a-jc" href="job-card.html">Open list</a></div>';
+      return html;
+    }
+
+    function closeAllocModal() {
+      const el = document.getElementById('allocOverlay');
+      if (el) el.classList.remove('open');
+      ALLOC_CTX_ROW = null;
+    }
+
+    async function openAllocModal(row) {
+      ALLOC_CTX_ROW = row;
+      const body = document.getElementById('allocBody');
+      const title = document.getElementById('allocTitle');
+      document.getElementById('allocOverlay').classList.add('open');
+      body.innerHTML = '<div class="state-overlay" style="padding:40px;"><div class="spinner"></div> Loading…</div>';
+      try {
+        const res = await authFetch(API_BASE + '/' + row.id + '/allocation');
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || 'Could not load allocation');
+        const u = d.unit ? String(d.unit) : '';
+        const suf = u ? ' ' + esc(u) : '';
+        title.textContent = 'Allocation — ' + (d.product_name || '');
+        let html = '';
+        html += '<p style="font-size:0.84rem;color:#64748b;margin-bottom:12px;">PI <span class="cell-mono">' +
+          esc(d.pi_number || '—') + '</span> · Ordered <strong>' +
+          esc(fmtLocale(d.ordered_qty)) + '</strong>' + suf + '</p>';
+        html += '<div class="alloc-summary">';
+        [
+          ['Ordered', d.ordered_qty],
+          ['Assigned', d.assigned_qty],
+          ['Produced', d.produced_qty],
+          ['Remain assign', d.remaining_to_assign],
+          ['Remain produce', d.remaining_to_produce],
+        ].forEach(function (pair) {
+          html += '<div class="alloc-sum-card"><label>' + esc(pair[0]) + '</label><div class="val">' +
+            esc(fmtLocale(pair[1])) + suf +
+            '</div></div>';
+        });
+        html += '</div>';
+        html += '<h3 style="font-size:0.85rem;margin:8px 0 6px;color:#0e1726;">Linked job cards</h3>';
+        html += '<table class="alloc-link-table"><thead><tr>' +
+          '<th>Job card</th><th>Machine</th><th>Operator</th><th>Planned</th><th>Actual</th><th>Remain</th>' +
+          '<th>Status</th><th>Lot</th><th>Created</th><th>Completed</th></tr></thead><tbody>';
+        (d.linked_job_cards || []).forEach(function (jc) {
+          const cd = jc.created_at ? String(jc.created_at).replace('T', ' ').slice(0, 19) : '—';
+          const done = jc.completed_at ? String(jc.completed_at).replace('T', ' ').slice(0, 19) : '—';
+          html += '<tr>' +
+            '<td class="cell-mono">' + esc(jc.job_card_no || '') + '</td>' +
+            '<td>' + esc(jc.machine || '—') + '</td>' +
+            '<td>' + esc(jc.operator_name || '—') + '</td>' +
+            '<td class="cell-num">' + esc(fmtLocale(jc.planned_qty)) + '</td>' +
+            '<td class="cell-num">' + esc(fmtLocale(jc.actual_produced_qty)) + '</td>' +
+            '<td class="cell-num">' + esc(fmtLocale(jc.remaining_qty)) + '</td>' +
+            '<td>' + prodPillSpan(jc.production_status) + '</td>' +
+            '<td class="cell-mono">' + esc(jc.lot_number || '—') + '</td>' +
+            '<td>' + esc(cd) + '</td>' +
+            '<td>' + esc(done) + '</td>' +
+            '</tr>';
+        });
+        if (!(d.linked_job_cards || []).length) {
+          html += '<tr><td colspan="10">No job cards linked yet.</td></tr>';
+        }
+        html += '</tbody></table>';
+        html += '<div class="alloc-actions-row">';
+        const maxA = d.remaining_to_assign != null ? Number(d.remaining_to_assign) : null;
+        if (canJob('add') && (maxA == null || maxA > 0)) {
+          html += '<button type="button" class="btn-submit" id="allocBtnCreateJc">Create Additional Job Card</button>';
+        }
+        html += '<button type="button" class="btn-cancel" id="allocBtnOpenJc">Open Job Card page</button>';
+        html += '</div>';
+        body.innerHTML = html;
+        const b1 = document.getElementById('allocBtnCreateJc');
+        if (b1) {
+          b1.addEventListener('click', function () {
+            var ctx = ALLOC_CTX_ROW;
+            var ra = d.remaining_to_assign;
+            closeAllocModal();
+            if (!ctx) return;
+            ctx.remaining_to_assign = ra;
+            openPsJobCardModal(ctx);
+          });
+        }
+        document.getElementById('allocBtnOpenJc').addEventListener('click', function () {
+          window.location.href = 'job-card.html';
+        });
+      } catch (err) {
+        body.innerHTML = '<p style="color:#b91c1c;padding:16px;">' + esc(err.message) + '</p>';
+      }
     }
 
     function closePsJobCardModal() {
@@ -500,9 +673,11 @@
       document.getElementById('jcPsSheetId').value = String(row.id);
       document.getElementById('jcPsPiNo').value = row.pi_no || '';
       document.getElementById('jcPsProduct').value = row.product_name || '';
+      const maxAssign = row.remaining_to_assign != null ? Number(row.remaining_to_assign) : null;
       document.getElementById('jcPsRemainQty').value =
-        row.remaining_qty != null ? String(row.remaining_qty) : '';
-      document.getElementById('jcPsProdQty').value = '';
+        maxAssign != null && Number.isFinite(maxAssign) ? String(maxAssign) : '';
+      document.getElementById('jcPsProdQty').value =
+        maxAssign != null && Number.isFinite(maxAssign) && maxAssign > 0 ? String(maxAssign) : '';
       document.getElementById('jcPsUnit').value = row.unit || '';
       document.getElementById('jcPsMachine').value = '';
       document.getElementById('jcPsOperator').value = '';
@@ -538,9 +713,9 @@
         toast('Production Qty must be greater than zero.', 'error');
         return;
       }
-      const rem = row.remaining_qty != null ? Number(row.remaining_qty) : null;
-      if (rem != null && rem > 0 && pq > rem) {
-        toast('Production Qty cannot exceed remaining quantity.', 'error');
+      const maxAssign = row.remaining_to_assign != null ? Number(row.remaining_to_assign) : null;
+      if (maxAssign != null && Number.isFinite(maxAssign) && pq > maxAssign + 1e-9) {
+        toast('Production Qty cannot exceed remaining quantity to assign.', 'error');
         return;
       }
       const machine = document.getElementById('jcPsMachine').value.trim();
@@ -584,16 +759,9 @@
         });
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || 'Could not create job card');
-        const ix = PS_DATA.findIndex(x => x.id === sid);
-        if (ix !== -1) {
-          PS_DATA[ix].job_card = {
-            job_card_id: json.id,
-            job_card_no: json.job_card_no,
-          };
-        }
         toast('Job card ' + (json.job_card_no || '') + ' created.', 'success');
         closePsJobCardModal();
-        render();
+        await loadData();
       } catch (err) {
         toast(err.message, 'error');
       } finally {
@@ -644,7 +812,7 @@
 
       const tbody = document.getElementById('psBody');
       if (!filtered.length) {
-        tbody.innerHTML = '<tr class="empty-row"><td colspan="11">No entries match the current filters.</td></tr>';
+        tbody.innerHTML = '<tr class="empty-row"><td colspan="12">No entries match the current filters.</td></tr>';
         return;
       }
 
@@ -675,13 +843,16 @@
           '<td>' + esc(r.unit || '—') + '</td>' +
           '<td class="cell-num">' + (r.production_qty != null ? Number(r.production_qty).toLocaleString() : '—') + '</td>' +
           '<td class="cell-num">' + (r.remaining_qty != null ? Number(r.remaining_qty).toLocaleString() : '—') + '</td>' +
+          '<td>' + allocationCell(r) + '</td>' +
           '<td>' + jobCardCell(r) + '</td>' +
-          '<td><div class="action-btns">' +
+          '<td><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">' +
+            '<button type="button" class="btn-alloc" data-alloc="' + r.id + '">View Allocation</button>' +
+            '<div class="action-btns">' +
             '<button class="btn-action btn-edit" data-id="' + r.id + '" title="Edit">&#x270F;&#xFE0F;</button>' +
             '<button class="btn-action btn-delete" data-id="' + r.id + '" title="Delete">&#x1F5D1;&#xFE0F;</button>' +
-          '</div></td>' +
+          '</div></div></td>' +
         '</tr>' +
-        '<tr class="detail-row" data-detail="' + r.id + '"><td colspan="11"><div class="detail-grid">' + detailHtml + '</div></td></tr>';
+        '<tr class="detail-row" data-detail="' + r.id + '"><td colspan="12"><div class="detail-grid">' + detailHtml + '</div></td></tr>';
       }).join('');
     }
 
@@ -857,6 +1028,13 @@
         if (item) openPsJobCardModal(item);
         return;
       }
+      const allocBtn = e.target.closest('[data-alloc]');
+      if (allocBtn) {
+        const rid = parseInt(allocBtn.getAttribute('data-alloc'), 10);
+        const item = PS_DATA.find(r => r.id === rid);
+        if (item) openAllocModal(item);
+        return;
+      }
       const btn = e.target.closest('[data-id]');
       if (!btn) return;
       const id = parseInt(btn.dataset.id, 10);
@@ -886,6 +1064,11 @@
     document.getElementById('jcPsCancel').addEventListener('click', closePsJobCardModal);
     jcOverlay.addEventListener('click', e => { if (e.target === jcOverlay) closePsJobCardModal(); });
     document.getElementById('jcPsSubmit').addEventListener('click', submitPsJobCard);
+
+    document.getElementById('allocClose').addEventListener('click', closeAllocModal);
+    document.getElementById('allocOverlay').addEventListener('click', e => {
+      if (e.target.id === 'allocOverlay') closeAllocModal();
+    });
 
     loadData();
   </script>

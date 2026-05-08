@@ -146,6 +146,13 @@
     .jc-table .cell-mono { font-family: var(--font2); font-size: 0.76rem; color: var(--steel); }
     .jc-table .cell-num { font-variant-numeric: tabular-nums; }
 
+    .prod-pill { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 100px; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
+    .prod-pill.pending { background: rgba(100,116,139,0.14); color: #475569; }
+    .prod-pill.partial { background: rgba(245,158,11,0.16); color: #b45309; }
+    .prod-pill.completed { background: rgba(22,163,74,0.14); color: #15803d; }
+    .btn-confirm { border-color: rgba(22,163,74,0.35) !important; color: #15803d !important; background: rgba(22,163,74,0.06) !important; }
+    .btn-confirm:hover { border-color: #15803d !important; background: rgba(22,163,74,0.12) !important; }
+
     #toast { position: fixed; bottom: 24px; right: 24px; z-index: 300; padding: 12px 18px; border-radius: 10px; background: var(--text); color: #fff; font-size: 0.84rem; box-shadow: var(--shadow-md); opacity: 0; pointer-events: none; transition: opacity 0.25s; max-width: min(420px, 92vw); }
     #toast.show { opacity: 1; pointer-events: auto; }
 
@@ -209,12 +216,18 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
           <input type="search" id="filterSearch" class="inp-search" placeholder="Search job card no, PI, product, lot, machine, operator…" autocomplete="off" />
         </div>
-        <select id="filterStatus" class="filter-sel" aria-label="Status">
-          <option value="">All statuses</option>
+        <select id="filterStatus" class="filter-sel" aria-label="Workflow status">
+          <option value="">All workflow statuses</option>
           <option value="Pending">Pending</option>
           <option value="In Progress">In Progress</option>
           <option value="Completed">Completed</option>
           <option value="Cancelled">Cancelled</option>
+        </select>
+        <select id="filterProdStatus" class="filter-sel" aria-label="Production progress">
+          <option value="">All production progress</option>
+          <option value="Pending">Pending</option>
+          <option value="Partially Completed">Partially Completed</option>
+          <option value="Completed">Completed</option>
         </select>
         <select id="filterMachine" class="filter-sel" aria-label="Machine">
           <option value="">All machines</option>
@@ -257,6 +270,9 @@
                 <th>PI No</th>
                 <th>Product</th>
                 <th>Production Qty</th>
+                <th>Actual Produced Qty</th>
+                <th>Remaining Qty</th>
+                <th>Status</th>
                 <th>Unit</th>
                 <th>Machine</th>
                 <th>Operator</th>
@@ -374,6 +390,59 @@
     </div>
   </div>
 
+  <div id="cpOverlay" class="overlay hidden" aria-hidden="true">
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="cpTitle" style="max-width:520px;">
+      <div class="modal-head">
+        <h2 id="cpTitle">Confirm production</h2>
+        <button type="button" class="btn-ghost" id="cpClose">Close</button>
+      </div>
+      <div class="modal-body">
+        <div class="field-grid">
+          <div class="field" style="grid-column:1/-1;">
+            <label>Job card number</label>
+            <input type="text" id="cpJobCardNo" readonly tabindex="-1" />
+          </div>
+          <div class="field">
+            <label>PI number</label>
+            <input type="text" id="cpPiNo" readonly tabindex="-1" />
+          </div>
+          <div class="field" style="grid-column:1/-1;">
+            <label>Product</label>
+            <input type="text" id="cpProduct" readonly tabindex="-1" />
+          </div>
+          <div class="field">
+            <label>Planned quantity</label>
+            <input type="text" id="cpPlanned" readonly tabindex="-1" />
+          </div>
+          <div class="field">
+            <label>Already confirmed</label>
+            <input type="text" id="cpAlready" readonly tabindex="-1" />
+          </div>
+          <div class="field">
+            <label>Remaining</label>
+            <input type="text" id="cpRemaining" readonly tabindex="-1" />
+          </div>
+          <div class="field">
+            <label for="cpProducedNow">Produced quantity now <span class="req">*</span></label>
+            <input type="number" id="cpProducedNow" min="0" step="any" />
+          </div>
+          <div class="field">
+            <label for="cpWastage">Wastage / rejection qty</label>
+            <input type="number" id="cpWastage" min="0" step="any" placeholder="Optional" />
+          </div>
+          <div class="field" style="grid-column:1/-1;">
+            <label for="cpNotes">Notes</label>
+            <textarea id="cpNotes" placeholder="Optional"></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn-ghost" id="cpCancel">Cancel</button>
+        <button type="button" class="btn-add" id="cpSubmit">Submit confirmation</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" role="status"></div>
 
 
@@ -398,11 +467,27 @@
 
       const MACHINE_IDS = ['F1', 'A1', 'C1', 'LAB 1', 'LAB 2', 'W 1'];
       var editingId = null;
+      var confirmId = null;
       var cardsCache = [];
       var cachedCardsById = {};
 
       function can(act) {
         return window.can && window.can('job_card', act);
+      }
+
+      function numOr0(x) {
+        var n = Number(x);
+        return isNaN(n) ? 0 : n;
+      }
+      function remainingProd(c) {
+        return Math.max(0, numOr0(c.production_qty) - numOr0(c.actual_qty));
+      }
+      function productionPill(c) {
+        var ps = (c.production_status || 'Pending').trim();
+        var cls = 'pending';
+        if (ps === 'Completed') cls = 'completed';
+        else if (ps === 'Partially Completed') cls = 'partial';
+        return '<span class="prod-pill ' + cls + '">' + esc(ps) + '</span>';
       }
 
       function fmtNum(v) {
@@ -446,6 +531,74 @@
         document.getElementById('statPending').textContent = String(p);
         document.getElementById('statInProg').textContent = String(ip);
         document.getElementById('statDone').textContent = String(done);
+      }
+
+      function closeConfirm() {
+        document.getElementById('cpOverlay').classList.add('hidden');
+        document.getElementById('cpOverlay').setAttribute('aria-hidden', 'true');
+        confirmId = null;
+      }
+      function openConfirm(card) {
+        if (!can('edit')) return;
+        confirmId = card.id;
+        var planned = numOr0(card.production_qty);
+        var actual = numOr0(card.actual_qty);
+        var rem = remainingProd(card);
+        document.getElementById('cpJobCardNo').value = card.job_card_no || '';
+        document.getElementById('cpPiNo').value = card.pi_no || '';
+        document.getElementById('cpProduct').value = card.product_name || '';
+        document.getElementById('cpPlanned').value = planned ? String(planned) : '—';
+        document.getElementById('cpAlready').value = actual ? String(actual) : '0';
+        document.getElementById('cpRemaining').value = rem ? String(rem) : '0';
+        document.getElementById('cpProducedNow').value = '';
+        document.getElementById('cpWastage').value = '';
+        document.getElementById('cpNotes').value = '';
+        document.getElementById('cpOverlay').classList.remove('hidden');
+        document.getElementById('cpOverlay').setAttribute('aria-hidden', 'false');
+      }
+
+      async function submitConfirm() {
+        if (confirmId == null) return;
+        var produced = parseFloat(document.getElementById('cpProducedNow').value);
+        if (!(produced > 0)) {
+          toast('Produced quantity must be greater than zero.', true);
+          return;
+        }
+        var card = cachedCardsById[confirmId];
+        var remMax = card ? remainingProd(card) : 0;
+        if (produced > remMax + 1e-9) {
+          toast('Amount cannot exceed remaining quantity.', true);
+          return;
+        }
+        var wRaw = document.getElementById('cpWastage').value;
+        var wastage = wRaw === '' ? null : parseFloat(wRaw);
+        var notes = (document.getElementById('cpNotes').value || '').trim();
+        var btn = document.getElementById('cpSubmit');
+        btn.disabled = true;
+        try {
+          var res = await window.authFetch(
+            API_ORIGIN + '/api/job-cards/' + confirmId + '/confirm-production',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                produced_qty: produced,
+                wastage_qty: wastage != null && !isNaN(wastage) ? wastage : null,
+                notes: notes || null,
+              }),
+            }
+          );
+          var j = await res.json();
+          if (!res.ok) {
+            toast(j.error || 'Confirmation failed', true);
+            return;
+          }
+          toast('Production confirmed.');
+          closeConfirm();
+          await loadCards();
+        } finally {
+          btn.disabled = false;
+        }
       }
 
       function closeModal() {
@@ -610,6 +763,10 @@
           var actions = '<div class="jc-actions-inline">';
           if (can('edit')) {
             actions += '<button type="button" class="btn-sm jc-edit" data-id="' + c.id + '">Edit</button>';
+            var prodStat = (c.production_status || '').trim();
+            if (prodStat !== 'Completed') {
+              actions += '<button type="button" class="btn-sm btn-confirm jc-confirm" data-id="' + c.id + '">Confirm Production</button>';
+            }
           }
           if (can('delete')) {
             actions += '<button type="button" class="btn-sm danger jc-del" data-id="' + c.id + '">Delete</button>';
@@ -617,12 +774,18 @@
           actions += '</div>';
           if (!can('edit') && !can('delete')) actions = '—';
 
+          var actualProd = numOr0(c.actual_qty);
+          var remQ = remainingProd(c);
+
           return (
             '<tr data-row-jc="' + c.id + '">' +
             '<td class="cell-mono">' + esc(c.job_card_no || '') + '</td>' +
             '<td class="cell-mono">' + esc(c.pi_no || '—') + '</td>' +
             '<td>' + esc(c.product_name || '') + '</td>' +
             '<td class="cell-num">' + fmtNum(c.production_qty) + '</td>' +
+            '<td class="cell-num">' + fmtNum(actualProd) + '</td>' +
+            '<td class="cell-num">' + fmtNum(remQ) + '</td>' +
+            '<td>' + productionPill(c) + '</td>' +
             '<td>' + esc(c.unit || '—') + '</td>' +
             '<td>' + esc(c.machine || '—') + '</td>' +
             '<td>' + esc(c.operator_name || '—') + '</td>' +
@@ -649,6 +812,12 @@
             deleteCard(Number(b.getAttribute('data-id')));
           });
         });
+        tbody.querySelectorAll('.jc-confirm').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var id = Number(b.getAttribute('data-id'));
+            openConfirm(cachedCardsById[id]);
+          });
+        });
       }
 
       async function loadCards() {
@@ -657,6 +826,8 @@
         var st = document.getElementById('filterStatus').value;
         var mc = document.getElementById('filterMachine').value;
         var q = document.getElementById('filterSearch').value.trim();
+        var pst = document.getElementById('filterProdStatus').value;
+        if (pst) params.set('production_status', pst);
         if (fd) params.set('job_date', fd);
         if (st) params.set('status', st);
         if (mc) params.set('machine', mc);
@@ -690,14 +861,24 @@
         });
         document.getElementById('jcSaveBtn').addEventListener('click', saveModal);
 
+        document.getElementById('cpClose').addEventListener('click', closeConfirm);
+        document.getElementById('cpCancel').addEventListener('click', closeConfirm);
+        document.getElementById('cpOverlay').addEventListener('click', function (e) {
+          if (e.target.id === 'cpOverlay') closeConfirm();
+        });
+        document.getElementById('cpSubmit').addEventListener('click', submitConfirm);
+
         var reloadDebounced = debounce(loadCards, 320);
-        ['filterDate', 'filterStatus', 'filterMachine'].forEach(function (id) {
+        ['filterDate', 'filterStatus', 'filterProdStatus', 'filterMachine'].forEach(function (id) {
           document.getElementById(id).addEventListener('change', loadCards);
         });
         document.getElementById('filterSearch').addEventListener('input', reloadDebounced);
 
         document.addEventListener('keydown', function (e) {
-          if (e.key === 'Escape') closeModal();
+          if (e.key === 'Escape') {
+            closeModal();
+            closeConfirm();
+          }
         });
 
         window.applyPermissionVisibility();
