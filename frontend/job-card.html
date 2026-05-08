@@ -125,11 +125,26 @@
     .btn-rm-row:disabled { opacity: 0.35; cursor: not-allowed; color: var(--muted); }
     .modal-foot { padding: 14px 22px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
 
-    .capacity-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; padding: 12px 14px; background: var(--bg3); border: 1px solid var(--border); border-radius: 12px; font-size: 0.84rem; color: var(--text-2); }
-    .capacity-strip strong { color: var(--text); font-weight: 600; }
-    .cap-err { display: none; width: 100%; padding: 10px 12px; border-radius: 9px; background: rgba(185,28,28,0.08); border: 1px solid rgba(185,28,28,0.25); color: #991b1b; font-size: 0.82rem; font-weight: 500; }
-    .cap-err.show { display: block; }
-    .btn-add:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+    .stat-strip { display: flex; gap: 14px; flex-wrap: wrap; }
+    .stat-chip { background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 14px 20px; display: flex; flex-direction: column; gap: 2px; min-width: 120px; box-shadow: var(--shadow-sm); flex: 1; }
+    .stat-chip-label { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+    .stat-chip-value { font-family: var(--font2); font-size: 1.45rem; font-weight: 700; color: var(--text); line-height: 1.1; }
+
+    .table-card { background: var(--white); border: 1px solid var(--border); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow-sm); position: relative; }
+    .table-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, var(--blue), var(--cyan)); z-index: 1; }
+    .table-scroll { overflow-x: auto; max-height: 62vh; overflow-y: auto; }
+    .jc-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
+    .jc-table thead th { position: sticky; top: 0; background: var(--bg3); padding: 10px 12px; text-align: left; font-size: 0.65rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; z-index: 2; }
+    .jc-table tbody td { padding: 10px 12px; border-bottom: 1px solid var(--border); color: var(--text-2); vertical-align: middle; }
+    .jc-table tbody tr:last-child td { border-bottom: none; }
+    .jc-table tbody tr:hover { background: var(--bg3); }
+    .jc-actions-inline { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn-sm { padding: 6px 11px; border-radius: 8px; border: 1px solid var(--border-md); background: transparent; font-size: 0.74rem; font-weight: 500; cursor: pointer; color: var(--steel); font-family: var(--font); transition: all 0.15s; }
+    .btn-sm:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-lt); }
+    .btn-sm.danger:hover { border-color: var(--red); color: var(--red); background: rgba(185,28,28,0.06); }
+    .jc-status-sel { padding: 5px 8px; border-radius: 8px; border: 1px solid var(--border-md); font-size: 0.74rem; font-family: var(--font); background: var(--white); cursor: pointer; max-width: 140px; }
+    .jc-table .cell-mono { font-family: var(--font2); font-size: 0.76rem; color: var(--steel); }
+    .jc-table .cell-num { font-variant-numeric: tabular-nums; }
 
     #toast { position: fixed; bottom: 24px; right: 24px; z-index: 300; padding: 12px 18px; border-radius: 10px; background: var(--text); color: #fff; font-size: 0.84rem; box-shadow: var(--shadow-md); opacity: 0; pointer-events: none; transition: opacity 0.25s; max-width: min(420px, 92vw); }
     #toast.show { opacity: 1; pointer-events: auto; }
@@ -174,7 +189,7 @@
           <h1 class="page-title">Job Card</h1>
           <span class="page-title-tag">Production</span>
         </div>
-        <div class="page-subtitle">One machine · one date · one shift · multiple products</div>
+        <div class="page-subtitle">Job cards created from Production Sheet rows.</div>
       </div>
     </div>
 
@@ -190,13 +205,10 @@
 
     <div class="page-content">
       <div class="filter-bar au au-2">
-        <input type="date" id="filterDate" class="filter-inp" title="Job date" />
-        <select id="filterShift" class="filter-sel" aria-label="Shift">
-          <option value="">All shifts</option>
-          <option value="Shift 1">Shift 1</option>
-          <option value="Shift 2">Shift 2</option>
-          <option value="Shift 3">Shift 3</option>
-        </select>
+        <div class="search-wrap">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <input type="search" id="filterSearch" class="inp-search" placeholder="Search job card no, PI, product, lot, machine, operator…" autocomplete="off" />
+        </div>
         <select id="filterStatus" class="filter-sel" aria-label="Status">
           <option value="">All statuses</option>
           <option value="Pending">Pending</option>
@@ -204,44 +216,111 @@
           <option value="Completed">Completed</option>
           <option value="Cancelled">Cancelled</option>
         </select>
-        <div class="search-wrap">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          <input type="search" id="filterSearch" class="inp-search" placeholder="Search machine, product, PI, notes…" autocomplete="off" />
-        </div>
+        <select id="filterMachine" class="filter-sel" aria-label="Machine">
+          <option value="">All machines</option>
+          <option value="F1">F1</option>
+          <option value="A1">A1</option>
+          <option value="C1">C1</option>
+          <option value="LAB 1">LAB 1</option>
+          <option value="LAB 2">LAB 2</option>
+          <option value="W 1">W 1</option>
+        </select>
+        <input type="date" id="filterDate" class="filter-inp" title="Job date" />
         <span class="filter-count" id="filterCount"></span>
-        <button type="button" class="btn-add" id="btnCreateJobCard" data-perm-module="job_card" data-perm-action="add">+ Create Job Card</button>
       </div>
 
-      <div id="board" class="board-grid au au-2"></div>
+      <div class="stat-strip au au-2">
+        <div class="stat-chip">
+          <div class="stat-chip-label">Total Job Cards</div>
+          <div class="stat-chip-value" id="statTotal">0</div>
+        </div>
+        <div class="stat-chip">
+          <div class="stat-chip-label">Pending</div>
+          <div class="stat-chip-value" id="statPending">0</div>
+        </div>
+        <div class="stat-chip">
+          <div class="stat-chip-label">In Progress</div>
+          <div class="stat-chip-value" id="statInProg">0</div>
+        </div>
+        <div class="stat-chip">
+          <div class="stat-chip-label">Completed</div>
+          <div class="stat-chip-value" id="statDone">0</div>
+        </div>
+      </div>
+
+      <div class="table-card au au-2">
+        <div class="table-scroll">
+          <table class="jc-table" id="jcTable">
+            <thead>
+              <tr>
+                <th>Job Card No</th>
+                <th>PI No</th>
+                <th>Product</th>
+                <th>Order Qty</th>
+                <th>Remaining</th>
+                <th>Unit</th>
+                <th>Machine</th>
+                <th>Operator</th>
+                <th>Supervisor</th>
+                <th>Lot</th>
+                <th>Packing</th>
+                <th>Status</th>
+                <th>Created</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="jcBody"></tbody>
+          </table>
+          <div id="jcEmpty" class="empty-board" style="display:none;margin:24px;">No job cards match these filters.</div>
+        </div>
+      </div>
     </div>
   </div>
-
-  <datalist id="jcFgList"></datalist>
 
   <div id="jcOverlay" class="overlay hidden" aria-hidden="true">
     <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="jcModalTitle">
       <div class="modal-head">
-        <h2 id="jcModalTitle">Job Card</h2>
+        <h2 id="jcModalTitle">Edit job card</h2>
         <button type="button" class="btn-ghost" id="jcModalClose">Close</button>
       </div>
       <div class="modal-body">
         <div class="field-grid">
           <div class="field">
-            <label for="mJobDate">Date</label>
-            <input type="date" id="mJobDate" />
+            <label>Job card no</label>
+            <input type="text" id="eJobCardNo" readonly tabindex="-1" />
           </div>
           <div class="field">
-            <label for="mShift">Shift</label>
-            <select id="mShift">
-              <option value="Shift 1">Shift 1</option>
-              <option value="Shift 2">Shift 2</option>
-              <option value="Shift 3">Shift 3</option>
-            </select>
+            <label>PI No</label>
+            <input type="text" id="ePiNo" readonly tabindex="-1" />
+          </div>
+          <div class="field" style="grid-column:1/-1;">
+            <label>Product name</label>
+            <input type="text" id="eProductName" readonly tabindex="-1" />
           </div>
           <div class="field">
-            <label for="mMachine">Machine</label>
-            <select id="mMachine">
-              <option value="">Select machine…</option>
+            <label>Order qty</label>
+            <input type="text" id="eOrderQty" readonly tabindex="-1" />
+          </div>
+          <div class="field">
+            <label>Remaining qty</label>
+            <input type="text" id="eRemainQty" readonly tabindex="-1" />
+          </div>
+          <div class="field">
+            <label>Unit</label>
+            <input type="text" id="eUnit" readonly tabindex="-1" />
+          </div>
+          <div class="field">
+            <label>Confirm date</label>
+            <input type="text" id="eConfirmDate" readonly tabindex="-1" />
+          </div>
+          <div class="field">
+            <label>Finished date</label>
+            <input type="text" id="eFinishedDate" readonly tabindex="-1" />
+          </div>
+          <div class="field">
+            <label for="eMachine">Machine</label>
+            <select id="eMachine">
+              <option value="">Select…</option>
               <option value="F1">F1</option>
               <option value="A1">A1</option>
               <option value="C1">C1</option>
@@ -251,54 +330,66 @@
             </select>
           </div>
           <div class="field">
-            <label for="mStatus">Overall status</label>
-            <select id="mStatus">
+            <label for="eOperator">Operator name</label>
+            <input type="text" id="eOperator" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="eSupervisor">Shift supervisor</label>
+            <input type="text" id="eSupervisor" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="ePackWhite">Packing — White</label>
+            <input type="text" id="ePackWhite" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="ePackColor">Packing — Color</label>
+            <input type="text" id="ePackColor" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="ePackPoly">Packing — Polymer</label>
+            <input type="text" id="ePackPoly" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="eLot">Lot number</label>
+            <input type="text" id="eLot" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="eJobDate">Job date</label>
+            <input type="date" id="eJobDate" />
+          </div>
+          <div class="field">
+            <label for="eShift">Shift</label>
+            <select id="eShift">
+              <option value="">—</option>
+              <option value="Shift 1">Shift 1</option>
+              <option value="Shift 2">Shift 2</option>
+              <option value="Shift 3">Shift 3</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="eStatus">Status</label>
+            <select id="eStatus">
               <option value="Pending">Pending</option>
               <option value="In Progress">In Progress</option>
               <option value="Completed">Completed</option>
               <option value="Cancelled">Cancelled</option>
             </select>
           </div>
-          <div class="field" style="grid-column: 1 / -1;">
-            <label for="mNotes">Notes</label>
-            <textarea id="mNotes" placeholder="Optional notes for this job card"></textarea>
+          <div class="field" style="grid-column:1/-1;">
+            <label for="eNotes">Notes</label>
+            <textarea id="eNotes" placeholder="Optional"></textarea>
           </div>
-        </div>
-
-        <div class="lines-toolbar">
-          <h3>Product line items</h3>
-          <button type="button" class="btn-line-add" id="btnAddLine">+ Add product</button>
-        </div>
-        <div class="line-table-wrap">
-          <table class="line-table">
-            <thead>
-              <tr>
-                <th>Product</th>
-                <th style="width:110px;">Planned qty (kg)</th>
-                <th style="width:88px;">Unit</th>
-                <th style="width:140px;">Linked PI</th>
-                <th style="width:110px;">Line status</th>
-                <th style="width:72px;"></th>
-              </tr>
-            </thead>
-            <tbody id="lineItemsBody"></tbody>
-          </table>
-        </div>
-
-        <div class="capacity-strip" aria-live="polite">
-          <span><strong>Total planned:</strong> <span id="capTotal">0</span> kg / <span id="capMax">800</span> kg</span>
-          <span><strong>Remaining capacity:</strong> <span id="capRemain">800</span> kg</span>
-          <div id="capErr" class="cap-err" role="alert"></div>
         </div>
       </div>
       <div class="modal-foot">
         <button type="button" class="btn-ghost" id="jcCancelBtn">Cancel</button>
-        <button type="button" class="btn-add" id="jcSaveBtn">Save job card</button>
+        <button type="button" class="btn-add" id="jcSaveBtn">Save changes</button>
       </div>
     </div>
   </div>
 
   <div id="toast" role="status"></div>
+
 
   <script>
     (function () {
@@ -308,14 +399,6 @@
         const d = document.createElement('div');
         d.textContent = s == null ? '' : String(s);
         return d.innerHTML;
-      }
-
-      function todayISO() {
-        const d = new Date();
-        const y = d.getFullYear();
-        const m = String(d.getMonth() + 1).padStart(2, '0');
-        const day = String(d.getDate()).padStart(2, '0');
-        return y + '-' + m + '-' + day;
       }
 
       function toast(msg, isErr) {
@@ -334,336 +417,156 @@
       }
 
       const MACHINE_IDS = ['F1', 'A1', 'C1', 'LAB 1', 'LAB 2', 'W 1'];
-      const JC_MAX_KG = 800;
-
-      let fgLoaded = false;
-      let editingId = null;
-      let cardsCache = [];
-      let cachedCardsById = {};
+      var editingId = null;
+      var cardsCache = [];
+      var cachedCardsById = {};
 
       function can(act) {
         return window.can && window.can('job_card', act);
       }
 
-      function ensureMachineOption(val) {
-        const sel = document.getElementById('mMachine');
-        if (!val) return;
-        var exists = Array.from(sel.options).some(function (o) { return o.value === val; });
-        if (!exists) {
-          var o = document.createElement('option');
-          o.value = val;
-          o.textContent = val + ' (legacy)';
-          sel.appendChild(o);
-        }
-        sel.value = val;
+      function fmtNum(v) {
+        if (v == null || v === '') return '—';
+        var n = Number(v);
+        return isNaN(n) ? esc(v) : n.toLocaleString();
       }
 
-      function resetMachineSelect() {
-        var sel = document.getElementById('mMachine');
-        var html = '<option value="">Select machine…</option>';
-        MACHINE_IDS.forEach(function (m) {
-          html += '<option value="' + esc(m) + '">' + esc(m) + '</option>';
+      function sliceDatePlain(v) {
+        if (v == null || v === '') return '';
+        var s = String(v);
+        return s.length >= 10 ? s.slice(0, 10) : s;
+      }
+
+      function packingSummary(c) {
+        var parts = [];
+        if (c.packing_white) parts.push('W:' + String(c.packing_white));
+        if (c.packing_color) parts.push('C:' + String(c.packing_color));
+        if (c.packing_polymer) parts.push('P:' + String(c.packing_polymer));
+        return parts.length ? esc(parts.join(' · ')) : '—';
+      }
+
+      function summarize(list) {
+        var total = list.length;
+        var p = 0, ip = 0, done = 0;
+        list.forEach(function (row) {
+          var s = (row.status || '').trim();
+          if (s === 'Completed') done++;
+          else if (s === 'In Progress') ip++;
+          else p++;
         });
-        sel.innerHTML = html;
+        document.getElementById('statTotal').textContent = String(total);
+        document.getElementById('statPending').textContent = String(p);
+        document.getElementById('statInProg').textContent = String(ip);
+        document.getElementById('statDone').textContent = String(done);
       }
 
-      function modalTotalPlannedKg() {
-        var tbody = document.getElementById('lineItemsBody');
-        var total = 0;
-        tbody.querySelectorAll('tr').forEach(function (tr) {
-          var v = parseFloat(tr.querySelector('.ln-qty').value);
-          if (!isNaN(v) && v > 0) total += v;
-        });
-        return total;
-      }
-
-      function updateCapacityBar() {
-        var total = modalTotalPlannedKg();
-        document.getElementById('capTotal').textContent = String(Math.round(total * 1000) / 1000);
-        var rem = Math.max(0, JC_MAX_KG - total);
-        document.getElementById('capRemain').textContent = String(Math.round(rem * 1000) / 1000);
-        var errEl = document.getElementById('capErr');
-        var over = total > JC_MAX_KG;
-        var msg = 'Total planned quantity for this machine/shift cannot exceed 800 kg.';
-        if (over) {
-          errEl.textContent = msg;
-          errEl.classList.add('show');
-        } else {
-          errEl.textContent = '';
-          errEl.classList.remove('show');
-        }
-        var saveBtn = document.getElementById('jcSaveBtn');
-        var modalOpen = !document.getElementById('jcOverlay').classList.contains('hidden');
-        if (modalOpen && over) {
-          saveBtn.disabled = true;
-        } else if (modalOpen) {
-          saveBtn.disabled = false;
-        }
-      }
-
-      async function loadFgOptions() {
-        if (fgLoaded) return;
-        const res = await window.authFetch(API_ORIGIN + '/api/job-cards/finished-goods-options', {});
-        const rows = await res.json();
-        if (!res.ok) {
-          toast(rows.error || 'Could not load finish goods list', true);
-          return;
-        }
-        const dl = document.getElementById('jcFgList');
-        dl.innerHTML = '';
-        rows.forEach(function (r) {
-          const name = (r.item_name || '').trim();
-          if (!name) return;
-          const opt = document.createElement('option');
-          opt.value = name;
-          dl.appendChild(opt);
-        });
-        fgLoaded = true;
-      }
-
-      function scheduleOpenPiRefresh(tr) {
-        clearTimeout(tr._piTimer);
-        tr._piTimer = setTimeout(function () {
-          populateOpenPiSelect(tr);
-        }, 280);
-      }
-
-      async function populateOpenPiSelect(tr) {
-        var pq = tr.querySelector('.ln-product');
-        var sel = tr.querySelector('.ln-pi-select');
-        var keepVal = sel.value;
-        if (!keepVal && tr.dataset.initialPi) {
-          keepVal = tr.dataset.initialPi;
-          delete tr.dataset.initialPi;
-        }
-        sel.innerHTML = '<option value="">— Optional —</option>';
-        var pn = (pq.value || '').trim();
-        if (!pn) return;
-        try {
-          var u = API_ORIGIN + '/api/job-cards/open-pi-options?product_name=' + encodeURIComponent(pn);
-          var res = await window.authFetch(u, {});
-          var rows = await res.json();
-          if (!res.ok) return;
-          rows.forEach(function (r) {
-            var pino = r.pi_no != null ? String(r.pi_no) : '';
-            if (!pino) return;
-            var opt = document.createElement('option');
-            opt.value = pino;
-            var rem = r.remaining_qty != null ? r.remaining_qty : '';
-            var un = r.unit != null && String(r.unit).trim() !== '' ? String(r.unit).trim() : '';
-            opt.textContent = pino + (rem !== '' ? ' (' + rem + (un ? ' ' + un : '') + ' open)' : '');
-            sel.appendChild(opt);
-          });
-          if (keepVal && Array.from(sel.options).some(function (o) { return o.value === keepVal; })) {
-            sel.value = keepVal;
-          } else if (keepVal) {
-            var ox = document.createElement('option');
-            ox.value = keepVal;
-            ox.textContent = keepVal + ' (saved)';
-            sel.appendChild(ox);
-            sel.value = keepVal;
-          }
-        } catch (_) {}
-      }
-
-      function addModalLine(row) {
-        const tbody = document.getElementById('lineItemsBody');
-        const tr = document.createElement('tr');
-        tr.innerHTML =
-          '<td><input type="text" class="ln-product" list="jcFgList" placeholder="Finish good" autocomplete="off" /></td>' +
-          '<td><input type="number" class="ln-qty" min="0" step="any" placeholder="0" title="Planned quantity (kg)" /></td>' +
-          '<td><input type="text" class="ln-unit" placeholder="kg" /></td>' +
-          '<td><select class="ln-pi-select"><option value="">— Optional —</option></select></td>' +
-          '<td><select class="ln-ls">' +
-          '<option value="">—</option>' +
-          '<option value="Pending">Pending</option>' +
-          '<option value="In Progress">In Progress</option>' +
-          '<option value="Completed">Completed</option>' +
-          '</select></td>' +
-          '<td><button type="button" class="btn-rm-row rm-line">Remove</button></td>';
-        tbody.appendChild(tr);
-
-        const pq = tr.querySelector('.ln-product');
-        pq.addEventListener('change', function () {
-          tr.querySelector('.ln-pi-select').innerHTML = '<option value="">— Optional —</option>';
-          populateOpenPiSelect(tr);
-        });
-        pq.addEventListener('input', function () {
-          scheduleOpenPiRefresh(tr);
-        });
-
-        if (row) {
-          pq.value = row.product_name || '';
-          tr.querySelector('.ln-qty').value = row.planned_qty != null ? row.planned_qty : '';
-          tr.querySelector('.ln-unit').value = row.unit || '';
-          if (row.linked_pi_no) {
-            tr.dataset.initialPi = String(row.linked_pi_no);
-          }
-          const ls = row.line_status || '';
-          const sel = tr.querySelector('.ln-ls');
-          if (ls && !Array.from(sel.options).some(function (o) { return o.value === ls; })) {
-            const o = document.createElement('option');
-            o.value = ls;
-            o.textContent = ls;
-            sel.appendChild(o);
-          }
-          sel.value = ls || '';
-        } else {
-          tr.querySelector('.ln-unit').value = 'kg';
-        }
-
-        tr.querySelector('.rm-line').addEventListener('click', function () {
-          const rows = tbody.querySelectorAll('tr');
-          if (rows.length <= 1) {
-            toast('At least one product line is required.', true);
-            return;
-          }
-          tr.remove();
-          syncRemoveButtons();
-        });
-        syncRemoveButtons();
-        populateOpenPiSelect(tr);
-      }
-
-      function syncRemoveButtons() {
-        const tbody = document.getElementById('lineItemsBody');
-        const rows = tbody.querySelectorAll('tr');
-        rows.forEach(function (tr, idx) {
-          const btn = tr.querySelector('.rm-line');
-          btn.disabled = rows.length <= 1;
-        });
-        updateCapacityBar();
-      }
-
-      function clearModalLines() {
-        document.getElementById('lineItemsBody').innerHTML = '';
-      }
-
-      function openModalCreate() {
-        editingId = null;
-        document.getElementById('jcModalTitle').textContent = 'Create job card';
-        resetMachineSelect();
-        document.getElementById('mJobDate').value = document.getElementById('filterDate').value || todayISO();
-        document.getElementById('mShift').value = 'Shift 1';
-        document.getElementById('mMachine').value = '';
-        document.getElementById('mStatus').value = 'Pending';
-        document.getElementById('mNotes').value = '';
-        clearModalLines();
-        addModalLine(null);
-        document.getElementById('jcOverlay').classList.remove('hidden');
-        document.getElementById('jcOverlay').setAttribute('aria-hidden', 'false');
-        loadFgOptions();
-        updateCapacityBar();
-      }
-
-      function openModalEdit(card) {
-        editingId = card.id;
-        document.getElementById('jcModalTitle').textContent = 'Edit job card';
-        resetMachineSelect();
-        var jd = card.job_date;
-        if (jd && typeof jd === 'string') jd = jd.slice(0, 10);
-        document.getElementById('mJobDate').value = jd || '';
-        document.getElementById('mShift').value = card.shift || 'Shift 1';
-        ensureMachineOption(card.machine);
-        document.getElementById('mStatus').value = card.status || 'Pending';
-        document.getElementById('mNotes').value = card.notes || '';
-        clearModalLines();
-        var items = card.items && card.items.length ? card.items : [{}];
-        items.forEach(function (it) { addModalLine(it); });
-        document.getElementById('jcOverlay').classList.remove('hidden');
-        document.getElementById('jcOverlay').setAttribute('aria-hidden', 'false');
-        loadFgOptions();
-        updateCapacityBar();
+      function statusSelectHtml(c) {
+        var preset = ['Pending', 'In Progress', 'Completed', 'Cancelled'];
+        var choices = preset.slice();
+        if (c.status && preset.indexOf(c.status) < 0) choices.push(c.status);
+        return (
+          '<select class="jc-status-sel" data-jc="' + c.id + '" aria-label="Status">' +
+          choices.map(function (s) {
+            return '<option value="' + esc(s) + '"' + (c.status === s ? ' selected' : '') + '>' + esc(s) + '</option>';
+          }).join('') +
+          '</select>'
+        );
       }
 
       function closeModal() {
         document.getElementById('jcOverlay').classList.add('hidden');
         document.getElementById('jcOverlay').setAttribute('aria-hidden', 'true');
+        editingId = null;
       }
 
-      function collectModalPayload() {
-        const tbody = document.getElementById('lineItemsBody');
-        const trs = tbody.querySelectorAll('tr');
-        const items = [];
-        trs.forEach(function (tr) {
-          const product_name = (tr.querySelector('.ln-product').value || '').trim();
-          const qtyRaw = tr.querySelector('.ln-qty').value;
-          var planned_qty = parseFloat(qtyRaw);
-          const unit = (tr.querySelector('.ln-unit').value || '').trim();
-          const linked_pi_no = (tr.querySelector('.ln-pi-select').value || '').trim();
-          const line_status = (tr.querySelector('.ln-ls').value || '').trim();
-          items.push({
-            product_name: product_name,
-            planned_qty: planned_qty,
-            unit: unit,
-            linked_pi_no: linked_pi_no,
-            line_status: line_status,
-          });
-        });
-        const job_date = document.getElementById('mJobDate').value;
+      function ensureMachineOption(val) {
+        var sel = document.getElementById('eMachine');
+        if (!val) return;
+        var exists = Array.from(sel.options).some(function (o) { return o.value === val; });
+        if (!exists) {
+          var o = document.createElement('option');
+          o.value = val;
+          o.textContent = val + ' (saved)';
+          sel.appendChild(o);
+        }
+        sel.value = val;
+      }
+
+      function openModalEdit(card) {
+        if (!can('edit')) return;
+        editingId = card.id;
+        document.getElementById('eJobCardNo').value = card.job_card_no || '';
+        document.getElementById('ePiNo').value = card.pi_no || '';
+        document.getElementById('eProductName').value = card.product_name || '';
+        document.getElementById('eOrderQty').value =
+          card.order_qty != null ? String(card.order_qty) : '';
+        document.getElementById('eRemainQty').value =
+          card.remaining_qty != null ? String(card.remaining_qty) : '';
+        document.getElementById('eUnit').value = card.unit || '';
+        document.getElementById('eConfirmDate').value = sliceDatePlain(card.confirm_date);
+        document.getElementById('eFinishedDate').value = sliceDatePlain(card.finished_date);
+        ensureMachineOption(card.machine || '');
+        document.getElementById('eOperator').value = card.operator_name || '';
+        document.getElementById('eSupervisor').value = card.shift_supervisor || '';
+        document.getElementById('ePackWhite').value = card.packing_white || '';
+        document.getElementById('ePackColor').value = card.packing_color || '';
+        document.getElementById('ePackPoly').value = card.packing_polymer || '';
+        document.getElementById('eLot').value = card.lot_number || '';
+        var jd = card.job_date;
+        document.getElementById('eJobDate').value =
+          jd && typeof jd === 'string' ? jd.slice(0, 10) : '';
+        document.getElementById('eShift').value = card.shift || '';
+        document.getElementById('eStatus').value = card.status || 'Pending';
+        document.getElementById('eNotes').value = card.notes || '';
+        document.getElementById('jcOverlay').classList.remove('hidden');
+        document.getElementById('jcOverlay').setAttribute('aria-hidden', 'false');
+      }
+
+      function collectEditPayload() {
         return {
-          job_date: job_date,
-          shift: (document.getElementById('mShift').value || '').trim(),
-          machine: (document.getElementById('mMachine').value || '').trim(),
-          status: (document.getElementById('mStatus').value || '').trim(),
-          notes: (document.getElementById('mNotes').value || '').trim(),
-          items: items,
+          machine: (document.getElementById('eMachine').value || '').trim(),
+          operator_name: (document.getElementById('eOperator').value || '').trim(),
+          shift_supervisor: (document.getElementById('eSupervisor').value || '').trim(),
+          packing_white: (document.getElementById('ePackWhite').value || '').trim(),
+          packing_color: (document.getElementById('ePackColor').value || '').trim(),
+          packing_polymer: (document.getElementById('ePackPoly').value || '').trim(),
+          lot_number: (document.getElementById('eLot').value || '').trim(),
+          job_date: document.getElementById('eJobDate').value || null,
+          shift: (document.getElementById('eShift').value || '').trim(),
+          status: (document.getElementById('eStatus').value || '').trim(),
+          notes: (document.getElementById('eNotes').value || '').trim(),
         };
       }
 
-      function validatePayload(p) {
-        if (!p.job_date) return 'Date is required.';
-        if (!p.shift) return 'Shift is required.';
-        if (!p.machine) return 'Machine is required.';
-        if (MACHINE_IDS.indexOf(p.machine) < 0) return 'Please select a valid machine.';
-        if (!p.items.length) return 'Add at least one product line.';
-        var totalKg = 0;
-        for (var i = 0; i < p.items.length; i++) {
-          var it = p.items[i];
-          if (!it.product_name) return 'Product name is required on row ' + (i + 1) + '.';
-          if (!(typeof it.planned_qty === 'number') || isNaN(it.planned_qty) || it.planned_qty <= 0) {
-            return 'Planned qty must be greater than zero on row ' + (i + 1) + '.';
-          }
-          totalKg += it.planned_qty;
-        }
-        if (totalKg > JC_MAX_KG) {
-          return 'Total planned quantity for this machine/shift cannot exceed 800 kg.';
-        }
-        return null;
-      }
-
       async function saveModal() {
-        const p = collectModalPayload();
-        const err = validatePayload(p);
-        if (err) {
-          toast(err, true);
+        if (editingId == null) return;
+        var p = collectEditPayload();
+        if (!p.machine) {
+          toast('Machine is required.', true);
           return;
         }
-        const btn = document.getElementById('jcSaveBtn');
+        if (MACHINE_IDS.indexOf(p.machine) < 0) {
+          toast('Please select a valid machine.', true);
+          return;
+        }
+        var btn = document.getElementById('jcSaveBtn');
         btn.disabled = true;
         try {
-          var url = API_ORIGIN + '/api/job-cards';
-          var method = 'POST';
-          if (editingId != null) {
-            url += '/' + editingId;
-            method = 'PUT';
-          }
-          const res = await window.authFetch(url, {
-            method: method,
+          var res = await window.authFetch(API_ORIGIN + '/api/job-cards/' + editingId, {
+            method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(p),
           });
-          const j = await res.json();
+          var j = await res.json();
           if (!res.ok) {
             toast(j.error || 'Save failed', true);
             return;
           }
-          toast(editingId ? 'Job card updated.' : 'Job card created.');
+          toast('Job card updated.');
           closeModal();
           await loadCards();
         } finally {
           btn.disabled = false;
-          updateCapacityBar();
         }
       }
 
@@ -671,27 +574,29 @@
         var c = cachedCardsById[cardId];
         if (!c) return;
         var p = {
-          job_date: String(c.job_date).slice(0, 10),
-          shift: c.shift,
-          machine: c.machine,
+          machine: c.machine || '',
+          operator_name: c.operator_name || '',
+          shift_supervisor: c.shift_supervisor || '',
+          packing_white: c.packing_white || '',
+          packing_color: c.packing_color || '',
+          packing_polymer: c.packing_polymer || '',
+          lot_number: c.lot_number || '',
+          job_date: c.job_date ? String(c.job_date).slice(0, 10) : null,
+          shift: c.shift || '',
           status: newStatus,
           notes: c.notes || '',
-          items: (c.items || []).map(function (it) {
-            return {
-              product_name: it.product_name,
-              planned_qty: Number(it.planned_qty),
-              unit: it.unit || '',
-              linked_pi_no: it.linked_pi_no || '',
-              line_status: it.line_status || '',
-            };
-          }),
         };
-        const res = await window.authFetch(API_ORIGIN + '/api/job-cards/' + cardId, {
+        if (!p.machine || MACHINE_IDS.indexOf(p.machine) < 0) {
+          toast('Open Edit to set a valid machine before changing status.', true);
+          await loadCards();
+          return;
+        }
+        var res = await window.authFetch(API_ORIGIN + '/api/job-cards/' + cardId, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(p),
         });
-        const j = await res.json();
+        var j = await res.json();
         if (!res.ok) {
           toast(j.error || 'Could not update status', true);
           await loadCards();
@@ -702,9 +607,9 @@
       }
 
       async function deleteCard(id) {
-        if (!window.confirm('Delete this job card and all line items?')) return;
-        const res = await window.authFetch(API_ORIGIN + '/api/job-cards/' + id, { method: 'DELETE' });
-        const j = await res.json();
+        if (!window.confirm('Delete this job card?')) return;
+        var res = await window.authFetch(API_ORIGIN + '/api/job-cards/' + id, { method: 'DELETE' });
+        var j = await res.json();
         if (!res.ok) {
           toast(j.error || 'Delete failed', true);
           return;
@@ -713,115 +618,103 @@
         await loadCards();
       }
 
-      function renderBoard(list) {
-        const board = document.getElementById('board');
+      function renderTable(list) {
+        var tbody = document.getElementById('jcBody');
+        var tbl = document.getElementById('jcTable');
+        var empty = document.getElementById('jcEmpty');
         document.getElementById('filterCount').textContent =
-          list.length ? list.length + ' job card' + (list.length === 1 ? '' : 's') : '';
+          list.length
+            ? list.length + ' job card' + (list.length === 1 ? '' : 's')
+            : '';
 
         cachedCardsById = {};
         list.forEach(function (c) { cachedCardsById[c.id] = c; });
 
+        summarize(list);
+
         if (!list.length) {
-          board.innerHTML = '<div class="empty-board">No job cards match these filters.</div>';
+          tbl.style.display = 'none';
+          empty.style.display = 'block';
+          tbody.innerHTML = '';
           return;
         }
+        tbl.style.display = '';
+        empty.style.display = 'none';
 
-        board.innerHTML = '';
-        list.forEach(function (c) {
-          var jd = c.job_date;
-          if (jd && typeof jd === 'string') jd = jd.slice(0, 10);
+        tbody.innerHTML = list.map(function (c) {
+          var created = c.created_at ? String(c.created_at).replace('T', ' ').slice(0, 19) : '—';
+          var statusCell = can('edit')
+            ? statusSelectHtml(c)
+            : '<span class="status-pill ' + statusPillClass(c.status) + '">' + esc(c.status || 'Pending') + '</span>';
 
-          var statusHtml;
+          var actions = '<div class="jc-actions-inline">';
           if (can('edit')) {
-            var presetStatuses = ['Pending', 'In Progress', 'Completed', 'Cancelled'];
-            var statusChoices = presetStatuses.slice();
-            if (c.status && presetStatuses.indexOf(c.status) < 0) {
-              statusChoices.push(c.status);
-            }
-            statusHtml =
-              '<select class="jc-status-quick" data-jc="' + c.id + '" aria-label="Overall status">' +
-              statusChoices.map(function (s) {
-                return '<option value="' + esc(s) + '"' + (c.status === s ? ' selected' : '') + '>' + esc(s) + '</option>';
-              }).join('') +
-              '</select>';
-          } else {
-            statusHtml = '<span class="status-pill ' + statusPillClass(c.status) + '">' + esc(c.status || 'Pending') + '</span>';
-          }
-
-          var actions = '';
-          if (can('edit')) {
-            actions += '<button type="button" class="btn-ghost jc-edit" data-id="' + c.id + '">Edit</button>';
+            actions += '<button type="button" class="btn-sm jc-edit" data-id="' + c.id + '">Edit</button>';
           }
           if (can('delete')) {
-            actions += '<button type="button" class="btn-ghost danger jc-del" data-id="' + c.id + '">Delete</button>';
+            actions += '<button type="button" class="btn-sm danger jc-del" data-id="' + c.id + '">Delete</button>';
           }
+          actions += '</div>';
+          if (!can('edit') && !can('delete')) actions = '—';
 
-          var lines = (c.items || []).map(function (it) {
-            var pi = it.linked_pi_no ? '<span class="cell-mono">' + esc(it.linked_pi_no) + '</span>' : '—';
-            var ls = it.line_status ? esc(it.line_status) : '—';
-            return '<tr>' +
-              '<td class="pn">' + esc(it.product_name) + '</td>' +
-              '<td class="cell-num">' + esc(it.planned_qty) + '</td>' +
-              '<td>' + esc(it.unit || '—') + '</td>' +
-              '<td>' + pi + '</td>' +
-              '<td>' + ls + '</td>' +
-              '</tr>';
-          }).join('');
+          return (
+            '<tr data-row-jc="' + c.id + '">' +
+            '<td class="cell-mono">' + esc(c.job_card_no || '') + '</td>' +
+            '<td class="cell-mono">' + esc(c.pi_no || '—') + '</td>' +
+            '<td>' + esc(c.product_name || '') + '</td>' +
+            '<td class="cell-num">' + fmtNum(c.order_qty) + '</td>' +
+            '<td class="cell-num">' + fmtNum(c.remaining_qty) + '</td>' +
+            '<td>' + esc(c.unit || '—') + '</td>' +
+            '<td>' + esc(c.machine || '—') + '</td>' +
+            '<td>' + esc(c.operator_name || '—') + '</td>' +
+            '<td>' + esc(c.shift_supervisor || '—') + '</td>' +
+            '<td class="cell-mono">' + esc(c.lot_number || '—') + '</td>' +
+            '<td>' + packingSummary(c) + '</td>' +
+            '<td>' + statusCell + '</td>' +
+            '<td>' + esc(created) + '</td>' +
+            '<td>' + actions + '</td>' +
+            '</tr>'
+          );
+        }).join('');
 
-          var card = document.createElement('article');
-          card.className = 'jc-card au';
-          card.innerHTML =
-            '<div class="jc-head">' +
-              '<div class="jc-machine">' + esc(c.machine) + '</div>' +
-              '<div class="jc-meta-row">' +
-                '<span><strong>Date</strong> ' + esc(jd) + '</span>' +
-                '<span><strong>Shift</strong> ' + esc(c.shift) + '</span>' +
-                '<span><strong>Status</strong> ' + statusHtml + '</span>' +
-              '</div>' +
-              (c.notes ? '<div class="jc-notes">' + esc(c.notes) + '</div>' : '') +
-              (actions ? '<div class="jc-actions">' + actions + '</div>' : '') +
-            '</div>' +
-            '<div class="jc-lines-wrap">' +
-              '<table class="jc-lines">' +
-                '<thead><tr><th>Product</th><th>Qty (kg)</th><th>Unit</th><th>PI</th><th>Line</th></tr></thead>' +
-                '<tbody>' + lines + '</tbody>' +
-              '</table>' +
-            '</div>';
-          board.appendChild(card);
-
-          var sel = card.querySelector('.jc-status-quick');
-          if (sel) {
-            sel.addEventListener('change', function () {
-              quickStatusSave(Number(sel.getAttribute('data-jc')), sel.value);
-            });
-          }
-          var eb = card.querySelector('.jc-edit');
-          if (eb) eb.addEventListener('click', function () { openModalEdit(cachedCardsById[c.id]); });
-          var db = card.querySelector('.jc-del');
-          if (db) db.addEventListener('click', function () { deleteCard(c.id); });
+        tbody.querySelectorAll('.jc-status-sel').forEach(function (sel) {
+          sel.addEventListener('change', function () {
+            quickStatusSave(Number(sel.getAttribute('data-jc')), sel.value);
+          });
+        });
+        tbody.querySelectorAll('.jc-edit').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var id = Number(b.getAttribute('data-id'));
+            openModalEdit(cachedCardsById[id]);
+          });
+        });
+        tbody.querySelectorAll('.jc-del').forEach(function (b) {
+          b.addEventListener('click', function () {
+            deleteCard(Number(b.getAttribute('data-id')));
+          });
         });
       }
 
       async function loadCards() {
-        const params = new URLSearchParams();
-        const fd = document.getElementById('filterDate').value;
-        const fs = document.getElementById('filterShift').value;
-        const st = document.getElementById('filterStatus').value;
-        const q = document.getElementById('filterSearch').value.trim();
+        var params = new URLSearchParams();
+        var fd = document.getElementById('filterDate').value;
+        var st = document.getElementById('filterStatus').value;
+        var mc = document.getElementById('filterMachine').value;
+        var q = document.getElementById('filterSearch').value.trim();
         if (fd) params.set('job_date', fd);
-        if (fs) params.set('shift', fs);
         if (st) params.set('status', st);
+        if (mc) params.set('machine', mc);
         if (q) params.set('search', q);
         var url = API_ORIGIN + '/api/job-cards';
         if (params.toString()) url += '?' + params.toString();
-        const res = await window.authFetch(url, {});
-        const data = await res.json();
+        var res = await window.authFetch(url, {});
+        var data = await res.json();
         if (!res.ok) {
           toast(data.error || 'Could not load job cards', true);
           return;
         }
         cardsCache = data;
-        renderBoard(data);
+        renderTable(data);
       }
 
       function debounce(fn, ms) {
@@ -834,27 +727,15 @@
       }
 
       function initPage() {
-        document.getElementById('filterDate').value = todayISO();
-        document.getElementById('filterShift').value = 'Shift 1';
-
-        document.getElementById('btnCreateJobCard').addEventListener('click', function () {
-          if (!can('add')) return;
-          openModalCreate();
-        });
         document.getElementById('jcModalClose').addEventListener('click', closeModal);
         document.getElementById('jcCancelBtn').addEventListener('click', closeModal);
         document.getElementById('jcOverlay').addEventListener('click', function (e) {
           if (e.target.id === 'jcOverlay') closeModal();
         });
-        document.getElementById('btnAddLine').addEventListener('click', function () { addModalLine(null); });
         document.getElementById('jcSaveBtn').addEventListener('click', saveModal);
 
-        document.getElementById('lineItemsBody').addEventListener('input', function (e) {
-          if (e.target.classList.contains('ln-qty')) updateCapacityBar();
-        });
-
         var reloadDebounced = debounce(loadCards, 320);
-        ['filterDate', 'filterShift', 'filterStatus'].forEach(function (id) {
+        ['filterDate', 'filterStatus', 'filterMachine'].forEach(function (id) {
           document.getElementById(id).addEventListener('change', loadCards);
         });
         document.getElementById('filterSearch').addEventListener('input', reloadDebounced);
@@ -864,10 +745,6 @@
         });
 
         window.applyPermissionVisibility();
-        if (!can('add')) {
-          document.getElementById('btnCreateJobCard').style.display = 'none';
-        }
-
         loadCards();
       }
 

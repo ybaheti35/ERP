@@ -139,11 +139,6 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
         return ("production_sheet", "view")
 
     if path.startswith("/api/job-cards"):
-        if path in (
-            "/api/job-cards/finished-goods-options",
-            "/api/job-cards/open-pi-options",
-        ):
-            return ("job_card", "view")
         if re.match(r"^/api/job-cards/\d+$", path):
             if m == "DELETE":
                 return ("job_card", "delete")

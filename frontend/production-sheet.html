@@ -123,6 +123,12 @@
     .btn-edit:hover   { border-color: rgba(26,101,240,0.35); background: rgba(26,101,240,0.07); color: var(--blue); }
     .btn-delete:hover { border-color: rgba(185,28,28,0.3);   background: rgba(185,28,28,0.07);  color: var(--red); }
 
+    .btn-jc { padding: 4px 9px; border-radius: 6px; border: 1px solid rgba(26,101,240,0.35); background: rgba(26,101,240,0.06); font-size: 0.72rem; font-weight: 600; cursor: pointer; color: var(--blue); font-family: var(--font); white-space: nowrap; transition: all 0.15s; }
+    .btn-jc:hover { border-color: var(--blue); background: var(--blue-lt); }
+    .jc-done-note { font-size: 0.72rem; color: var(--muted); font-weight: 500; white-space: nowrap; }
+    .a-jc { font-size: 0.72rem; font-weight: 600; color: var(--blue); margin-left: 6px; }
+    .a-jc:hover { text-decoration: underline; }
+
     .state-overlay { display: flex; align-items: center; justify-content: center; padding: 80px 40px; gap: 10px; color: var(--muted); font-size: 0.9rem; }
     .spinner { width: 20px; height: 20px; border: 2px solid var(--border-md); border-top-color: var(--blue); border-radius: 50%; animation: spin 0.7s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
@@ -345,6 +351,7 @@
                 <th>Unit</th>
                 <th>Production Qty</th>
                 <th>Remaining Qty</th>
+                <th>Job Card</th>
                 <th></th>
               </tr>
             </thead>
@@ -356,8 +363,115 @@
     </div>
   </div>
 
+  <div class="overlay" id="jcOverlay" role="dialog" aria-modal="true" aria-labelledby="jcPsTitle">
+    <div class="modal">
+      <div class="modal-head">
+        <span class="modal-title" id="jcPsTitle">Create Job Card</span>
+        <button type="button" class="modal-close" id="jcPsClose" aria-label="Close">&#x2715;</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="jcPsSheetId" />
+        <div class="form-row">
+          <label class="form-label">PI No</label>
+          <input id="jcPsPiNo" class="form-inp" type="text" readonly tabindex="-1" />
+        </div>
+        <div class="form-row full">
+          <label class="form-label">Product Name</label>
+          <input id="jcPsProduct" class="form-inp" type="text" readonly tabindex="-1" />
+        </div>
+        <div class="form-row">
+          <label class="form-label">Order Qty</label>
+          <input id="jcPsOrderQty" class="form-inp" type="text" readonly tabindex="-1" />
+        </div>
+        <div class="form-row">
+          <label class="form-label">Remaining Qty</label>
+          <input id="jcPsRemainQty" class="form-inp" type="text" readonly tabindex="-1" />
+        </div>
+        <div class="form-row">
+          <label class="form-label">Unit</label>
+          <input id="jcPsUnit" class="form-inp" type="text" readonly tabindex="-1" />
+        </div>
+        <div class="form-row">
+          <label class="form-label">Confirm Date</label>
+          <input id="jcPsConfirm" class="form-inp" type="text" readonly tabindex="-1" />
+        </div>
+        <div class="form-row">
+          <label class="form-label">Finished Date</label>
+          <input id="jcPsFinished" class="form-inp" type="text" readonly tabindex="-1" />
+        </div>
+        <div class="form-row">
+          <label class="form-label" for="jcPsMachine">Machine <span class="req">*</span></label>
+          <select id="jcPsMachine" class="form-inp">
+            <option value="">Select machine…</option>
+            <option value="F1">F1</option>
+            <option value="A1">A1</option>
+            <option value="C1">C1</option>
+            <option value="LAB 1">LAB 1</option>
+            <option value="LAB 2">LAB 2</option>
+            <option value="W 1">W 1</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="form-label" for="jcPsOperator">Operator Name</label>
+          <input id="jcPsOperator" class="form-inp" type="text" autocomplete="off" />
+        </div>
+        <div class="form-row">
+          <label class="form-label" for="jcPsSupervisor">Shift Supervisor</label>
+          <input id="jcPsSupervisor" class="form-inp" type="text" autocomplete="off" />
+        </div>
+        <div class="form-row">
+          <label class="form-label" for="jcPsPackW">Packing — White</label>
+          <input id="jcPsPackW" class="form-inp" type="text" autocomplete="off" />
+        </div>
+        <div class="form-row">
+          <label class="form-label" for="jcPsPackC">Packing — Color</label>
+          <input id="jcPsPackC" class="form-inp" type="text" autocomplete="off" />
+        </div>
+        <div class="form-row">
+          <label class="form-label" for="jcPsPackP">Packing — Polymer</label>
+          <input id="jcPsPackP" class="form-inp" type="text" autocomplete="off" />
+        </div>
+        <div class="form-row">
+          <label class="form-label" for="jcPsLot">Lot Number</label>
+          <input id="jcPsLot" class="form-inp" type="text" autocomplete="off" />
+        </div>
+        <div class="form-row">
+          <label class="form-label" for="jcPsJobDate">Job Date</label>
+          <input id="jcPsJobDate" class="form-inp" type="date" />
+        </div>
+        <div class="form-row">
+          <label class="form-label" for="jcPsShift">Shift</label>
+          <select id="jcPsShift" class="form-inp">
+            <option value="">—</option>
+            <option value="Shift 1">Shift 1</option>
+            <option value="Shift 2">Shift 2</option>
+            <option value="Shift 3">Shift 3</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="form-label" for="jcPsStatus">Status</label>
+          <select id="jcPsStatus" class="form-inp">
+            <option value="Pending">Pending</option>
+            <option value="In Progress">In Progress</option>
+            <option value="Completed">Completed</option>
+            <option value="Cancelled">Cancelled</option>
+          </select>
+        </div>
+        <div class="form-row full">
+          <label class="form-label" for="jcPsNotes">Notes</label>
+          <input id="jcPsNotes" class="form-inp" type="text" placeholder="Optional" autocomplete="off" />
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn-cancel" id="jcPsCancel">Cancel</button>
+        <button type="button" class="btn-submit" id="jcPsSubmit">Create Job Card</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const API_BASE = 'https://erp-satyam-1.onrender.com/api/production-sheet';
+    const API_JOB = 'https://erp-satyam-1.onrender.com/api/job-cards';
     let PS_DATA = [];
     let editId  = null;
 
@@ -371,6 +485,131 @@
         ? r.confirm_date
         : (r.pi_date != null && r.pi_date !== '' ? r.pi_date : null);
       return v != null ? esc(v) : '—';
+    }
+
+    function sheetConfirmPlain(r) {
+      const v = r.confirm_date != null && r.confirm_date !== ''
+        ? r.confirm_date
+        : (r.pi_date != null && r.pi_date !== '' ? r.pi_date : '');
+      return v ? String(v).slice(0, 10) : '';
+    }
+
+    function finishedPlain(r) {
+      return r.production_end_date ? String(r.production_end_date).slice(0, 10) : '';
+    }
+
+    function canJob(act) {
+      return typeof window.can === 'function' && window.can('job_card', act);
+    }
+
+    function jobCardCell(r) {
+      const jc = r.job_card;
+      if (jc && jc.job_card_id) {
+        return '<span class="cell-mono">' + esc(jc.job_card_no || '') + '</span>' +
+          '<a class="a-jc" href="job-card.html">View</a>';
+      }
+      if (canJob('add')) {
+        return '<button type="button" class="btn-jc" data-jc-create="' + r.id + '">Create Job Card</button>';
+      }
+      return '<span class="jc-done-note">—</span>';
+    }
+
+    function closePsJobCardModal() {
+      const el = document.getElementById('jcOverlay');
+      if (el) el.classList.remove('open');
+    }
+
+    function openPsJobCardModal(row) {
+      if (!canJob('add')) return;
+      document.getElementById('jcPsSheetId').value = String(row.id);
+      document.getElementById('jcPsPiNo').value = row.pi_no || '';
+      document.getElementById('jcPsProduct').value = row.product_name || '';
+      document.getElementById('jcPsOrderQty').value =
+        row.order_qty != null ? String(row.order_qty) : '';
+      document.getElementById('jcPsRemainQty').value =
+        row.remaining_qty != null ? String(row.remaining_qty) : '';
+      document.getElementById('jcPsUnit').value = row.unit || '';
+      document.getElementById('jcPsConfirm').value = sheetConfirmPlain(row);
+      document.getElementById('jcPsFinished').value = finishedPlain(row);
+      document.getElementById('jcPsMachine').value = '';
+      document.getElementById('jcPsOperator').value = '';
+      document.getElementById('jcPsSupervisor').value = '';
+      document.getElementById('jcPsPackW').value = '';
+      document.getElementById('jcPsPackC').value = '';
+      document.getElementById('jcPsPackP').value = '';
+      document.getElementById('jcPsLot').value = '';
+      document.getElementById('jcPsJobDate').value = '';
+      document.getElementById('jcPsShift').value = '';
+      document.getElementById('jcPsStatus').value = 'Pending';
+      document.getElementById('jcPsNotes').value = '';
+      document.getElementById('jcOverlay').classList.add('open');
+    }
+
+    async function submitPsJobCard() {
+      const sid = parseInt(document.getElementById('jcPsSheetId').value, 10);
+      const row = PS_DATA.find(x => x.id === sid);
+      if (!row) {
+        toast('Row not found.', 'error');
+        return;
+      }
+      const pname = (row.product_name || '').trim();
+      if (!pname) {
+        toast('Product name is required on this row.', 'error');
+        return;
+      }
+      const machine = document.getElementById('jcPsMachine').value.trim();
+      if (!machine) {
+        toast('Machine is required.', 'error');
+        return;
+      }
+      const cPlain = sheetConfirmPlain(row);
+      const fPlain = finishedPlain(row);
+      const payload = {
+        production_sheet_id: sid,
+        pi_no: row.pi_no || '',
+        product_name: pname,
+        order_qty: row.order_qty != null ? Number(row.order_qty) : null,
+        remaining_qty: row.remaining_qty != null ? Number(row.remaining_qty) : null,
+        unit: row.unit || null,
+        confirm_date: cPlain || null,
+        finished_date: fPlain || null,
+        machine,
+        operator_name: document.getElementById('jcPsOperator').value.trim() || null,
+        shift_supervisor: document.getElementById('jcPsSupervisor').value.trim() || null,
+        packing_white: document.getElementById('jcPsPackW').value.trim() || null,
+        packing_color: document.getElementById('jcPsPackC').value.trim() || null,
+        packing_polymer: document.getElementById('jcPsPackP').value.trim() || null,
+        lot_number: document.getElementById('jcPsLot').value.trim() || null,
+        job_date: document.getElementById('jcPsJobDate').value || null,
+        shift: document.getElementById('jcPsShift').value.trim() || null,
+        status: document.getElementById('jcPsStatus').value.trim() || 'Pending',
+        notes: document.getElementById('jcPsNotes').value.trim() || null,
+      };
+      const btn = document.getElementById('jcPsSubmit');
+      btn.disabled = true;
+      try {
+        const res = await authFetch(API_JOB, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || 'Could not create job card');
+        const ix = PS_DATA.findIndex(x => x.id === sid);
+        if (ix !== -1) {
+          PS_DATA[ix].job_card = {
+            job_card_id: json.id,
+            job_card_no: json.job_card_no,
+          };
+        }
+        toast('Job card ' + (json.job_card_no || '') + ' created.', 'success');
+        closePsJobCardModal();
+        render();
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
     }
 
     async function loadData() {
@@ -416,7 +655,7 @@
 
       const tbody = document.getElementById('psBody');
       if (!filtered.length) {
-        tbody.innerHTML = '<tr class="empty-row"><td colspan="10">No entries match the current filters.</td></tr>';
+        tbody.innerHTML = '<tr class="empty-row"><td colspan="11">No entries match the current filters.</td></tr>';
         return;
       }
 
@@ -447,12 +686,13 @@
           '<td>' + esc(r.unit || '—') + '</td>' +
           '<td class="cell-num">' + (r.production_qty != null ? Number(r.production_qty).toLocaleString() : '—') + '</td>' +
           '<td class="cell-num">' + (r.remaining_qty != null ? Number(r.remaining_qty).toLocaleString() : '—') + '</td>' +
+          '<td>' + jobCardCell(r) + '</td>' +
           '<td><div class="action-btns">' +
             '<button class="btn-action btn-edit" data-id="' + r.id + '" title="Edit">&#x270F;&#xFE0F;</button>' +
             '<button class="btn-action btn-delete" data-id="' + r.id + '" title="Delete">&#x1F5D1;&#xFE0F;</button>' +
           '</div></td>' +
         '</tr>' +
-        '<tr class="detail-row" data-detail="' + r.id + '"><td colspan="10"><div class="detail-grid">' + detailHtml + '</div></td></tr>';
+        '<tr class="detail-row" data-detail="' + r.id + '"><td colspan="11"><div class="detail-grid">' + detailHtml + '</div></td></tr>';
       }).join('');
     }
 
@@ -621,6 +861,13 @@
         }
         return;
       }
+      const jcBtn = e.target.closest('[data-jc-create]');
+      if (jcBtn) {
+        const rid = parseInt(jcBtn.getAttribute('data-jc-create'), 10);
+        const item = PS_DATA.find(r => r.id === rid);
+        if (item) openPsJobCardModal(item);
+        return;
+      }
       const btn = e.target.closest('[data-id]');
       if (!btn) return;
       const id = parseInt(btn.dataset.id, 10);
@@ -644,6 +891,12 @@
       updateStats();
       render();
     }
+
+    const jcOverlay = document.getElementById('jcOverlay');
+    document.getElementById('jcPsClose').addEventListener('click', closePsJobCardModal);
+    document.getElementById('jcPsCancel').addEventListener('click', closePsJobCardModal);
+    jcOverlay.addEventListener('click', e => { if (e.target === jcOverlay) closePsJobCardModal(); });
+    document.getElementById('jcPsSubmit').addEventListener('click', submitPsJobCard);
 
     loadData();
   </script>
