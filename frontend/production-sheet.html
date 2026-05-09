@@ -418,12 +418,12 @@
           <input id="jcPsRemainQty" class="form-inp" type="text" readonly tabindex="-1" disabled />
         </div>
         <div class="form-row">
-          <label class="form-label">Unit</label>
-          <input id="jcPsUnit" class="form-inp" type="text" readonly tabindex="-1" />
+          <label class="form-label">Production Qty</label>
+          <input id="jcPsProdQty" class="form-inp" type="text" readonly tabindex="-1" disabled />
         </div>
         <div class="form-row">
-          <label class="form-label" for="jcPsProdQty">Production Qty <span class="req">*</span></label>
-          <input id="jcPsProdQty" class="form-inp" type="number" min="0" step="any" placeholder="0" />
+          <label class="form-label">Unit</label>
+          <input id="jcPsUnit" class="form-inp" type="text" readonly tabindex="-1" />
         </div>
         <div class="form-row full">
           <label class="form-label" for="jcPsNotes">Notes</label>
@@ -647,15 +647,9 @@
         toast('Unit is required.', 'error');
         return;
       }
-      const pqRaw = document.getElementById('jcPsProdQty').value;
-      const pq = parseFloat(pqRaw);
-      if (!(pq > 0)) {
-        toast('Production Qty must be greater than zero.', 'error');
-        return;
-      }
       const maxAssign = row.remaining_to_assign != null ? Number(row.remaining_to_assign) : null;
-      if (maxAssign != null && Number.isFinite(maxAssign) && pq > maxAssign + 1e-9) {
-        toast('Production Qty cannot exceed remaining quantity to assign.', 'error');
+      if (maxAssign != null && Number.isFinite(maxAssign) && !(maxAssign > 0)) {
+        toast('No remaining quantity is available for this row.', 'error');
         return;
       }
       const payload = {
@@ -663,7 +657,6 @@
         pi_no: row.pi_no || '',
         product_name: pname,
         unit,
-        production_qty: pq,
         notes: document.getElementById('jcPsNotes').value.trim() || null,
       };
       const btn = document.getElementById('jcPsSubmit');

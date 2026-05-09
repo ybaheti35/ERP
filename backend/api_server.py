@@ -3622,8 +3622,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             actual_qty = self._job_card_parse_opt_float(line.get('actual_qty'))
             if mixer_qty is not None and mixer_qty < 0:
                 return None, f'Mixer Qty cannot be negative for line {idx}.'
-            if planned_qty is not None and planned_qty < 0:
-                return None, f'Planned Qty cannot be negative for line {idx}.'
+            if planned_qty is None or planned_qty <= 0:
+                return None, f'Planned Qty must be greater than zero for line {idx}.'
             if actual_qty is None:
                 actual_qty = 0.0
             if actual_qty < 0:
@@ -3655,6 +3655,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 else None
             ),
             'machine_lines': clean_lines,
+            'entry_planned_qty': sum(float(x.get('planned_qty') or 0) for x in clean_lines),
             'entry_actual_qty': sum(float(x.get('actual_qty') or 0) for x in clean_lines),
         }
         return payload, None
@@ -3820,23 +3821,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 return
 
             product_name = (data.get('product_name') or '').strip()
-            if not product_name:
-                self.send_json({'error': 'product_name is required'}, status=400)
-                return
-
             unit = (data.get('unit') or '').strip()
-            if not unit:
-                self.send_json({'error': 'unit is required'}, status=400)
-                return
-
-            pq = self._job_card_parse_opt_float(data.get('production_qty'))
-            if pq is None or pq <= 0:
-                self.send_json(
-                    {'error': 'production_qty must be greater than zero'},
-                    status=400,
-                )
-                return
-
             pi_no = (data.get('pi_no') or '').strip() or None
             notes_raw = data.get('notes')
             notes = (
@@ -3859,6 +3844,41 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     {'error': 'A job card already exists for this production sheet row.'},
                     status=409,
                 )
+                return
+
+            cur.execute(
+                """SELECT pi_no, product_name, unit,
+                          COALESCE(remaining_qty, order_qty, 0) AS remaining_qty
+                   FROM production_sheet
+                   WHERE id=%s""",
+                (ps_id,),
+            )
+            ps_row = cur.fetchone()
+            if not ps_row:
+                con.close()
+                self.send_json({'error': 'production_sheet row not found'}, status=404)
+                return
+            pq = float(ps_row.get('remaining_qty') or 0)
+            if pq <= 0:
+                con.close()
+                self.send_json(
+                    {'error': 'No remaining quantity is available for this production sheet row.'},
+                    status=400,
+                )
+                return
+            if not pi_no:
+                pi_no = (ps_row.get('pi_no') or '').strip() or None
+            if not product_name:
+                product_name = (ps_row.get('product_name') or '').strip()
+            if not unit:
+                unit = (ps_row.get('unit') or '').strip()
+            if not product_name:
+                con.close()
+                self.send_json({'error': 'product_name is required'}, status=400)
+                return
+            if not unit:
+                con.close()
+                self.send_json({'error': 'unit is required'}, status=400)
                 return
 
             err_am = self._job_card_validate_sheet_assignment(cur, ps_id, None, pq)
@@ -3925,14 +3945,6 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 self.send_json({'error': 'unit is required'}, status=400)
                 return
 
-            pq = self._job_card_parse_opt_float(data.get('production_qty'))
-            if pq is None or pq <= 0:
-                self.send_json(
-                    {'error': 'production_qty must be greater than zero'},
-                    status=400,
-                )
-                return
-
             status = (data.get('status') or 'Pending').strip() or 'Pending'
             notes_raw = data.get('notes')
             notes = (
@@ -3955,37 +3967,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 self.send_json({'error': 'Job card not found'}, status=404)
                 return
 
-            actual_have = self._job_card_total_actual(cur, jc_id)
-            if pq + 1e-9 < actual_have:
-                con.close()
-                self.send_json(
-                    {
-                        'error': (
-                            'Planned quantity cannot be less than '
-                            'already confirmed production quantity.'
-                        ),
-                    },
-                    status=400,
-                )
-                return
-
-            ps_id = row.get('production_sheet_id')
-            if ps_id is not None:
-                err_am = self._job_card_validate_sheet_assignment(
-                    cur, ps_id, jc_id, pq
-                )
-                if err_am:
-                    con.close()
-                    self.send_json({'error': err_am}, status=400)
-                    return
-
             cur.execute(
                 """UPDATE production_job_cards SET
-                   production_qty=%s, unit=%s, status=%s, notes=%s,
+                   unit=%s, status=%s, notes=%s,
                    updated_at=NOW()
                    WHERE id=%s""",
                 (
-                    pq,
                     unit,
                     status,
                     notes,
@@ -4067,10 +4054,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             planned = float(card['production_qty'] or 0)
             actual_before = self._job_card_total_actual(cur, jc_id)
             remaining = planned - actual_before
-            if payload['entry_actual_qty'] > remaining + 1e-9:
+            if payload['entry_planned_qty'] > remaining + 1e-9:
                 con.close()
                 self.send_json(
-                    {'error': 'Entry actual quantity cannot exceed remaining job card quantity.'},
+                    {'error': 'Planned quantity cannot exceed remaining job card quantity.'},
                     status=400,
                 )
                 return
@@ -4142,12 +4129,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 return
             jc_id = row['job_card_id']
             planned = float(row['production_qty'] or 0)
-            actual_other = self._job_card_total_actual(cur, jc_id, exclude_entry_id=entry_id)
-            remaining_for_entry = planned - actual_other
-            if payload['entry_actual_qty'] > remaining_for_entry + 1e-9:
+            actual_confirmed = self._job_card_total_actual(cur, jc_id)
+            remaining_for_entry = planned - actual_confirmed
+            if payload['entry_planned_qty'] > remaining_for_entry + 1e-9:
                 con.close()
                 self.send_json(
-                    {'error': 'Entry actual quantity cannot exceed remaining job card quantity.'},
+                    {'error': 'Planned quantity cannot exceed remaining job card quantity.'},
                     status=400,
                 )
                 return
