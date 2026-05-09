@@ -160,7 +160,7 @@
                 <th>PI No</th>
                 <th>Product</th>
                 <th>Production Qty</th>
-                <th>Actual Produced Qty</th>
+                <th>Produced Qty</th>
                 <th>Remaining Qty</th>
                 <th>Unit</th>
                 <th>No. of Entries</th>
@@ -233,7 +233,7 @@
           </div>
           <div class="machines-editor">
             <table>
-              <thead><tr><th>Machine</th><th>Mixer Qty</th><th>Qty</th><th>Notes</th><th></th></tr></thead>
+              <thead><tr><th>Machine</th><th>Mixer Qty</th><th>Quantity</th><th>Notes</th><th></th></tr></thead>
               <tbody id="machineBody"></tbody>
             </table>
           </div>
@@ -273,12 +273,12 @@
       }
       function statusOf(card) {
         const p = num(card.production_qty);
-        const a = num(card.actual_produced_qty ?? card.actual_qty);
-        if (a <= 0) return 'Pending';
-        if (a < p) return 'Partially Completed';
+        const produced = num(card.produced_qty);
+        if (produced <= 0) return 'Pending';
+        if (produced < p) return 'Partially Completed';
         return 'Completed';
       }
-      function remaining(card) { return num(card.production_qty) - num(card.actual_produced_qty ?? card.actual_qty); }
+      function remaining(card) { return num(card.production_qty) - num(card.produced_qty); }
       function pill(card) {
         const s = statusOf(card);
         let cls = 'pending';
@@ -315,10 +315,10 @@
       }
       function machineRow(line) {
         const l = line || {};
-        return '<tr data-actual="' + esc(l.actual_qty ?? '') + '">' +
+        return '<tr>' +
           '<td><select class="m-machine"><option value="">Select...</option>' + machineOptions(l.machine || '') + '</select></td>' +
           '<td><input class="m-mixer" type="number" min="0" step="any" value="' + esc(l.mixer_qty ?? '') + '"></td>' +
-          '<td><input class="m-planned" type="number" min="0" step="any" value="' + esc(l.planned_qty ?? '') + '"></td>' +
+          '<td><input class="m-quantity" type="number" min="0" step="any" value="' + esc(l.quantity ?? '') + '"></td>' +
           '<td><input class="m-notes" value="' + esc(l.notes || '') + '"></td>' +
           '<td><button type="button" class="icon-btn danger m-remove" title="Remove">x</button></td>' +
         '</tr>';
@@ -330,13 +330,12 @@
         return Array.from(document.querySelectorAll('#machineBody tr')).map(tr => ({
           machine: tr.querySelector('.m-machine').value.trim(),
           mixer_qty: tr.querySelector('.m-mixer').value,
-          planned_qty: tr.querySelector('.m-planned').value,
-          actual_qty: tr.dataset.actual || '',
+          quantity: tr.querySelector('.m-quantity').value,
           notes: tr.querySelector('.m-notes').value.trim() || null,
         }));
       }
-      function entryPlannedTotal() {
-        return collectMachines().reduce((s, m) => s + num(m.planned_qty), 0);
+      function entryQuantityTotal() {
+        return collectMachines().reduce((s, m) => s + num(m.quantity), 0);
       }
       function cardByEntry(entryId) {
         return cardsCache.find(c => (c.entries || []).some(e => e.id === entryId));
@@ -387,7 +386,7 @@
             '<td class="cell-mono">' + esc(c.pi_no || '-') + '</td>' +
             '<td>' + esc(c.product_name || '-') + '</td>' +
             '<td class="cell-num">' + fmt(c.production_qty) + '</td>' +
-            '<td class="cell-num">' + fmt(c.actual_produced_qty ?? c.actual_qty) + '</td>' +
+            '<td class="cell-num">' + fmt(c.produced_qty) + '</td>' +
             '<td class="cell-num">' + fmt(remaining(c)) + '</td>' +
             '<td>' + esc(c.unit || '-') + '</td>' +
             '<td class="cell-num">' + fmt(c.entries_count) + '</td>' +
@@ -445,7 +444,7 @@
           summaryItem('PI No', card.pi_no) +
           summaryItem('Product', card.product_name) +
           summaryItem('Production Qty', fmt(card.production_qty)) +
-          summaryItem('Actual Produced Qty', fmt(card.actual_produced_qty ?? card.actual_qty)) +
+          summaryItem('Produced Qty', fmt(card.produced_qty)) +
           summaryItem('Remaining Qty', fmt(remaining(card))) +
           summaryItem('Unit', card.unit) +
           summaryItem('Status', statusOf(card)) +
@@ -472,13 +471,13 @@
           '<div class="entry-head">' +
             '<div>' +
               '<div class="entry-meta"><strong>' + esc(e.job_date || '-') + '</strong><span>' + esc(e.shift || '-') + '</span><span>Lot: ' + esc(e.lot_number || '-') + '</span><span>Pack: ' + esc(e.packing_type || '-') + '</span></div>' +
-              '<div class="entry-meta"><span>Operator: ' + esc(e.operator_name || '-') + '</span><span>Supervisor: ' + esc(e.shift_supervisor || '-') + '</span><span>Planned: ' + fmt(e.entry_total_planned_qty) + '</span><span>Actual: ' + fmt(e.entry_total_actual_qty) + '</span></div>' +
+              '<div class="entry-meta"><span>Operator: ' + esc(e.operator_name || '-') + '</span><span>Supervisor: ' + esc(e.shift_supervisor || '-') + '</span><span>Quantity: ' + fmt(e.entry_total_quantity) + '</span></div>' +
               (e.notes ? '<div style="color:var(--muted);font-size:.78rem;margin-top:4px;">' + esc(e.notes) + '</div>' : '') +
             '</div>' +
             '<div class="entry-actions">' + actions + '</div>' +
           '</div>' +
-          '<table class="machine-table"><thead><tr><th>Machine</th><th>Mixer Qty</th><th>Planned Qty</th><th>Actual Qty</th><th>Notes</th></tr></thead><tbody>' +
-            (lines.length ? lines.map(l => '<tr><td>' + esc(l.machine || '-') + '</td><td class="cell-num">' + fmt(l.mixer_qty) + '</td><td class="cell-num">' + fmt(l.planned_qty) + '</td><td class="cell-num">' + fmt(l.actual_qty) + '</td><td>' + esc(l.notes || '-') + '</td></tr>').join('') : '<tr><td colspan="5">No machine lines.</td></tr>') +
+          '<table class="machine-table"><thead><tr><th>Machine</th><th>Mixer Qty</th><th>Quantity</th><th>Notes</th></tr></thead><tbody>' +
+            (lines.length ? lines.map(l => '<tr><td>' + esc(l.machine || '-') + '</td><td class="cell-num">' + fmt(l.mixer_qty) + '</td><td class="cell-num">' + fmt(l.quantity) + '</td><td>' + esc(l.notes || '-') + '</td></tr>').join('') : '<tr><td colspan="4">No machine lines.</td></tr>') +
           '</tbody></table>' +
         '</section>';
       }
@@ -520,11 +519,13 @@
         if (!machines.length) return toast('At least one machine line is required.', true);
         for (const [idx, m] of machines.entries()) {
           if (!m.machine) return toast('Machine is required for line ' + (idx + 1) + '.', true);
-          if (!(num(m.planned_qty) > 0)) return toast('Planned qty must be greater than zero for line ' + (idx + 1) + '.', true);
-          if (num(m.mixer_qty) < 0 || num(m.actual_qty) < 0) return toast('Quantities cannot be negative.', true);
+          if (!(num(m.quantity) > 0)) return toast('Quantity must be greater than zero for line ' + (idx + 1) + '.', true);
+          if (num(m.mixer_qty) < 0) return toast('Quantities cannot be negative.', true);
         }
-        if (entryPlannedTotal() > remaining(card) + 1e-9) {
-          return toast('Planned quantity cannot exceed remaining job card quantity.', true);
+        const currentEntry = editingEntryId ? (card.entries || []).find(e => e.id === editingEntryId) : null;
+        const allowed = remaining(card) + (currentEntry ? num(currentEntry.entry_total_quantity) : 0);
+        if (entryQuantityTotal() > allowed + 1e-9) {
+          return toast('Quantity cannot exceed remaining job card quantity.', true);
         }
         const payload = {
           job_date: jobDate,
