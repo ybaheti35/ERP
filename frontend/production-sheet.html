@@ -134,10 +134,8 @@
     .alloc-badge.completed { background: rgba(22,163,74,0.12); color: #15803d; border: 1px solid rgba(22,163,74,0.25); }
     .alloc-lines { font-size: 0.72rem; color: var(--text-2); line-height: 1.45; white-space: nowrap; }
     .alloc-lines strong { color: var(--steel); font-weight: 600; }
-    .btn-alloc { padding: 4px 10px; border-radius: 6px; border: 1px solid rgba(14,23,38,0.12); background: var(--white); font-size: 0.72rem; font-weight: 600; cursor: pointer; color: var(--steel); margin-top: 6px; display: inline-flex; font-family: var(--font); }
-    .btn-alloc:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-lt); }
-    .a-jc { font-size: 0.72rem; font-weight: 600; color: var(--blue); margin-left: 6px; }
-    .a-jc:hover { text-decoration: underline; }
+    .a-jc { display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 6px; border: 1px solid rgba(26,101,240,0.22); background: rgba(26,101,240,0.05); font-family: var(--font2); font-size: 0.72rem; font-weight: 600; color: var(--blue); text-decoration: none; white-space: nowrap; }
+    .a-jc:hover { border-color: var(--blue); background: var(--blue-lt); }
 
     .state-overlay { display: flex; align-items: center; justify-content: center; padding: 80px 40px; gap: 10px; color: var(--muted); font-size: 0.9rem; }
     .spinner { width: 20px; height: 20px; border: 2px solid var(--border-md); border-top-color: var(--blue); border-radius: 50%; animation: spin 0.7s linear infinite; }
@@ -536,44 +534,39 @@
       const oq = r.order_qty != null ? Number(r.order_qty) : 0;
       const aq = r.assigned_qty != null ? Number(r.assigned_qty) : 0;
       const pq = r.produced_qty != null ? Number(r.produced_qty) : 0;
-      let ra = r.remaining_to_assign;
-      let rp = r.remaining_to_produce;
-      if (!Number.isFinite(ra)) ra = oq - aq;
-      if (!Number.isFinite(rp)) rp = oq - pq;
       return (
         '<div><span class="alloc-badge ' + esc(key) + '">' + esc(label) + '</span></div>' +
         '<div class="alloc-lines">' +
         '<div><strong>Assigned:</strong> ' + esc(fmtLocale(aq)) + ' / ' + esc(fmtLocale(oq)) + suffix + '</div>' +
         '<div><strong>Produced:</strong> ' + esc(fmtLocale(pq)) + ' / ' + esc(fmtLocale(oq)) + suffix + '</div>' +
-        '<div><strong>Remain assign:</strong> ' + esc(fmtLocale(ra)) + suffix + '</div>' +
-        '<div><strong>Remain produce:</strong> ' + esc(fmtLocale(rp)) + suffix + '</div>' +
         '</div>'
       );
     }
 
     function jobCardCell(r) {
       const jcs = r.job_cards || [];
-      let html = '';
       if (jcs.length) {
+        let html = '';
         html += '<div class="jc-mini">';
         jcs.slice(0, 3).forEach(function (j) {
-          html += '<div class="cell-mono">' + esc(j.job_card_no || '') + '</div>';
+          const jcNo = j.job_card_no || '';
+          const href = j.job_card_id
+            ? 'job-card.html?id=' + encodeURIComponent(j.job_card_id)
+            : 'job-card.html?job_card_no=' + encodeURIComponent(jcNo);
+          html += '<div><a class="a-jc" href="' + href + '">' + esc(jcNo || 'Job Card') + '</a></div>';
         });
         if (jcs.length > 3) {
           html += '<div class="jc-done-note">+' + (jcs.length - 3) + ' more</div>';
         }
         html += '</div>';
+        return html;
       }
       const maxA = r.remaining_to_assign != null ? Number(r.remaining_to_assign) : null;
       const canCreate = canJob('add') && (maxA == null || maxA > 0);
       if (canCreate) {
-        html += '<button type="button" class="btn-jc" data-jc-create="' + r.id + '">Create Job Card</button>';
+        return '<button type="button" class="btn-jc" data-jc-create="' + r.id + '">Create Job Card</button>';
       }
-      if (!jcs.length && !canCreate) {
-        return '<span class="jc-done-note">—</span>';
-      }
-      html += '<div><a class="a-jc" href="job-card.html">Open list</a></div>';
-      return html;
+      return '<span class="jc-done-note">—</span>';
     }
 
     function closeAllocModal() {
@@ -845,12 +838,10 @@
           '<td class="cell-num">' + (r.remaining_qty != null ? Number(r.remaining_qty).toLocaleString() : '—') + '</td>' +
           '<td>' + allocationCell(r) + '</td>' +
           '<td>' + jobCardCell(r) + '</td>' +
-          '<td><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">' +
-            '<button type="button" class="btn-alloc" data-alloc="' + r.id + '">View Allocation</button>' +
-            '<div class="action-btns">' +
+          '<td><div class="action-btns">' +
             '<button class="btn-action btn-edit" data-id="' + r.id + '" title="Edit">&#x270F;&#xFE0F;</button>' +
             '<button class="btn-action btn-delete" data-id="' + r.id + '" title="Delete">&#x1F5D1;&#xFE0F;</button>' +
-          '</div></div></td>' +
+          '</div></td>' +
         '</tr>' +
         '<tr class="detail-row" data-detail="' + r.id + '"><td colspan="12"><div class="detail-grid">' + detailHtml + '</div></td></tr>';
       }).join('');
