@@ -139,6 +139,10 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
         return ("production_sheet", "view")
 
     if path.startswith("/api/job-cards"):
+        if re.match(r"^/api/job-cards/\d+/entries$", path):
+            if m == "POST":
+                return ("job_card", "add")
+            return ("job_card", "view")
         if re.match(r"^/api/job-cards/\d+/confirm-production$", path):
             return ("job_card", "edit")
         if re.match(r"^/api/job-cards/\d+$", path):
@@ -150,6 +154,14 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
         if path == "/api/job-cards":
             if m == "POST":
                 return ("job_card", "add")
+            return ("job_card", "view")
+
+    if path.startswith("/api/job-card-entries"):
+        if re.match(r"^/api/job-card-entries/\d+$", path):
+            if m == "DELETE":
+                return ("job_card", "delete")
+            if m == "PUT":
+                return ("job_card", "edit")
             return ("job_card", "view")
 
     if path.startswith("/api/ims/"):
