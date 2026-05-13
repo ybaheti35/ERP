@@ -464,6 +464,7 @@
       }
       function entryHtml(e) {
         let actions = '';
+        actions += '<button class="btn-add-entry entry-print" data-entry="' + e.id + '" title="Print entry">Print</button>';
         if (can('edit')) actions += '<button class="icon-btn entry-edit" data-entry="' + e.id + '" title="Edit entry">&#9998;</button>';
         if (can('delete')) actions += '<button class="icon-btn danger entry-del" data-entry="' + e.id + '" title="Delete entry">&#128465;</button>';
         const lines = e.machine_lines || [];
@@ -484,6 +485,89 @@
       function openDetails(card) {
         renderDetails(card);
         openOverlay('detailOverlay');
+      }
+
+      function printInfoRow(label, value) {
+        return '<div><span>' + esc(label) + '</span><strong>' + esc(value == null || value === '' ? '-' : value) + '</strong></div>';
+      }
+      function printTableRows(rows, emptyCols) {
+        return rows.length ? rows.join('') : '<tr><td colspan="' + emptyCols + '">No rows.</td></tr>';
+      }
+      async function printEntry(entryId) {
+        const card = cardByEntry(entryId);
+        const entry = card && (card.entries || []).find(e => e.id === entryId);
+        if (!card || !entry) return toast('Entry not found.', true);
+        const entryQty = num(entry.entry_total_quantity);
+        const printWin = window.open('', '_blank', 'width=900,height=700');
+        if (!printWin) return toast('Popup blocked. Please allow popups to print.', true);
+        printWin.document.open();
+        printWin.document.write('<!doctype html><html><head><title>Job Card Entry Print</title></head><body style="font-family:Arial,sans-serif;padding:24px;">Loading print view...</body></html>');
+        printWin.document.close();
+        let formulation = {
+          matched: false,
+          message: 'No formulation match found for this product.',
+          items: [],
+        };
+        try {
+          const url = API_ORIGIN + '/api/formulations/for-product?product=' +
+            encodeURIComponent(card.product_name || '') + '&qty=' + encodeURIComponent(String(entryQty));
+          const res = await window.authFetch(url, { cache: 'no-store' });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Could not load formulation');
+          formulation = data;
+        } catch (err) {
+          formulation = {
+            matched: false,
+            message: err.message || 'No formulation match found for this product.',
+            items: [],
+          };
+        }
+
+        const lines = entry.machine_lines || [];
+        const machineRows = printTableRows(lines.map(l =>
+          '<tr><td>' + esc(l.machine || '-') + '</td><td>' + esc(fmt(l.mixer_qty)) + '</td><td>' +
+          esc(fmt(l.quantity)) + '</td><td>' + esc(l.notes || '-') + '</td></tr>'
+        ), 4);
+        const materialRows = formulation.matched
+          ? printTableRows((formulation.items || []).map(r =>
+              '<tr><td>' + esc(r.raw_material_name || '-') + '</td><td>' + esc(r.code || '-') + '</td><td>' +
+              esc(fmt(r.required_qty)) + '</td><td>' + esc(r.unit || '-') + '</td></tr>'
+            ), 4)
+          : '<tr><td colspan="4">' + esc(formulation.message || 'No formulation match found for this product.') + '</td></tr>';
+
+        const html = '<!doctype html><html><head><meta charset="utf-8"><title>Job Card Entry Print</title>' +
+          '<style>' +
+          'body{font-family:Arial,sans-serif;color:#111;margin:28px;font-size:12px;}' +
+          'h1{font-size:20px;margin:0 0 4px;}h2{font-size:15px;margin:22px 0 8px;border-bottom:1px solid #111;padding-bottom:4px;}' +
+          '.sub{margin-bottom:18px;color:#333}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 14px;margin-bottom:14px;}' +
+          '.grid div{border:1px solid #999;padding:6px;min-height:42px}.grid span{display:block;font-size:9px;text-transform:uppercase;color:#444;margin-bottom:2px}.grid strong{font-size:12px;}' +
+          'table{width:100%;border-collapse:collapse;margin-top:6px;}th,td{border:1px solid #777;padding:6px;text-align:left;vertical-align:top;}th{background:#eee;font-size:10px;text-transform:uppercase;}' +
+          '.notes{white-space:pre-wrap;border:1px solid #999;padding:8px;margin-top:6px;}' +
+          '@media print{body{margin:14mm}.no-print{display:none}}' +
+          '</style></head><body>' +
+          '<h1>Job Card Entry</h1><div class="sub">Printed on ' + esc(new Date().toLocaleString()) + '</div>' +
+          '<div class="grid">' +
+            printInfoRow('Job Card No', card.job_card_no) +
+            printInfoRow('PI No', card.pi_no) +
+            printInfoRow('Product', card.product_name) +
+            printInfoRow('Entry Date', entry.job_date) +
+            printInfoRow('Shift', entry.shift) +
+            printInfoRow('Unit', card.unit) +
+            printInfoRow('Operator', entry.operator_name) +
+            printInfoRow('Supervisor', entry.shift_supervisor) +
+            printInfoRow('Lot', entry.lot_number) +
+            printInfoRow('Pack', entry.packing_type) +
+            printInfoRow('Produced / Entry Quantity', fmt(entryQty)) +
+            printInfoRow('No. of Machines', lines.length) +
+          '</div>' +
+          (entry.notes ? '<h2>Notes</h2><div class="notes">' + esc(entry.notes) + '</div>' : '') +
+          '<h2>Machine Lines</h2><table><thead><tr><th>Machine</th><th>Mixer Qty</th><th>Produced / Entry Quantity</th><th>Notes</th></tr></thead><tbody>' + machineRows + '</tbody></table>' +
+          '<h2>Formulation / Raw Materials</h2><table><thead><tr><th>Raw Material Name</th><th>Code</th><th>Required Qty</th><th>Unit</th></tr></thead><tbody>' + materialRows + '</tbody></table>' +
+          '<script>window.addEventListener("load",function(){setTimeout(function(){window.print();},150);});<\\/script>' +
+          '</body></html>';
+        printWin.document.open();
+        printWin.document.write(html);
+        printWin.document.close();
       }
 
       function openEntryModal(card, entry) {
@@ -636,6 +720,11 @@
           if (tr && !e.target.closest('button')) return openDetails(cardsById[Number(tr.dataset.cardRow)]);
         });
         document.getElementById('detailBody').addEventListener('click', e => {
+          const print = e.target.closest('.entry-print');
+          if (print) {
+            printEntry(Number(print.dataset.entry));
+            return;
+          }
           const edit = e.target.closest('.entry-edit');
           if (edit) {
             const entryId = Number(edit.dataset.entry);

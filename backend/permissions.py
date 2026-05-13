@@ -162,6 +162,9 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
                 return ("job_card", "edit")
             return ("job_card", "view")
 
+    if path == "/api/formulations/for-product":
+        return ("job_card", "view")
+
     if path.startswith("/api/ims/"):
         if path == "/api/ims/master/options":
             return ("lookup_master_options", "view")

@@ -479,6 +479,7 @@ API_ROUTES = {
     '/api/logout',
     '/api/me',
     '/api/users',
+    '/api/formulations/for-product',
 }
 
 
@@ -597,6 +598,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_job_card_entries(int(m.group(1)))
         elif path == '/api/job-cards':
             self._get_job_cards()
+        elif path == '/api/formulations/for-product':
+            self._get_formulation_for_product()
         elif path == '/api/me':
             self._get_me()
         elif path == '/api/users':
@@ -4048,6 +4051,171 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'ok': True})
         except Exception as exc:
             print(f'[job-card entries DELETE] ERROR: {exc}', flush=True)
+            self.send_json({'error': str(exc)}, status=500)
+
+    # ------------------------------------------------------------------
+    # Formulations
+    # ------------------------------------------------------------------
+
+    def _get_formulation_for_product(self):
+        """Return the active/newest formulation for a finished good with qty-scaled items."""
+        from urllib.parse import parse_qs, urlparse
+        from decimal import Decimal
+
+        def safe(v):
+            if isinstance(v, Decimal):
+                return float(v)
+            if hasattr(v, 'isoformat'):
+                return v.isoformat()
+            return v
+
+        def first_col(columns, names):
+            for name in names:
+                if name in columns:
+                    return name
+            return None
+
+        qs = parse_qs(urlparse(self.path).query)
+        product = (qs.get('product', [''])[0] or '').strip()
+        qty_raw = (qs.get('qty', ['0'])[0] or '0').strip()
+        try:
+            entry_qty = float(qty_raw)
+        except (TypeError, ValueError):
+            entry_qty = 0.0
+
+        if not product:
+            self.send_json({'error': 'product query param required'}, status=400)
+            return
+
+        try:
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute(
+                """SELECT column_name
+                   FROM information_schema.columns
+                   WHERE table_schema='public'
+                     AND table_name='formulation_headers'"""
+            )
+            header_cols = {r['column_name'] for r in cur.fetchall()}
+            cur.execute(
+                """SELECT column_name
+                   FROM information_schema.columns
+                   WHERE table_schema='public'
+                     AND table_name='formulation_items'"""
+            )
+            item_cols = {r['column_name'] for r in cur.fetchall()}
+
+            if 'finished_good_name' not in header_cols or 'id' not in header_cols:
+                con.close()
+                self.send_json(
+                    {
+                        'matched': False,
+                        'message': 'formulation_headers is missing required columns.',
+                        'items': [],
+                    }
+                )
+                return
+            if 'formulation_id' not in item_cols or 'quantity_per_100kg' not in item_cols:
+                con.close()
+                self.send_json(
+                    {
+                        'matched': False,
+                        'message': 'formulation_items is missing required columns.',
+                        'items': [],
+                    }
+                )
+                return
+
+            order_parts = []
+            if 'is_active' in header_cols:
+                order_parts.append("CASE WHEN COALESCE(is_active, false) THEN 0 ELSE 1 END")
+            if 'version' in header_cols:
+                order_parts.append(
+                    """CASE
+                         WHEN version::text ~ '^[0-9]+(\\.[0-9]+)?$'
+                         THEN version::numeric
+                         ELSE NULL
+                       END DESC NULLS LAST"""
+                )
+                order_parts.append('version::text DESC NULLS LAST')
+            elif 'updated_at' in header_cols:
+                order_parts.append('updated_at DESC NULLS LAST')
+            elif 'created_at' in header_cols:
+                order_parts.append('created_at DESC NULLS LAST')
+            order_parts.append('id DESC')
+            order_sql = ', '.join(order_parts)
+
+            cur.execute(
+                f"""SELECT *
+                    FROM formulation_headers
+                    WHERE LOWER(TRIM(finished_good_name)) = LOWER(TRIM(%s))
+                    ORDER BY {order_sql}
+                    LIMIT 1""",
+                (product,),
+            )
+            header = cur.fetchone()
+            if not header:
+                con.close()
+                self.send_json(
+                    {
+                        'matched': False,
+                        'product': product,
+                        'entry_quantity': entry_qty,
+                        'message': 'No formulation match found for this product.',
+                        'items': [],
+                    }
+                )
+                return
+
+            name_col = first_col(
+                item_cols,
+                [
+                    'raw_material_name',
+                    'material_name',
+                    'item_name',
+                    'product_name',
+                    'rm_name',
+                    'name',
+                ],
+            )
+            code_col = first_col(
+                item_cols,
+                ['code', 'raw_material_code', 'material_code', 'sku_code', 'rm_code'],
+            )
+            unit_col = first_col(item_cols, ['unit', 'qty_unit', 'uom'])
+
+            item_order_sql = 'id ASC' if 'id' in item_cols else 'formulation_id ASC'
+            cur.execute(
+                f"""SELECT *
+                    FROM formulation_items
+                    WHERE formulation_id=%s
+                    ORDER BY {item_order_sql}""",
+                (header['id'],),
+            )
+            rows = []
+            for r in cur.fetchall():
+                q100 = float(r.get('quantity_per_100kg') or 0)
+                rows.append(
+                    {
+                        'raw_material_name': r.get(name_col) if name_col else None,
+                        'code': r.get(code_col) if code_col else None,
+                        'required_qty': entry_qty * q100 / 100.0,
+                        'unit': r.get(unit_col) if unit_col else None,
+                    }
+                )
+            con.close()
+
+            self.send_json(
+                {
+                    'matched': True,
+                    'product': product,
+                    'entry_quantity': entry_qty,
+                    'formulation': {k: safe(v) for k, v in dict(header).items()},
+                    'items': rows,
+                }
+            )
+        except Exception as exc:
+            print(f'[formulations for-product GET] ERROR: {exc}', flush=True)
             self.send_json({'error': str(exc)}, status=500)
 
     # ------------------------------------------------------------------
