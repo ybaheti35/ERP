@@ -68,10 +68,12 @@
     .overlay { position:fixed; inset:0; z-index:220; background:rgba(14,23,38,.45); backdrop-filter:blur(4px); display:flex; align-items:flex-start; justify-content:center; padding:42px 16px; overflow:auto; }
     .overlay.hidden { display:none; }
     .modal { width:100%; max-width:980px; background:var(--white); border:1px solid var(--border); border-radius:16px; box-shadow:var(--shadow-md); margin-bottom:40px; }
+    .modal.detail-modal { max-width:1120px; }
     .modal.small { max-width:620px; }
     .modal-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 20px; border-bottom:1px solid var(--border); }
     .modal-head h2 { font-family:var(--font2); font-size:1.15rem; }
     .modal-body { padding:18px 20px 20px; display:flex; flex-direction:column; gap:16px; max-height:calc(100vh - 170px); overflow:auto; }
+    #detailBody { gap:20px; max-height:calc(100vh - 145px); padding-bottom:26px; }
     .modal-foot { display:flex; justify-content:flex-end; gap:10px; padding:14px 20px; border-top:1px solid var(--border); }
     .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:12px; }
     .field { display:flex; flex-direction:column; gap:5px; }
@@ -85,11 +87,20 @@
     .summary-item { border:1px solid var(--border); background:var(--bg3); border-radius:10px; padding:10px; }
     .summary-item label { display:block; color:var(--muted); font-size:.66rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
     .summary-item strong { display:block; margin-top:2px; color:var(--text); }
-    .entry-card { border:1px solid var(--border); border-radius:12px; overflow:hidden; }
-    .entry-head { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:12px; background:var(--bg3); border-bottom:1px solid var(--border); }
-    .entry-meta { display:flex; gap:12px; flex-wrap:wrap; color:var(--steel); font-size:.78rem; }
-    .entry-actions { display:flex; gap:6px; }
-    .machine-table th { position:static; }
+    .entry-card { border:1px solid var(--border-md); border-radius:12px; overflow:hidden; background:var(--white); box-shadow:var(--shadow-sm); }
+    .entry-head { display:flex; justify-content:space-between; align-items:flex-start; gap:18px; flex-wrap:wrap; padding:16px 18px; background:var(--bg3); border-bottom:1px solid var(--border); }
+    .entry-info { flex:1; min-width:260px; display:flex; flex-direction:column; gap:8px; }
+    .entry-meta { display:flex; gap:10px 14px; flex-wrap:wrap; color:var(--steel); font-size:.82rem; line-height:1.5; }
+    .entry-meta span, .entry-meta strong { display:inline-flex; align-items:center; min-height:22px; }
+    .entry-actions { display:flex; gap:7px; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
+    .entry-note { color:var(--muted); font-size:.82rem; line-height:1.45; padding-top:2px; }
+    .machine-table { table-layout:auto; font-size:.82rem; }
+    .machine-table th { position:static; padding:11px 14px; }
+    .machine-table td { padding:12px 14px; line-height:1.45; vertical-align:top; }
+    .machine-table th:nth-child(1), .machine-table td:nth-child(1) { min-width:110px; }
+    .machine-table th:nth-child(2), .machine-table td:nth-child(2),
+    .machine-table th:nth-child(3), .machine-table td:nth-child(3) { min-width:125px; }
+    .machine-table th:nth-child(4), .machine-table td:nth-child(4) { min-width:220px; white-space:normal; }
     .machines-editor { border:1px solid var(--border); border-radius:12px; overflow:auto; }
     .machines-editor input, .machines-editor select { width:100%; padding:7px 8px; border-radius:7px; border:1px solid var(--border-md); font:.78rem var(--font); }
     #toast { position:fixed; right:24px; bottom:24px; z-index:400; padding:12px 16px; border-radius:10px; background:var(--text); color:white; font-size:.84rem; box-shadow:var(--shadow-md); opacity:0; pointer-events:none; transition:opacity .2s; max-width:min(440px,92vw); }
@@ -200,7 +211,7 @@
   </div>
 
   <div id="detailOverlay" class="overlay hidden" aria-hidden="true">
-    <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal detail-modal" role="dialog" aria-modal="true">
       <div class="modal-head">
         <h2 id="detailTitle">Job card details</h2>
         <button class="btn-ghost" type="button" id="detailClose">Close</button>
@@ -470,10 +481,9 @@
         const lines = e.machine_lines || [];
         return '<section class="entry-card">' +
           '<div class="entry-head">' +
-            '<div>' +
-              '<div class="entry-meta"><strong>' + esc(e.job_date || '-') + '</strong><span>' + esc(e.shift || '-') + '</span><span>Lot: ' + esc(e.lot_number || '-') + '</span><span>Pack: ' + esc(e.packing_type || '-') + '</span></div>' +
-              '<div class="entry-meta"><span>Operator: ' + esc(e.operator_name || '-') + '</span><span>Supervisor: ' + esc(e.shift_supervisor || '-') + '</span><span>Quantity: ' + fmt(e.entry_total_quantity) + '</span></div>' +
-              (e.notes ? '<div style="color:var(--muted);font-size:.78rem;margin-top:4px;">' + esc(e.notes) + '</div>' : '') +
+            '<div class="entry-info">' +
+              '<div class="entry-meta"><strong>' + esc(e.job_date || '-') + '</strong><span>' + esc(e.shift || '-') + '</span><span>Lot: ' + esc(e.lot_number || '-') + '</span><span>Pack: ' + esc(e.packing_type || '-') + '</span><span>Operator: ' + esc(e.operator_name || '-') + '</span><span>Supervisor: ' + esc(e.shift_supervisor || '-') + '</span><span>Quantity: ' + fmt(e.entry_total_quantity) + '</span></div>' +
+              (e.notes ? '<div class="entry-note">' + esc(e.notes) + '</div>' : '') +
             '</div>' +
             '<div class="entry-actions">' + actions + '</div>' +
           '</div>' +
@@ -489,6 +499,9 @@
 
       function printInfoRow(label, value) {
         return '<div><span>' + esc(label) + '</span><strong>' + esc(value == null || value === '' ? '-' : value) + '</strong></div>';
+      }
+      function printInfoRowWide(label, value) {
+        return '<div class="wide"><span>' + esc(label) + '</span><strong>' + esc(value == null || value === '' ? '-' : value) + '</strong></div>';
       }
       function printTableRows(rows, emptyCols) {
         return rows.length ? rows.join('') : '<tr><td colspan="' + emptyCols + '">No rows.</td></tr>';
@@ -525,44 +538,63 @@
 
         const lines = entry.machine_lines || [];
         const machineRows = printTableRows(lines.map(l =>
-          '<tr><td>' + esc(l.machine || '-') + '</td><td>' + esc(fmt(l.mixer_qty)) + '</td><td>' +
+          '<tr><td>' + esc(l.machine || '-') + '</td><td class="num">' + esc(fmt(l.mixer_qty)) + '</td><td class="num">' +
           esc(fmt(l.quantity)) + '</td><td>' + esc(l.notes || '-') + '</td></tr>'
         ), 4);
         const materialRows = formulation.matched
           ? printTableRows((formulation.items || []).map(r =>
-              '<tr><td>' + esc(r.raw_material_name || '-') + '</td><td>' + esc(r.code || '-') + '</td><td>' +
+              '<tr><td>' + esc(r.raw_material_name || '-') + '</td><td>' + esc(r.code || '-') + '</td><td class="num">' +
               esc(fmt(r.required_qty)) + '</td><td>' + esc(r.unit || '-') + '</td></tr>'
             ), 4)
           : '<tr><td colspan="4">' + esc(formulation.message || 'No formulation match found for this product.') + '</td></tr>';
 
         const html = '<!doctype html><html><head><meta charset="utf-8"><title>Job Card Entry Print</title>' +
           '<style>' +
-          'body{font-family:Arial,sans-serif;color:#111;margin:28px;font-size:12px;}' +
-          'h1{font-size:20px;margin:0 0 4px;}h2{font-size:15px;margin:22px 0 8px;border-bottom:1px solid #111;padding-bottom:4px;}' +
-          '.sub{margin-bottom:18px;color:#333}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 14px;margin-bottom:14px;}' +
-          '.grid div{border:1px solid #999;padding:6px;min-height:42px}.grid span{display:block;font-size:9px;text-transform:uppercase;color:#444;margin-bottom:2px}.grid strong{font-size:12px;}' +
-          'table{width:100%;border-collapse:collapse;margin-top:6px;}th,td{border:1px solid #777;padding:6px;text-align:left;vertical-align:top;}th{background:#eee;font-size:10px;text-transform:uppercase;}' +
-          '.notes{white-space:pre-wrap;border:1px solid #999;padding:8px;margin-top:6px;}' +
-          '@media print{body{margin:14mm}.no-print{display:none}}' +
+          '@page{size:A4;margin:12mm;}' +
+          '*{box-sizing:border-box;}' +
+          'html,body{margin:0;padding:0;background:#e5e5e5;color:#111;font-family:Arial,sans-serif;font-size:11px;line-height:1.35;}' +
+          '.sheet{width:210mm;min-height:297mm;margin:0 auto;background:#fff;padding:12mm;border:1px solid #111;}' +
+          '.topline{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:10px;}' +
+          'h1{font-size:20px;letter-spacing:.04em;text-transform:uppercase;margin:0;} .brand{font-size:11px;font-weight:700;margin-top:2px;}' +
+          '.print-meta{text-align:right;font-size:10px;color:#333;}' +
+          '.section-title{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;border:1px solid #111;background:#f1f1f1;padding:5px 7px;margin:12px 0 0;}' +
+          '.info-grid{display:grid;grid-template-columns:repeat(4,1fr);border-left:1px solid #111;border-top:1px solid #111;margin-top:8px;}' +
+          '.info-grid div{min-height:39px;border-right:1px solid #111;border-bottom:1px solid #111;padding:5px 6px;}' +
+          '.info-grid .wide{grid-column:span 2;}' +
+          '.info-grid span{display:block;font-size:8px;text-transform:uppercase;letter-spacing:.05em;color:#333;margin-bottom:2px;}' +
+          '.info-grid strong{font-size:11px;font-weight:700;word-break:break-word;}' +
+          'table{width:100%;border-collapse:collapse;margin-top:8px;table-layout:fixed;}' +
+          'th,td{border:1px solid #111;padding:6px 7px;text-align:left;vertical-align:top;word-break:break-word;}' +
+          'th{background:#f1f1f1;font-size:9px;text-transform:uppercase;letter-spacing:.04em;}' +
+          'td.num{text-align:right;font-variant-numeric:tabular-nums;}' +
+          '.notes{white-space:pre-wrap;border:1px solid #111;padding:7px;margin-top:8px;min-height:28px;}' +
+          '.foot{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:22px;page-break-inside:avoid;}' +
+          '.sign{border-top:1px solid #111;text-align:center;padding-top:5px;font-size:10px;}' +
+          '@media screen{body{padding:18px}.sheet{box-shadow:0 8px 28px rgba(0,0,0,.18);}}' +
+          '@media print{html,body{background:#fff}.sheet{width:auto;min-height:auto;margin:0;padding:0;border:none;box-shadow:none}.no-print{display:none}}' +
           '</style></head><body>' +
-          '<h1>Job Card Entry</h1><div class="sub">Printed on ' + esc(new Date().toLocaleString()) + '</div>' +
-          '<div class="grid">' +
+          '<main class="sheet">' +
+          '<div class="topline"><div><h1>Production Job Card Entry</h1><div class="brand">Satyam PlastFab ERP</div></div><div class="print-meta">Printed on<br><strong>' + esc(new Date().toLocaleString()) + '</strong></div></div>' +
+          '<div class="section-title">Entry Details</div>' +
+          '<div class="info-grid">' +
             printInfoRow('Job Card No', card.job_card_no) +
             printInfoRow('PI No', card.pi_no) +
-            printInfoRow('Product', card.product_name) +
             printInfoRow('Entry Date', entry.job_date) +
             printInfoRow('Shift', entry.shift) +
+            printInfoRowWide('Product', card.product_name) +
             printInfoRow('Unit', card.unit) +
+            printInfoRow('Produced / Entry Quantity', fmt(entryQty)) +
             printInfoRow('Operator', entry.operator_name) +
             printInfoRow('Supervisor', entry.shift_supervisor) +
             printInfoRow('Lot', entry.lot_number) +
             printInfoRow('Pack', entry.packing_type) +
-            printInfoRow('Produced / Entry Quantity', fmt(entryQty)) +
-            printInfoRow('No. of Machines', lines.length) +
+            printInfoRow('Number of Machines', lines.length) +
           '</div>' +
-          (entry.notes ? '<h2>Notes</h2><div class="notes">' + esc(entry.notes) + '</div>' : '') +
-          '<h2>Machine Lines</h2><table><thead><tr><th>Machine</th><th>Mixer Qty</th><th>Produced / Entry Quantity</th><th>Notes</th></tr></thead><tbody>' + machineRows + '</tbody></table>' +
-          '<h2>Formulation / Raw Materials</h2><table><thead><tr><th>Raw Material Name</th><th>Code</th><th>Required Qty</th><th>Unit</th></tr></thead><tbody>' + materialRows + '</tbody></table>' +
+          (entry.notes ? '<div class="section-title">Notes</div><div class="notes">' + esc(entry.notes) + '</div>' : '') +
+          '<div class="section-title">Machine Lines</div><table><thead><tr><th style="width:22%;">Machine</th><th style="width:18%;">Mixer Qty</th><th style="width:24%;">Produced / Entry Quantity</th><th>Notes</th></tr></thead><tbody>' + machineRows + '</tbody></table>' +
+          '<div class="section-title">Formulation / Raw Materials</div><table><thead><tr><th>Raw Material Name</th><th style="width:22%;">Code</th><th style="width:20%;">Required Qty</th><th style="width:14%;">Unit</th></tr></thead><tbody>' + materialRows + '</tbody></table>' +
+          '<div class="foot"><div class="sign">Prepared By</div><div class="sign">Checked By</div><div class="sign">Supervisor Sign</div></div>' +
+          '</main>' +
           '<script>window.addEventListener("load",function(){setTimeout(function(){window.print();},150);});<\\/script>' +
           '</body></html>';
         printWin.document.open();
