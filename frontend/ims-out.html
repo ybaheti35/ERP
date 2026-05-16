@@ -199,6 +199,14 @@
     .searchdrop-item:hover, .searchdrop-item.sd-hi { background: var(--blue-lt); color: var(--blue); }
     .searchdrop-empty { padding: 10px 14px; font-size: 0.82rem; color: var(--muted); font-style: italic; text-align: center; }
 
+    /* ── Date field + calendar bridge ── */
+    .date-field-wrap { display: flex; gap: 8px; align-items: stretch; width: 100%; }
+    .date-field-wrap .form-inp { flex: 1; min-width: 0; }
+    .btn-date-cal { flex-shrink: 0; width: 42px; min-width: 42px; padding: 0; border-radius: 9px; border: 1px solid var(--border-md); background: var(--bg3); cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--muted); transition: border-color 0.18s, background 0.18s, color 0.18s; }
+    .btn-date-cal:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-lt); }
+    .btn-date-cal:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(26,101,240,0.2); border-color: var(--blue); }
+    .native-date-bridge { position: fixed; left: -9999px; top: 0; width: 120px; height: 40px; margin: 0; opacity: 0.02; z-index: 500; border: 0; }
+
     /* ── Toast ── */
     .toast-wrap { position: fixed; bottom: 28px; right: 28px; z-index: 300; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
     .toast { display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-radius: 12px; background: var(--text); color: #fff; font-size: 0.84rem; font-weight: 500; box-shadow: var(--shadow-md); min-width: 220px; max-width: 340px; animation: toast-in 0.25s ease; }
@@ -271,7 +279,15 @@
         </div>
         <div class="form-row">
           <label class="form-label" for="inp-date">Date</label>
-          <input id="inp-date" class="form-inp" type="text" placeholder="DD/MM/YYYY" autocomplete="off" />
+          <div class="date-field-wrap">
+            <input id="inp-date" class="form-inp" type="text" placeholder="DD/MM/YYYY" autocomplete="off" />
+            <button type="button" class="btn-date-cal" id="btnCalDate" title="Pick date" aria-label="Open calendar for Date">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.5"/>
+                <path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              </svg>
+            </button>
+          </div>
           <span class="err-msg" id="err-date"></span>
         </div>
         <div class="form-row">
@@ -314,6 +330,9 @@
       </div>
     </div>
   </div>
+
+  <!-- Native date picker (bridges to DD/MM/YYYY text field) -->
+  <input type="date" id="imsNativeDatePicker" class="native-date-bridge" aria-hidden="true" tabindex="-1" />
 
   <!-- Toast container -->
   <div class="toast-wrap" id="toastWrap"></div>
@@ -483,6 +502,42 @@
       const dt = new Date(y, m - 1, d);
       if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
       return dt;
+    }
+
+    function dateToISO(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function isoToDMY(iso) {
+      if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+      const [y, m, d] = iso.split('-');
+      return `${d}/${m}/${y}`;
+    }
+
+    const imsNativeDatePicker = document.getElementById('imsNativeDatePicker');
+    function openImsDatePicker(textInputId) {
+      if (!imsNativeDatePicker) return;
+      const textEl = document.getElementById(textInputId);
+      imsNativeDatePicker.dataset.bindTarget = textInputId;
+      const parsed = textEl && parseDMY(String(textEl.value || '').trim());
+      imsNativeDatePicker.value = parsed ? dateToISO(parsed) : dateToISO(new Date());
+      try {
+        if (typeof imsNativeDatePicker.showPicker === 'function') imsNativeDatePicker.showPicker();
+        else imsNativeDatePicker.focus();
+      } catch (_) {
+        imsNativeDatePicker.focus();
+      }
+    }
+    if (imsNativeDatePicker) {
+      imsNativeDatePicker.addEventListener('change', () => {
+        const tid = imsNativeDatePicker.dataset.bindTarget;
+        if (!tid) return;
+        const el = document.getElementById(tid);
+        if (el && imsNativeDatePicker.value) el.value = isoToDMY(imsNativeDatePicker.value);
+      });
     }
 
     // ── Sort: date DESC, preserve source/entry order within same date ─────────
@@ -693,6 +748,11 @@
     const sdHandover = makeSD(document.getElementById('inp-handover'), document.getElementById('sdHandover'), () => OPTS_HD.map(o => o.value));
     const sdOutput   = makeSD(document.getElementById('inp-output'),   document.getElementById('sdOutput'),   () => ['Export', ...OPTS_FG.map(o => o.sku_code)]);
     allSDs.push(sdProduct, sdHandover, sdOutput);
+
+    document.getElementById('btnCalDate').addEventListener('click', e => {
+      e.preventDefault();
+      openImsDatePicker('inp-date');
+    });
 
     // ── Line item rows (batch mode) ──────────────────────────────────────────
     let lineRows = [];
