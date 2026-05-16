@@ -192,6 +192,9 @@
     .prefill-clear { background: none; border: none; color: var(--blue); font-size: 0.78rem; font-weight: 600; cursor: pointer; padding: 0; font-family: var(--font); text-decoration: underline; text-underline-offset: 2px; }
     .prefill-clear:hover { color: var(--blue-dim); }
 
+    .rm-auto-hint { grid-column: 1 / -1; font-size: 0.78rem; color: var(--muted); margin: 0; padding: 2px 2px 6px; line-height: 1.45; }
+    .rm-auto-hint.rm-auto-hint-loading { color: var(--steel); }
+
     /* ── Searchable dropdown ── */
     .searchdrop-wrap { position: relative; }
     .searchdrop-list { position: absolute; top: calc(100% + 4px); left: 0; right: 0; background: var(--white); border: 1px solid var(--border-md); border-radius: 10px; max-height: 180px; overflow-y: auto; z-index: 9999; box-shadow: var(--shadow-md); padding: 3px; }
@@ -321,6 +324,7 @@
 
         <!-- ── Line items (add/batch mode) ── -->
         <div class="batch-section-label" id="lblItems">Items</div>
+        <p class="rm-auto-hint" id="outRmAutoHint" hidden></p>
         <div id="lineItems"></div>
         <button type="button" class="btn-add-row" id="btnAddRow">+ Add Item</button>
       </div>
@@ -459,6 +463,7 @@
     const API_BASE        = 'https://erp-satyam-1.onrender.com/api/ims/out';
     const API_MASTER_OPTS = 'https://erp-satyam-1.onrender.com/api/ims/master/options';
     const API_HD_OPTS     = 'https://erp-satyam-1.onrender.com/api/ims/dropdown/handover-details';
+    const API_FG_MATERIALS = 'https://erp-satyam-1.onrender.com/api/ims/finished-goods-materials';
 
     let OUT_DATA = [];
     let editId   = null;
@@ -467,6 +472,9 @@
     let OPTS_FG  = [];   // [{sku_code, item_name}, …]  Finish Goods options
     let OPTS_HD  = [];   // [{id, value}, …]             Handover Detail options
     const allSDs = [];   // all searchable dropdown instances (for bulk close)
+    let lineRows = [];
+    let lineRowCounter = 0;
+    let materialsFetchSeq = 0;
 
     // ── Option helpers ────────────────────────────────────────────────────────
     function escAttr(s) {
@@ -803,7 +811,16 @@
     const sdProduct  = makeSD(document.getElementById('inp-product'),  document.getElementById('sdProduct'),  () => OPTS_RAW.map(o => o.sku_code));
     const sdHandover = makeSD(document.getElementById('inp-handover'), document.getElementById('sdHandover'), () => OPTS_HD.map(o => o.value));
     const sdOutput   = makeSD(document.getElementById('inp-output'),   document.getElementById('sdOutput'),   () => ['Export', ...OPTS_FG.map(o => o.sku_code)]);
-    allSDs.push(sdProduct, sdHandover, sdOutput);
+
+    function syncAllSDsLineRefs() {
+      allSDs.length = 0;
+      allSDs.push(sdProduct, sdHandover, sdOutput, ...lineRows.map(r => r.sd));
+    }
+    syncAllSDsLineRefs();
+
+    document.getElementById('inp-output').addEventListener('change', () => {
+      refreshLineItemsFromOutputProduct();
+    });
 
     document.getElementById('btnCalDate').addEventListener('click', e => {
       e.preventDefault();
@@ -814,8 +831,92 @@
     });
 
     // ── Line item rows (batch mode) ──────────────────────────────────────────
-    let lineRows = [];
-    let lineRowCounter = 0;
+
+    function normImsKey(s) {
+      return String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    }
+
+    /** Same lookup key as ims-finished-goods expand (master item_name); maps FG sku selection when needed. */
+    function outputProductParamForMaterialsApi(outputVal) {
+      const v = String(outputVal || '').trim();
+      if (!v) return '';
+      const nv = normImsKey(v);
+      const fg = OPTS_FG.find(o =>
+        normImsKey(o.sku_code || '') === nv || normImsKey(o.item_name || '') === nv
+      );
+      if (fg && (fg.item_name || '').trim()) return (fg.item_name || '').trim();
+      return v;
+    }
+
+    /** Prefill line product field (dropdown uses master sku_code). */
+    function lineProductPrefillFromMaterialName(materialName) {
+      const t = String(materialName || '').trim();
+      if (!t) return '';
+      const nt = normImsKey(t);
+      for (const o of OPTS_RAW) {
+        if (normImsKey(o.item_name || '') === nt) return ((o.sku_code || o.item_name || '').trim()) || t;
+        if (normImsKey(o.sku_code || '') === nt) return ((o.sku_code || '').trim()) || t;
+      }
+      return t;
+    }
+
+    function setRmAutoHint(text, loading) {
+      const el = document.getElementById('outRmAutoHint');
+      if (!el) return;
+      el.classList.toggle('rm-auto-hint-loading', !!loading);
+      el.textContent = text || '';
+      el.hidden = !text;
+    }
+
+    async function refreshLineItemsFromOutputProduct() {
+      if (editId !== null) return;
+      const output = document.getElementById('inp-output').value.trim();
+      if (!output || output === 'Export') {
+        setRmAutoHint('', false);
+        return;
+      }
+      const seq = ++materialsFetchSeq;
+      const param = outputProductParamForMaterialsApi(output);
+      if (!param) {
+        setRmAutoHint('', false);
+        return;
+      }
+      setRmAutoHint('Loading linked raw materials…', true);
+      try {
+        const res = await authFetch(`${API_FG_MATERIALS}?product=${encodeURIComponent(param)}`, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (seq !== materialsFetchSeq) return;
+        if (data && data.error) throw new Error(data.error);
+        if (!Array.isArray(data)) throw new Error('Invalid response');
+        clearLineItems();
+        if (data.length === 0) {
+          addLineRow();
+          setRmAutoHint('No linked raw materials found for this finished good.', false);
+          return;
+        }
+        setRmAutoHint('', false);
+        const seen = new Set();
+        for (const m of data) {
+          const rawName = m && m.material_name != null ? String(m.material_name).trim() : '';
+          if (!rawName) continue;
+          const key = normImsKey(rawName);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const entry = addLineRow();
+          const disp = lineProductPrefillFromMaterialName(rawName);
+          entry.sd.setValue(disp);
+          entry.prodInput.value = disp;
+          entry.skuInput.value = disp;
+          scheduleLineStockCheck(entry.idx);
+        }
+      } catch (_) {
+        if (seq !== materialsFetchSeq) return;
+        clearLineItems();
+        addLineRow();
+        setRmAutoHint('Could not load linked raw materials.', false);
+      }
+    }
 
     function addLineRow() {
       const idx = lineRowCounter++;
@@ -852,7 +953,6 @@
       const warnEl    = row.querySelector('.line-warn');
 
       const sd = makeSD(prodInput, sdList, () => OPTS_RAW.map(o => o.sku_code));
-      allSDs.push(sd);
 
       prodInput.addEventListener('change', () => {
         skuInput.value = prodInput.value;
@@ -865,10 +965,12 @@
         if (lineRows.length <= 1) return;
         lineRows = lineRows.filter(r => r.idx !== idx);
         row.remove();
+        syncAllSDsLineRefs();
       });
 
       const entry = { idx, row, sd, prodInput, skuInput, qtyInput, warnEl };
       lineRows.push(entry);
+      syncAllSDsLineRefs();
       return entry;
     }
 
@@ -941,6 +1043,7 @@
       document.getElementById('lineItems').innerHTML = '';
       lineRows = [];
       lineRowCounter = 0;
+      syncAllSDsLineRefs();
     }
 
     function openModal(item) {
@@ -955,10 +1058,16 @@
       document.getElementById('lblItems').style.display          = isEdit ? 'none' : '';
       document.getElementById('lineItems').style.display         = isEdit ? 'none' : '';
       document.getElementById('btnAddRow').style.display         = isEdit ? 'none' : '';
+      const rmHint = document.getElementById('outRmAutoHint');
+      rmHint.style.display = isEdit ? 'none' : '';
+      rmHint.textContent = '';
+      rmHint.hidden = true;
+      rmHint.classList.remove('rm-auto-hint-loading');
 
       allSDs.forEach(sd => sd.close());
 
       if (isEdit) {
+        clearLineItems();
         // Single-entry edit mode (unchanged behavior)
         sdProduct.setValue(item.product_name || '');
         document.getElementById('inp-sku').value = item.sku_code || item.product_name || '';
@@ -997,6 +1106,11 @@
     }
 
     function closeModal() {
+      materialsFetchSeq += 1;
+      setRmAutoHint('', false);
+      const rmHint = document.getElementById('outRmAutoHint');
+      rmHint.style.display = '';
+      rmHint.classList.remove('rm-auto-hint-loading');
       overlay.classList.remove('open');
       resetImsNativePickerLayout();
       allSDs.forEach(sd => sd.close());
