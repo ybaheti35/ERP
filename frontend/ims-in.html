@@ -178,6 +178,9 @@
     .btn-remove-row:hover { border-color: rgba(185,28,28,0.3); background: rgba(185,28,28,0.07); color: var(--red); }
     .btn-add-row { grid-column: 1 / -1; padding: 10px 14px; border-radius: 9px; border: 1px dashed var(--border-md); background: transparent; font-size: 0.84rem; font-weight: 500; color: var(--blue); cursor: pointer; transition: all 0.18s; display: flex; align-items: center; gap: 6px; justify-content: center; margin-top: 4px; }
     .btn-add-row:hover { background: var(--blue-lt); border-color: var(--blue); }
+    .line-qty-summary { grid-column: 1 / -1; margin-top: 8px; padding: 12px 16px; background: var(--bg3); border: 1px solid var(--border); border-radius: 10px; display: flex; align-items: center; justify-content: flex-end; }
+    .line-qty-summary-text { font-size: 0.86rem; font-weight: 500; color: var(--text-2); }
+    .line-qty-summary-num { font-family: var(--font2); font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
     .line-err { width: 100%; font-size: 0.76rem; color: #dc2626; padding: 0 4px; }
 
     /* ── Searchable product dropdown ── */
@@ -308,6 +311,9 @@
         <div class="batch-section-label" id="lblItems">Items</div>
         <div id="lineItems"></div>
         <button type="button" class="btn-add-row" id="btnAddRow">+ Add Item</button>
+        <div class="line-qty-summary" id="lineQtySummaryWrap" style="display:none;">
+          <span class="line-qty-summary-text">Total Quantity: <span class="line-qty-summary-num" id="lineQtyTotalValue">0</span></span>
+        </div>
       </div>
       <div class="modal-foot">
         <span class="sku-hint" id="skuHint"></span>
@@ -802,6 +808,25 @@
     let lineRows = [];
     let lineRowCounter = 0;
 
+    function parseLineQtyForTotal(raw) {
+      const t = String(raw ?? '').trim();
+      if (t === '') return 0;
+      const n = parseFloat(t);
+      if (!Number.isFinite(n) || n < 0) return 0;
+      return n;
+    }
+
+    function updateLineQtyTotal() {
+      const out = document.getElementById('lineQtyTotalValue');
+      if (!out) return;
+      let sum = 0;
+      for (const entry of lineRows) {
+        sum += parseLineQtyForTotal(entry.qtyInput && entry.qtyInput.value);
+      }
+      if (!Number.isFinite(sum)) sum = 0;
+      out.textContent = sum.toLocaleString(undefined, { maximumFractionDigits: 6 });
+    }
+
     function addLineRow() {
       const idx = lineRowCounter++;
       const container = document.getElementById('lineItems');
@@ -840,15 +865,20 @@
         productInput.value = pnameInput.value;
       });
 
+      qtyInput.addEventListener('input', updateLineQtyTotal);
+      qtyInput.addEventListener('change', updateLineQtyTotal);
+
       const removeBtn = row.querySelector('.btn-remove-row');
       removeBtn.addEventListener('click', () => {
         if (lineRows.length <= 1) return;
         lineRows = lineRows.filter(r => r.idx !== idx);
         row.remove();
+        updateLineQtyTotal();
       });
 
       const entry = { idx, row, sd, pnameInput, productInput, qtyInput };
       lineRows.push(entry);
+      updateLineQtyTotal();
       return entry;
     }
 
@@ -859,6 +889,7 @@
       document.getElementById('lineItems').innerHTML = '';
       lineRows = [];
       lineRowCounter = 0;
+      updateLineQtyTotal();
     }
 
     function openModal(item) {
@@ -873,6 +904,7 @@
       document.getElementById('lblItems').style.display          = isEdit ? 'none' : '';
       document.getElementById('lineItems').style.display         = isEdit ? 'none' : '';
       document.getElementById('btnAddRow').style.display         = isEdit ? 'none' : '';
+      document.getElementById('lineQtySummaryWrap').style.display = isEdit ? 'none' : 'flex';
 
       sdProduct.close();
       sdParty.close();
