@@ -193,7 +193,8 @@
     .btn-date-cal { flex-shrink: 0; width: 42px; min-width: 42px; padding: 0; border-radius: 9px; border: 1px solid var(--border-md); background: var(--bg3); cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--muted); transition: border-color 0.18s, background 0.18s, color 0.18s; }
     .btn-date-cal:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-lt); }
     .btn-date-cal:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(26,101,240,0.2); border-color: var(--blue); }
-    .native-date-bridge { position: fixed; left: -9999px; top: 0; width: 120px; height: 40px; margin: 0; opacity: 0.02; z-index: 500; border: 0; }
+    /* Native date bridge: layout set in JS when opening picker (showPicker needs a real box) */
+    .native-date-bridge { position: fixed; left: 0; top: 0; width: 0; height: 0; margin: 0; padding: 0; opacity: 0; overflow: hidden; z-index: 10002; border: 0; pointer-events: none; }
 
     /* ── Toast ── */
     .toast-wrap { position: fixed; bottom: 28px; right: 28px; z-index: 300; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
@@ -317,7 +318,7 @@
   </div>
 
   <!-- Native date picker (bridges to DD/MM/YYYY text fields) -->
-  <input type="date" id="imsNativeDatePicker" class="native-date-bridge" aria-hidden="true" tabindex="-1" />
+  <input type="date" id="imsNativeDatePicker" class="native-date-bridge" tabindex="-1" title="" />
 
   <!-- Toast container -->
   <div class="toast-wrap" id="toastWrap"></div>
@@ -504,27 +505,82 @@
       return `${d}/${m}/${y}`;
     }
 
+    function todayDMY() {
+      return isoToDMY(dateToISO(new Date()));
+    }
+
     const imsNativeDatePicker = document.getElementById('imsNativeDatePicker');
-    function openImsDatePicker(textInputId) {
+
+    function resetImsNativePickerLayout() {
+      if (!imsNativeDatePicker) return;
+      imsNativeDatePicker.removeAttribute('style');
+    }
+
+    function placeImsNativePicker(anchorEl) {
+      if (!imsNativeDatePicker || !anchorEl) return;
+      const r = anchorEl.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const w = Math.min(Math.max(r.width, 140), vw - 16);
+      const left = Math.min(Math.max(8, r.left), Math.max(8, vw - w - 8));
+      const h = Math.max(40, r.height);
+      imsNativeDatePicker.style.cssText = [
+        'position:fixed',
+        `left:${left}px`,
+        `top:${r.top}px`,
+        `width:${w}px`,
+        `height:${h}px`,
+        'opacity:0.02',
+        'z-index:10002',
+        'margin:0',
+        'padding:0',
+        'border:0',
+        'cursor:pointer',
+        'box-sizing:border-box',
+        'pointer-events:auto',
+        'overflow:visible',
+      ].join(';');
+    }
+
+    function openImsDatePicker(textInputId, anchorEl) {
       if (!imsNativeDatePicker) return;
       const textEl = document.getElementById(textInputId);
+      const anchor = anchorEl || textEl;
       imsNativeDatePicker.dataset.bindTarget = textInputId;
       const parsed = textEl && parseDMY(String(textEl.value || '').trim());
       imsNativeDatePicker.value = parsed ? dateToISO(parsed) : dateToISO(new Date());
-      try {
-        if (typeof imsNativeDatePicker.showPicker === 'function') imsNativeDatePicker.showPicker();
-        else imsNativeDatePicker.focus();
-      } catch (_) {
-        imsNativeDatePicker.focus();
+      placeImsNativePicker(anchor);
+
+      function tryShow() {
+        try {
+          if (typeof imsNativeDatePicker.showPicker === 'function') {
+            const ret = imsNativeDatePicker.showPicker();
+            if (ret && typeof ret.then === 'function') {
+              ret.finally(() => setTimeout(resetImsNativePickerLayout, 80));
+            }
+          } else {
+            imsNativeDatePicker.focus();
+            imsNativeDatePicker.click();
+          }
+        } catch (_) {
+          imsNativeDatePicker.focus();
+          imsNativeDatePicker.click();
+        }
       }
+      requestAnimationFrame(() => requestAnimationFrame(tryShow));
     }
+
+    function syncImsNativePickerToText() {
+      const tid = imsNativeDatePicker && imsNativeDatePicker.dataset.bindTarget;
+      if (!tid || !imsNativeDatePicker) return;
+      const el = document.getElementById(tid);
+      if (el && imsNativeDatePicker.value) el.value = isoToDMY(imsNativeDatePicker.value);
+      setTimeout(resetImsNativePickerLayout, 120);
+    }
+
     if (imsNativeDatePicker) {
-      imsNativeDatePicker.addEventListener('change', () => {
-        const tid = imsNativeDatePicker.dataset.bindTarget;
-        if (!tid) return;
-        const el = document.getElementById(tid);
-        if (el && imsNativeDatePicker.value) el.value = isoToDMY(imsNativeDatePicker.value);
-      });
+      imsNativeDatePicker.addEventListener('change', syncImsNativePickerToText);
+      imsNativeDatePicker.addEventListener('input', syncImsNativePickerToText);
+      imsNativeDatePicker.addEventListener('blur', () => setTimeout(resetImsNativePickerLayout, 150));
     }
 
     // ── Sort: received_date DESC, product_name ASC ────────────────────────────
@@ -729,11 +785,17 @@
 
     document.getElementById('btnCalIncdate').addEventListener('click', e => {
       e.preventDefault();
-      openImsDatePicker('inp-incdate');
+      openImsDatePicker('inp-incdate', e.currentTarget);
     });
     document.getElementById('btnCalRecdate').addEventListener('click', e => {
       e.preventDefault();
-      openImsDatePicker('inp-recdate');
+      openImsDatePicker('inp-recdate', e.currentTarget);
+    });
+    document.getElementById('inp-incdate').addEventListener('click', e => {
+      openImsDatePicker('inp-incdate', e.currentTarget);
+    });
+    document.getElementById('inp-recdate').addEventListener('click', e => {
+      openImsDatePicker('inp-recdate', e.currentTarget);
     });
 
     // ── Line item rows (batch mode) ──────────────────────────────────────────
@@ -828,8 +890,9 @@
         sdProduct.setValue('');
         sdParty.setValue('');
         document.getElementById('inp-invoice').value = '';
-        document.getElementById('inp-incdate').value = '';
-        document.getElementById('inp-recdate').value = '';
+        const td = todayDMY();
+        document.getElementById('inp-incdate').value = td;
+        document.getElementById('inp-recdate').value = td;
         document.getElementById('skuHint').textContent = '';
 
         clearLineItems();
@@ -841,6 +904,7 @@
 
     function closeModal() {
       overlay.classList.remove('open');
+      resetImsNativePickerLayout();
       sdProduct.close();
       sdParty.close();
       editId = null;
