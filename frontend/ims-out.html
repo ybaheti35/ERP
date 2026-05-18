@@ -168,7 +168,23 @@
     .batch-section-label { grid-column: 1 / -1; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 10px 0 2px; border-top: 1px solid var(--border); margin-top: 4px; }
     .batch-section-label:first-child { border-top: none; margin-top: 0; padding-top: 0; }
     #lineItems { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 10px; }
-    .line-item { display: flex; gap: 12px; align-items: flex-end; padding: 14px 16px; background: var(--bg3); border-radius: 10px; border: 1px solid var(--border); }
+    .line-item-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .line-item {
+      display: flex;
+      gap: 12px;
+      align-items: flex-end;
+      padding: 14px 16px;
+      background: transparent;
+      border: none;
+    }
     .line-item .form-row { display: flex; flex-direction: column; gap: 5px; }
     .line-item .form-row:nth-child(1) { flex: 2; min-width: 0; }
     .line-item .form-row:nth-child(2) { flex: 1.5; min-width: 0; }
@@ -185,7 +201,35 @@
     .line-dispatch-qty-summary { grid-column: 1 / -1; margin-top: 8px; padding: 12px 16px; background: var(--bg3); border: 1px solid var(--border); border-radius: 10px; display: flex; align-items: center; justify-content: flex-end; }
     .line-dispatch-qty-summary-text { font-size: 0.86rem; font-weight: 500; color: var(--text-2); }
     .line-dispatch-qty-summary-num { font-family: var(--font2); font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
-    .line-warn { width: 100%; font-size: 0.76rem; color: #d97706; padding: 0 4px; }
+    .line-stock-warn-card {
+      display: none;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 14px 12px;
+      margin: 0;
+      background: rgba(251, 191, 36, 0.1);
+      border-top: 1px solid rgba(217, 119, 6, 0.25);
+      font-size: 0.8rem;
+      line-height: 1.45;
+      color: #92400e;
+    }
+    .line-stock-warn-card.line-stock-warn-card--show { display: flex; }
+    .line-stock-warn-icon {
+      flex-shrink: 0;
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: rgba(217, 119, 6, 0.18);
+      color: #b45309;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.85rem;
+      font-weight: 700;
+      line-height: 1;
+      margin-top: 1px;
+    }
+    .line-stock-warn-msg { flex: 1; min-width: 0; font-weight: 500; }
     .line-err { width: 100%; font-size: 0.76rem; color: #dc2626; padding: 0 4px; }
 
     /* ── Prefill banner ── */
@@ -946,6 +990,9 @@
     function addLineRow() {
       const idx = lineRowCounter++;
       const container = document.getElementById('lineItems');
+      const wrap = document.createElement('div');
+      wrap.className = 'line-item-wrap';
+      wrap.dataset.rowWrap = String(idx);
       const row = document.createElement('div');
       row.className = 'line-item';
       row.dataset.rowIdx = idx;
@@ -967,15 +1014,20 @@
           <input class="form-inp line-qty" type="number" placeholder="e.g. 972.87" min="0" step="any" data-row="${idx}" />
         </div>
         <button type="button" class="btn-remove-row" title="Remove row" data-row="${idx}">✕</button>
-        <span class="line-warn" data-row="${idx}" hidden></span>
       `;
-      container.appendChild(row);
+      const warnCard = document.createElement('div');
+      warnCard.className = 'line-stock-warn-card';
+      warnCard.setAttribute('role', 'alert');
+      warnCard.innerHTML = '<span class="line-stock-warn-icon" aria-hidden="true">!</span><span class="line-stock-warn-msg"></span>';
+      const warnMsg = warnCard.querySelector('.line-stock-warn-msg');
+      wrap.appendChild(row);
+      wrap.appendChild(warnCard);
+      container.appendChild(wrap);
 
       const prodInput = row.querySelector('.line-product');
       const sdList    = row.querySelector('.searchdrop-list');
       const skuInput  = row.querySelector('.line-sku');
       const qtyInput  = row.querySelector('.line-qty');
-      const warnEl    = row.querySelector('.line-warn');
 
       const sd = makeSD(prodInput, sdList, () => OPTS_RAW.map(o => o.sku_code));
 
@@ -993,12 +1045,12 @@
       removeBtn.addEventListener('click', () => {
         if (lineRows.length <= 1) return;
         lineRows = lineRows.filter(r => r.idx !== idx);
-        row.remove();
+        wrap.remove();
         syncAllSDsLineRefs();
         updateLineDispatchQtyTotal();
       });
 
-      const entry = { idx, row, sd, prodInput, skuInput, qtyInput, warnEl };
+      const entry = { idx, wrap, row, sd, prodInput, skuInput, qtyInput, warnCard, warnMsg };
       lineRows.push(entry);
       syncAllSDsLineRefs();
       updateLineDispatchQtyTotal();
@@ -1019,17 +1071,22 @@
       if (!entry) return;
       const product = entry.prodInput.value.trim();
       const qty     = parseFloat(entry.qtyInput.value);
-      if (!product || isNaN(qty) || qty <= 0) { entry.warnEl.hidden = true; return; }
+      if (!product || isNaN(qty) || qty <= 0) {
+        entry.warnCard.classList.remove('line-stock-warn-card--show');
+        entry.warnMsg.textContent = '';
+        return;
+      }
       try {
         const res  = await authFetch(`${API_PRODUCT_STOCK}?product=${encodeURIComponent(product)}`);
         if (!res.ok) return;
         const data = await res.json();
         if (data.stock == null) return;
         if ((data.stock - qty) < 0) {
-          entry.warnEl.textContent = `⚠ This dispatch will make stock negative for ${product}.`;
-          entry.warnEl.hidden = false;
+          entry.warnMsg.textContent = `Warning: this dispatch will make stock negative for ${product}.`;
+          entry.warnCard.classList.add('line-stock-warn-card--show');
         } else {
-          entry.warnEl.hidden = true;
+          entry.warnCard.classList.remove('line-stock-warn-card--show');
+          entry.warnMsg.textContent = '';
         }
       } catch (_) {}
     }
