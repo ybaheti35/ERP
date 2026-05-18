@@ -182,6 +182,9 @@
     .btn-remove-row:hover { border-color: rgba(185,28,28,0.3); background: rgba(185,28,28,0.07); color: var(--red); }
     .btn-add-row { grid-column: 1 / -1; padding: 10px 14px; border-radius: 9px; border: 1px dashed var(--border-md); background: transparent; font-size: 0.84rem; font-weight: 500; color: var(--blue); cursor: pointer; transition: all 0.18s; display: flex; align-items: center; gap: 6px; justify-content: center; margin-top: 4px; }
     .btn-add-row:hover { background: var(--blue-lt); border-color: var(--blue); }
+    .line-dispatch-qty-summary { grid-column: 1 / -1; margin-top: 8px; padding: 12px 16px; background: var(--bg3); border: 1px solid var(--border); border-radius: 10px; display: flex; align-items: center; justify-content: flex-end; }
+    .line-dispatch-qty-summary-text { font-size: 0.86rem; font-weight: 500; color: var(--text-2); }
+    .line-dispatch-qty-summary-num { font-family: var(--font2); font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
     .line-warn { width: 100%; font-size: 0.76rem; color: #d97706; padding: 0 4px; }
     .line-err { width: 100%; font-size: 0.76rem; color: #dc2626; padding: 0 4px; }
 
@@ -327,6 +330,9 @@
         <p class="rm-auto-hint" id="outRmAutoHint" hidden></p>
         <div id="lineItems"></div>
         <button type="button" class="btn-add-row" id="btnAddRow">+ Add Item</button>
+        <div class="line-dispatch-qty-summary" id="lineDispatchQtySummaryWrap" style="display:none;">
+          <span class="line-dispatch-qty-summary-text">Total Dispatch Qty: <span class="line-dispatch-qty-summary-num" id="lineDispatchTotalValue">0</span></span>
+        </div>
       </div>
       <div class="modal-foot">
         <span class="master-hint" id="masterHint"></span>
@@ -860,6 +866,25 @@
       return t;
     }
 
+    function parseLineDispatchQtyForTotal(raw) {
+      const t = String(raw ?? '').trim();
+      if (t === '') return 0;
+      const n = parseFloat(t);
+      if (!Number.isFinite(n) || n < 0) return 0;
+      return n;
+    }
+
+    function updateLineDispatchQtyTotal() {
+      const out = document.getElementById('lineDispatchTotalValue');
+      if (!out) return;
+      let sum = 0;
+      for (const entry of lineRows) {
+        sum += parseLineDispatchQtyForTotal(entry.qtyInput && entry.qtyInput.value);
+      }
+      if (!Number.isFinite(sum)) sum = 0;
+      out.textContent = sum.toLocaleString(undefined, { maximumFractionDigits: 6 });
+    }
+
     function setRmAutoHint(text, loading) {
       const el = document.getElementById('outRmAutoHint');
       if (!el) return;
@@ -958,7 +983,11 @@
         skuInput.value = prodInput.value;
         scheduleLineStockCheck(idx);
       });
-      qtyInput.addEventListener('input', () => scheduleLineStockCheck(idx));
+      qtyInput.addEventListener('input', () => {
+        scheduleLineStockCheck(idx);
+        updateLineDispatchQtyTotal();
+      });
+      qtyInput.addEventListener('change', updateLineDispatchQtyTotal);
 
       const removeBtn = row.querySelector('.btn-remove-row');
       removeBtn.addEventListener('click', () => {
@@ -966,11 +995,13 @@
         lineRows = lineRows.filter(r => r.idx !== idx);
         row.remove();
         syncAllSDsLineRefs();
+        updateLineDispatchQtyTotal();
       });
 
       const entry = { idx, row, sd, prodInput, skuInput, qtyInput, warnEl };
       lineRows.push(entry);
       syncAllSDsLineRefs();
+      updateLineDispatchQtyTotal();
       return entry;
     }
 
@@ -1044,6 +1075,7 @@
       lineRows = [];
       lineRowCounter = 0;
       syncAllSDsLineRefs();
+      updateLineDispatchQtyTotal();
     }
 
     function openModal(item) {
@@ -1058,6 +1090,7 @@
       document.getElementById('lblItems').style.display          = isEdit ? 'none' : '';
       document.getElementById('lineItems').style.display         = isEdit ? 'none' : '';
       document.getElementById('btnAddRow').style.display         = isEdit ? 'none' : '';
+      document.getElementById('lineDispatchQtySummaryWrap').style.display = isEdit ? 'none' : 'flex';
       const rmHint = document.getElementById('outRmAutoHint');
       rmHint.style.display = isEdit ? 'none' : '';
       rmHint.textContent = '';
