@@ -167,7 +167,7 @@
     .modal-body { max-height: 70vh; overflow-y: auto; }
     .batch-section-label { grid-column: 1 / -1; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 10px 0 2px; border-top: 1px solid var(--border); margin-top: 4px; }
     .batch-section-label:first-child { border-top: none; margin-top: 0; padding-top: 0; }
-    #lineItems { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 10px; }
+    #lineItems { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 10px; position: relative; z-index: 0; overflow: visible; }
     .line-item-wrap {
       display: flex;
       flex-direction: column;
@@ -175,7 +175,9 @@
       background: var(--bg3);
       border: 1px solid var(--border);
       border-radius: 10px;
-      overflow: hidden;
+      overflow: visible;
+      position: relative;
+      z-index: 1;
     }
     .line-item {
       display: flex;
@@ -245,6 +247,14 @@
     /* ── Searchable dropdown ── */
     .searchdrop-wrap { position: relative; }
     .searchdrop-list { position: absolute; top: calc(100% + 4px); left: 0; right: 0; background: var(--white); border: 1px solid var(--border-md); border-radius: 10px; max-height: 180px; overflow-y: auto; z-index: 9999; box-shadow: var(--shadow-md); padding: 3px; }
+    .searchdrop-list.searchdrop-list--body-portal {
+      position: fixed;
+      left: 0;
+      top: 0;
+      right: auto;
+      min-width: 120px;
+      z-index: 10050;
+    }
     .searchdrop-item { padding: 7px 11px; font-size: 0.81rem; line-height: 1.3; color: var(--text); cursor: pointer; border-radius: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .searchdrop-item:hover, .searchdrop-item.sd-hi { background: var(--blue-lt); color: var(--blue); }
     .searchdrop-empty { padding: 10px 14px; font-size: 0.82rem; color: var(--muted); font-style: italic; text-align: center; }
@@ -792,17 +802,66 @@
     }
 
     // ── Searchable dropdown factory ────────────────────────────────────────────
-    function makeSD(input, list, getOpts) {
-      let hiIdx    = -1;
+    function makeSD(input, list, getOpts, opts) {
+      const cfg = opts || {};
+      const portal = !!cfg.portal;
+      let hiIdx     = -1;
       let committed = '';
+      let portalParent = null;
+      let portalReposition = null;
+      let portalListenersOn = false;
+
+      function positionPortalList() {
+        if (!portal || list.hidden) return;
+        const r = input.getBoundingClientRect();
+        const maxH = Math.min(220, Math.max(100, window.innerHeight - r.bottom - 10));
+        list.classList.add('searchdrop-list--body-portal');
+        list.style.left = `${r.left}px`;
+        list.style.top = `${r.bottom + 4}px`;
+        list.style.width = `${r.width}px`;
+        list.style.maxHeight = `${maxH}px`;
+      }
+
+      function startPortal() {
+        if (!portal) return;
+        if (!portalParent) portalParent = list.parentNode;
+        if (list.parentNode !== document.body) document.body.appendChild(list);
+        positionPortalList();
+        if (!portalListenersOn) {
+          portalReposition = () => {
+            if (!list.hidden) positionPortalList();
+          };
+          window.addEventListener('resize', portalReposition);
+          document.addEventListener('scroll', portalReposition, true);
+          portalListenersOn = true;
+        }
+      }
+
+      function stopPortal() {
+        if (!portal) return;
+        if (portalListenersOn && portalReposition) {
+          window.removeEventListener('resize', portalReposition);
+          document.removeEventListener('scroll', portalReposition, true);
+          portalListenersOn = false;
+          portalReposition = null;
+        }
+        list.classList.remove('searchdrop-list--body-portal');
+        if (portalParent && list.parentNode === document.body) {
+          try { portalParent.appendChild(list); } catch (_) {}
+        }
+        list.style.left = '';
+        list.style.top = '';
+        list.style.width = '';
+        list.style.maxHeight = '';
+      }
 
       function build(q) {
         const query = (q || '').toLowerCase().trim();
-        const opts  = getOpts().filter(v => v && (!query || v.toLowerCase().includes(query)));
-        if (!opts.length) {
+        const optsList = getOpts().filter(v => v && (!query || v.toLowerCase().includes(query)));
+        if (!optsList.length) {
           list.innerHTML = '<div class="searchdrop-empty">No matching options</div>';
         } else {
-          list.innerHTML = opts.map(v =>
+          list.innerHTML = optsList.map(v =>
             `<div class="searchdrop-item" data-val="${escAttr(v)}">${esc(v)}</div>`
           ).join('');
           list.querySelectorAll('.searchdrop-item').forEach(el =>
@@ -812,8 +871,22 @@
         hiIdx = -1;
       }
 
-      function open(q)  { build(q); list.hidden = false; }
-      function close()  { list.hidden = true; hiIdx = -1; }
+      function open(q) {
+        build(q);
+        list.hidden = false;
+        if (portal) {
+          requestAnimationFrame(() => {
+            startPortal();
+            positionPortalList();
+          });
+        }
+      }
+
+      function close() {
+        if (portal) stopPortal();
+        list.hidden = true;
+        hiIdx = -1;
+      }
 
       function highlight(idx) {
         const items = list.querySelectorAll('.searchdrop-item');
@@ -1029,7 +1102,7 @@
       const skuInput  = row.querySelector('.line-sku');
       const qtyInput  = row.querySelector('.line-qty');
 
-      const sd = makeSD(prodInput, sdList, () => OPTS_RAW.map(o => o.sku_code));
+      const sd = makeSD(prodInput, sdList, () => OPTS_RAW.map(o => o.sku_code), { portal: true });
 
       prodInput.addEventListener('change', () => {
         skuInput.value = prodInput.value;
@@ -1044,6 +1117,7 @@
       const removeBtn = row.querySelector('.btn-remove-row');
       removeBtn.addEventListener('click', () => {
         if (lineRows.length <= 1) return;
+        sd.close();
         lineRows = lineRows.filter(r => r.idx !== idx);
         wrap.remove();
         syncAllSDsLineRefs();
@@ -1128,6 +1202,7 @@
     const overlay = document.getElementById('overlay');
 
     function clearLineItems() {
+      lineRows.forEach(r => { try { r.sd.close(); } catch (_) {} });
       document.getElementById('lineItems').innerHTML = '';
       lineRows = [];
       lineRowCounter = 0;
