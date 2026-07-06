@@ -126,7 +126,7 @@
 
     /* ── Modal ── */
     .modal-overlay { position: fixed; inset: 0; background: rgba(14,23,38,0.42); backdrop-filter: blur(4px); z-index: 200; display: flex; align-items: center; justify-content: center; padding: 20px; }
-    .modal-card { background: #fff; border-radius: 16px; width: 100%; max-width: 780px; max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 24px 64px rgba(14,23,38,0.2); }
+    .modal-card { background: #fff; border-radius: 16px; width: 100%; max-width: 920px; max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 24px 64px rgba(14,23,38,0.2); }
     .modal-head { padding: 20px 24px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
     .modal-title { font-family: var(--font2); font-size: 1.08rem; font-weight: 700; color: var(--text); }
     .modal-close { width: 30px; height: 30px; border-radius: 7px; border: 1px solid var(--border-md); background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--steel); font-size: 1.15rem; line-height: 1; transition: all 0.15s; }
@@ -140,6 +140,7 @@
     .field-label { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
     .field-input { padding: 8px 12px; border: 1px solid var(--border-md); border-radius: 8px; font-size: 0.84rem; font-family: var(--font); color: var(--text); background: #fff; transition: border-color 0.15s, box-shadow 0.15s; outline: none; width: 100%; }
     .field-input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(26,101,240,0.08); }
+    .field-input[readonly] { background: var(--bg3); color: var(--steel); cursor: default; }
 
     /* ── Line items edit table ── */
     .section-label { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
@@ -153,6 +154,9 @@
     .edit-table tbody td:first-child { padding-left: 10px; }
     .cell-input { width: 100%; border: 1px solid transparent; border-radius: 6px; padding: 5px 7px; font-size: 0.8rem; font-family: var(--font); background: transparent; color: var(--text); outline: none; transition: border-color 0.15s, background 0.15s; }
     .cell-input:focus { border-color: var(--blue); background: #fff; box-shadow: 0 0 0 2px rgba(26,101,240,0.07); }
+    .cell-input[readonly] { background: var(--bg3); color: var(--steel); cursor: default; }
+    .cell-select { width: 100%; border: 1px solid transparent; border-radius: 6px; padding: 5px 7px; font-size: 0.8rem; font-family: var(--font); background: transparent; color: var(--text); outline: none; cursor: pointer; }
+    .cell-select:focus { border-color: var(--blue); background: #fff; box-shadow: 0 0 0 2px rgba(26,101,240,0.07); }
     .btn-row-del { width: 26px; height: 26px; border-radius: 6px; border: 1px solid transparent; background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--red); font-size: 1rem; line-height: 1; transition: all 0.15s; }
     .btn-row-del:hover { background: var(--red-lt); border-color: var(--red-border); }
     .btn-add-row { padding: 7px 14px; border-radius: 7px; border: 1px dashed var(--border-md); background: transparent; font-size: 0.78rem; font-weight: 500; color: var(--steel); cursor: pointer; transition: all 0.15s; display: inline-flex; align-items: center; gap: 5px; margin-top: 8px; }
@@ -268,7 +272,7 @@
         <div class="form-grid">
           <div class="field-group">
             <label class="field-label" for="f_voucher">Voucher No</label>
-            <input class="field-input" id="f_voucher" placeholder="SS/PO/…" autocomplete="off">
+            <input class="field-input" id="f_voucher" readonly tabindex="-1" placeholder="Auto-generated…" autocomplete="off">
           </div>
           <div class="field-group">
             <label class="field-label" for="f_supplier">Supplier Name</label>
@@ -282,6 +286,10 @@
             <label class="field-label" for="f_terms">Terms of Payment</label>
             <input class="field-input" id="f_terms" placeholder="e.g. 30 Days" autocomplete="off">
           </div>
+          <div class="field-group">
+            <label class="field-label" for="f_delivery">Terms of Delivery</label>
+            <input class="field-input" id="f_delivery" placeholder="e.g. Ex-works" autocomplete="off">
+          </div>
         </div>
 
         <!-- Line items -->
@@ -291,11 +299,12 @@
             <table class="edit-table">
               <thead>
                 <tr>
-                  <th style="width:38%">Description of Goods</th>
-                  <th class="r" style="width:13%">Qty</th>
+                  <th style="width:26%">Description of Goods</th>
+                  <th style="width:16%">CI Name</th>
+                  <th class="r" style="width:11%">Qty</th>
                   <th style="width:9%">Unit</th>
-                  <th class="r" style="width:13%">Rate (₹)</th>
-                  <th class="r" style="width:15%">Amount (₹)</th>
+                  <th class="r" style="width:12%">Rate (₹)</th>
+                  <th class="r" style="width:13%">Amount (₹)</th>
                   <th style="width:36px"></th>
                 </tr>
               </thead>
@@ -339,6 +348,25 @@
     /* ── PO data cache (keyed by po_id) ── */
     window._poCache = {};
 
+    function displayOrDash(val) {
+      const s = String(val ?? '').trim();
+      return s ? s : '—';
+    }
+
+    function normalizeUnitOption(unit) {
+      const u = String(unit || '').trim().toLowerCase();
+      if (u === 'mt') return 'MT';
+      if (u === 'pcs' || u === 'pc' || u === 'piece' || u === 'pieces') return 'Pcs';
+      return 'Kgs';
+    }
+
+    function calcLineAmount(qty, rate) {
+      const q = parseFloat(qty);
+      const r = parseFloat(rate);
+      if (!Number.isFinite(q) || !Number.isFinite(r)) return '';
+      return (Math.round(q * r * 100) / 100).toFixed(2);
+    }
+
     /* ── Build a PO card ── */
     function buildPoSection(po, idx) {
       if (po.error) {
@@ -355,6 +383,7 @@
         <tr>
           <td class="cell-idx">${i + 1}</td>
           <td class="cell-desc">${esc(r.description_of_goods || '—')}</td>
+          <td>${esc(displayOrDash(r.ci_name))}</td>
           <td class="cell-num">${fmtQty(r.quantity)}</td>
           <td><span class="cell-unit">${esc(r.unit || '—')}</span></td>
           <td class="cell-num">₹&thinsp;${fmt(r.rate)}</td>
@@ -362,7 +391,7 @@
         </tr>`).join('');
 
       const noRows = !po.lines || po.lines.length === 0
-        ? `<tr><td colspan="6" style="padding:36px 24px;text-align:center;color:var(--muted);">No line items.</td></tr>`
+        ? `<tr><td colspan="7" style="padding:36px 24px;text-align:center;color:var(--muted);">No line items.</td></tr>`
         : '';
 
       return `
@@ -380,8 +409,12 @@
                 <span class="po-meta-value">${esc(po.po_date || '—')}</span>
               </div>
               <div class="po-meta-item">
-                <span class="po-meta-label">Terms</span>
-                <span class="po-meta-value">${esc(po.terms_of_payment || '—')}</span>
+                <span class="po-meta-label">Terms of Payment</span>
+                <span class="po-meta-value">${esc(displayOrDash(po.terms_of_payment))}</span>
+              </div>
+              <div class="po-meta-item">
+                <span class="po-meta-label">Terms of Delivery</span>
+                <span class="po-meta-value">${esc(displayOrDash(po.terms_of_delivery))}</span>
               </div>
               <div class="po-meta-item">
                 <span class="po-meta-label">Total Amount</span>
@@ -411,6 +444,7 @@
                   <tr>
                     <th>#</th>
                     <th>Description of Goods</th>
+                    <th>CI Name</th>
                     <th class="right">Quantity</th>
                     <th>Unit</th>
                     <th class="right">Rate</th>
@@ -498,7 +532,15 @@
     let _mode   = 'create'; // 'create' | 'edit'
     let _editId = null;
 
-    function openCreate() {
+    async function fetchNextVoucherPreview() {
+      const res = await authFetch(BASE + '/api/step2/po-next-voucher');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+      return data.voucher_no || '';
+    }
+
+    async function openCreate() {
       _mode   = 'create';
       _editId = null;
       document.getElementById('modalTitle').textContent = 'Create PO';
@@ -506,11 +548,17 @@
       document.getElementById('f_supplier').value = '';
       document.getElementById('f_date').value     = '';
       document.getElementById('f_terms').value    = '';
+      document.getElementById('f_delivery').value = '';
       document.getElementById('lineRows').innerHTML = '';
       addLineRow();
       hideModalErr();
       document.getElementById('poModal').style.display = 'flex';
-      setTimeout(() => document.getElementById('f_voucher').focus(), 60);
+      try {
+        document.getElementById('f_voucher').value = await fetchNextVoucherPreview();
+      } catch (_) {
+        document.getElementById('f_voucher').value = 'SS/PO/······';
+      }
+      setTimeout(() => document.getElementById('f_supplier').focus(), 60);
     }
 
     function openEdit(poId) {
@@ -519,12 +567,13 @@
       _mode   = 'edit';
       _editId = poId;
       document.getElementById('modalTitle').textContent = 'Edit PO';
-      document.getElementById('f_voucher').value  = po.voucher_no       || '';
-      document.getElementById('f_supplier').value = po.supplier_name    || '';
-      document.getElementById('f_date').value     = po.po_date          || '';
-      document.getElementById('f_terms').value    = po.terms_of_payment || '';
+      document.getElementById('f_voucher').value  = po.voucher_no          || '';
+      document.getElementById('f_supplier').value = po.supplier_name       || '';
+      document.getElementById('f_date').value     = po.po_date             || '';
+      document.getElementById('f_terms').value    = po.terms_of_payment    || '';
+      document.getElementById('f_delivery').value = po.terms_of_delivery  || '';
       document.getElementById('lineRows').innerHTML = '';
-      (po.lines && po.lines.length ? po.lines : [{}]).forEach(addLineRow);
+      (po.lines && po.lines.length ? po.lines : [{}]).forEach(line => addLineRow(line));
       hideModalErr();
       document.getElementById('poModal').style.display = 'flex';
     }
@@ -538,22 +587,46 @@
     }
 
     /* ── Line row helpers ── */
+    function bindLineCalc(tr) {
+      const qtyIn  = tr.querySelector('[data-f="quantity"]');
+      const rateIn = tr.querySelector('[data-f="rate"]');
+      const amtIn  = tr.querySelector('[data-f="amount"]');
+      const upd = () => { amtIn.value = calcLineAmount(qtyIn.value, rateIn.value); };
+      qtyIn.addEventListener('input', upd);
+      rateIn.addEventListener('input', upd);
+      upd();
+    }
+
+    function unitSelectHtml(selected) {
+      const sel = normalizeUnitOption(selected);
+      const opts = ['Kgs', 'MT', 'Pcs'];
+      return opts.map(u =>
+        `<option value="${u}"${u === sel ? ' selected' : ''}>${u}</option>`
+      ).join('');
+    }
+
     function addLineRow(line) {
       line = line || {};
       const tr = document.createElement('tr');
+      const unit = normalizeUnitOption(line.unit);
+      const amount = line.amount != null && line.amount !== ''
+        ? Number(line.amount).toFixed(2)
+        : calcLineAmount(line.quantity, line.rate);
       tr.innerHTML = `
         <td><input class="cell-input" data-f="description_of_goods"
               value="${esc(line.description_of_goods || '')}" placeholder="Description…"></td>
+        <td><input class="cell-input" data-f="ci_name"
+              value="${esc(line.ci_name || '')}" placeholder="CI name…"></td>
         <td><input class="cell-input" data-f="quantity" type="number" step="0.001" min="0"
               value="${line.quantity ?? ''}" placeholder="0.000" style="text-align:right"></td>
-        <td><input class="cell-input" data-f="unit"
-              value="${esc(line.unit || 'kgs')}" placeholder="kgs"></td>
+        <td><select class="cell-select" data-f="unit">${unitSelectHtml(unit)}</select></td>
         <td><input class="cell-input" data-f="rate" type="number" step="0.01" min="0"
               value="${line.rate ?? ''}" placeholder="0.00" style="text-align:right"></td>
-        <td><input class="cell-input" data-f="amount" type="number" step="0.01" min="0"
-              value="${line.amount ?? ''}" placeholder="0.00" style="text-align:right"></td>
+        <td><input class="cell-input" data-f="amount" type="text" readonly tabindex="-1"
+              value="${amount}" placeholder="0.00" style="text-align:right"></td>
         <td><button class="btn-row-del" title="Remove row" onclick="this.closest('tr').remove()">&#215;</button></td>`;
       document.getElementById('lineRows').appendChild(tr);
+      bindLineCalc(tr);
     }
 
     function collectLines() {
@@ -561,12 +634,15 @@
       for (const tr of document.querySelectorAll('#lineRows tr')) {
         const desc = tr.querySelector('[data-f="description_of_goods"]').value.trim();
         if (!desc) continue;
+        const qty  = parseFloat(tr.querySelector('[data-f="quantity"]').value) || 0;
+        const rate = parseFloat(tr.querySelector('[data-f="rate"]').value) || 0;
         lines.push({
           description_of_goods: desc,
-          quantity: parseFloat(tr.querySelector('[data-f="quantity"]').value)  || 0,
-          unit:     tr.querySelector('[data-f="unit"]').value.trim()           || 'kgs',
-          rate:     parseFloat(tr.querySelector('[data-f="rate"]').value)      || 0,
-          amount:   parseFloat(tr.querySelector('[data-f="amount"]').value)    || 0,
+          ci_name:              tr.querySelector('[data-f="ci_name"]').value.trim() || null,
+          quantity:             qty,
+          unit:                 tr.querySelector('[data-f="unit"]').value,
+          rate:                 rate,
+          amount:               parseFloat(calcLineAmount(qty, rate)) || 0,
         });
       }
       return lines;
@@ -574,20 +650,19 @@
 
     /* ── Save (create or update) ── */
     async function savePO() {
-      const voucher = document.getElementById('f_voucher').value.trim();
-      if (!voucher) { showModalErr('Voucher No is required.'); return; }
-
       const payload = {
-        voucher_no:       voucher,
-        supplier_name:    document.getElementById('f_supplier').value.trim(),
-        po_date:          document.getElementById('f_date').value,
-        terms_of_payment: document.getElementById('f_terms').value.trim(),
-        lines:            collectLines(),
+        supplier_name:     document.getElementById('f_supplier').value.trim(),
+        po_date:           document.getElementById('f_date').value,
+        terms_of_payment:  document.getElementById('f_terms').value.trim() || null,
+        terms_of_delivery: document.getElementById('f_delivery').value.trim() || null,
+        lines:             collectLines(),
       };
 
       const btn = document.getElementById('saveBtn');
       btn.disabled = true;
       hideModalErr();
+
+      const previewVoucher = document.getElementById('f_voucher').value.trim();
 
       try {
         const url    = _mode === 'create' ? `${BASE}/api/step2/po` : `${BASE}/api/step2/po/${_editId}`;
@@ -599,8 +674,9 @@
         });
         const data = await res.json();
         if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        const savedVoucher = data.voucher_no || previewVoucher;
         closeModal();
-        showMsg(_mode === 'create' ? `Created ${voucher}.` : `Updated ${voucher}.`, 'success');
+        showMsg(_mode === 'create' ? `Created ${savedVoucher}.` : `Updated ${savedVoucher}.`, 'success');
         load();
       } catch (err) {
         showModalErr(err.message);

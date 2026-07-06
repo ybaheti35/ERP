@@ -11,18 +11,24 @@ Tables (Supabase/Postgres)
 
 Public API
 ----------
-  ensure_po_tables()          → None          (no-op; tables already exist in Supabase)
+  migrate_po_schema()         → None
+  ensure_po_tables()          → None          (runs migrate_po_schema)
   store_pos(pos: list) -> dict                 (parse results → DB; returns summary)
   get_all_pos() -> list
+  peek_next_voucher_no() -> str
   create_po(data: dict) -> dict
   update_po(po_id: int, data: dict) -> None
   delete_po(po_id: int) -> None
 """
 
 import os
+import re
 import psycopg
 from psycopg.rows import dict_row
 from datetime import datetime, timezone
+
+VOUCHER_SEQ_RE = re.compile(r'^SS/PO/(\d+)$', re.IGNORECASE)
+VALID_UNITS = {'Kgs', 'MT', 'Pcs'}
 
 
 def _get_conn():
@@ -30,9 +36,122 @@ def _get_conn():
     return psycopg.connect(os.environ['SUPABASE_DB_URL'], row_factory=dict_row)
 
 
+def migrate_po_schema(con=None):
+    """Apply safe additive schema changes for PO tables."""
+    own = con is None
+    if own:
+        con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS terms_of_delivery TEXT')
+        cur.execute('ALTER TABLE po_line_items ADD COLUMN IF NOT EXISTS ci_name TEXT')
+        if own:
+            con.commit()
+    except Exception:
+        if own:
+            con.rollback()
+        raise
+    finally:
+        if own:
+            con.close()
+
+
 def ensure_po_tables(con=None):
-    """No-op: PO tables are already created in Supabase. Kept for call-site compatibility."""
-    pass
+    """Ensure PO schema is up to date. Kept for call-site compatibility."""
+    migrate_po_schema(con)
+
+
+def _normalize_unit(unit):
+    """Map line unit to allowed dropdown values; default Kgs."""
+    raw = (unit or '').strip()
+    if not raw:
+        return 'Kgs'
+    low = raw.lower()
+    if low in ('kgs', 'kg', 'kgs.', 'kilogram', 'kilograms'):
+        return 'Kgs'
+    if low in ('mt', 'm.t.', 'metric ton', 'metric tons', 'ton', 'tons'):
+        return 'MT'
+    if low in ('pcs', 'pc', 'piece', 'pieces', 'nos', 'no'):
+        return 'Pcs'
+    if raw in VALID_UNITS:
+        return raw
+    return 'Kgs'
+
+
+def _calc_line_amount(quantity, rate):
+    try:
+        q = float(quantity or 0)
+        r = float(rate or 0)
+    except (TypeError, ValueError):
+        return 0.0
+    return round(q * r, 2)
+
+
+def _max_manual_voucher_seq(cur):
+    """Highest SS/PO/###### sequence among vouchers matching SS/PO/<digits> only."""
+    cur.execute("""
+        SELECT voucher_no
+        FROM po_headers
+        WHERE voucher_no ~ '^SS/PO/[0-9]+$'
+    """)
+    max_seq = 0
+    for row in cur.fetchall():
+        m = VOUCHER_SEQ_RE.match((row['voucher_no'] or '').strip())
+        if m:
+            max_seq = max(max_seq, int(m.group(1)))
+    return max_seq
+
+
+def _format_voucher_seq(n):
+    return f'SS/PO/{int(n):06d}'
+
+
+def _generate_next_voucher_no(cur):
+    return _format_voucher_seq(_max_manual_voucher_seq(cur) + 1)
+
+
+def peek_next_voucher_no():
+    """Return the next voucher number that would be assigned (preview only)."""
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        return _generate_next_voucher_no(cur)
+    finally:
+        con.close()
+
+
+def _allocate_voucher_no(cur, max_attempts=25):
+    """Allocate next SS/PO/###### voucher inside an open transaction."""
+    seq = _max_manual_voucher_seq(cur) + 1
+    for _ in range(max_attempts):
+        voucher_no = _format_voucher_seq(seq)
+        cur.execute('SELECT id FROM po_headers WHERE voucher_no = %s', (voucher_no,))
+        if not cur.fetchone():
+            return voucher_no
+        seq += 1
+    raise ValueError('Could not allocate voucher number')
+
+
+def _insert_line_items(cur, po_id, lines):
+    for i, line in enumerate(lines or []):
+        qty = line.get('quantity')
+        rate = line.get('rate')
+        amount = _calc_line_amount(qty, rate)
+        cur.execute(
+            """INSERT INTO po_line_items
+                   (po_id, description_of_goods, ci_name, quantity, unit, rate, amount, sort_order)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+            (
+                po_id,
+                line.get('description_of_goods'),
+                (line.get('ci_name') or '').strip() or None,
+                qty,
+                _normalize_unit(line.get('unit')),
+                rate,
+                amount,
+                i,
+            )
+        )
 
 
 # ── Store ──────────────────────────────────────────────────────────────────────
@@ -56,10 +175,10 @@ def store_pos(pos: list) -> dict:
     now = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
     try:
+        migrate_po_schema(con)
         for po in pos:
             source = po.get('source_file', 'unknown')
 
-            # Parse error from po_service
             if po.get('error'):
                 errors.append(f"{source}: {po['error']}")
                 continue
@@ -69,7 +188,6 @@ def store_pos(pos: list) -> dict:
                 errors.append(f"{source}: voucher number not found")
                 continue
 
-            # Duplicate check
             cur.execute(
                 "SELECT id FROM po_headers WHERE voucher_no = %s", (voucher_no,)
             )
@@ -78,46 +196,41 @@ def store_pos(pos: list) -> dict:
                 print(f'[po_db] duplicate — skipping {voucher_no}')
                 continue
 
-            # Insert document record
             cur.execute(
                 "INSERT INTO po_documents (file_name, imported_at) VALUES (%s, %s) RETURNING id",
                 (source, now)
             )
             doc_id = cur.fetchone()['id']
 
-            # Insert PO header
             cur.execute(
                 """INSERT INTO po_headers
-                       (voucher_no, supplier_name, po_date, terms_of_payment, document_id, created_at)
-                   VALUES (%s, %s, %s, %s, %s, %s)
+                       (voucher_no, supplier_name, po_date, terms_of_payment,
+                        terms_of_delivery, document_id, created_at)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s)
                    RETURNING id""",
                 (
                     voucher_no,
                     po.get('supplier_name'),
                     po.get('po_date'),
                     po.get('terms_of_payment'),
+                    po.get('terms_of_delivery'),
                     doc_id,
                     now,
                 )
             )
             po_id = cur.fetchone()['id']
 
-            # Insert line items
-            for i, line in enumerate(po.get('lines', [])):
-                cur.execute(
-                    """INSERT INTO po_line_items
-                           (po_id, description_of_goods, quantity, unit, rate, amount, sort_order)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s)""",
-                    (
-                        po_id,
-                        line.get('description_of_goods'),
-                        line.get('quantity'),
-                        line.get('unit'),
-                        line.get('rate'),
-                        line.get('amount'),
-                        i,
-                    )
-                )
+            pdf_lines = []
+            for line in po.get('lines', []):
+                pdf_lines.append({
+                    'description_of_goods': line.get('description_of_goods'),
+                    'ci_name': line.get('ci_name'),
+                    'quantity': line.get('quantity'),
+                    'unit': line.get('unit'),
+                    'rate': line.get('rate'),
+                    'amount': line.get('amount'),
+                })
+            _insert_line_items(cur, po_id, pdf_lines)
 
             print(f'[po_db] stored {voucher_no} ({len(po.get("lines", []))} line items)')
             stored.append(voucher_no)
@@ -142,9 +255,9 @@ def get_all_pos() -> list:
         [
           {
             "voucher_no": ..., "supplier_name": ..., "po_date": ...,
-            "terms_of_payment": ..., "source_file": ...,
-            "lines": [{"description_of_goods": ..., "quantity": ..., "unit": ...,
-                        "rate": ..., "amount": ...}, ...]
+            "terms_of_payment": ..., "terms_of_delivery": ..., "source_file": ...,
+            "lines": [{"description_of_goods": ..., "ci_name": ..., "quantity": ...,
+                        "unit": ..., "rate": ..., "amount": ...}, ...]
           },
           ...
         ]
@@ -159,8 +272,10 @@ def get_all_pos() -> list:
                 h.supplier_name,
                 h.po_date,
                 h.terms_of_payment,
+                h.terms_of_delivery,
                 d.file_name     AS source_file,
                 l.description_of_goods,
+                l.ci_name,
                 l.quantity,
                 l.unit,
                 l.rate,
@@ -173,25 +288,27 @@ def get_all_pos() -> list:
         """)
         rows = cur.fetchall()
 
-        pos = {}    # keyed by po_id to preserve insertion order
-        order = []  # tracks insertion sequence
+        pos = {}
+        order = []
 
         for row in rows:
             pid = row['po_id']
             if pid not in pos:
                 pos[pid] = {
-                    'id':               pid,
-                    'voucher_no':       row['voucher_no'],
-                    'supplier_name':    row['supplier_name'],
-                    'po_date':          row['po_date'],
-                    'terms_of_payment': row['terms_of_payment'],
-                    'source_file':      row['source_file'],
-                    'lines':            [],
+                    'id':                 pid,
+                    'voucher_no':         row['voucher_no'],
+                    'supplier_name':      row['supplier_name'],
+                    'po_date':            row['po_date'],
+                    'terms_of_payment':   row['terms_of_payment'],
+                    'terms_of_delivery':  row['terms_of_delivery'],
+                    'source_file':        row['source_file'],
+                    'lines':              [],
                 }
                 order.append(pid)
             if row['description_of_goods'] is not None:
                 pos[pid]['lines'].append({
                     'description_of_goods': row['description_of_goods'],
+                    'ci_name':              row['ci_name'],
                     'quantity':             row['quantity'],
                     'unit':                 row['unit'],
                     'rate':                 row['rate'],
@@ -207,22 +324,16 @@ def get_all_pos() -> list:
 
 def create_po(data: dict) -> dict:
     """
-    Manually create a new PO. data: {voucher_no, supplier_name, po_date, terms_of_payment, lines}.
+    Manually create a new PO. Voucher number is always server-generated (SS/PO/######).
+    data: {supplier_name, po_date, terms_of_payment, terms_of_delivery, lines}.
     Returns {id, voucher_no}.
-    Raises ValueError on duplicate or missing voucher_no.
     """
-    voucher_no = (data.get('voucher_no') or '').strip()
-    if not voucher_no:
-        raise ValueError('voucher_no is required')
-
     con = _get_conn()
     cur = con.cursor()
     try:
-        cur.execute('SELECT id FROM po_headers WHERE voucher_no = %s', (voucher_no,))
-        if cur.fetchone():
-            raise ValueError(f'Voucher {voucher_no} already exists')
-
+        migrate_po_schema(con)
         now = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+        voucher_no = _allocate_voucher_no(cur)
 
         cur.execute(
             'INSERT INTO po_documents (file_name, imported_at) VALUES (%s, %s) RETURNING id',
@@ -232,23 +343,22 @@ def create_po(data: dict) -> dict:
 
         cur.execute(
             """INSERT INTO po_headers
-                   (voucher_no, supplier_name, po_date, terms_of_payment, document_id, created_at)
-               VALUES (%s, %s, %s, %s, %s, %s)
+                   (voucher_no, supplier_name, po_date, terms_of_payment,
+                    terms_of_delivery, document_id, created_at)
+               VALUES (%s, %s, %s, %s, %s, %s, %s)
                RETURNING id""",
-            (voucher_no, data.get('supplier_name'), data.get('po_date'),
-             data.get('terms_of_payment'), doc_id, now)
+            (
+                voucher_no,
+                data.get('supplier_name'),
+                data.get('po_date'),
+                data.get('terms_of_payment'),
+                data.get('terms_of_delivery'),
+                doc_id,
+                now,
+            )
         )
         po_id = cur.fetchone()['id']
-
-        for i, line in enumerate(data.get('lines') or []):
-            cur.execute(
-                """INSERT INTO po_line_items
-                       (po_id, description_of_goods, quantity, unit, rate, amount, sort_order)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s)""",
-                (po_id, line.get('description_of_goods'),
-                 line.get('quantity'), line.get('unit', 'kgs'),
-                 line.get('rate'), line.get('amount'), i)
-            )
+        _insert_line_items(cur, po_id, data.get('lines') or [])
 
         con.commit()
         print(f'[po_db] created {voucher_no} (po_id={po_id})')
@@ -262,48 +372,37 @@ def create_po(data: dict) -> dict:
 
 def update_po(po_id: int, data: dict) -> None:
     """
-    Update PO header and replace all line items.
-    Raises ValueError if PO not found or voucher_no conflicts.
+    Update PO header and replace all line items. Voucher number is immutable.
+    Raises ValueError if PO not found.
     """
-    voucher_no = (data.get('voucher_no') or '').strip()
-    if not voucher_no:
-        raise ValueError('voucher_no is required')
-
     con = _get_conn()
     cur = con.cursor()
     try:
-        cur.execute('SELECT id FROM po_headers WHERE id = %s', (po_id,))
-        if not cur.fetchone():
+        migrate_po_schema(con)
+        cur.execute('SELECT id, voucher_no FROM po_headers WHERE id = %s', (po_id,))
+        row = cur.fetchone()
+        if not row:
             raise ValueError(f'PO {po_id} not found')
 
         cur.execute(
-            'SELECT id FROM po_headers WHERE voucher_no = %s AND id != %s',
-            (voucher_no, po_id)
-        )
-        if cur.fetchone():
-            raise ValueError(f'Voucher {voucher_no} belongs to another PO')
-
-        cur.execute(
             """UPDATE po_headers
-               SET voucher_no = %s, supplier_name = %s, po_date = %s, terms_of_payment = %s
+               SET supplier_name = %s, po_date = %s,
+                   terms_of_payment = %s, terms_of_delivery = %s
                WHERE id = %s""",
-            (voucher_no, data.get('supplier_name'), data.get('po_date'),
-             data.get('terms_of_payment'), po_id)
+            (
+                data.get('supplier_name'),
+                data.get('po_date'),
+                data.get('terms_of_payment'),
+                data.get('terms_of_delivery'),
+                po_id,
+            )
         )
 
         cur.execute('DELETE FROM po_line_items WHERE po_id = %s', (po_id,))
-        for i, line in enumerate(data.get('lines') or []):
-            cur.execute(
-                """INSERT INTO po_line_items
-                       (po_id, description_of_goods, quantity, unit, rate, amount, sort_order)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s)""",
-                (po_id, line.get('description_of_goods'),
-                 line.get('quantity'), line.get('unit', 'kgs'),
-                 line.get('rate'), line.get('amount'), i)
-            )
+        _insert_line_items(cur, po_id, data.get('lines') or [])
 
         con.commit()
-        print(f'[po_db] updated po_id={po_id} → {voucher_no}')
+        print(f'[po_db] updated po_id={po_id} → {row["voucher_no"]}')
     except Exception:
         con.rollback()
         raise

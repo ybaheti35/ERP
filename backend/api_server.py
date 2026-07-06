@@ -457,6 +457,7 @@ API_ROUTES = {
     '/api/step2/all-pos',
     '/api/step2/upload-po',
     '/api/step2/po',
+    '/api/step2/po-next-voucher',
     '/api/step2/upload-invoice',
     '/api/step2/all-invoices',
     '/api/step2/invoice',
@@ -564,6 +565,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_po_preview()
         elif path == '/api/step2/all-pos':
             self._get_all_pos()
+        elif path == '/api/step2/po-next-voucher':
+            self._get_po_next_voucher()
         elif path == '/api/step2/all-invoices':
             self._get_all_invoices()
         elif path == '/api/step2/invoice-list':
@@ -1510,6 +1513,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     def _get_all_pos(self):
         try:
             self.send_json(po_db.get_all_pos())
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_po_next_voucher(self):
+        try:
+            self.send_json({'voucher_no': po_db.peek_next_voucher_no()})
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 
