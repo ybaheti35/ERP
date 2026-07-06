@@ -1,0 +1,25 @@
+/**
+ * Shared IMS page shell — wider content, minimal side gutters.
+ * Loaded after per-page <style> blocks so these rules take precedence.
+ */
+:root {
+  --ims-gutter: clamp(16px, 1.25vw, 24px);
+  --ims-shell-max: min(100% - 2 * var(--ims-gutter), 1840px);
+}
+
+nav {
+  padding-left: var(--ims-gutter);
+  padding-right: var(--ims-gutter);
+}
+
+.breadcrumb-bar,
+.page-header,
+.module-tab-wrap,
+.page-content {
+  max-width: var(--ims-shell-max);
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: var(--ims-gutter);
+  padding-right: var(--ims-gutter);
+  box-sizing: border-box;
+}
