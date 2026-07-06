@@ -159,7 +159,7 @@
     .line-table-wrap { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
     .line-table-scroll { overflow-x: auto; }
     .line-table-scroll::-webkit-scrollbar { height: 5px; }
-    .line-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; min-width: 900px; }
+    .line-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; min-width: 1020px; }
     .line-table thead th { background: var(--bg3); padding: 8px 8px; font-size: 0.65rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; text-align: left; }
     .line-table thead th:first-child { padding-left: 12px; width: 32px; }
     .line-table thead th:last-child { padding-right: 10px; width: 32px; }
@@ -171,6 +171,9 @@
     .line-input { width: 100%; padding: 5px 7px; border: 1px solid var(--border); border-radius: 6px; background: var(--white); font-size: 0.78rem; font-family: var(--font); color: var(--text); transition: border-color 0.12s; }
     .line-input:focus { outline: none; border-color: var(--blue); }
     .line-input.num { text-align: right; }
+    .line-input[readonly] { background: var(--bg3); color: var(--steel); cursor: default; }
+    .line-select { width: 100%; padding: 5px 7px; border: 1px solid var(--border); border-radius: 6px; background: var(--white); font-size: 0.78rem; font-family: var(--font); color: var(--text); cursor: pointer; }
+    .line-select:focus { outline: none; border-color: var(--blue); }
     .btn-del-row { width: 24px; height: 24px; border-radius: 5px; border: 1px solid var(--border-md); background: transparent; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); transition: all 0.12s; }
     .btn-del-row:hover { border-color: var(--red); color: var(--red); background: var(--red-lt); }
     .btn-add-row { padding: 6px 14px; border-radius: 7px; border: 1px dashed var(--border-md); background: transparent; font-size: 0.76rem; font-weight: 600; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; gap: 5px; transition: all 0.15s; }
@@ -335,16 +338,17 @@
                 <thead>
                   <tr>
                     <th>#</th>
-                    <th>Product No</th>
-                    <th style="min-width:160px">Description of Goods</th>
-                    <th>HSN/SAC</th>
-                    <th>Batch No</th>
-                    <th>No. of Packs</th>
-                    <th>Pack Unit</th>
-                    <th>Total Qty</th>
-                    <th>UOM</th>
-                    <th>Price/UOM</th>
-                    <th>Amount</th>
+                    <th style="width:7%">Product No</th>
+                    <th style="min-width:130px">Description of Goods</th>
+                    <th style="min-width:90px">CI Name</th>
+                    <th style="width:7%">HSN/SAC</th>
+                    <th style="width:7%">Batch No</th>
+                    <th style="width:7%">No. of Packs</th>
+                    <th style="width:7%">Pack Unit</th>
+                    <th style="width:7%">Total Qty</th>
+                    <th style="width:6%">UOM</th>
+                    <th style="width:8%">Price/UOM</th>
+                    <th style="width:8%">Amount</th>
                     <th></th>
                   </tr>
                 </thead>
@@ -418,6 +422,28 @@
       return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     }
 
+    function normalizeUomOption(unit) {
+      const u = String(unit || '').trim().toLowerCase();
+      if (u === 'mt') return 'MT';
+      if (u === 'pcs' || u === 'pc' || u === 'piece' || u === 'pieces') return 'Pcs';
+      if (u === 'kg' || u === 'kgs') return 'KG';
+      return 'KG';
+    }
+
+    function calcLineAmount(qty, rate) {
+      const q = parseFloat(qty);
+      const r = parseFloat(rate);
+      if (!Number.isFinite(q) || !Number.isFinite(r)) return '';
+      return (Math.round(q * r * 100) / 100).toFixed(2);
+    }
+
+    function unitSelectHtml(selected) {
+      const sel = normalizeUomOption(selected);
+      return ['KG', 'MT', 'Pcs'].map(u =>
+        `<option value="${u}"${u === sel ? ' selected' : ''}>${u}</option>`
+      ).join('');
+    }
+
     /* ─────────────────────────────────────────────
        Build invoice card
     ───────────────────────────────────────────── */
@@ -429,6 +455,7 @@
           <td class="cell-idx">${i + 1}</td>
           <td class="cell-code">${esc(d(r.product_no))}</td>
           <td class="cell-desc">${esc(d(r.description_of_goods))}</td>
+          <td>${esc(d(r.ci_name))}</td>
           <td class="cell-code">${esc(d(r.hsn_sac_code))}</td>
           <td class="cell-code">${esc(d(r.batch_no))}</td>
           <td class="cell-num">${fmtQty(r.no_of_packs)}</td>
@@ -440,7 +467,7 @@
         </tr>`).join('');
 
       const noRows = !inv.lines || inv.lines.length === 0
-        ? `<tr><td colspan="11" style="padding:32px 20px;text-align:center;color:var(--muted);font-size:0.82rem;">No line items.</td></tr>`
+        ? `<tr><td colspan="12" style="padding:32px 20px;text-align:center;color:var(--muted);font-size:0.82rem;">No line items.</td></tr>`
         : '';
 
       const poTag = inv.our_po_number
@@ -499,6 +526,7 @@
                     <th>#</th>
                     <th>Product No</th>
                     <th>Description of Goods</th>
+                    <th>CI Name</th>
                     <th>HSN/SAC</th>
                     <th>Batch No</th>
                     <th class="right">No. of Packs</th>
@@ -651,29 +679,46 @@
        Line items: Add row
     ───────────────────────────────────────────── */
     let _rowSeq = 0;
+
+    function bindLineCalc(tr) {
+      const qtyIn  = tr.querySelector('[data-field="total_qty"]');
+      const rateIn = tr.querySelector('[data-field="price_per_uom"]');
+      const amtIn  = tr.querySelector('[data-field="amount"]');
+      const upd = () => { amtIn.value = calcLineAmount(qtyIn.value, rateIn.value); };
+      qtyIn.addEventListener('input', upd);
+      rateIn.addEventListener('input', upd);
+      upd();
+    }
+
     function addLineRow(data = {}) {
       const id  = ++_rowSeq;
       const tb  = document.getElementById('lineItemsBody');
       const idx = tb.rows.length + 1;
       const tr  = document.createElement('tr');
       tr.id = 'lr-' + id;
+      const unit = normalizeUomOption(data.uom);
+      const amount = data.amount != null && data.amount !== ''
+        ? Number(data.amount).toFixed(2)
+        : calcLineAmount(data.total_qty, data.price_per_uom);
       tr.innerHTML = `
         <td>${idx}</td>
         <td><input class="line-input" data-field="product_no" value="${escVal(data.product_no)}" placeholder="-"></td>
-        <td><input class="line-input" data-field="description_of_goods" value="${escVal(data.description_of_goods)}" placeholder="Description of goods" style="min-width:140px"></td>
+        <td><input class="line-input" data-field="description_of_goods" value="${escVal(data.description_of_goods)}" placeholder="Description" style="min-width:120px"></td>
+        <td><input class="line-input" data-field="ci_name" value="${escVal(data.ci_name)}" placeholder="CI name" style="min-width:80px"></td>
         <td><input class="line-input" data-field="hsn_sac_code" value="${escVal(data.hsn_sac_code)}" placeholder="-"></td>
         <td><input class="line-input" data-field="batch_no" value="${escVal(data.batch_no)}" placeholder="-"></td>
         <td><input class="line-input num" data-field="no_of_packs" type="number" step="any" value="${numVal(data.no_of_packs)}" placeholder="-"></td>
         <td><input class="line-input" data-field="pack_unit" value="${escVal(data.pack_unit)}" placeholder="-"></td>
         <td><input class="line-input num" data-field="total_qty" type="number" step="any" value="${numVal(data.total_qty)}" placeholder="-"></td>
-        <td><input class="line-input" data-field="uom" value="${escVal(data.uom)}" placeholder="-"></td>
+        <td><select class="line-select" data-field="uom">${unitSelectHtml(unit)}</select></td>
         <td><input class="line-input num" data-field="price_per_uom" type="number" step="any" value="${numVal(data.price_per_uom)}" placeholder="-"></td>
-        <td><input class="line-input num" data-field="amount" type="number" step="any" value="${numVal(data.amount)}" placeholder="-"></td>
+        <td><input class="line-input num" data-field="amount" type="text" readonly tabindex="-1" value="${amount}" placeholder="-"></td>
         <td><button class="btn-del-row" onclick="removeLineRow(this)" title="Remove row">
           <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
             <path d="M1 1l8 8M9 1L1 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
           </svg></button></td>`;
       tb.appendChild(tr);
+      bindLineCalc(tr);
       renumberRows();
     }
 
@@ -721,21 +766,29 @@
           const n = parseFloat(inp.value);
           return isNaN(n) ? null : n;
         };
+        const getSelect = f => {
+          const sel = tr.querySelector(`[data-field="${f}"]`);
+          return sel ? sel.value.trim() || null : null;
+        };
         const desc = get('description_of_goods');
         // skip completely blank rows
-        const hasContent = desc || get('product_no') || getNum('amount') || getNum('total_qty');
+        const hasContent = desc || get('product_no') || get('ci_name') || getNum('total_qty') || getNum('price_per_uom');
         if (!hasContent) continue;
+        const qty  = getNum('total_qty');
+        const rate = getNum('price_per_uom');
+        const amt  = parseFloat(calcLineAmount(qty, rate)) || null;
         lines.push({
           product_no:           get('product_no'),
           description_of_goods: desc,
+          ci_name:              get('ci_name'),
           hsn_sac_code:         get('hsn_sac_code'),
           batch_no:             get('batch_no'),
           no_of_packs:          getNum('no_of_packs'),
           pack_unit:            get('pack_unit'),
-          total_qty:            getNum('total_qty'),
-          uom:                  get('uom'),
-          price_per_uom:        getNum('price_per_uom'),
-          amount:               getNum('amount'),
+          total_qty:            qty,
+          uom:                  getSelect('uom'),
+          price_per_uom:        rate,
+          amount:               amt,
         });
       }
       return lines;

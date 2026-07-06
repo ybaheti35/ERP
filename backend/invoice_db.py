@@ -11,13 +11,14 @@ Tables (Supabase/Postgres)
 
 Line item columns (current schema)
 -----------------------------------
-  product_no, description_of_goods, hsn_sac_code, batch_no,
+  product_no, description_of_goods, ci_name, hsn_sac_code, batch_no,
   no_of_packs, pack_unit, total_qty, uom, price_per_uom, amount
   + legacy: product_name, quantity, unit, rate  (kept for backward compat)
 
 Public API
 ----------
-  ensure_invoice_tables()                             → None  (no-op; tables already exist in Supabase)
+  migrate_invoice_schema()                            → None
+  ensure_invoice_tables()                             → None          (runs migrate_invoice_schema)
   store_invoice(parsed, file_name, file_path)         → dict  {id, supplier_invoice_number}
   create_invoice(header, lines)                       → dict  {id}
   update_invoice(inv_id, header, lines)               → None
@@ -38,25 +39,77 @@ def _get_conn():
     return psycopg.connect(os.environ['SUPABASE_DB_URL'], row_factory=dict_row)
 
 
+def migrate_invoice_schema(con=None):
+    """Add new columns safely without recreating tables."""
+    own_con = con is None
+    if own_con:
+        con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute('ALTER TABLE invoice_line_items ADD COLUMN IF NOT EXISTS ci_name TEXT')
+        if own_con:
+            con.commit()
+    except Exception:
+        if own_con:
+            con.rollback()
+        raise
+    finally:
+        if own_con:
+            con.close()
+
+
 def ensure_invoice_tables(con=None):
-    """No-op: invoice tables are already created in Supabase. Kept for call-site compatibility."""
-    pass
+    """Ensure invoice schema is up to date. Kept for call-site compatibility."""
+    migrate_invoice_schema(con)
 
 
 # ── Line item helpers ──────────────────────────────────────────────────────────
 
+def _normalize_uom(uom) -> str:
+    u = (uom or '').strip().lower()
+    if u == 'mt':
+        return 'MT'
+    if u in ('pcs', 'pc', 'piece', 'pieces'):
+        return 'Pcs'
+    if u in ('kg', 'kgs', 'kilogram', 'kilograms'):
+        return 'KG'
+    return 'KG'
+
+
+def _calc_line_amount(total_qty, price_per_uom):
+    try:
+        q = float(total_qty)
+        p = float(price_per_uom)
+    except (TypeError, ValueError):
+        return None
+    if not (q == q and p == p):  # NaN guard
+        return None
+    return round(q * p, 2)
+
+
 def _insert_lines(cur, inv_id: int, lines: list):
     """Insert line items for an invoice. Accepts a psycopg cursor."""
     for i, line in enumerate(lines or []):
+        total_qty = line.get('total_qty')
+        if total_qty is None:
+            total_qty = line.get('quantity')
+        price_per_uom = line.get('price_per_uom')
+        if price_per_uom is None:
+            price_per_uom = line.get('rate')
+        uom = _normalize_uom(line.get('uom') or line.get('unit'))
+        amount = _calc_line_amount(total_qty, price_per_uom)
+        if amount is None:
+            amount = line.get('amount')
+
         cur.execute(
             """INSERT INTO invoice_line_items
-                   (invoice_id, product_no, description_of_goods, hsn_sac_code,
+                   (invoice_id, product_no, description_of_goods, ci_name, hsn_sac_code,
                     batch_no, no_of_packs, pack_unit, total_qty, uom,
                     price_per_uom, amount, sort_order,
                     product_name, quantity, unit, rate)
                VALUES (
                    %s,
-                   %s::TEXT, %s::TEXT, %s::TEXT, %s::TEXT,
+                   %s::TEXT, %s::TEXT, %s::TEXT, %s::TEXT, %s::TEXT,
                    %s::DOUBLE PRECISION, %s::TEXT, %s::DOUBLE PRECISION, %s::TEXT,
                    %s::DOUBLE PRECISION, %s::DOUBLE PRECISION, %s,
                    %s::TEXT, %s::DOUBLE PRECISION, %s::TEXT, %s::DOUBLE PRECISION
@@ -65,20 +118,21 @@ def _insert_lines(cur, inv_id: int, lines: list):
                 inv_id,
                 line.get('product_no'),
                 line.get('description_of_goods'),
+                line.get('ci_name'),
                 line.get('hsn_sac_code'),
                 line.get('batch_no'),
                 line.get('no_of_packs'),
                 line.get('pack_unit'),
-                line.get('total_qty'),
-                line.get('uom'),
-                line.get('price_per_uom'),
-                line.get('amount'),
+                total_qty,
+                uom,
+                price_per_uom,
+                amount,
                 i,
                 # legacy compat columns mirror the primary ones
                 line.get('description_of_goods') or line.get('product_name'),
-                line.get('total_qty') if line.get('total_qty') is not None else line.get('quantity'),
-                line.get('uom') or line.get('unit'),
-                line.get('price_per_uom') if line.get('price_per_uom') is not None else line.get('rate'),
+                total_qty,
+                uom,
+                price_per_uom,
             )
         )
 
@@ -98,6 +152,7 @@ def store_invoice(parsed: dict, file_name: str, file_path: str = None) -> dict:
     con = _get_conn()
     cur = con.cursor()
     try:
+        migrate_invoice_schema(con)
         now = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
         supplier_name = parsed.get('supplier_name')
@@ -168,6 +223,7 @@ def create_invoice(header: dict, lines: list) -> dict:
     con = _get_conn()
     cur = con.cursor()
     try:
+        migrate_invoice_schema(con)
         now = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
         cur.execute(
@@ -206,6 +262,7 @@ def update_invoice(inv_id: int, header: dict, lines: list) -> None:
     con = _get_conn()
     cur = con.cursor()
     try:
+        migrate_invoice_schema(con)
         cur.execute(
             """UPDATE invoice_headers SET
                    supplier_name           = %s::TEXT,
@@ -282,6 +339,7 @@ def get_all_invoices() -> list:
     con = _get_conn()
     cur = con.cursor()
     try:
+        migrate_invoice_schema(con)
         cur.execute("""
             SELECT
                 h.id                      AS invoice_id,
@@ -295,6 +353,7 @@ def get_all_invoices() -> list:
                 l.id                      AS line_id,
                 l.product_no,
                 l.description_of_goods,
+                l.ci_name,
                 l.hsn_sac_code,
                 l.batch_no,
                 l.no_of_packs,
@@ -343,6 +402,7 @@ def get_all_invoices() -> list:
                 invoices[iid]['lines'].append({
                     'product_no':           row['product_no'],
                     'description_of_goods': desc,
+                    'ci_name':              row['ci_name'],
                     'hsn_sac_code':         row['hsn_sac_code'],
                     'batch_no':             row['batch_no'],
                     'no_of_packs':          row['no_of_packs'],
@@ -393,6 +453,7 @@ def get_invoice_by_id(inv_id: int) -> dict | None:
     con = _get_conn()
     cur = con.cursor()
     try:
+        migrate_invoice_schema(con)
         cur.execute("""
             SELECT
                 h.id                      AS invoice_id,
@@ -406,6 +467,7 @@ def get_invoice_by_id(inv_id: int) -> dict | None:
                 l.id                      AS line_id,
                 l.product_no,
                 l.description_of_goods,
+                l.ci_name,
                 l.hsn_sac_code,
                 l.batch_no,
                 l.no_of_packs,
@@ -453,6 +515,7 @@ def get_invoice_by_id(inv_id: int) -> dict | None:
                     'id':                   row['line_id'],
                     'product_no':           row['product_no'],
                     'description_of_goods': desc,
+                    'ci_name':              row['ci_name'],
                     'hsn_sac_code':         row['hsn_sac_code'],
                     'batch_no':             row['batch_no'],
                     'no_of_packs':          row['no_of_packs'],
