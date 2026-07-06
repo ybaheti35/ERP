@@ -524,6 +524,7 @@
     const API_BASE        = 'https://erp-satyam-1.onrender.com/api/ims/out';
     const API_MASTER_OPTS = 'https://erp-satyam-1.onrender.com/api/ims/master/options';
     const API_HD_OPTS     = 'https://erp-satyam-1.onrender.com/api/ims/dropdown/handover-details';
+    const API_OC_OPTS     = 'https://erp-satyam-1.onrender.com/api/ims/dropdown/out-custom';
     const API_FG_MATERIALS = 'https://erp-satyam-1.onrender.com/api/ims/finished-goods-materials';
 
     let OUT_DATA = [];
@@ -532,6 +533,7 @@
     let OPTS_RAW = [];   // [{sku_code, item_name}, …]  All Master options
     let OPTS_FG  = [];   // [{sku_code, item_name}, …]  Finish Goods options
     let OPTS_HD  = [];   // [{id, value}, …]             Handover Detail options
+    let OPTS_OC  = [];   // [{id, value}, …]             OUT_CUSTOM output types
     const allSDs = [];   // all searchable dropdown instances (for bulk close)
     let lineRows = [];
     let lineRowCounter = 0;
@@ -544,17 +546,41 @@
 
     async function loadFormOptions() {
       try {
-        const [rawRes, fgRes, hdRes] = await Promise.all([
+        const [rawRes, fgRes, hdRes, ocRes] = await Promise.all([
           authFetch(`${API_MASTER_OPTS}`),
           authFetch(`${API_MASTER_OPTS}?category=Finish+Goods`),
           authFetch(API_HD_OPTS),
+          authFetch(API_OC_OPTS),
         ]);
         OPTS_RAW = await rawRes.json();
         OPTS_FG  = await fgRes.json();
         OPTS_HD  = await hdRes.json();
+        OPTS_OC  = await ocRes.json();
       } catch (err) {
         console.error('Failed to load form options:', err);
       }
+    }
+
+    function outCustomValues() {
+      return (OPTS_OC || []).map(o => (o.value || '').trim()).filter(Boolean);
+    }
+
+    function outputProductOptions() {
+      const seen = new Set();
+      const out  = [];
+      for (const v of [...outCustomValues(), ...OPTS_FG.map(o => o.sku_code)]) {
+        const k = String(v || '').trim();
+        if (!k || seen.has(k)) continue;
+        seen.add(k);
+        out.push(k);
+      }
+      return out;
+    }
+
+    function isOutCustomOutput(val) {
+      const nt = normImsKey(val);
+      if (!nt) return false;
+      return outCustomValues().some(v => normImsKey(v) === nt);
     }
 
     // ── Parse DD/MM/YYYY for sorting ─────────────────────────────────────────
@@ -934,7 +960,7 @@
 
     const sdProduct  = makeSD(document.getElementById('inp-product'),  document.getElementById('sdProduct'),  () => OPTS_RAW.map(o => o.sku_code));
     const sdHandover = makeSD(document.getElementById('inp-handover'), document.getElementById('sdHandover'), () => OPTS_HD.map(o => o.value));
-    const sdOutput   = makeSD(document.getElementById('inp-output'),   document.getElementById('sdOutput'),   () => ['Export', ...OPTS_FG.map(o => o.sku_code)]);
+    const sdOutput   = makeSD(document.getElementById('inp-output'),   document.getElementById('sdOutput'),   () => outputProductOptions());
 
     function syncAllSDsLineRefs() {
       allSDs.length = 0;
@@ -1014,7 +1040,7 @@
     async function refreshLineItemsFromOutputProduct() {
       if (editId !== null) return;
       const output = document.getElementById('inp-output').value.trim();
-      if (!output || output === 'Export') {
+      if (!output || isOutCustomOutput(output)) {
         setRmAutoHint('', false);
         return;
       }

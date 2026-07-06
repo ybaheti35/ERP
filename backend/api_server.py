@@ -444,6 +444,7 @@ API_ROUTES = {
     '/api/ims/dropdown/grades',
     '/api/ims/dropdown/categories',
     '/api/ims/dropdown/party-names',
+    '/api/ims/dropdown/out-custom',
     '/api/ims/rm',
     '/api/ims/consumption',
     '/api/ims/product-breakdown',
@@ -537,6 +538,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_dropdown_items('category')
         elif path == '/api/ims/dropdown/party-names':
             self._get_dropdown_items('party_name')
+        elif path == '/api/ims/dropdown/out-custom':
+            self._get_dropdown_items('out_custom')
         elif path == '/api/ims/rm':
             self._get_rm()
         elif path == '/api/ims/consumption':
@@ -628,6 +631,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_dropdown_item('category')
         elif path == '/api/ims/dropdown/party-names':
             self._post_dropdown_item('party_name')
+        elif path == '/api/ims/dropdown/out-custom':
+            self._post_dropdown_item('out_custom')
         elif path == '/api/ims/rm':
             self._post_rm()
         elif path == '/api/ims/stock':
@@ -2009,13 +2014,16 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             con = get_supabase_conn()
             cur = con.cursor()
             cur.execute("""
-                SELECT id, value
+                SELECT DISTINCT ON (value) id, value
                 FROM inventory_dropdown_values
                 WHERE dropdown_type = %s
-                  AND import_run_id = (
-                      SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_dropdown'
+                  AND (
+                      import_run_id IS NULL
+                      OR import_run_id = (
+                          SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_dropdown'
+                      )
                   )
-                ORDER BY value
+                ORDER BY value, id
             """, (dropdown_type,))
             rows = [dict(r) for r in cur.fetchall()]
             con.close()
@@ -4589,11 +4597,33 @@ def _seed_category_values():
     finally:
         con.close()
 
+def _seed_out_custom_values():
+    """Ensure default OUT_CUSTOM outbound output types exist. Idempotent."""
+    import psycopg as _pg
+    defaults = ['Export', 'Job Work', 'Stock Updation']
+    con = _pg.connect(os.environ['SUPABASE_DB_URL'])
+    try:
+        cur = con.cursor()
+        for val in defaults:
+            cur.execute(
+                "INSERT INTO inventory_dropdown_values (dropdown_type, value, import_run_id) "
+                "SELECT 'out_custom', %s, NULL "
+                "WHERE NOT EXISTS ("
+                "  SELECT 1 FROM inventory_dropdown_values "
+                "  WHERE dropdown_type = 'out_custom' AND value = %s"
+                ")",
+                (val, val)
+            )
+        con.commit()
+    finally:
+        con.close()
+
 po_db.ensure_po_tables()
 invoice_db.ensure_invoice_tables()
 zone_placement.ensure_zone_tables()
 _seed_category_values()
 _seed_party_name_values()
+_seed_out_custom_values()
 os.makedirs(UPLOADS_DIR, exist_ok=True)
 
 print()
