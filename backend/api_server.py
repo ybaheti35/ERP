@@ -1739,6 +1739,15 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 original_name = 'invoice.pdf'
 
             safe_name = os.path.basename(original_name)
+            ext = os.path.splitext(safe_name)[1].lower()
+            allowed = {'.pdf', '.jpg', '.jpeg', '.png', '.webp'}
+            if ext not in allowed:
+                self.send_json({
+                    'error': f'Unsupported file type "{ext or "(none)"}". '
+                             'Upload a PDF or image (JPEG, PNG).',
+                }, status=400)
+                return
+
             stamp     = datetime.now().strftime('%Y%m%d%H%M%S')
             save_name = f'{stamp}_{safe_name}'
             save_path = os.path.join(UPLOADS_DIR, save_name)
@@ -1748,11 +1757,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
             print(f'[upload-invoice] starting extraction: {save_name}')
 
-            # Image-first extraction for scanned invoices
-            # parse_invoice_pdf raises ValueError if extraction returned empty
-            from invoice_parser import parse_invoice_pdf, is_empty_result
+            # Image-first extraction for scanned invoices / photos
+            from invoice_parser import parse_invoice_file, is_empty_result
             try:
-                parsed = parse_invoice_pdf(save_path)
+                parsed = parse_invoice_file(save_path)
             except ValueError as extraction_err:
                 # Vision failed AND no text layer — do not store empty invoice
                 err_msg = str(extraction_err)

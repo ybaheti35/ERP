@@ -1,15 +1,19 @@
 """
 invoice_parser.py
 =================
-Extract structured data from scanned supplier invoice PDFs.
+Extract structured data from scanned supplier invoice PDFs and photos.
 
 Architecture — image-first pipeline (scanned invoices)
 -------------------------------------------------------
-  1. Render PDF pages → JPEG images   (pypdfium2 — already installed)
-  2. Send page images → Claude vision  (claude-sonnet-4-6, structured output)
-  3. Pydantic structured output        (strict schema, no hallucinations)
-  4. Multi-page invoices handled in a single API call
-  5. Normalise and return dict
+  PDF uploads:
+  1. Render PDF pages → JPEG images   (pypdfium2)
+  2. Send page images → Claude vision  (claude-sonnet-4-6)
+  3. Normalise and return dict
+
+  Image uploads (JPEG/PNG/WebP):
+  1. Load and resize photo → JPEG     (Pillow)
+  2. Send directly → Claude vision     (same model, single page)
+  3. Normalise and return dict
 
 Debug mode
 ----------
@@ -26,9 +30,11 @@ Fallback chain (only if PRIMARY fails):
 
 Public API
 ----------
-    parse_invoice_pdf(pdf_path: str) -> dict    ← PRIMARY
-    parse_invoice_text(text: str)    -> dict    ← legacy shim (regex only)
-    test_invoice(pdf_path: str)      -> None    ← local debug runner
+    parse_invoice_file(file_path: str) -> dict   ← PRIMARY (PDF or image)
+    parse_invoice_pdf(pdf_path: str)  -> dict    ← PDF only
+    parse_invoice_image(image_path: str)-> dict   ← JPEG/PNG direct vision
+    parse_invoice_text(text: str)       -> dict    ← legacy shim (regex only)
+    test_invoice(pdf_path: str)       -> None    ← local debug runner
 """
 
 import os
@@ -108,6 +114,92 @@ Return ONLY the JSON object below (no markdown, no code fences, no commentary):
     }
   ]
 }"""
+
+
+# Supported upload types for direct vision (no PDF render step for images).
+IMAGE_EXTENSIONS = frozenset({'.jpg', '.jpeg', '.png', '.webp'})
+
+
+def is_image_path(path: str) -> bool:
+    return os.path.splitext(path)[1].lower() in IMAGE_EXTENSIONS
+
+
+def is_pdf_path(path: str) -> bool:
+    return os.path.splitext(path)[1].lower() == '.pdf'
+
+
+# ── Image loading (direct vision) ─────────────────────────────────────────────
+
+def _prepare_image_pages(image_path: str,
+                         jpeg_quality: int = 88,
+                         max_long_edge: int = 2400) -> list:
+    """
+    Load a single invoice photo and return one (jpeg_bytes, width, height) tuple
+    for _claude_extract_images(). Resizes very large photos to control API cost.
+    """
+    from PIL import Image
+
+    with Image.open(image_path) as pil_img:
+        img = pil_img.convert('RGB') if pil_img.mode != 'RGB' else pil_img.copy()
+        w, h = img.size
+        long_edge = max(w, h)
+        if long_edge > max_long_edge:
+            scale = max_long_edge / long_edge
+            w, h = int(w * scale), int(h * scale)
+            img = img.resize((w, h), Image.Resampling.LANCZOS)
+            _log(f'image resize: {os.path.basename(image_path)} → {w}×{h}px')
+
+        buf = io.BytesIO()
+        img.save(buf, format='JPEG', quality=jpeg_quality, optimize=True)
+        jpeg_bytes = buf.getvalue()
+
+    _log(f'image load: {os.path.basename(image_path)} — {w}×{h}px, '
+         f'{len(jpeg_bytes) // 1024} KB JPEG')
+
+    if DEBUG:
+        debug_dir = f'/tmp/invoice_debug_{datetime.now().strftime("%Y%m%d_%H%M%S")}'
+        os.makedirs(debug_dir, exist_ok=True)
+        img_path = os.path.join(debug_dir, 'image_01.jpg')
+        with open(img_path, 'wb') as fh:
+            fh.write(jpeg_bytes)
+        _log(f'DEBUG: saved → {img_path}')
+
+    return [(jpeg_bytes, w, h)]
+
+
+def _vision_extract_or_raise(page_data: list, vision_error_prefix: str,
+                             text_fallback_path: str | None = None) -> dict:
+    """Run Claude vision; optional pdfplumber text fallback when path is a PDF."""
+    vision_error = None
+    try:
+        result = _claude_extract_images(page_data)
+        _log('=== vision extraction succeeded ===')
+        return _normalise(result)
+    except EnvironmentError as exc:
+        vision_error = str(exc)
+        _log(f'VISION FAILED — ENV ERROR: {exc}')
+        _log('  ANTHROPIC_API_KEY must be set. '
+             'Run: export ANTHROPIC_API_KEY=sk-ant-...')
+    except ImportError as exc:
+        vision_error = str(exc)
+        _log(f'VISION FAILED — IMPORT ERROR: {exc}')
+        _log('  fix: pip install anthropic')
+    except Exception as exc:
+        vision_error = f'{type(exc).__name__}: {exc}'
+        _log(f'VISION FAILED — {type(exc).__name__}: {exc}')
+        _log('--- full traceback ---')
+        _log(traceback.format_exc())
+        _log('---------------------')
+
+    if text_fallback_path:
+        _log('attempting text-layer fallback (will be empty for true scanned PDFs)')
+        result = _fallback_text(text_fallback_path)
+        if not is_empty_result(result):
+            return result
+
+    raise ValueError(
+        f'{vision_error_prefix} Vision error was: {vision_error}'
+    )
 
 
 # ── Image rendering ───────────────────────────────────────────────────────────
@@ -426,6 +518,42 @@ def is_empty_result(d: dict) -> bool:
 
 # ── Public API ────────────────────────────────────────────────────────────────
 
+def parse_invoice_file(file_path: str) -> dict:
+    """Route to PDF or image pipeline based on file extension."""
+    if is_image_path(file_path):
+        return parse_invoice_image(file_path)
+    if is_pdf_path(file_path):
+        return parse_invoice_pdf(file_path)
+    ext = os.path.splitext(file_path)[1].lower() or '(none)'
+    raise ValueError(f'Unsupported invoice file type: {ext}. Use PDF, JPEG, or PNG.')
+
+
+def parse_invoice_image(image_path: str) -> dict:
+    """
+    Direct vision extraction for a single invoice photo (JPEG/PNG/WebP).
+
+    Raises ValueError if vision fails or returns no usable data.
+    """
+    _log(f'=== parse_invoice_image: {os.path.basename(image_path)} ===')
+    _log(f'INVOICE_DEBUG={DEBUG}')
+
+    try:
+        page_data = _prepare_image_pages(image_path)
+    except ImportError as exc:
+        raise ValueError(f'Pillow not installed — cannot read image uploads: {exc}') from exc
+    except Exception as exc:
+        raise ValueError(f'Could not read image file: {exc}') from exc
+
+    if not page_data:
+        raise ValueError('Image produced no usable data — the file may be corrupt.')
+
+    return _vision_extract_or_raise(
+        page_data,
+        'Vision extraction failed for image upload.',
+        text_fallback_path=None,
+    )
+
+
 def parse_invoice_pdf(pdf_path: str) -> dict:
     """
     PRIMARY entry point — image-first pipeline for scanned invoices.
@@ -437,8 +565,6 @@ def parse_invoice_pdf(pdf_path: str) -> dict:
     """
     _log(f'=== parse_invoice_pdf: {os.path.basename(pdf_path)} ===')
     _log(f'INVOICE_DEBUG={DEBUG}')
-
-    vision_error = None
 
     # ── Step 1: Render pages ───────────────────────────────────────────────────
     try:
@@ -466,44 +592,11 @@ def parse_invoice_pdf(pdf_path: str) -> dict:
         _log('RENDER FAILED — no pages produced')
         raise ValueError('PDF rendered 0 pages — the file may be empty or corrupt.')
 
-    # ── Step 2: Vision extraction ──────────────────────────────────────────────
-    try:
-        result       = _claude_extract_images(page_data)
-        vision_error = None
-        _log(f'=== vision extraction succeeded ===')
-        return _normalise(result)
-
-    except EnvironmentError as exc:
-        # API key missing — this is actionable; log clearly and do NOT silently proceed
-        vision_error = str(exc)
-        _log(f'VISION FAILED — ENV ERROR: {exc}')
-        _log('  ANTHROPIC_API_KEY must be set. '
-             'Run: export ANTHROPIC_API_KEY=sk-ant-...')
-
-    except ImportError as exc:
-        vision_error = str(exc)
-        _log(f'VISION FAILED — IMPORT ERROR: {exc}')
-        _log('  fix: pip install anthropic')
-
-    except Exception as exc:
-        vision_error = f'{type(exc).__name__}: {exc}'
-        _log(f'VISION FAILED — {type(exc).__name__}: {exc}')
-        _log('--- full traceback ---')
-        _log(traceback.format_exc())
-        _log('---------------------')
-
-    # ── Step 3: Text fallback ──────────────────────────────────────────────────
-    _log('attempting text-layer fallback (will be empty for true scanned PDFs)')
-    result = _fallback_text(pdf_path)
-
-    if is_empty_result(result):
-        # Vision failed + text layer empty → raise so caller can return 400
-        raise ValueError(
-            f'Vision extraction failed and PDF has no readable text layer. '
-            f'Vision error was: {vision_error}'
-        )
-
-    return result
+    return _vision_extract_or_raise(
+        page_data,
+        'Vision extraction failed and PDF has no readable text layer.',
+        text_fallback_path=pdf_path,
+    )
 
 
 def parse_invoice_text(text: str) -> dict:

@@ -141,7 +141,7 @@ def _insert_lines(cur, inv_id: int, lines: list):
 
 def store_invoice(parsed: dict, file_name: str, file_path: str = None) -> dict:
     """
-    Persist one parsed invoice dict (from invoice_parser.parse_invoice_pdf()).
+    Persist one parsed invoice dict (from invoice_parser.parse_invoice_file()).
     Creates an invoice_documents record linked to the uploaded PDF.
 
     Returns:

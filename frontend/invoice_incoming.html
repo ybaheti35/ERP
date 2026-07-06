@@ -236,7 +236,7 @@
         <h1 class="page-title">Inbound Operations</h1>
         <span class="page-title-tag">Incoming Invoices</span>
       </div>
-      <p class="page-subtitle">Supplier invoices — upload a PDF for AI extraction or create manually</p>
+      <p class="page-subtitle">Supplier invoices — upload a PDF or photo for AI extraction, or create manually</p>
     </div>
 
     <div class="page-content">
@@ -250,14 +250,14 @@
           Create Invoice
         </button>
 
-        <!-- Upload PDF for AI extraction -->
+        <!-- Upload PDF / image for AI extraction -->
         <button class="btn-outline" id="uploadBtn" onclick="document.getElementById('invFileInput').click()">
           <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
             <path d="M6.5 8.5V2m0 0L4 4.5M6.5 2l2.5 2.5M1.5 9.5v.5a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
-          Upload Invoice PDF
+          Upload Invoice
         </button>
-        <input type="file" id="invFileInput" accept=".pdf" style="display:none" onchange="uploadInvoice(this)">
+        <input type="file" id="invFileInput" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" style="display:none" onchange="uploadInvoice(this)">
 
         <div class="ai-badge">
           <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
@@ -560,7 +560,7 @@
         if (data.length === 0) {
           container.innerHTML = `
             <div style="background:var(--card-bg);border:1px solid var(--border);border-radius:14px;padding:56px 28px;text-align:center;color:var(--muted);">
-              No invoices yet. Click <strong>Create Invoice</strong> or <strong>Upload Invoice PDF</strong> to get started.
+              No invoices yet. Click <strong>Create Invoice</strong> or <strong>Upload Invoice</strong> to get started.
             </div>`;
           return;
         }
@@ -578,15 +578,39 @@
     load();
 
     /* ─────────────────────────────────────────────
-       Upload Invoice PDF (AI extraction)
+       Upload Invoice (PDF / image — AI extraction)
     ───────────────────────────────────────────── */
+    const INVOICE_UPLOAD_EXTS = ['.pdf', '.jpg', '.jpeg', '.png', '.webp'];
+
+    function isInvoiceUploadFile(file) {
+      const name = (file && file.name) ? file.name.toLowerCase() : '';
+      const dot  = name.lastIndexOf('.');
+      const ext  = dot >= 0 ? name.slice(dot) : '';
+      if (INVOICE_UPLOAD_EXTS.includes(ext)) return true;
+      const t = (file && file.type) ? file.type.toLowerCase() : '';
+      return t === 'application/pdf' || t.startsWith('image/');
+    }
+
     async function uploadInvoice(input) {
       const btn  = document.getElementById('uploadBtn');
       const file = input.files[0];
       if (!file) return;
 
+      if (!isInvoiceUploadFile(file)) {
+        showMsg('Please choose a PDF or image file (JPEG, PNG).', 'error');
+        input.value = '';
+        return;
+      }
+
+      const isImage = /^image\//i.test(file.type || '') ||
+        /\.(jpe?g|png|webp)$/i.test(file.name || '');
       btn.disabled = true;
-      showMsg('Uploading… rendering pages… AI extraction in progress (~10–30s)…', 'uploading');
+      showMsg(
+        isImage
+          ? 'Uploading photo… AI extraction in progress (~10–30s)…'
+          : 'Uploading… rendering pages… AI extraction in progress (~10–30s)…',
+        'uploading'
+      );
 
       try {
         const fd = new FormData();
