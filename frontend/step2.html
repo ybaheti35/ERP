@@ -142,6 +142,13 @@
     .field-input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(26,101,240,0.08); }
     .field-input[readonly] { background: var(--bg3); color: var(--steel); cursor: default; }
 
+    /* ── Searchable supplier dropdown ── */
+    .searchdrop-wrap { position: relative; }
+    .searchdrop-list { position: absolute; top: calc(100% + 4px); left: 0; right: 0; background: var(--white); border: 1px solid var(--border-md); border-radius: 10px; max-height: 200px; overflow-y: auto; z-index: 50; box-shadow: var(--shadow-md); padding: 4px; }
+    .searchdrop-item { padding: 8px 12px; font-size: 0.84rem; color: var(--text); cursor: pointer; border-radius: 7px; }
+    .searchdrop-item:hover, .searchdrop-item.sd-hi { background: var(--blue-lt); color: var(--blue); }
+    .searchdrop-empty { padding: 10px 14px; font-size: 0.82rem; color: var(--muted); font-style: italic; text-align: center; }
+
     /* ── Line items edit table ── */
     .section-label { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
     .edit-table-wrap { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
@@ -272,11 +279,14 @@
         <div class="form-grid">
           <div class="field-group">
             <label class="field-label" for="f_voucher">Voucher No</label>
-            <input class="field-input" id="f_voucher" readonly tabindex="-1" placeholder="Auto-generated…" autocomplete="off">
+            <input class="field-input" id="f_voucher" placeholder="SS/PO/000001" autocomplete="off">
           </div>
           <div class="field-group">
             <label class="field-label" for="f_supplier">Supplier Name</label>
-            <input class="field-input" id="f_supplier" placeholder="Supplier name" autocomplete="off">
+            <div class="searchdrop-wrap">
+              <input class="field-input" id="f_supplier" type="text" placeholder="Search or select party…" autocomplete="off" />
+              <div class="searchdrop-list" id="sdSupplier" hidden></div>
+            </div>
           </div>
           <div class="field-group">
             <label class="field-label" for="f_date">PO Date</label>
@@ -331,6 +341,101 @@
 
   <script>
     const BASE = 'https://erp-satyam-1.onrender.com';
+    const API_PN = BASE + '/api/ims/dropdown/party-names';
+    let PN_DATA = [];
+
+    function escAttr(s) {
+      return String(s ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    async function loadPartyNames() {
+      try {
+        const res  = await authFetch(API_PN);
+        const json = await res.json();
+        PN_DATA = Array.isArray(json) ? json.map(item => item.value).filter(Boolean) : [];
+      } catch (err) {
+        console.error('[step2] Failed to load party names:', err);
+        PN_DATA = [];
+      }
+    }
+
+    function makeSD(input, list, getOpts, opts) {
+      const cfg = opts || {};
+      let hiIdx = -1;
+      let committed = '';
+
+      function build(q) {
+        const query = (q || '').toLowerCase().trim();
+        const all   = getOpts().filter(v => v && (!query || v.toLowerCase().includes(query)));
+        if (!all.length) {
+          list.innerHTML = cfg.creatableEmpty && query
+            ? `<div class="searchdrop-empty">New: "${esc(q)}"</div>`
+            : '<div class="searchdrop-empty">No matching options</div>';
+        } else {
+          list.innerHTML = all.map(v =>
+            `<div class="searchdrop-item" data-val="${escAttr(v)}">${esc(v)}</div>`
+          ).join('');
+          list.querySelectorAll('.searchdrop-item').forEach(el =>
+            el.addEventListener('mousedown', e => { e.preventDefault(); select(el.dataset.val); })
+          );
+        }
+        hiIdx = -1;
+      }
+
+      function open(q)  { build(q); list.hidden = false; }
+      function close()  { list.hidden = true; hiIdx = -1; }
+
+      function highlight(idx) {
+        const items = list.querySelectorAll('.searchdrop-item');
+        items.forEach(el => el.classList.remove('sd-hi'));
+        if (idx >= 0 && idx < items.length) {
+          items[idx].classList.add('sd-hi');
+          items[idx].scrollIntoView({ block: 'nearest' });
+        }
+        hiIdx = idx;
+      }
+
+      function select(val) {
+        committed   = val;
+        input.value = val;
+        close();
+        input.dispatchEvent(new Event('change'));
+      }
+
+      function commit() {
+        if (cfg.creatable) { committed = input.value.trim(); close(); return; }
+        const q   = input.value.trim();
+        const all = getOpts().filter(Boolean);
+        if (all.includes(q)) { committed = q; close(); return; }
+        const matches = all.filter(v => v.toLowerCase().includes(q.toLowerCase()));
+        if (matches.length) { select(matches[0]); return; }
+        input.value = committed;
+        close();
+      }
+
+      input.addEventListener('focus',   () => open(input.value));
+      input.addEventListener('input',   () => { hiIdx = -1; open(input.value); });
+      input.addEventListener('blur',    () => setTimeout(commit, 150));
+      input.addEventListener('keydown', e => {
+        const items = list.querySelectorAll('.searchdrop-item');
+        if      (e.key === 'ArrowDown') { e.preventDefault(); highlight(Math.min(hiIdx + 1, items.length - 1)); }
+        else if (e.key === 'ArrowUp')   { e.preventDefault(); highlight(Math.max(hiIdx - 1, 0)); }
+        else if (e.key === 'Enter')     { e.preventDefault(); if (hiIdx >= 0 && items[hiIdx]) select(items[hiIdx].dataset.val); else if (items.length === 1) select(items[0].dataset.val); else close(); }
+        else if (e.key === 'Escape')    { input.value = committed; close(); }
+      });
+
+      function setValue(val) { committed = val; input.value = val; }
+      return { close, setValue };
+    }
+
+    const sdSupplier = makeSD(
+      document.getElementById('f_supplier'),
+      document.getElementById('sdSupplier'),
+      () => PN_DATA,
+      { creatable: true, creatableEmpty: true }
+    );
+
+    loadPartyNames();
 
     /* ── Formatters ── */
     function fmt(n) {
@@ -545,7 +650,8 @@
       _editId = null;
       document.getElementById('modalTitle').textContent = 'Create PO';
       document.getElementById('f_voucher').value  = '';
-      document.getElementById('f_supplier').value = '';
+      sdSupplier.setValue('');
+      sdSupplier.close();
       document.getElementById('f_date').value     = '';
       document.getElementById('f_terms').value    = '';
       document.getElementById('f_delivery').value = '';
@@ -568,7 +674,8 @@
       _editId = poId;
       document.getElementById('modalTitle').textContent = 'Edit PO';
       document.getElementById('f_voucher').value  = po.voucher_no          || '';
-      document.getElementById('f_supplier').value = po.supplier_name       || '';
+      sdSupplier.setValue(po.supplier_name       || '');
+      sdSupplier.close();
       document.getElementById('f_date').value     = po.po_date             || '';
       document.getElementById('f_terms').value    = po.terms_of_payment    || '';
       document.getElementById('f_delivery').value = po.terms_of_delivery  || '';
@@ -579,6 +686,7 @@
     }
 
     function closeModal() {
+      sdSupplier.close();
       document.getElementById('poModal').style.display = 'none';
     }
 
@@ -650,7 +758,11 @@
 
     /* ── Save (create or update) ── */
     async function savePO() {
+      const voucher = document.getElementById('f_voucher').value.trim();
+      if (!voucher) { showModalErr('Voucher No is required.'); return; }
+
       const payload = {
+        voucher_no:        voucher,
         supplier_name:     document.getElementById('f_supplier').value.trim(),
         po_date:           document.getElementById('f_date').value,
         terms_of_payment:  document.getElementById('f_terms').value.trim() || null,
@@ -662,8 +774,6 @@
       btn.disabled = true;
       hideModalErr();
 
-      const previewVoucher = document.getElementById('f_voucher').value.trim();
-
       try {
         const url    = _mode === 'create' ? `${BASE}/api/step2/po` : `${BASE}/api/step2/po/${_editId}`;
         const method = _mode === 'create' ? 'POST' : 'PUT';
@@ -674,7 +784,7 @@
         });
         const data = await res.json();
         if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
-        const savedVoucher = data.voucher_no || previewVoucher;
+        const savedVoucher = data.voucher_no || voucher;
         closeModal();
         showMsg(_mode === 'create' ? `Created ${savedVoucher}.` : `Updated ${savedVoucher}.`, 'success');
         load();

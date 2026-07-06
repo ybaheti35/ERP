@@ -324,16 +324,24 @@ def get_all_pos() -> list:
 
 def create_po(data: dict) -> dict:
     """
-    Manually create a new PO. Voucher number is always server-generated (SS/PO/######).
-    data: {supplier_name, po_date, terms_of_payment, terms_of_delivery, lines}.
+    Manually create a new PO.
+    data: {voucher_no, supplier_name, po_date, terms_of_payment, terms_of_delivery, lines}.
     Returns {id, voucher_no}.
+    Raises ValueError on duplicate or missing voucher_no.
     """
+    voucher_no = (data.get('voucher_no') or '').strip()
+    if not voucher_no:
+        raise ValueError('voucher_no is required')
+
     con = _get_conn()
     cur = con.cursor()
     try:
         migrate_po_schema(con)
+        cur.execute('SELECT id FROM po_headers WHERE voucher_no = %s', (voucher_no,))
+        if cur.fetchone():
+            raise ValueError(f'Voucher {voucher_no} already exists')
+
         now = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
-        voucher_no = _allocate_voucher_no(cur)
 
         cur.execute(
             'INSERT INTO po_documents (file_name, imported_at) VALUES (%s, %s) RETURNING id',
@@ -372,24 +380,35 @@ def create_po(data: dict) -> dict:
 
 def update_po(po_id: int, data: dict) -> None:
     """
-    Update PO header and replace all line items. Voucher number is immutable.
-    Raises ValueError if PO not found.
+    Update PO header and replace all line items.
+    Raises ValueError if PO not found or voucher_no conflicts.
     """
+    voucher_no = (data.get('voucher_no') or '').strip()
+    if not voucher_no:
+        raise ValueError('voucher_no is required')
+
     con = _get_conn()
     cur = con.cursor()
     try:
         migrate_po_schema(con)
-        cur.execute('SELECT id, voucher_no FROM po_headers WHERE id = %s', (po_id,))
-        row = cur.fetchone()
-        if not row:
+        cur.execute('SELECT id FROM po_headers WHERE id = %s', (po_id,))
+        if not cur.fetchone():
             raise ValueError(f'PO {po_id} not found')
 
         cur.execute(
+            'SELECT id FROM po_headers WHERE voucher_no = %s AND id != %s',
+            (voucher_no, po_id)
+        )
+        if cur.fetchone():
+            raise ValueError(f'Voucher {voucher_no} belongs to another PO')
+
+        cur.execute(
             """UPDATE po_headers
-               SET supplier_name = %s, po_date = %s,
+               SET voucher_no = %s, supplier_name = %s, po_date = %s,
                    terms_of_payment = %s, terms_of_delivery = %s
                WHERE id = %s""",
             (
+                voucher_no,
                 data.get('supplier_name'),
                 data.get('po_date'),
                 data.get('terms_of_payment'),
@@ -402,7 +421,7 @@ def update_po(po_id: int, data: dict) -> None:
         _insert_line_items(cur, po_id, data.get('lines') or [])
 
         con.commit()
-        print(f'[po_db] updated po_id={po_id} → {row["voucher_no"]}')
+        print(f'[po_db] updated po_id={po_id} → {voucher_no}')
     except Exception:
         con.rollback()
         raise
