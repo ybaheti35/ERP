@@ -106,6 +106,8 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
     m = method.upper()
 
     if path.startswith("/api/step2/"):
+        if m == "GET" and re.match(r"^/api/step2/po/\d+/pdf$", path):
+            return ("receiving_processing", "export")
         if m == "DELETE" and re.match(r"^/api/step2/(po|invoice)/\d+$", path):
             return ("receiving_processing", "delete")
         if m == "POST" and (

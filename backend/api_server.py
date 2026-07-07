@@ -19,6 +19,7 @@ import invoice_db
 import po_fulfillment
 import zone_placement
 import permissions
+import po_pdf
 
 from paths import FRONTEND_DIR, UPLOADS_DIR, PROJECT_ROOT
 DIR  = FRONTEND_DIR
@@ -582,6 +583,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 self._send_error(400)
         elif path == '/api/step2/po-fulfillment':
             self._get_po_fulfillment()
+        elif (m := re.match(r'^/api/step2/po/(\d+)/pdf$', path)):
+            self._get_po_pdf(int(m.group(1)))
         elif path == '/api/step2/zone/config':
             self._get_zone_config()
         elif path == '/api/step2/zone/items':
@@ -1524,6 +1527,22 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     def _get_po_next_voucher(self):
         try:
             self.send_json({'voucher_no': po_db.peek_next_voucher_no()})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_po_pdf(self, po_id: int):
+        try:
+            po = po_db.get_po_by_id(po_id)
+            if po is None:
+                self.send_json({'error': f'PO {po_id} not found'}, status=404)
+                return
+            pdf_bytes = po_pdf.generate_po_pdf(po)
+            filename = po_pdf.safe_po_pdf_filename(po.get('voucher_no') or str(po_id))
+            self.send_bytes(
+                pdf_bytes,
+                content_type='application/pdf',
+                disposition=f'attachment; filename="{filename}"',
+            )
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 
@@ -4548,6 +4567,17 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         self.send_response(status)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(payload)))
+        for k, v in CORS_HEADERS.items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def send_bytes(self, payload: bytes, content_type: str, disposition: str | None = None, status: int = 200):
+        self.send_response(status)
+        self.send_header('Content-Type', content_type)
+        self.send_header('Content-Length', str(len(payload)))
+        if disposition:
+            self.send_header('Content-Disposition', disposition)
         for k, v in CORS_HEADERS.items():
             self.send_header(k, v)
         self.end_headers()

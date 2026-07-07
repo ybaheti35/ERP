@@ -15,6 +15,7 @@ Public API
   ensure_po_tables()          → None          (runs migrate_po_schema)
   store_pos(pos: list) -> dict                 (parse results → DB; returns summary)
   get_all_pos() -> list
+  get_po_by_id(po_id: int) -> dict | None
   peek_next_voucher_no() -> str
   create_po(data: dict) -> dict
   update_po(po_id: int, data: dict) -> None
@@ -316,6 +317,63 @@ def get_all_pos() -> list:
                 })
 
         return [pos[pid] for pid in order]
+    finally:
+        con.close()
+
+
+def get_po_by_id(po_id: int) -> dict | None:
+    """Return a single PO with line items, or None if not found."""
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute("""
+            SELECT
+                h.id            AS po_id,
+                h.voucher_no,
+                h.supplier_name,
+                h.po_date,
+                h.terms_of_payment,
+                h.terms_of_delivery,
+                d.file_name     AS source_file,
+                l.description_of_goods,
+                l.ci_name,
+                l.quantity,
+                l.unit,
+                l.rate,
+                l.amount,
+                l.sort_order
+            FROM po_headers h
+            JOIN      po_documents  d ON d.id    = h.document_id
+            LEFT JOIN po_line_items l ON l.po_id = h.id
+            WHERE h.id = %s
+            ORDER BY l.sort_order ASC
+        """, (po_id,))
+        rows = cur.fetchall()
+        if not rows:
+            return None
+
+        first = rows[0]
+        po = {
+            'id':                 first['po_id'],
+            'voucher_no':         first['voucher_no'],
+            'supplier_name':      first['supplier_name'],
+            'po_date':            first['po_date'],
+            'terms_of_payment':   first['terms_of_payment'],
+            'terms_of_delivery':  first['terms_of_delivery'],
+            'source_file':        first['source_file'],
+            'lines':              [],
+        }
+        for row in rows:
+            if row['description_of_goods'] is not None:
+                po['lines'].append({
+                    'description_of_goods': row['description_of_goods'],
+                    'ci_name':              row['ci_name'],
+                    'quantity':             row['quantity'],
+                    'unit':                 row['unit'],
+                    'rate':                 row['rate'],
+                    'amount':               row['amount'],
+                })
+        return po
     finally:
         con.close()
 

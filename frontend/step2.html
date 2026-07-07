@@ -91,6 +91,8 @@
     .btn-edit:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-lt); }
     .btn-del { background: transparent; border: 1px solid var(--red-border); color: var(--red); }
     .btn-del:hover { background: var(--red-lt); border-color: rgba(185,28,28,0.35); }
+    .btn-pdf { background: transparent; border: 1px solid var(--border-md); color: var(--blue); }
+    .btn-pdf:hover { border-color: var(--blue); background: var(--blue-lt); }
     .po-error { background: #fef2f2; border: 1px solid var(--red-border); border-radius: 14px; padding: 20px 24px; color: var(--red); font-size: 0.88rem; }
 
     /* ── Table Card ── */
@@ -528,6 +530,12 @@
             </div>
             <div class="po-spacer"></div>
             <div class="po-actions">
+              <button class="btn-sm btn-pdf" onclick="downloadPOPdf(${po.id})" title="Download PDF">
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                  <path d="M6 1v7M3.5 5.5 6 8l2.5-2.5M2 10h8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                Download PDF
+              </button>
               <button class="btn-sm btn-edit" onclick="openEdit(${po.id})">
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
                   <path d="M8.5 1.5 10.5 3.5l-7 7H1.5V8.5l7-7z" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
@@ -796,6 +804,33 @@
     }
 
     /* ── Delete ── */
+    async function downloadPOPdf(poId) {
+      const po = window._poCache[poId];
+      const label = po ? po.voucher_no : `PO #${poId}`;
+      try {
+        const res = await authFetch(`${BASE}/api/step2/po/${poId}/pdf`);
+        if (!res.ok) {
+          let err = `HTTP ${res.status}`;
+          try {
+            const data = await res.json();
+            if (data.error) err = data.error;
+          } catch (_) { /* binary error body */ }
+          throw new Error(err);
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `PO_${label || poId}.pdf`.replace(/[^\w.\-]+/g, '_');
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        alert(`PDF download failed: ${err.message}`);
+      }
+    }
+
     async function deletePO(poId) {
       const po     = window._poCache[poId];
       const label  = po ? po.voucher_no : `PO #${poId}`;
