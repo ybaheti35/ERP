@@ -147,6 +147,14 @@
     /* ── Searchable supplier dropdown ── */
     .searchdrop-wrap { position: relative; }
     .searchdrop-list { position: absolute; top: calc(100% + 4px); left: 0; right: 0; background: var(--white); border: 1px solid var(--border-md); border-radius: 10px; max-height: 200px; overflow-y: auto; z-index: 50; box-shadow: var(--shadow-md); padding: 4px; }
+    .searchdrop-list.searchdrop-list--body-portal {
+      position: fixed;
+      left: 0;
+      top: 0;
+      right: auto;
+      min-width: 120px;
+      z-index: 10050;
+    }
     .searchdrop-item { padding: 8px 12px; font-size: 0.84rem; color: var(--text); cursor: pointer; border-radius: 7px; }
     .searchdrop-item:hover, .searchdrop-item.sd-hi { background: var(--blue-lt); color: var(--blue); }
     .searchdrop-empty { padding: 10px 14px; font-size: 0.82rem; color: var(--muted); font-style: italic; text-align: center; }
@@ -344,10 +352,27 @@
   <script>
     const BASE = 'https://erp-satyam-1.onrender.com';
     const API_PN = BASE + '/api/ims/dropdown/party-names';
+    const API_MASTER_OPTS = BASE + '/api/ims/master/options';
     let PN_DATA = [];
+    let OPTS_ALL = [];   // [{sku_code, item_name}, …] from Inventory Master
 
     function escAttr(s) {
       return String(s ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    async function loadMasterOptions() {
+      try {
+        const res = await authFetch(API_MASTER_OPTS);
+        OPTS_ALL = await res.json();
+        if (!Array.isArray(OPTS_ALL)) OPTS_ALL = [];
+      } catch (err) {
+        console.error('[step2] Failed to load master options:', err);
+        OPTS_ALL = [];
+      }
+    }
+
+    function masterSkuOptions() {
+      return OPTS_ALL.map(o => o.sku_code).filter(Boolean);
     }
 
     async function loadPartyNames() {
@@ -363,8 +388,56 @@
 
     function makeSD(input, list, getOpts, opts) {
       const cfg = opts || {};
+      const portal = !!cfg.portal;
       let hiIdx = -1;
       let committed = '';
+      let portalParent = null;
+      let portalReposition = null;
+      let portalListenersOn = false;
+
+      function positionPortalList() {
+        if (!portal || list.hidden) return;
+        const r = input.getBoundingClientRect();
+        const maxH = Math.min(220, Math.max(100, window.innerHeight - r.bottom - 10));
+        list.classList.add('searchdrop-list--body-portal');
+        list.style.left = `${r.left}px`;
+        list.style.top = `${r.bottom + 4}px`;
+        list.style.width = `${r.width}px`;
+        list.style.maxHeight = `${maxH}px`;
+      }
+
+      function startPortal() {
+        if (!portal) return;
+        if (!portalParent) portalParent = list.parentNode;
+        if (list.parentNode !== document.body) document.body.appendChild(list);
+        positionPortalList();
+        if (!portalListenersOn) {
+          portalReposition = () => {
+            if (!list.hidden) positionPortalList();
+          };
+          window.addEventListener('resize', portalReposition);
+          document.addEventListener('scroll', portalReposition, true);
+          portalListenersOn = true;
+        }
+      }
+
+      function stopPortal() {
+        if (!portal) return;
+        if (portalListenersOn && portalReposition) {
+          window.removeEventListener('resize', portalReposition);
+          document.removeEventListener('scroll', portalReposition, true);
+          portalListenersOn = false;
+          portalReposition = null;
+        }
+        list.classList.remove('searchdrop-list--body-portal');
+        if (portalParent && list.parentNode === document.body) {
+          try { portalParent.appendChild(list); } catch (_) {}
+        }
+        list.style.left = '';
+        list.style.top = '';
+        list.style.width = '';
+        list.style.maxHeight = '';
+      }
 
       function build(q) {
         const query = (q || '').toLowerCase().trim();
@@ -384,8 +457,22 @@
         hiIdx = -1;
       }
 
-      function open(q)  { build(q); list.hidden = false; }
-      function close()  { list.hidden = true; hiIdx = -1; }
+      function open(q) {
+        build(q);
+        list.hidden = false;
+        if (portal) {
+          requestAnimationFrame(() => {
+            startPortal();
+            positionPortalList();
+          });
+        }
+      }
+
+      function close() {
+        if (portal) stopPortal();
+        list.hidden = true;
+        hiIdx = -1;
+      }
 
       function highlight(idx) {
         const items = list.querySelectorAll('.searchdrop-item');
@@ -438,8 +525,13 @@
     );
 
     loadPartyNames();
+    loadMasterOptions();
 
-    /* ── Formatters ── */
+    function closeLineDropdowns() {
+      document.querySelectorAll('#lineRows tr').forEach(tr => {
+        if (tr._sdCi) tr._sdCi.close();
+      });
+    }
     function fmt(n) {
       if (n == null) return '—';
       return Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -663,6 +755,7 @@
       document.getElementById('f_date').value     = '';
       document.getElementById('f_terms').value    = '';
       document.getElementById('f_delivery').value = '';
+      closeLineDropdowns();
       document.getElementById('lineRows').innerHTML = '';
       addLineRow();
       hideModalErr();
@@ -687,6 +780,7 @@
       document.getElementById('f_date').value     = po.po_date             || '';
       document.getElementById('f_terms').value    = po.terms_of_payment    || '';
       document.getElementById('f_delivery').value = po.terms_of_delivery  || '';
+      closeLineDropdowns();
       document.getElementById('lineRows').innerHTML = '';
       (po.lines && po.lines.length ? po.lines : [{}]).forEach(line => addLineRow(line));
       hideModalErr();
@@ -695,6 +789,7 @@
 
     function closeModal() {
       sdSupplier.close();
+      closeLineDropdowns();
       document.getElementById('poModal').style.display = 'none';
     }
 
@@ -731,8 +826,13 @@
       tr.innerHTML = `
         <td><input class="cell-input" data-f="description_of_goods"
               value="${esc(line.description_of_goods || '')}" placeholder="Description…"></td>
-        <td><input class="cell-input" data-f="ci_name"
-              value="${esc(line.ci_name || '')}" placeholder="CI name…"></td>
+        <td>
+          <div class="searchdrop-wrap">
+            <input class="cell-input" data-f="ci_name" type="text" autocomplete="off"
+                  value="${esc(line.ci_name || '')}" placeholder="Search product…">
+            <div class="searchdrop-list" hidden></div>
+          </div>
+        </td>
         <td><input class="cell-input" data-f="quantity" type="number" step="0.001" min="0"
               value="${line.quantity ?? ''}" placeholder="0.000" style="text-align:right"></td>
         <td><select class="cell-select" data-f="unit">${unitSelectHtml(unit)}</select></td>
@@ -742,6 +842,10 @@
               value="${amount}" placeholder="0.00" style="text-align:right"></td>
         <td><button class="btn-row-del" title="Remove row" onclick="this.closest('tr').remove()">&#215;</button></td>`;
       document.getElementById('lineRows').appendChild(tr);
+      const ciInput = tr.querySelector('[data-f="ci_name"]');
+      const ciList  = tr.querySelector('.searchdrop-list');
+      tr._sdCi = makeSD(ciInput, ciList, masterSkuOptions, { portal: true });
+      if (line.ci_name) tr._sdCi.setValue(line.ci_name);
       bindLineCalc(tr);
     }
 
