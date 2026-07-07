@@ -169,6 +169,11 @@
     .edit-table tbody tr:last-child { border-bottom: none; }
     .edit-table tbody td { padding: 5px 4px; vertical-align: middle; }
     .edit-table tbody td:first-child { padding-left: 10px; }
+    .edit-table th.col-ci,
+    .edit-table td.col-ci { width: 32%; min-width: 210px; }
+    .edit-table th.col-desc,
+    .edit-table td.col-desc { width: 18%; min-width: 120px; }
+    .edit-table .col-ci .searchdrop-item { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .cell-input { width: 100%; border: 1px solid transparent; border-radius: 6px; padding: 5px 7px; font-size: 0.8rem; font-family: var(--font); background: transparent; color: var(--text); outline: none; transition: border-color 0.15s, background 0.15s; }
     .cell-input:focus { border-color: var(--blue); background: #fff; box-shadow: 0 0 0 2px rgba(26,101,240,0.07); }
     .cell-input[readonly] { background: var(--bg3); color: var(--steel); cursor: default; }
@@ -319,8 +324,8 @@
             <table class="edit-table">
               <thead>
                 <tr>
-                  <th style="width:26%">Description of Goods</th>
-                  <th style="width:16%">CI Name</th>
+                  <th class="col-ci">CI Name</th>
+                  <th class="col-desc">Description</th>
                   <th class="r" style="width:11%">Qty</th>
                   <th style="width:9%">Unit</th>
                   <th class="r" style="width:12%">Rate (₹)</th>
@@ -402,7 +407,7 @@
         list.classList.add('searchdrop-list--body-portal');
         list.style.left = `${r.left}px`;
         list.style.top = `${r.bottom + 4}px`;
-        list.style.width = `${r.width}px`;
+        list.style.width = `${Math.max(r.width, cfg.minDropdownWidth || 0)}px`;
         list.style.maxHeight = `${maxH}px`;
       }
 
@@ -824,15 +829,15 @@
         ? Number(line.amount).toFixed(2)
         : calcLineAmount(line.quantity, line.rate);
       tr.innerHTML = `
-        <td><input class="cell-input" data-f="description_of_goods"
-              value="${esc(line.description_of_goods || '')}" placeholder="Description…"></td>
-        <td>
+        <td class="col-ci">
           <div class="searchdrop-wrap">
             <input class="cell-input" data-f="ci_name" type="text" autocomplete="off"
                   value="${esc(line.ci_name || '')}" placeholder="Search product…">
             <div class="searchdrop-list" hidden></div>
           </div>
         </td>
+        <td class="col-desc"><input class="cell-input" data-f="description_of_goods"
+              value="${esc(line.description_of_goods || '')}" placeholder="Description…"></td>
         <td><input class="cell-input" data-f="quantity" type="number" step="0.001" min="0"
               value="${line.quantity ?? ''}" placeholder="0.000" style="text-align:right"></td>
         <td><select class="cell-select" data-f="unit">${unitSelectHtml(unit)}</select></td>
@@ -844,7 +849,7 @@
       document.getElementById('lineRows').appendChild(tr);
       const ciInput = tr.querySelector('[data-f="ci_name"]');
       const ciList  = tr.querySelector('.searchdrop-list');
-      tr._sdCi = makeSD(ciInput, ciList, masterSkuOptions, { portal: true });
+      tr._sdCi = makeSD(ciInput, ciList, masterSkuOptions, { portal: true, minDropdownWidth: 240 });
       if (line.ci_name) tr._sdCi.setValue(line.ci_name);
       bindLineCalc(tr);
     }
