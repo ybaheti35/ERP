@@ -237,7 +237,9 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
         ws[f"{cols['description']}{r}"] = _line_description(row)
         ws[f"{cols['hsn']}{r}"] = _blank(row.get('hsn'))
         ws[f"{cols['qty']}{r}"] = qty
+        ws[f"{cols['qty']}{r}"].alignment = Alignment(horizontal='right', vertical='center')
         ws[f"{cols['unit']}{r}"] = _blank(row.get('unit'))
+        ws[f"{cols['unit']}{r}"].alignment = Alignment(horizontal='left', vertical='center')
         ws[f"{cols['rate']}{r}"] = rate
         ws[f"{cols['gst']}{r}"] = '18% GST'
         ws[f"{cols['gst']}{r}"].alignment = Alignment(horizontal='center', vertical='center')
@@ -276,6 +278,15 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
         _set_cell(ws, PO_CELL_MAP['payment_terms'], _blank(po.get('terms_of_payment')))
 
     # Do not write Terms and Conditions (rows 46+) or label cells.
+
+    # Hide worksheet gridlines so PDF shows only real borders.
+    ws.sheet_view.showGridLines = False
+    ws.print_options.gridLines = False
+    ws.print_options.gridLinesSet = True
+    # Ensure print area covers updated Terms block (template extends through row 58).
+    if not ws.print_area:
+        last_row = max(ws.max_row or 58, 58)
+        ws.print_area = f'A1:L{last_row}'
 
     wb.save(dest_xlsx)
     wb.close()
