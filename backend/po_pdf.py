@@ -45,32 +45,44 @@ def _top_to_y(top: float) -> float:
     return PAGE_H - top
 
 
-# Header / party field positions (ReportLab coordinates: origin bottom-left).
-# Calibrated against backend/templates/po_format.pdf vector grid + filled sample.
+# Field positions (ReportLab coordinates: origin bottom-left).
+# These are intentionally approximate (not pixel-perfect), but must land within the
+# template's value boxes (not on top of labels).
 PO_FIELD_COORDS = {
-    'po_number':       (148.0, _top_to_y(120.0)),
-    'po_date':         (365.0, _top_to_y(120.0)),
-    'supplier_name':   (148.0, _top_to_y(146.0)),
-    'supplier_addr_1': (148.0, _top_to_y(158.0)),
-    'supplier_addr_2': (148.0, _top_to_y(168.0)),
-    'supplier_addr_3': (148.0, _top_to_y(178.0)),
-    'supplier_gstn':   (148.0, _top_to_y(188.5)),
-    'supplier_contact':(148.0, _top_to_y(198.5)),
-    'ship_name':       (360.0, _top_to_y(146.0)),
-    'ship_addr_1':     (360.0, _top_to_y(158.0)),
-    'ship_addr_2':     (360.0, _top_to_y(168.0)),
-    'ship_addr_3':     (360.0, _top_to_y(178.0)),
-    'ship_gstn':       (360.0, _top_to_y(188.5)),
-    'ship_contact':    (360.0, _top_to_y(198.5)),
-    'amount_in_words': (95.0,  _top_to_y(372.5)),
-    'payment_terms':   (148.0, _top_to_y(391.0)),
-    'total_qty':       (268.0, _top_to_y(353.5)),   # right edge of Qty cell
-    'gross_amount':    (532.0, _top_to_y(363.5)),
-    'total_gst':       (532.0, _top_to_y(373.0)),
-    'freight':         (532.0, _top_to_y(382.5)),
-    'advance':         (532.0, _top_to_y(392.0)),
-    'round_off':       (532.0, _top_to_y(401.0)),
-    'net_amount':      (532.0, _top_to_y(410.5)),
+    # Purchase Order Number / Date value fields (same line as template values)
+    'po_number':       (220.0, _top_to_y(129.2)),
+    'po_date':         (365.0, _top_to_y(129.2)),
+
+    # Order To (supplier)
+    'supplier_name':   (103.0, _top_to_y(150.6)),
+    'supplier_addr_1': (103.0, _top_to_y(160.2)),
+    'supplier_addr_2': (103.0, _top_to_y(168.0)),
+    'supplier_addr_3': (103.0, _top_to_y(176.0)),
+    'supplier_gstn':   (103.0, _top_to_y(189.0)),
+    'supplier_contact':(103.0, _top_to_y(199.0)),
+
+    # Ship To (company defaults)
+    'ship_name':       (355.0, _top_to_y(150.6)),
+    'ship_addr_1':     (355.0, _top_to_y(160.2)),
+    'ship_addr_2':     (355.0, _top_to_y(168.0)),
+    'ship_addr_3':     (355.0, _top_to_y(176.0)),
+    'ship_gstn':       (355.0, _top_to_y(189.0)),
+    'ship_contact':    (355.0, _top_to_y(199.0)),
+
+    # Totals block (left)
+    'amount_in_words': (160.0, _top_to_y(386.5)),
+    'payment_terms':   (160.0, _top_to_y(395.6)),
+
+    # Total quantity in the table footer row (Qty column)
+    'total_qty_right': (276.3 - 3.0, _top_to_y(376.6)),
+
+    # Totals block (right values, aligned to the right edge)
+    'gross_amount_right': (538.2 - 3.0, _top_to_y(386.5)),
+    'total_gst_right':    (538.2 - 3.0, _top_to_y(395.6)),
+    'freight_right':      (538.2 - 3.0, _top_to_y(404.6)),
+    'advance_right':      (538.2 - 3.0, _top_to_y(413.8)),
+    'round_off_right':    (538.2 - 3.0, _top_to_y(423.0)),
+    'net_amount_right':   (538.2 - 3.0, _top_to_y(432.1)),
 }
 
 # The uploaded template currently contains some prefilled sample values (e.g. PO number/date,
@@ -78,16 +90,38 @@ PO_FIELD_COORDS = {
 # These are simple white “mask” rectangles drawn on the overlay before writing dynamic text.
 # (x, y, w, h) in ReportLab coordinates.
 PO_MASK_BOXES = [
-    # PO number + date row
-    (145.0, _top_to_y(129.0) - 6.0, 250.0, 14.0),
-    (350.0, _top_to_y(129.0) - 6.0, 170.0, 14.0),
-    # Amount in words + Payment terms value area (template currently has sample values)
-    # One wide mask is simpler + more robust than chasing exact baselines.
-    (140.0, 385.0, 275.0, 35.0),
-    # Right-side totals values (gross / gst / roundoff / net) where template shows ₹0
-    (495.0, _top_to_y(389.0) - 6.0, 50.0, 60.0),
-    # Total qty cell in the table footer row (template shows 0)
-    (235.5, _top_to_y(369.0) - 6.0, 45.0, 14.0),
+    # Purchase Order Number value area (covers template's SPPL/PO/... sample)
+    (215.0, _top_to_y(129.6) - 3.0, 185.0, 14.0),
+    # Date value area (covers template's 8-Jul-... sample)
+    (354.0, _top_to_y(129.6) - 3.0, 140.0, 14.0),
+
+    # Supplier \"Name\" field (covers red placeholder bar)
+    (100.0, _top_to_y(156.8) - 2.0, 220.0, 12.5),
+    # Supplier address lines area
+    (100.0, _top_to_y(178.5) - 2.0, 220.0, 30.0),
+    # Supplier GSTN / Contact value areas
+    (100.0, _top_to_y(195.8) - 2.0, 220.0, 12.5),
+    (100.0, _top_to_y(205.8) - 2.0, 220.0, 12.5),
+
+    # Ship-to name/address/GST/contact value areas (start after labels)
+    (355.0, _top_to_y(156.8) - 2.0, 175.0, 12.5),
+    (355.0, _top_to_y(178.5) - 2.0, 175.0, 30.0),
+    (355.0, _top_to_y(195.8) - 2.0, 175.0, 12.5),
+    (355.0, _top_to_y(205.8) - 2.0, 175.0, 12.5),
+
+    # Total qty cell in table footer row (covers template's 0)
+    (235.0, _top_to_y(381.0) - 2.0, 41.5, 14.5),
+
+    # Amount in words + Payment terms values (mask only the value area, not labels)
+    (158.0, 395.0, 255.0, 32.0),
+
+    # Right-side summary value cells (covers template's ₹0 / 0.00 placeholders)
+    (500.0, _top_to_y(392.5) - 2.0, 55.0, 14.0),  # gross
+    (500.0, _top_to_y(401.5) - 2.0, 55.0, 14.0),  # total gst
+    (500.0, _top_to_y(410.6) - 2.0, 55.0, 14.0),  # freight
+    (500.0, _top_to_y(419.8) - 2.0, 55.0, 14.0),  # advance
+    (500.0, _top_to_y(429.0) - 2.0, 55.0, 14.0),  # round off
+    (500.0, _top_to_y(438.1) - 2.0, 55.0, 14.0),  # net
 ]
 
 # Item table: vertical grid lines from the blank template (x0 edges).
@@ -148,20 +182,47 @@ def _to_float(val: Any) -> float:
         return 0.0
 
 
+def _format_indian_int(n: int) -> str:
+    s = str(abs(int(n)))
+    if len(s) <= 3:
+        out = s
+    else:
+        out = s[-3:]
+        s = s[:-3]
+        while s:
+            out = s[-2:] + ',' + out
+            s = s[:-2]
+    return ('-' if n < 0 else '') + out
+
+
+def _format_indian_number(val: Any, decimals: int = 0) -> str:
+    x = _to_float(val)
+    neg = x < 0
+    x = abs(x)
+    whole = int(x)
+    frac = x - whole
+    if decimals <= 0:
+        out = _format_indian_int(whole)
+    else:
+        frac_s = f'{frac:.{decimals}f}'.split('.')[1]
+        out = _format_indian_int(whole) + '.' + frac_s
+    return ('-' if neg else '') + out
+
+
 def _fmt_qty(val: Any) -> str:
     n = _to_float(val)
     if val in (None, '') and n == 0:
         return ''
     if abs(n - round(n)) < 1e-9:
-        return f'{int(round(n))}'
-    return f'{n:,.3f}'
+        return _format_indian_int(int(round(n)))
+    return _format_indian_number(n, decimals=3)
 
 
 def _fmt_money(val: Any, force: bool = False) -> str:
     n = _to_float(val)
     if not force and val in (None, '') and n == 0:
         return ''
-    return f'{n:,.2f}'
+    return _format_indian_number(n, decimals=2)
 
 
 def _two_words(n: int) -> str:
@@ -307,23 +368,24 @@ def _draw_overlay(c: canvas.Canvas, po: dict) -> None:
     voucher = _blank(po.get('voucher_no'))
     po_date = _fmt_date_display(po.get('po_date'))
 
-    _draw_left(c, voucher, *coords['po_number'], FONT_BOLD, FONT_SIZE_LG, max_width=200)
-    _draw_left(c, po_date, *coords['po_date'], FONT_BOLD, FONT_SIZE_LG, max_width=120)
+    _draw_left(c, voucher, *coords['po_number'], FONT, 8.0, max_width=200)
+    _draw_left(c, po_date, *coords['po_date'], FONT, 8.0, max_width=120)
 
     # Order To = supplier (name only stored in ERP currently)
     supplier_name = _blank(po.get('supplier_name'))
-    _draw_left(c, supplier_name, *coords['supplier_name'], FONT_BOLD, FONT_SIZE, max_width=200)
+    _draw_left(c, supplier_name, *coords['supplier_name'], FONT_BOLD, 8.0, max_width=215)
     # address / GSTN / contact not stored on PO — leave blank rather than invent
 
     # Ship To = buyer/company defaults when available
     _draw_left(c, _blank(ship.get('company_name') or buyer.get('company_name')),
-               *coords['ship_name'], FONT_BOLD, FONT_SIZE, max_width=170)
+               *coords['ship_name'], FONT_BOLD, 8.0, max_width=170)
     addr_lines = list(ship.get('address_lines') or [])[:3]
     addr_keys = ('ship_addr_1', 'ship_addr_2', 'ship_addr_3')
     for key, line in zip(addr_keys, addr_lines):
         _draw_left(c, line, *coords[key], FONT, FONT_SIZE_SM, max_width=170)
-    _draw_left(c, _blank(ship.get('gstin')), *coords['ship_gstn'], FONT, FONT_SIZE_SM, max_width=170)
-    # contact not in company config schema as phone — leave blank if unknown
+    _draw_left(c, _blank(ship.get('gstin')), *coords['ship_gstn'], FONT, 7.0, max_width=170)
+    ship_contact = (os.environ.get('PO_COMPANY_CONTACT') or '').strip()
+    _draw_left(c, ship_contact, *coords['ship_contact'], FONT, 7.0, max_width=170)
 
     lines = po.get('lines') or []
     if len(lines) > MAX_LINE_ITEMS:
@@ -379,14 +441,14 @@ def _draw_overlay(c: canvas.Canvas, po: dict) -> None:
         _draw_right(c, _fmt_money(amount), cols['net_amount'][1] - 3, y, FONT, FONT_SIZE_SM)
 
     # Totals — GST/freight/advance not stored; leave blank when zero/missing
-    _draw_right(c, _fmt_qty(total_qty) if lines else '', coords['total_qty'][0], coords['total_qty'][1],
-                FONT_BOLD, FONT_SIZE_SM)
+    _draw_right(c, _fmt_qty(total_qty) if lines else '', coords['total_qty_right'][0], coords['total_qty_right'][1],
+                FONT_BOLD, 7.0)
 
     words = inr_amount_to_words(total_amt) if lines else ''
-    _draw_left(c, words, *coords['amount_in_words'], FONT, FONT_SIZE_SM, max_width=310)
+    _draw_left(c, words, *coords['amount_in_words'], FONT, 7.0, max_width=265)
 
     payment = _blank(po.get('terms_of_payment'))
-    _draw_left(c, payment, *coords['payment_terms'], FONT, FONT_SIZE_SM, max_width=200)
+    _draw_left(c, payment, *coords['payment_terms'], FONT, 7.0, max_width=200)
 
     gross = total_amt
     freight = _to_float(po.get('freight'))
@@ -396,16 +458,19 @@ def _draw_overlay(c: canvas.Canvas, po: dict) -> None:
     net = gross + total_gst + freight - advance + round_off
 
     if lines:
-        _draw_right(c, f'₹ {_fmt_money(gross, force=True)}', *coords['gross_amount'], FONT, FONT_SIZE_SM)
+        # Template already prints a currency symbol in the value cell; stamp only the number.
+        _draw_right(c, _fmt_money(gross, force=True), coords['gross_amount_right'][0], coords['gross_amount_right'][1], FONT, 7.0)
         if total_gst:
-            _draw_right(c, f'₹ {_fmt_money(total_gst, force=True)}', *coords['total_gst'], FONT, FONT_SIZE_SM)
+            _draw_right(c, _fmt_money(total_gst, force=True), coords['total_gst_right'][0], coords['total_gst_right'][1], FONT, 7.0)
+        else:
+            _draw_right(c, 'Not Applicable', coords['total_gst_right'][0], coords['total_gst_right'][1], FONT, 7.0)
         if freight:
-            _draw_right(c, _fmt_money(freight, force=True), *coords['freight'], FONT, FONT_SIZE_SM)
+            _draw_right(c, _fmt_money(freight, force=True), coords['freight_right'][0], coords['freight_right'][1], FONT, 7.0)
         if advance:
-            _draw_right(c, _fmt_money(advance, force=True), *coords['advance'], FONT, FONT_SIZE_SM)
+            _draw_right(c, _fmt_money(advance, force=True), coords['advance_right'][0], coords['advance_right'][1], FONT, 7.0)
         if round_off:
-            _draw_right(c, _fmt_money(round_off, force=True), *coords['round_off'], FONT, FONT_SIZE_SM)
-        _draw_right(c, f'₹ {_fmt_money(net, force=True)}', *coords['net_amount'], FONT_BOLD, FONT_SIZE)
+            _draw_right(c, _fmt_money(round_off, force=True), coords['round_off_right'][0], coords['round_off_right'][1], FONT, 7.0)
+        _draw_right(c, _fmt_money(net, force=True), coords['net_amount_right'][0], coords['net_amount_right'][1], FONT_BOLD, 7.5)
 
 
 def _build_overlay_pdf(po: dict) -> bytes:
