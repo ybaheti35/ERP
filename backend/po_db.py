@@ -133,7 +133,28 @@ def _allocate_voucher_no(cur, max_attempts=25):
     raise ValueError('Could not allocate voucher number')
 
 
+def _clean_lines(lines):
+    """Drop completely empty rows; fall back to ci_name when description is blank."""
+    cleaned = []
+    for line in lines or []:
+        desc = (line.get('description_of_goods') or '').strip()
+        ci = (line.get('ci_name') or '').strip()
+        qty = line.get('quantity')
+        rate = line.get('rate')
+        if not desc and not ci and not qty and not rate:
+            continue
+        cleaned.append({
+            'description_of_goods': desc or ci,
+            'ci_name':              ci or None,
+            'quantity':             qty,
+            'unit':                 line.get('unit'),
+            'rate':                 rate,
+        })
+    return cleaned
+
+
 def _insert_line_items(cur, po_id, lines):
+    inserted = 0
     for i, line in enumerate(lines or []):
         qty = line.get('quantity')
         rate = line.get('rate')
@@ -153,6 +174,8 @@ def _insert_line_items(cur, po_id, lines):
                 i,
             )
         )
+        inserted += 1
+    return inserted
 
 
 # ── Store ──────────────────────────────────────────────────────────────────────
@@ -391,6 +414,14 @@ def create_po(data: dict) -> dict:
     if not voucher_no:
         raise ValueError('voucher_no is required')
 
+    raw_lines = list(data.get('lines') or [])
+    lines = _clean_lines(raw_lines)
+    print(f'[po_db] CREATE PO {voucher_no}: {len(raw_lines)} line(s) received, {len(lines)} valid')
+    if raw_lines and not lines:
+        raise ValueError('Line items were submitted but none were valid (each needs a description or CI name)')
+    if not lines:
+        raise ValueError('At least one line item is required')
+
     con = _get_conn()
     cur = con.cursor()
     try:
@@ -424,11 +455,13 @@ def create_po(data: dict) -> dict:
             )
         )
         po_id = cur.fetchone()['id']
-        _insert_line_items(cur, po_id, data.get('lines') or [])
+        inserted = _insert_line_items(cur, po_id, lines)
+        if inserted != len(lines):
+            raise ValueError(f'Expected to save {len(lines)} line item(s) but saved {inserted}')
 
         con.commit()
-        print(f'[po_db] created {voucher_no} (po_id={po_id})')
-        return {'id': po_id, 'voucher_no': voucher_no}
+        print(f'[po_db] created {voucher_no} (po_id={po_id}, {inserted} line items)')
+        return {'id': po_id, 'voucher_no': voucher_no, 'line_items': inserted}
     except Exception:
         con.rollback()
         raise
@@ -475,11 +508,12 @@ def update_po(po_id: int, data: dict) -> None:
             )
         )
 
+        lines = _clean_lines(data.get('lines') or [])
         cur.execute('DELETE FROM po_line_items WHERE po_id = %s', (po_id,))
-        _insert_line_items(cur, po_id, data.get('lines') or [])
+        inserted = _insert_line_items(cur, po_id, lines)
 
         con.commit()
-        print(f'[po_db] updated po_id={po_id} → {voucher_no}')
+        print(f'[po_db] updated po_id={po_id} → {voucher_no} ({inserted} line items)')
     except Exception:
         con.rollback()
         raise

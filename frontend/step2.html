@@ -857,13 +857,15 @@
     function collectLines() {
       const lines = [];
       for (const tr of document.querySelectorAll('#lineRows tr')) {
+        const ci   = tr.querySelector('[data-f="ci_name"]').value.trim();
         const desc = tr.querySelector('[data-f="description_of_goods"]').value.trim();
-        if (!desc) continue;
         const qty  = parseFloat(tr.querySelector('[data-f="quantity"]').value) || 0;
         const rate = parseFloat(tr.querySelector('[data-f="rate"]').value) || 0;
+        // Skip only rows that are completely empty; a CI Name alone is a valid line.
+        if (!desc && !ci && !qty && !rate) continue;
         lines.push({
-          description_of_goods: desc,
-          ci_name:              tr.querySelector('[data-f="ci_name"]').value.trim() || null,
+          description_of_goods: desc || ci,
+          ci_name:              ci || null,
           quantity:             qty,
           unit:                 tr.querySelector('[data-f="unit"]').value,
           rate:                 rate,
@@ -886,6 +888,12 @@
         terms_of_delivery: document.getElementById('f_delivery').value.trim() || null,
         lines:             collectLines(),
       };
+      console.log('PO create payload:', payload);
+
+      if (payload.lines.length === 0) {
+        showModalErr('Add at least one line item (CI Name or Description) before saving.');
+        return;
+      }
 
       const btn = document.getElementById('saveBtn');
       btn.disabled = true;
