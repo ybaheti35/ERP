@@ -21,8 +21,10 @@ import tempfile
 from datetime import datetime
 from typing import Any, Optional
 
+from copy import copy
+
 from openpyxl import load_workbook
-from openpyxl.styles import Alignment
+from openpyxl.styles import Alignment, Font
 
 from po_company_config import get_buyer_details, get_consignee_details
 
@@ -42,7 +44,8 @@ PO_CELL_MAP = {
     'supplier_gstn': 'C14',       # label B14
     'supplier_contact': 'C15',    # label B15
     'ship_name': 'I10',           # label H10
-    'ship_address': 'I11',        # label H11; merge I11:L14
+    'ship_address': 'I11',        # label H11; merge I11:L13
+    'ship_gstn': 'I14',           # label H14; merge I14:L14
     'ship_contact': 'I15',        # label H15
     'total_qty': 'E34',
     'amount_in_words': 'E35',     # label B35
@@ -160,12 +163,8 @@ def _line_description(row: dict) -> str:
 
 
 def _ship_address_text(ship: dict) -> str:
-    """Address lines only in I11 (merged I11:L14). Append GSTN as a line if present."""
-    lines = list(ship.get('address_lines') or [])
-    gstin = _blank(ship.get('gstin'))
-    if gstin:
-        lines.append(f'GSTN: {gstin}')
-    return '\n'.join(ln for ln in lines if ln)
+    """Address lines only; GSTN goes in its own mapped cell (I14)."""
+    return '\n'.join(ln for ln in (ship.get('address_lines') or []) if ln)
 
 
 def _set_cell(ws, coord: str, value: Any, *, number_format: Optional[str] = None,
@@ -207,14 +206,21 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
     _set_cell(ws, PO_CELL_MAP['supplier_gstn'], '')
     _set_cell(ws, PO_CELL_MAP['supplier_contact'], '')
 
+    # Ship-to values use the same font as the Order-To side.
+    ship_font = Font(name='Arial', size=10)
     _set_cell(ws, PO_CELL_MAP['ship_name'], _blank(ship.get('company_name') or buyer.get('company_name')))
+    ws[PO_CELL_MAP['ship_name']].font = copy(ship_font)
     _set_cell(
         ws,
         PO_CELL_MAP['ship_address'],
         _ship_address_text(ship),
-        alignment=Alignment(horizontal='right', vertical='top', wrap_text=True),
+        alignment=Alignment(horizontal='left', vertical='top', wrap_text=True),
     )
+    ws[PO_CELL_MAP['ship_address']].font = copy(ship_font)
+    _set_cell(ws, PO_CELL_MAP['ship_gstn'], _blank(ship.get('gstin')))
+    ws[PO_CELL_MAP['ship_gstn']].font = copy(ship_font)
     _set_cell(ws, PO_CELL_MAP['ship_contact'], ship_contact)
+    ws[PO_CELL_MAP['ship_contact']].font = copy(ship_font)
 
     total_qty = 0.0
     gross = 0.0
