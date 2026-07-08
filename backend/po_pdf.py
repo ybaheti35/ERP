@@ -1,8 +1,10 @@
 """
-Generate Purchase Order PDFs by stamping ERP data onto the fixed blank template.
+Generate Purchase Order PDFs from the fixed Excel template.
 
-The visual layout (borders, logo, table grid, terms, signature) comes entirely
-from backend/templates/po_format.pdf. This module only overlays text values.
+Flow:
+  1. Load backend/templates/po_template.xlsx with openpyxl
+  2. Fill dynamic cells (preserve formatting / merges / images)
+  3. Convert the filled workbook to PDF via LibreOffice headless
 
 Public API:
     generate_po_pdf(po: dict) -> bytes
@@ -11,166 +13,84 @@ Public API:
 
 from __future__ import annotations
 
-import io
 import os
 import re
+import shutil
+import subprocess
+import tempfile
+from copy import copy
 from datetime import datetime
 from typing import Any, Optional
 
-from pypdf import PdfReader, PdfWriter, Transformation
-from reportlab.pdfgen import canvas
+from openpyxl import load_workbook
+from openpyxl.styles import Alignment
 
 from po_company_config import get_buyer_details, get_consignee_details
 
-# ── Template ───────────────────────────────────────────────────────────────────
+# ── Paths / limits ─────────────────────────────────────────────────────────────
 
 _BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE_PATH = os.path.join(_BACKEND_DIR, 'templates', 'po_format.pdf')
+TEMPLATE_PATH = os.path.join(_BACKEND_DIR, 'templates', 'po_template.xlsx')
 
-# Blank template page size (Letter) measured from po_format.pdf
-PAGE_W = 612.0
-PAGE_H = 792.0
+MAX_LINE_ITEMS = 15  # template rows 19–33 inclusive
 
-FONT = 'Helvetica'
-FONT_BOLD = 'Helvetica-Bold'
-FONT_SIZE = 7.0
-FONT_SIZE_SM = 6.5
-FONT_SIZE_LG = 8.0
+# ── Cell map (Sheet1 of po_template.xlsx) ─────────────────────────────────────
 
-MAX_LINE_ITEMS = 15
-
-
-def _top_to_y(top: float) -> float:
-    """Convert pdfplumber top-from-top coordinate to ReportLab bottom-left Y."""
-    return PAGE_H - top
-
-
-# Field positions (ReportLab coordinates: origin bottom-left).
-# These are intentionally approximate (not pixel-perfect), but must land within the
-# template's value boxes (not on top of labels).
-PO_FIELD_COORDS = {
-    # Purchase Order Number / Date value fields (same line as template values)
-    'po_number':       (220.0, _top_to_y(129.2)),
-    'po_date':         (365.0, _top_to_y(129.2)),
-
-    # Order To (supplier)
-    'supplier_name':   (103.0, _top_to_y(150.6)),
-    'supplier_addr_1': (103.0, _top_to_y(160.2)),
-    'supplier_addr_2': (103.0, _top_to_y(168.0)),
-    'supplier_addr_3': (103.0, _top_to_y(176.0)),
-    'supplier_gstn':   (103.0, _top_to_y(189.0)),
-    'supplier_contact':(103.0, _top_to_y(199.0)),
-
-    # Ship To (company defaults)
-    'ship_name':       (355.0, _top_to_y(150.6)),
-    'ship_addr_1':     (355.0, _top_to_y(160.2)),
-    'ship_addr_2':     (355.0, _top_to_y(168.0)),
-    'ship_addr_3':     (355.0, _top_to_y(176.0)),
-    'ship_gstn':       (355.0, _top_to_y(189.0)),
-    'ship_contact':    (355.0, _top_to_y(199.0)),
-
-    # Totals block (left)
-    'amount_in_words': (160.0, _top_to_y(386.5)),
-    'payment_terms':   (160.0, _top_to_y(395.6)),
-
-    # Total quantity in the table footer row (Qty column)
-    'total_qty_right': (276.3 - 3.0, _top_to_y(376.6)),
-
-    # Totals block (right values, aligned to the right edge)
-    'gross_amount_right': (538.2 - 3.0, _top_to_y(386.5)),
-    'total_gst_right':    (538.2 - 3.0, _top_to_y(395.6)),
-    'freight_right':      (538.2 - 3.0, _top_to_y(404.6)),
-    'advance_right':      (538.2 - 3.0, _top_to_y(413.8)),
-    'round_off_right':    (538.2 - 3.0, _top_to_y(423.0)),
-    'net_amount_right':   (538.2 - 3.0, _top_to_y(432.1)),
+PO_CELL_MAP = {
+    'po_number': 'C8',
+    'po_date': 'I8',
+    'supplier_name': 'C10',       # merged C10:G10
+    'supplier_address': 'C11',    # merged C11:G13
+    'supplier_gstn': 'C14',
+    'supplier_contact': 'C15',
+    'ship_name': 'I10',           # merged I10:L10
+    'ship_address': 'I11',        # merged I11:L14 (address; GSTN appended as lines)
+    'ship_contact': 'I15',
+    'amount_in_words': 'E35',
+    'payment_terms': 'E36',
+    'terms_of_delivery': 'E37',
+    'total_qty': 'E34',
+    'gross_amount': 'L35',
+    'total_gst': 'L36',
+    'freight': 'L37',
+    'advance': 'L38',
+    'round_off': 'L39',
+    'net_amount': 'L40',
 }
 
-# The uploaded template currently contains some prefilled sample values (e.g. PO number/date,
-# amount in words, payment terms, ₹0 totals). We don't want those to show through.
-# These are simple white “mask” rectangles drawn on the overlay before writing dynamic text.
-# (x, y, w, h) in ReportLab coordinates.
-PO_MASK_BOXES = [
-    # Purchase Order Number value area (covers template's SPPL/PO/... sample)
-    (215.0, _top_to_y(129.6) - 3.0, 185.0, 14.0),
-    # Date value area (covers template's 8-Jul-... sample)
-    (354.0, _top_to_y(129.6) - 3.0, 140.0, 14.0),
-
-    # Supplier \"Name\" field (covers red placeholder bar)
-    (100.0, _top_to_y(156.8) - 2.0, 220.0, 12.5),
-    # Supplier address lines area
-    (100.0, _top_to_y(178.5) - 2.0, 220.0, 30.0),
-    # Supplier GSTN / Contact value areas
-    (100.0, _top_to_y(195.8) - 2.0, 220.0, 12.5),
-    (100.0, _top_to_y(205.8) - 2.0, 220.0, 12.5),
-
-    # Ship-to name/address/GST/contact value areas (start after labels)
-    (355.0, _top_to_y(156.8) - 2.0, 175.0, 12.5),
-    (355.0, _top_to_y(178.5) - 2.0, 175.0, 30.0),
-    (355.0, _top_to_y(195.8) - 2.0, 175.0, 12.5),
-    (355.0, _top_to_y(205.8) - 2.0, 175.0, 12.5),
-
-    # Total qty cell in table footer row (covers template's 0)
-    (235.0, _top_to_y(381.0) - 2.0, 41.5, 14.5),
-
-    # Amount in words + Payment terms values (mask only the value area, not labels)
-    (158.0, 395.0, 255.0, 32.0),
-
-    # Right-side summary value cells (covers template's ₹0 / 0.00 placeholders)
-    (500.0, _top_to_y(392.5) - 2.0, 55.0, 14.0),  # gross
-    (500.0, _top_to_y(401.5) - 2.0, 55.0, 14.0),  # total gst
-    (500.0, _top_to_y(410.6) - 2.0, 55.0, 14.0),  # freight
-    (500.0, _top_to_y(419.8) - 2.0, 55.0, 14.0),  # advance
-    (500.0, _top_to_y(429.0) - 2.0, 55.0, 14.0),  # round off
-    (500.0, _top_to_y(438.1) - 2.0, 55.0, 14.0),  # net
-]
-
-# Item table: vertical grid lines from the blank template (x0 edges).
-# Columns: SR | Description | HSN | Qty | Unit | Rate | GST | CGST | SGST | IGST | Net
-ITEM_TABLE = {
-    'row_tops': [
-        219.95, 228.71, 237.25, 245.89, 254.43,
-        263.08, 271.61, 280.27, 288.79, 297.45,
-        305.98, 314.63, 323.16, 331.81, 340.35, 348.88,
-    ],
-    'columns': {
-        # (left_edge, right_edge) — used for alignment inside cells
-        'sr_no':       (73.2, 121.3),
-        'description': (121.3, 205.5),
-        'hsn':         (205.5, 235.0),
-        'qty':         (235.0, 276.3),
-        'unit':        (276.3, 317.5),
-        'rate':        (317.5, 358.5),
-        'gst':         (358.5, 397.3),
-        'cgst':        (397.3, 424.4),
-        'sgst':        (424.4, 459.5),
-        'igst':        (459.5, 498.8),
-        'net_amount':  (498.8, 538.7),
-    },
-    'desc_max_width': 80.0,
+ITEM_START_ROW = 19
+ITEM_END_ROW = 33
+ITEM_COLUMNS = {
+    'sr_no': 'B',
+    'description': 'C',
+    'hsn': 'D',
+    'qty': 'E',
+    'unit': 'F',
+    'rate': 'G',
+    'gst': 'H',
+    'cgst': 'I',
+    'sgst': 'J',
+    'igst': 'K',
+    'net_amount': 'L',
 }
 
+GST_RATE = 0.18
+CGST_RATE = 0.09
+SGST_RATE = 0.09
 
-# ── Formatting helpers ───────────────────────────────────────────────────────
+
+# ── Formatting helpers ─────────────────────────────────────────────────────────
 
 def _blank(val: Any) -> str:
-    """Missing fields stay blank (template already shows structure)."""
     if val is None:
         return ''
     s = str(val).strip()
     return s
 
 
-def _fmt_date_display(raw: Optional[str]) -> str:
-    if not raw:
-        return ''
-    s = str(raw).strip()
-    for fmt in ('%Y-%m-%d', '%d/%m/%Y', '%d-%m-%Y'):
-        try:
-            dt = datetime.strptime(s[:10], fmt)
-            return f'{dt.day}-{dt.strftime("%b")}-{dt.year}'
-        except ValueError:
-            continue
-    return s
+def _dash_if_empty(val: Any) -> str:
+    s = _blank(val)
+    return s if s else '—'
 
 
 def _to_float(val: Any) -> float:
@@ -195,34 +115,30 @@ def _format_indian_int(n: int) -> str:
     return ('-' if n < 0 else '') + out
 
 
-def _format_indian_number(val: Any, decimals: int = 0) -> str:
+def _format_indian_number(val: Any, decimals: int = 2) -> str:
     x = _to_float(val)
     neg = x < 0
     x = abs(x)
     whole = int(x)
-    frac = x - whole
     if decimals <= 0:
         out = _format_indian_int(whole)
     else:
-        frac_s = f'{frac:.{decimals}f}'.split('.')[1]
+        frac_s = f'{x:.{decimals}f}'.split('.')[1]
         out = _format_indian_int(whole) + '.' + frac_s
     return ('-' if neg else '') + out
 
 
-def _fmt_qty(val: Any) -> str:
-    n = _to_float(val)
-    if val in (None, '') and n == 0:
+def _fmt_date_display(raw: Optional[str]) -> str:
+    if not raw:
         return ''
-    if abs(n - round(n)) < 1e-9:
-        return _format_indian_int(int(round(n)))
-    return _format_indian_number(n, decimals=3)
-
-
-def _fmt_money(val: Any, force: bool = False) -> str:
-    n = _to_float(val)
-    if not force and val in (None, '') and n == 0:
-        return ''
-    return _format_indian_number(n, decimals=2)
+    s = str(raw).strip()
+    for fmt in ('%Y-%m-%d', '%d/%m/%Y', '%d-%m-%Y'):
+        try:
+            dt = datetime.strptime(s[:10], fmt)
+            return f'{dt.day}-{dt.strftime("%b")}-{dt.year}'
+        except ValueError:
+            continue
+    return s
 
 
 def _two_words(n: int) -> str:
@@ -248,7 +164,7 @@ def _chunk_words(n: int, scale: str) -> str:
 
 
 def inr_amount_to_words(amount: float) -> str:
-    """Indian English words without INR prefix (template label already says Amount In Words)."""
+    """Indian English words for a whole-rupee amount."""
     rupees = int(round(abs(amount)))
     if rupees == 0:
         return 'Zero Only'
@@ -277,243 +193,259 @@ def safe_po_pdf_filename(voucher_no: str) -> str:
     return f'PO_{safe}.pdf'
 
 
-def _truncate(c: canvas.Canvas, text: str, max_width: float, font: str, size: float) -> str:
-    if not text:
-        return ''
-    c.setFont(font, size)
-    if c.stringWidth(text, font, size) <= max_width:
-        return text
-    ell = '…'
-    while text and c.stringWidth(text + ell, font, size) > max_width:
-        text = text[:-1]
-    return (text + ell) if text else ''
+def _line_description(row: dict) -> str:
+    desc = _blank(row.get('description_of_goods'))
+    ci = _blank(row.get('ci_name'))
+    if ci and desc:
+        return f'{ci} — {desc}'
+    return ci or desc
 
 
-def _wrap_lines(c: canvas.Canvas, text: str, max_width: float, font: str, size: float,
-                max_lines: int) -> list[str]:
-    if not text:
-        return []
-    words = text.split()
-    lines: list[str] = []
-    cur = ''
-    c.setFont(font, size)
-    for w in words:
-        trial = (cur + ' ' + w).strip()
-        if c.stringWidth(trial, font, size) <= max_width:
-            cur = trial
-        else:
-            if cur:
-                lines.append(cur)
-            cur = w
-            if len(lines) >= max_lines:
-                break
-    if cur and len(lines) < max_lines:
-        lines.append(cur)
-    if len(lines) == max_lines and words:
-        lines[-1] = _truncate(c, lines[-1], max_width, font, size)
-    return lines
+def _set_cell(ws, coord: str, value: Any, *, wrap: bool = False):
+    cell = ws[coord]
+    cell.value = value
+    if wrap:
+        align = copy(cell.alignment) if cell.alignment else Alignment()
+        align.wrap_text = True
+        cell.alignment = align
 
 
-def _draw_left(c: canvas.Canvas, text: str, x: float, y: float,
-               font: str = FONT, size: float = FONT_SIZE, max_width: float | None = None):
-    if not text:
-        return
-    c.setFont(font, size)
-    if max_width is not None:
-        text = _truncate(c, text, max_width, font, size)
-    c.drawString(x, y, text)
+def _ship_address_block(ship: dict, contact: str) -> str:
+    """Build ship-to address text; GSTN goes here because I11:L14 is merged."""
+    lines = list(ship.get('address_lines') or [])
+    gstin = _blank(ship.get('gstin'))
+    if gstin:
+        lines.append(f'GSTN: {gstin}')
+    # Contact has its own cell I15; only append if contact cell won't be used
+    return '\n'.join(ln for ln in lines if ln)
 
 
-def _draw_right(c: canvas.Canvas, text: str, x_right: float, y: float,
-                font: str = FONT, size: float = FONT_SIZE):
-    if not text:
-        return
-    c.setFont(font, size)
-    c.drawRightString(x_right, y, text)
+# ── Workbook fill ──────────────────────────────────────────────────────────────
 
+def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
+    """
+    Copy template → dest_xlsx and fill PO values.
+    Returns computed totals dict for diagnostics.
+    """
+    if not os.path.isfile(TEMPLATE_PATH):
+        raise FileNotFoundError(f'PO Excel template not found: {TEMPLATE_PATH}')
 
-def _draw_center(c: canvas.Canvas, text: str, x0: float, x1: float, y: float,
-                 font: str = FONT, size: float = FONT_SIZE):
-    if not text:
-        return
-    c.setFont(font, size)
-    mid = (x0 + x1) / 2.0
-    c.drawCentredString(mid, y, text)
+    # Keep VBA / images; data_only=False preserves formulas/formatting
+    wb = load_workbook(TEMPLATE_PATH)
+    ws = wb.active
 
-
-def _row_baseline(row_index: int) -> float:
-    tops = ITEM_TABLE['row_tops']
-    top = tops[row_index]
-    bottom = tops[row_index + 1]
-    mid_top = (top + bottom) / 2.0
-    return _top_to_y(mid_top) - 2.0
-
-
-# ── Overlay drawing ────────────────────────────────────────────────────────────
-
-def _draw_overlay(c: canvas.Canvas, po: dict) -> None:
-    buyer = get_buyer_details()
-    ship = get_consignee_details(buyer)
-
-    coords = PO_FIELD_COORDS
-    cols = ITEM_TABLE['columns']
-
-    # Mask any prefilled sample values on the template
-    c.saveState()
-    c.setFillColorRGB(1, 1, 1)
-    for x, y, w, h in PO_MASK_BOXES:
-        c.rect(x, y, w, h, stroke=0, fill=1)
-    c.restoreState()
-
-    voucher = _blank(po.get('voucher_no'))
-    po_date = _fmt_date_display(po.get('po_date'))
-
-    _draw_left(c, voucher, *coords['po_number'], FONT, 8.0, max_width=200)
-    _draw_left(c, po_date, *coords['po_date'], FONT, 8.0, max_width=120)
-
-    # Order To = supplier (name only stored in ERP currently)
-    supplier_name = _blank(po.get('supplier_name'))
-    _draw_left(c, supplier_name, *coords['supplier_name'], FONT_BOLD, 8.0, max_width=215)
-    # address / GSTN / contact not stored on PO — leave blank rather than invent
-
-    # Ship To = buyer/company defaults when available
-    _draw_left(c, _blank(ship.get('company_name') or buyer.get('company_name')),
-               *coords['ship_name'], FONT_BOLD, 8.0, max_width=170)
-    addr_lines = list(ship.get('address_lines') or [])[:3]
-    addr_keys = ('ship_addr_1', 'ship_addr_2', 'ship_addr_3')
-    for key, line in zip(addr_keys, addr_lines):
-        _draw_left(c, line, *coords[key], FONT, FONT_SIZE_SM, max_width=170)
-    _draw_left(c, _blank(ship.get('gstin')), *coords['ship_gstn'], FONT, 7.0, max_width=170)
-    ship_contact = (os.environ.get('PO_COMPANY_CONTACT') or '').strip()
-    _draw_left(c, ship_contact, *coords['ship_contact'], FONT, 7.0, max_width=170)
-
-    lines = po.get('lines') or []
+    lines = list(po.get('lines') or [])
     if len(lines) > MAX_LINE_ITEMS:
         raise ValueError(
-            f'This PO has {len(lines)} line items but the template supports '
+            f'This PO has {len(lines)} line items but the Excel template supports '
             f'at most {MAX_LINE_ITEMS}. Reduce line items or split the PO.'
         )
 
+    buyer = get_buyer_details()
+    ship = get_consignee_details(buyer)
+    ship_contact = (
+        _blank(os.environ.get('PO_COMPANY_CONTACT'))
+        or _blank(os.environ.get('PO_CONSIGNEE_CONTACT'))
+        or _blank(ship.get('contact'))
+        or _blank(buyer.get('contact'))
+        or '9660111060'
+    )
+
+    # Header fields
+    _set_cell(ws, PO_CELL_MAP['po_number'], _blank(po.get('voucher_no')))
+    _set_cell(ws, PO_CELL_MAP['po_date'], _fmt_date_display(po.get('po_date')))
+
+    # Order To (supplier) — only name is stored in ERP today
+    _set_cell(ws, PO_CELL_MAP['supplier_name'], _blank(po.get('supplier_name')))
+    _set_cell(ws, PO_CELL_MAP['supplier_address'], '', wrap=True)
+    _set_cell(ws, PO_CELL_MAP['supplier_gstn'], '')
+    _set_cell(ws, PO_CELL_MAP['supplier_contact'], '')
+
+    # Ship To (company defaults)
+    ship_name = _blank(ship.get('company_name') or buyer.get('company_name'))
+    _set_cell(ws, PO_CELL_MAP['ship_name'], ship_name)
+    _set_cell(ws, PO_CELL_MAP['ship_address'], _ship_address_block(ship, ship_contact), wrap=True)
+    _set_cell(ws, PO_CELL_MAP['ship_contact'], ship_contact)
+
+    # Line items
     total_qty = 0.0
-    total_amt = 0.0
+    gross = 0.0
+    total_cgst = 0.0
+    total_sgst = 0.0
 
     for i, row in enumerate(lines):
-        y = _row_baseline(i)
-        desc = _blank(row.get('description_of_goods'))
-        ci = _blank(row.get('ci_name'))
-        if ci and desc:
-            desc_text = f'{ci} — {desc}'
-        else:
-            desc_text = ci or desc
-
+        r = ITEM_START_ROW + i
         qty = _to_float(row.get('quantity'))
         rate = _to_float(row.get('rate'))
         amount = _to_float(row.get('amount'))
         if amount == 0 and qty and rate:
             amount = round(qty * rate, 2)
+
+        cgst = round(amount * CGST_RATE, 2)
+        sgst = round(amount * SGST_RATE, 2)
+
         total_qty += qty
-        total_amt += amount
+        gross += amount
+        total_cgst += cgst
+        total_sgst += sgst
 
-        unit = _blank(row.get('unit'))
-        hsn = _blank(row.get('hsn'))
-        gst = _blank(row.get('gst') or row.get('gst_pct'))
-        cgst = _blank(row.get('cgst'))
-        sgst = _blank(row.get('sgst'))
-        igst = _blank(row.get('igst'))
+        cols = ITEM_COLUMNS
+        ws[f"{cols['sr_no']}{r}"] = i + 1
+        ws[f"{cols['description']}{r}"] = _line_description(row)
+        ws[f"{cols['description']}{r}"].alignment = Alignment(wrap_text=True, vertical='center')
+        ws[f"{cols['hsn']}{r}"] = _blank(row.get('hsn'))
+        ws[f"{cols['qty']}{r}"] = qty
+        ws[f"{cols['unit']}{r}"] = _blank(row.get('unit'))
+        ws[f"{cols['rate']}{r}"] = rate
+        ws[f"{cols['gst']}{r}"] = '18% GST'
+        ws[f"{cols['cgst']}{r}"] = cgst
+        ws[f"{cols['sgst']}{r}"] = sgst
+        ws[f"{cols['igst']}{r}"] = ''
+        ws[f"{cols['net_amount']}{r}"] = amount
 
-        _draw_center(c, str(i + 1), *cols['sr_no'], y, FONT, FONT_SIZE_SM)
+        # Number formats (Indian-style display in Excel/LibreOffice where supported)
+        ws[f"{cols['qty']}{r}"].number_format = '#,##0.###'
+        ws[f"{cols['rate']}{r}"].number_format = '#,##0.00'
+        ws[f"{cols['cgst']}{r}"].number_format = '#,##0.00'
+        ws[f"{cols['sgst']}{r}"].number_format = '#,##0.00'
+        ws[f"{cols['net_amount']}{r}"].number_format = '#,##0.00'
 
-        desc_x0, desc_x1 = cols['description']
-        wrapped = _wrap_lines(
-            c, desc_text, desc_x1 - desc_x0 - 4, FONT, FONT_SIZE_SM, max_lines=1
-        )
-        if wrapped:
-            _draw_left(c, wrapped[0], desc_x0 + 2, y, FONT, FONT_SIZE_SM)
-
-        _draw_center(c, hsn, *cols['hsn'], y, FONT, FONT_SIZE_SM)
-        _draw_right(c, _fmt_qty(qty), cols['qty'][1] - 3, y, FONT, FONT_SIZE_SM)
-        _draw_center(c, unit, *cols['unit'], y, FONT, FONT_SIZE_SM)
-        _draw_right(c, _fmt_money(rate), cols['rate'][1] - 3, y, FONT, FONT_SIZE_SM)
-        _draw_center(c, gst, *cols['gst'], y, FONT, FONT_SIZE_SM)
-        _draw_right(c, cgst, cols['cgst'][1] - 2, y, FONT, FONT_SIZE_SM)
-        _draw_right(c, sgst, cols['sgst'][1] - 2, y, FONT, FONT_SIZE_SM)
-        _draw_right(c, igst, cols['igst'][1] - 2, y, FONT, FONT_SIZE_SM)
-        _draw_right(c, _fmt_money(amount), cols['net_amount'][1] - 3, y, FONT, FONT_SIZE_SM)
-
-    # Totals — GST/freight/advance not stored; leave blank when zero/missing
-    _draw_right(c, _fmt_qty(total_qty) if lines else '', coords['total_qty_right'][0], coords['total_qty_right'][1],
-                FONT_BOLD, 7.0)
-
-    words = inr_amount_to_words(total_amt) if lines else ''
-    _draw_left(c, words, *coords['amount_in_words'], FONT, 7.0, max_width=265)
-
-    payment = _blank(po.get('terms_of_payment'))
-    _draw_left(c, payment, *coords['payment_terms'], FONT, 7.0, max_width=200)
-
-    gross = total_amt
+    # Totals
     freight = _to_float(po.get('freight'))
     advance = _to_float(po.get('advance'))
-    round_off = _to_float(po.get('round_off'))
-    total_gst = _to_float(po.get('total_gst'))
-    net = gross + total_gst + freight - advance + round_off
+    total_gst = round(total_cgst + total_sgst, 2)
+    # Prefer exact 18% of gross to avoid floating drift
+    if lines:
+        total_gst = round(gross * GST_RATE, 2)
+        total_cgst = round(gross * CGST_RATE, 2)
+        total_sgst = round(gross * SGST_RATE, 2)
+
+    subtotal = gross + total_gst + freight - advance
+    net_inr = float(round(subtotal))
+    round_off = round(net_inr - subtotal, 2)
+
+    _set_cell(ws, PO_CELL_MAP['total_qty'], total_qty if lines else '')
+    if lines:
+        ws[PO_CELL_MAP['total_qty']].number_format = '#,##0.###'
+
+    _set_cell(ws, PO_CELL_MAP['amount_in_words'], inr_amount_to_words(net_inr) if lines else '')
+    _set_cell(ws, PO_CELL_MAP['payment_terms'], _blank(po.get('terms_of_payment')))
+    _set_cell(ws, PO_CELL_MAP['terms_of_delivery'], _blank(po.get('terms_of_delivery')))
 
     if lines:
-        # Template already prints a currency symbol in the value cell; stamp only the number.
-        _draw_right(c, _fmt_money(gross, force=True), coords['gross_amount_right'][0], coords['gross_amount_right'][1], FONT, 7.0)
-        if total_gst:
-            _draw_right(c, _fmt_money(total_gst, force=True), coords['total_gst_right'][0], coords['total_gst_right'][1], FONT, 7.0)
+        for key, val in (
+            ('gross_amount', gross),
+            ('total_gst', total_gst),
+            ('freight', freight),
+            ('advance', advance),
+            ('round_off', round_off),
+            ('net_amount', net_inr),
+        ):
+            coord = PO_CELL_MAP[key]
+            _set_cell(ws, coord, val)
+            ws[coord].number_format = '#,##0.00'
+
+    # Hide gridlines for print/view (borders in the template remain)
+    try:
+        ws.sheet_view.showGridLines = False
+        ws.print_options.gridLines = False
+        ws.page_setup.orientation = 'portrait'
+        ws.page_setup.paperSize = 9  # A4
+        ws.page_setup.fitToPage = True
+        ws.page_setup.fitToWidth = 1
+        ws.page_setup.fitToHeight = 1
+    except Exception:
+        pass
+
+    wb.save(dest_xlsx)
+    wb.close()
+
+    return {
+        'total_qty': total_qty,
+        'gross': gross,
+        'total_gst': total_gst,
+        'freight': freight,
+        'advance': advance,
+        'round_off': round_off,
+        'net_inr': net_inr,
+    }
+
+
+# ── LibreOffice conversion ─────────────────────────────────────────────────────
+
+def _find_soffice() -> str:
+    env = (os.environ.get('LIBREOFFICE_PATH') or '').strip()
+    if env and os.path.isfile(env) and os.access(env, os.X_OK):
+        return env
+
+    for candidate in (
+        'soffice',
+        'libreoffice',
+        '/usr/bin/soffice',
+        '/usr/bin/libreoffice',
+        '/Applications/LibreOffice.app/Contents/MacOS/soffice',
+    ):
+        if os.path.isabs(candidate):
+            if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+                return candidate
         else:
-            _draw_right(c, 'Not Applicable', coords['total_gst_right'][0], coords['total_gst_right'][1], FONT, 7.0)
-        if freight:
-            _draw_right(c, _fmt_money(freight, force=True), coords['freight_right'][0], coords['freight_right'][1], FONT, 7.0)
-        if advance:
-            _draw_right(c, _fmt_money(advance, force=True), coords['advance_right'][0], coords['advance_right'][1], FONT, 7.0)
-        if round_off:
-            _draw_right(c, _fmt_money(round_off, force=True), coords['round_off_right'][0], coords['round_off_right'][1], FONT, 7.0)
-        _draw_right(c, _fmt_money(net, force=True), coords['net_amount_right'][0], coords['net_amount_right'][1], FONT_BOLD, 7.5)
+            found = shutil.which(candidate)
+            if found:
+                return found
+
+    raise RuntimeError(
+        'LibreOffice is required to convert the PO Excel template to PDF, '
+        'but soffice/libreoffice was not found. '
+        'Install LibreOffice on the server (Docker image includes it) '
+        'or set LIBREOFFICE_PATH to the soffice binary.'
+    )
 
 
-def _build_overlay_pdf(po: dict) -> bytes:
-    buf = io.BytesIO()
-    c = canvas.Canvas(buf, pagesize=(PAGE_W, PAGE_H))
-    _draw_overlay(c, po)
-    c.save()
-    return buf.getvalue()
+def _xlsx_to_pdf(xlsx_path: str, out_dir: str) -> str:
+    soffice = _find_soffice()
+    profile = os.path.join(out_dir, 'lo_profile')
+    os.makedirs(profile, exist_ok=True)
+    profile_uri = 'file://' + profile
+
+    cmd = [
+        soffice,
+        '--headless',
+        '--norestore',
+        '--nolockcheck',
+        '--nodefault',
+        '--nofirststartwizard',
+        f'-env:UserInstallation={profile_uri}',
+        '--convert-to', 'pdf:calc_pdf_Export',
+        '--outdir', out_dir,
+        xlsx_path,
+    ]
+    proc = subprocess.run(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        timeout=120,
+        check=False,
+    )
+    if proc.returncode != 0:
+        err = (proc.stderr or proc.stdout or b'').decode('utf-8', errors='replace')
+        raise RuntimeError(f'LibreOffice PDF conversion failed: {err.strip() or proc.returncode}')
+
+    base = os.path.splitext(os.path.basename(xlsx_path))[0] + '.pdf'
+    pdf_path = os.path.join(out_dir, base)
+    if not os.path.isfile(pdf_path):
+        # LibreOffice sometimes names oddly; pick any PDF in out_dir
+        pdfs = [f for f in os.listdir(out_dir) if f.lower().endswith('.pdf')]
+        if not pdfs:
+            raise RuntimeError('LibreOffice finished but no PDF was produced')
+        pdf_path = os.path.join(out_dir, pdfs[0])
+    return pdf_path
 
 
 def generate_po_pdf(po: dict) -> bytes:
-    """
-    Stamp PO values onto backend/templates/po_format.pdf and return PDF bytes.
-    """
-    if not os.path.isfile(TEMPLATE_PATH):
-        raise FileNotFoundError(f'PO template not found: {TEMPLATE_PATH}')
-
-    overlay_bytes = _build_overlay_pdf(po)
-
-    template = PdfReader(TEMPLATE_PATH)
-    overlay = PdfReader(io.BytesIO(overlay_bytes))
-    if not template.pages:
-        raise ValueError('PO template has no pages')
-
-    base_page = template.pages[0]
-    overlay_page = overlay.pages[0]
-
-    # Scale overlay (Letter) onto template page box if sizes differ slightly
-    bw = float(base_page.mediabox.width)
-    bh = float(base_page.mediabox.height)
-    if abs(bw - PAGE_W) > 0.5 or abs(bh - PAGE_H) > 0.5:
-        sx = bw / PAGE_W
-        sy = bh / PAGE_H
-        overlay_page.add_transformation(Transformation().scale(sx, sy))
-
-    base_page.merge_page(overlay_page)
-
-    writer = PdfWriter()
-    writer.add_page(base_page)
-    # Preserve any further template pages unchanged (blank template is 1 page)
-    for extra in template.pages[1:]:
-        writer.add_page(extra)
-
-    out = io.BytesIO()
-    writer.write(out)
-    return out.getvalue()
+    """Fill the Excel PO template and return PDF bytes."""
+    with tempfile.TemporaryDirectory(prefix='po_pdf_') as tmp:
+        xlsx_path = os.path.join(tmp, 'po_filled.xlsx')
+        _fill_workbook(po, xlsx_path)
+        pdf_path = _xlsx_to_pdf(xlsx_path, tmp)
+        with open(pdf_path, 'rb') as f:
+            return f.read()

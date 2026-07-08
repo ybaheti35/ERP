@@ -16,22 +16,28 @@ def _env(key: str, default: str = '') -> str:
     return (os.environ.get(key) or default).strip()
 
 
-# Default branding matches the ERP; fill address/tax fields via env when available.
+# Defaults match the Excel PO template header / Unit-I block.
 _DEFAULT_BUYER: dict[str, Any] = {
-    'company_name': 'Satyam Polyplast',
-    'address_lines': [],
-    'gstin': '',
+    'company_name': 'SATYAM PLASTFAB LTD. UNIT I',
+    'address_lines': [
+        'E-137, E-137-A BAGRU EXTN. PHASE -2, RIICO INDUSTRIAL AREA BAGRU, JAIPUR',
+    ],
+    'gstin': '08AAMCS1452R1ZN',
     'pan': '',
-    'state_name': '',
-    'state_code': '',
-    'email': '',
-    'logo_path': '',  # optional absolute path to PNG/JPG logo
+    'state_name': 'Rajasthan',
+    'state_code': '08',
+    'email': 'info@satyampolyplast.com',
+    'contact': '9660111060',
+    'logo_path': '',
 }
 
 
 def _build_buyer() -> dict[str, Any]:
     addr_raw = _env('PO_COMPANY_ADDRESS')
-    address_lines = [ln.strip() for ln in addr_raw.split('|') if ln.strip()] if addr_raw else []
+    if addr_raw:
+        address_lines = [ln.strip() for ln in addr_raw.split('|') if ln.strip()]
+    else:
+        address_lines = list(_DEFAULT_BUYER['address_lines'])
 
     logo = _env('PO_COMPANY_LOGO_PATH')
     if not logo:
@@ -47,11 +53,12 @@ def _build_buyer() -> dict[str, Any]:
     return {
         'company_name': _env('PO_COMPANY_NAME', _DEFAULT_BUYER['company_name']),
         'address_lines': address_lines,
-        'gstin': _env('PO_COMPANY_GSTIN'),
-        'pan': _env('PO_COMPANY_PAN'),
-        'state_name': _env('PO_COMPANY_STATE_NAME'),
-        'state_code': _env('PO_COMPANY_STATE_CODE'),
-        'email': _env('PO_COMPANY_EMAIL'),
+        'gstin': _env('PO_COMPANY_GSTIN', _DEFAULT_BUYER['gstin']),
+        'pan': _env('PO_COMPANY_PAN', _DEFAULT_BUYER['pan']),
+        'state_name': _env('PO_COMPANY_STATE_NAME', _DEFAULT_BUYER['state_name']),
+        'state_code': _env('PO_COMPANY_STATE_CODE', _DEFAULT_BUYER['state_code']),
+        'email': _env('PO_COMPANY_EMAIL', _DEFAULT_BUYER['email']),
+        'contact': _env('PO_COMPANY_CONTACT', _DEFAULT_BUYER['contact']),
         'logo_path': logo,
     }
 
@@ -84,6 +91,7 @@ def get_consignee_details(buyer: dict[str, Any] | None = None) -> dict[str, Any]
         'state_name': _env('PO_CONSIGNEE_STATE_NAME') or buyer.get('state_name', ''),
         'state_code': _env('PO_CONSIGNEE_STATE_CODE') or buyer.get('state_code', ''),
         'email': buyer.get('email', ''),
+        'contact': _env('PO_CONSIGNEE_CONTACT') or buyer.get('contact', ''),
         'logo_path': '',
     }
 
