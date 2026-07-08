@@ -399,9 +399,9 @@
   </div><!-- /page-shell -->
 
   <script>
-    const API_BASE        = 'https://erp-satyam-1.onrender.com/api/production-pi';
-    const API_MASTER_OPTS = 'https://erp-satyam-1.onrender.com/api/ims/master/options';
-    const API_HD_OPTS     = 'https://erp-satyam-1.onrender.com/api/ims/dropdown/handover-details';
+    const API_BASE        = window.location.origin + '/api/production-pi';
+    const API_MASTER_OPTS = window.location.origin + '/api/ims/master/options';
+    const API_HD_OPTS     = window.location.origin + '/api/ims/dropdown/handover-details';
     let PI_DATA    = [];
     let editId     = null;
     let OPTS_ALL   = [];

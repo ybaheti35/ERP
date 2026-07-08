@@ -360,7 +360,7 @@
   </div>
 
   <script>
-    const API_BASE = 'https://erp-satyam-1.onrender.com/api/ims/inventory';
+    const API_BASE = window.location.origin + '/api/ims/inventory';
 
     let INV_DATA = [];
     let FILTERED = [];
@@ -489,7 +489,7 @@
       histOverlay.classList.add('open');
 
       try {
-        const res  = await authFetch(`https://erp-satyam-1.onrender.com/api/ims/product-history?product_name=${encodeURIComponent(productName)}`);
+        const res  = await authFetch(`${window.location.origin}/api/ims/product-history?product_name=${encodeURIComponent(productName)}`);
         if (!res.ok) throw new Error('API ' + res.status);
         const data = await res.json();
         if (data.error) throw new Error(data.error);

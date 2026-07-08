@@ -1,7 +1,7 @@
 const _AUTH_KEY   = 'ims_logged_in';
 const _TOKEN_KEY  = 'erp_token';
 const _USER_KEY   = 'erp_user';
-const API_ORIGIN  = 'https://erp-satyam-1.onrender.com';
+const API_ORIGIN  = window.location.origin;
 
 const PERMS_ALL = ['view', 'add', 'edit', 'delete', 'export', 'confirm'];
 

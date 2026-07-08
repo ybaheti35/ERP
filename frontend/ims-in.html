@@ -448,9 +448,9 @@
   </div><!-- /page-shell -->
 
   <script>
-    const API_BASE        = 'https://erp-satyam-1.onrender.com/api/ims/in';
-    const API_MASTER_OPTS = 'https://erp-satyam-1.onrender.com/api/ims/master/options';
-    const API_PN          = 'https://erp-satyam-1.onrender.com/api/ims/dropdown/party-names';
+    const API_BASE        = window.location.origin + '/api/ims/in';
+    const API_MASTER_OPTS = window.location.origin + '/api/ims/master/options';
+    const API_PN          = window.location.origin + '/api/ims/dropdown/party-names';
     let IN_DATA  = [];
     let editId   = null;
     let OPTS_ALL = [];   // [{sku_code, item_name}, …]  All Master options

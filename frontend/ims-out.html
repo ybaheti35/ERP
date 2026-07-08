@@ -521,11 +521,11 @@
   </div><!-- /page-shell -->
 
   <script>
-    const API_BASE        = 'https://erp-satyam-1.onrender.com/api/ims/out';
-    const API_MASTER_OPTS = 'https://erp-satyam-1.onrender.com/api/ims/master/options';
-    const API_HD_OPTS     = 'https://erp-satyam-1.onrender.com/api/ims/dropdown/handover-details';
-    const API_OC_OPTS     = 'https://erp-satyam-1.onrender.com/api/ims/dropdown/out-custom';
-    const API_FG_MATERIALS = 'https://erp-satyam-1.onrender.com/api/ims/finished-goods-materials';
+    const API_BASE        = window.location.origin + '/api/ims/out';
+    const API_MASTER_OPTS = window.location.origin + '/api/ims/master/options';
+    const API_HD_OPTS     = window.location.origin + '/api/ims/dropdown/handover-details';
+    const API_OC_OPTS     = window.location.origin + '/api/ims/dropdown/out-custom';
+    const API_FG_MATERIALS = window.location.origin + '/api/ims/finished-goods-materials';
 
     let OUT_DATA = [];
     let editId   = null;
@@ -1159,7 +1159,7 @@
     }
 
     // ── Per-row stock warning ─────────────────────────────────────────────────
-    const API_PRODUCT_STOCK = 'https://erp-satyam-1.onrender.com/api/ims/product-stock';
+    const API_PRODUCT_STOCK = window.location.origin + '/api/ims/product-stock';
     const _lineStockTimers = {};
 
     function scheduleLineStockCheck(rowIdx) {

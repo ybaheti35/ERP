@@ -454,11 +454,11 @@
   </div><!-- /.page-shell -->
 
   <script>
-    const API_HD  = 'https://erp-satyam-1.onrender.com/api/ims/dropdown/handover-details';
-    const API_GR  = 'https://erp-satyam-1.onrender.com/api/ims/dropdown/grades';
-    const API_CAT = 'https://erp-satyam-1.onrender.com/api/ims/dropdown/categories';
-    const API_PN  = 'https://erp-satyam-1.onrender.com/api/ims/dropdown/party-names';
-    const API_OC  = 'https://erp-satyam-1.onrender.com/api/ims/dropdown/out-custom';
+    const API_HD  = window.location.origin + '/api/ims/dropdown/handover-details';
+    const API_GR  = window.location.origin + '/api/ims/dropdown/grades';
+    const API_CAT = window.location.origin + '/api/ims/dropdown/categories';
+    const API_PN  = window.location.origin + '/api/ims/dropdown/party-names';
+    const API_OC  = window.location.origin + '/api/ims/dropdown/out-custom';
 
     // ── State ───────────────────────────────────────────────────────────────
     let HD_DATA  = [];   // [{id, value}, …]
