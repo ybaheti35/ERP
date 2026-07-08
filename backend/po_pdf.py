@@ -239,7 +239,7 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
         ws[f"{cols['qty']}{r}"] = qty
         ws[f"{cols['qty']}{r}"].alignment = Alignment(horizontal='right', vertical='center')
         ws[f"{cols['unit']}{r}"] = _blank(row.get('unit'))
-        ws[f"{cols['unit']}{r}"].alignment = Alignment(horizontal='left', vertical='center')
+        ws[f"{cols['unit']}{r}"].alignment = Alignment(horizontal='right', vertical='center')
         ws[f"{cols['rate']}{r}"] = rate
         ws[f"{cols['gst']}{r}"] = '18% GST'
         ws[f"{cols['gst']}{r}"].alignment = Alignment(horizontal='center', vertical='center')
