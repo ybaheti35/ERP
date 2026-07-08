@@ -1543,12 +1543,6 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 content_type='application/pdf',
                 disposition=f'attachment; filename="{filename}"',
             )
-        except FileNotFoundError as exc:
-            self.send_json({'error': str(exc)}, status=500)
-        except ValueError as exc:
-            self.send_json({'error': str(exc)}, status=400)
-        except RuntimeError as exc:
-            self.send_json({'error': str(exc)}, status=500)
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 

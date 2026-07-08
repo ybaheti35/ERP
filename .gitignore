@@ -19,9 +19,8 @@ __pycache__/
 *.csv
 uploads/
 
-# Keep PO templates tracked for deployment
+# Keep the PO PDF template tracked for deployment
 !backend/templates/po_format.pdf
-!backend/templates/po_template.xlsx
 
 # Optional generated folders
 exports/
