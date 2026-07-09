@@ -767,7 +767,8 @@
     /* ── PO data cache (keyed by po_id) ── */
     window._poCache = {};
     window._poUiState = {
-      openDateKey: null,      // 'YYYY-MM-DD'
+      openDateKeys: new Set(), // expanded date groups (YYYY-MM-DD)
+      _datesSeeded: false,     // seed default open groups only once (initial load)
       openPoIds: new Set(),   // expanded POs
       search: '',
     };
@@ -858,7 +859,8 @@
     }
 
     function toggleDateGroup(key) {
-      window._poUiState.openDateKey = (window._poUiState.openDateKey === key) ? null : key;
+      const set = window._poUiState.openDateKeys;
+      if (set.has(key)) set.delete(key); else set.add(key);
       renderPOs(window._lastPOData || []);
     }
 
@@ -1000,11 +1002,18 @@
         return a < b ? 1 : -1;
       });
 
-      // Decide default open date group
-      if (!window._poUiState.openDateKey || !groups.has(window._poUiState.openDateKey)) {
+      // Preserve expanded state across reloads; drop keys that no longer exist
+      for (const k of Array.from(window._poUiState.openDateKeys)) {
+        if (!groups.has(k)) window._poUiState.openDateKeys.delete(k);
+      }
+
+      // Seed default expanded group only on first successful load/render
+      if (!window._poUiState._datesSeeded) {
         const now = new Date();
         const todayKey = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
-        window._poUiState.openDateKey = groups.has(todayKey) ? todayKey : keys[0];
+        const seed = groups.has(todayKey) ? todayKey : keys[0];
+        if (seed) window._poUiState.openDateKeys.add(seed);
+        window._poUiState._datesSeeded = true;
       }
       // When searching, expand all matching groups (keeps scan easy)
       const forceOpenAll = !!q;
@@ -1018,7 +1027,7 @@
       container.innerHTML = keys.map(k => {
         const g = groups.get(k);
         if (!g || !g.items.length) return '';
-        const open = forceOpenAll || (window._poUiState.openDateKey === k);
+        const open = forceOpenAll || window._poUiState.openDateKeys.has(k);
         const header = `
           <div class="date-group ${open ? 'open' : ''}">
             <div class="date-group-head" onclick="toggleDateGroup('${escAttr(k)}')">
