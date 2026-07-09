@@ -167,11 +167,8 @@ def safe_po_pdf_filename(voucher_no: str) -> str:
 
 
 def _line_description(row: dict) -> str:
-    desc = _blank(row.get('description_of_goods'))
-    ci = _blank(row.get('ci_name'))
-    if ci and desc:
-        return f'{ci} — {desc}'
-    return ci or desc
+    # Description of Goods must be independent from CI Name.
+    return _blank(row.get('description_of_goods'))
 
 
 def _estimate_desc_lines(text: str, chars_per_line: float = DESC_COL_WIDTH_CHARS) -> int:
@@ -302,6 +299,7 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
 
     total_qty = 0.0
     gross = 0.0
+    total_gst_lines = 0.0
     default_item_row_height = float(ws.sheet_format.defaultRowHeight or 15.75)
     max_item_block_height = default_item_row_height * MAX_LINE_ITEMS
     item_row_heights: list[float] = []
@@ -314,8 +312,18 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
         if amount == 0 and qty and rate:
             amount = round(qty * rate, 2)
 
-        cgst = round(amount * CGST_RATE, 2)
-        sgst = round(amount * SGST_RATE, 2)
+        gst_label = _blank(row.get('gst_label')) or '18% GST'
+        cgst = _to_float(row.get('cgst_amount'))
+        sgst = _to_float(row.get('sgst_amount'))
+        igst = _to_float(row.get('igst_amount'))
+        # Defaults if missing
+        if not cgst and row.get('cgst_amount') in (None, ''):
+            cgst = round(amount * CGST_RATE, 2)
+        if not sgst and row.get('sgst_amount') in (None, ''):
+            sgst = round(amount * SGST_RATE, 2)
+        if not igst and row.get('igst_amount') in (None, ''):
+            igst = 0.0
+        total_gst_lines += (cgst + sgst + igst)
         total_qty += qty
         gross += amount
 
@@ -341,13 +349,13 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
         ws[f"{cols['unit']}{r}"].alignment = _item_cell_alignment('unit')
         ws[f"{cols['rate']}{r}"] = rate
         ws[f"{cols['rate']}{r}"].alignment = _item_cell_alignment('rate')
-        ws[f"{cols['gst']}{r}"] = '18% GST'
+        ws[f"{cols['gst']}{r}"] = gst_label
         ws[f"{cols['gst']}{r}"].alignment = _item_cell_alignment('gst')
         ws[f"{cols['cgst']}{r}"] = cgst
         ws[f"{cols['cgst']}{r}"].alignment = _item_cell_alignment('cgst')
         ws[f"{cols['sgst']}{r}"] = sgst
         ws[f"{cols['sgst']}{r}"].alignment = _item_cell_alignment('sgst')
-        ws[f"{cols['igst']}{r}"] = None
+        ws[f"{cols['igst']}{r}"] = igst if igst else None
         ws[f"{cols['igst']}{r}"].alignment = _item_cell_alignment('igst')
         ws[f"{cols['net_amount']}{r}"] = amount
         ws[f"{cols['net_amount']}{r}"].alignment = _item_cell_alignment('net_amount')
@@ -356,6 +364,7 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
         ws[f"{cols['rate']}{r}"].number_format = '#,##0.00'
         ws[f"{cols['cgst']}{r}"].number_format = '#,##0.00'
         ws[f"{cols['sgst']}{r}"].number_format = '#,##0.00'
+        ws[f"{cols['igst']}{r}"].number_format = '#,##0.00'
         ws[f"{cols['net_amount']}{r}"].number_format = '#,##0.00'
 
     if item_row_heights and sum(item_row_heights) > max_item_block_height:
@@ -363,7 +372,7 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
 
     freight = _to_float(po.get('freight'))
     advance = _to_float(po.get('advance'))
-    total_gst = round(gross * GST_RATE, 2) if lines else 0.0
+    total_gst = round(total_gst_lines, 2) if lines else 0.0
     subtotal = gross + total_gst + freight - advance
     net_inr = float(round(subtotal))
     round_off = round(net_inr - subtotal, 2)

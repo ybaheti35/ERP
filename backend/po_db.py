@@ -129,6 +129,11 @@ def migrate_po_schema(con=None):
 
         cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS terms_of_delivery TEXT')
         cur.execute('ALTER TABLE po_line_items ADD COLUMN IF NOT EXISTS ci_name TEXT')
+        # Per-line GST details (optional; default values computed if missing)
+        cur.execute('ALTER TABLE po_line_items ADD COLUMN IF NOT EXISTS gst_label TEXT')
+        cur.execute('ALTER TABLE po_line_items ADD COLUMN IF NOT EXISTS cgst_amount NUMERIC')
+        cur.execute('ALTER TABLE po_line_items ADD COLUMN IF NOT EXISTS sgst_amount NUMERIC')
+        cur.execute('ALTER TABLE po_line_items ADD COLUMN IF NOT EXISTS igst_amount NUMERIC')
         if own:
             con.commit()
     except Exception:
@@ -472,7 +477,7 @@ def _allocate_voucher_no(cur, max_attempts=25):
 
 
 def _clean_lines(lines):
-    """Drop completely empty rows; fall back to ci_name when description is blank."""
+    """Drop completely empty rows; keep description independent from CI name."""
     cleaned = []
     for line in lines or []:
         desc = (line.get('description_of_goods') or '').strip()
@@ -482,11 +487,15 @@ def _clean_lines(lines):
         if not desc and not ci and not qty and not rate:
             continue
         cleaned.append({
-            'description_of_goods': desc or ci,
+            'description_of_goods': desc,
             'ci_name':              ci or None,
             'quantity':             qty,
             'unit':                 line.get('unit'),
             'rate':                 rate,
+            'gst_label':            (line.get('gst_label') or '').strip() or None,
+            'cgst_amount':          line.get('cgst_amount'),
+            'sgst_amount':          line.get('sgst_amount'),
+            'igst_amount':          line.get('igst_amount'),
         })
     return cleaned
 
@@ -497,18 +506,39 @@ def _insert_line_items(cur, po_id, lines):
         qty = line.get('quantity')
         rate = line.get('rate')
         amount = _calc_line_amount(qty, rate)
+        cgst = _to_float(line.get('cgst_amount'))
+        sgst = _to_float(line.get('sgst_amount'))
+        igst = _to_float(line.get('igst_amount'))
+        gst_label = (line.get('gst_label') or '').strip() or None
+
+        # Defaults if missing
+        if cgst == 0 and line.get('cgst_amount') in (None, ''):
+            cgst = round(amount * 0.09, 2)
+        if sgst == 0 and line.get('sgst_amount') in (None, ''):
+            sgst = round(amount * 0.09, 2)
+        if igst == 0 and line.get('igst_amount') in (None, ''):
+            igst = 0.0
+        if not gst_label:
+            gst_label = '18% GST'
+
         cur.execute(
             """INSERT INTO po_line_items
-                   (po_id, description_of_goods, ci_name, quantity, unit, rate, amount, sort_order)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                   (po_id, description_of_goods, ci_name, quantity, unit, rate, amount,
+                    gst_label, cgst_amount, sgst_amount, igst_amount,
+                    sort_order)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
             (
                 po_id,
-                line.get('description_of_goods'),
+                (line.get('description_of_goods') or '').strip() or None,
                 (line.get('ci_name') or '').strip() or None,
                 qty,
                 _normalize_unit(line.get('unit')),
                 rate,
                 amount,
+                gst_label,
+                cgst,
+                sgst,
+                igst if igst else None,
                 i,
             )
         )
@@ -654,6 +684,10 @@ def get_all_pos() -> list:
                 l.unit,
                 l.rate,
                 l.amount,
+                l.gst_label,
+                l.cgst_amount,
+                l.sgst_amount,
+                l.igst_amount,
                 l.sort_order
             FROM po_headers h
             JOIN      po_documents  d ON d.id    = h.document_id
@@ -699,6 +733,10 @@ def get_all_pos() -> list:
                     'unit':                 row['unit'],
                     'rate':                 row['rate'],
                     'amount':               row['amount'],
+                    'gst_label':            row.get('gst_label'),
+                    'cgst_amount':          row.get('cgst_amount'),
+                    'sgst_amount':          row.get('sgst_amount'),
+                    'igst_amount':          row.get('igst_amount'),
                 })
 
         return [pos[pid] for pid in order]
@@ -738,6 +776,10 @@ def get_po_by_id(po_id: int) -> dict | None:
                 l.unit,
                 l.rate,
                 l.amount,
+                l.gst_label,
+                l.cgst_amount,
+                l.sgst_amount,
+                l.igst_amount,
                 l.sort_order
             FROM po_headers h
             JOIN      po_documents  d ON d.id    = h.document_id
@@ -781,6 +823,10 @@ def get_po_by_id(po_id: int) -> dict | None:
                     'unit':                 row['unit'],
                     'rate':                 row['rate'],
                     'amount':               row['amount'],
+                    'gst_label':            row.get('gst_label'),
+                    'cgst_amount':          row.get('cgst_amount'),
+                    'sgst_amount':          row.get('sgst_amount'),
+                    'igst_amount':          row.get('igst_amount'),
                 })
         return po
     finally:

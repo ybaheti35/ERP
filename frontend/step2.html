@@ -383,6 +383,7 @@
                   <th style="width:9%">Unit</th>
                   <th class="r" style="width:12%">Rate (₹)</th>
                   <th class="r" style="width:13%">Amount (₹)</th>
+                  <th style="width:76px">GST</th>
                   <th style="width:36px"></th>
                 </tr>
               </thead>
@@ -1189,11 +1190,53 @@
     }
 
     /* ── Line row helpers ── */
+    function _defaultGstForAmount(amount) {
+      const a = Number(amount || 0) || 0;
+      const cgst = Math.round(a * 0.09 * 100) / 100;
+      const sgst = Math.round(a * 0.09 * 100) / 100;
+      return { gst_label: '18% GST', cgst_amount: cgst, sgst_amount: sgst, igst_amount: 0 };
+    }
+
+    function toggleLineGst(btn) {
+      const tr = btn.closest('tr[data-row="line"]');
+      if (!tr || !tr._gstRow) return;
+      const open = tr.dataset.gstOpen === '1';
+      tr.dataset.gstOpen = open ? '0' : '1';
+      tr._gstRow.hidden = open;
+      btn.querySelector('.po-toggle-chev').textContent = open ? '▶' : '▼';
+
+      // When opening, seed defaults if fields are empty and not manually edited.
+      if (!open && tr.dataset.gstManual !== '1') {
+        const amt = parseFloat(tr.querySelector('[data-f="amount"]').value) || 0;
+        const d = _defaultGstForAmount(amt);
+        const setIfEmpty = (sel, v) => { if (!sel.value) sel.value = String(v ?? ''); };
+        setIfEmpty(tr._gstRow.querySelector('[data-f="gst_label"]'), d.gst_label);
+        setIfEmpty(tr._gstRow.querySelector('[data-f="cgst_amount"]'), d.cgst_amount);
+        setIfEmpty(tr._gstRow.querySelector('[data-f="sgst_amount"]'), d.sgst_amount);
+        setIfEmpty(tr._gstRow.querySelector('[data-f="igst_amount"]'), d.igst_amount);
+      }
+    }
+
     function bindLineCalc(tr) {
       const qtyIn  = tr.querySelector('[data-f="quantity"]');
       const rateIn = tr.querySelector('[data-f="rate"]');
       const amtIn  = tr.querySelector('[data-f="amount"]');
-      const upd = () => { amtIn.value = calcLineAmount(qtyIn.value, rateIn.value); };
+      const upd = () => {
+        amtIn.value = calcLineAmount(qtyIn.value, rateIn.value);
+        // If GST row exists and user hasn't manually edited GST, refresh defaults.
+        if (tr._gstRow && tr.dataset.gstManual !== '1') {
+          const amt = parseFloat(amtIn.value) || 0;
+          const d = _defaultGstForAmount(amt);
+          const lab = tr._gstRow.querySelector('[data-f="gst_label"]');
+          const cg  = tr._gstRow.querySelector('[data-f="cgst_amount"]');
+          const sg  = tr._gstRow.querySelector('[data-f="sgst_amount"]');
+          const ig  = tr._gstRow.querySelector('[data-f="igst_amount"]');
+          if (lab && !lab.value) lab.value = d.gst_label;
+          if (cg && !cg.value) cg.value = d.cgst_amount;
+          if (sg && !sg.value) sg.value = d.sgst_amount;
+          if (ig && !ig.value) ig.value = d.igst_amount;
+        }
+      };
       qtyIn.addEventListener('input', upd);
       rateIn.addEventListener('input', upd);
       upd();
@@ -1210,6 +1253,7 @@
     function addLineRow(line) {
       line = line || {};
       const tr = document.createElement('tr');
+      tr.dataset.row = 'line';
       const unit = normalizeUnitOption(line.unit);
       const amount = line.amount != null && line.amount !== ''
         ? Number(line.amount).toFixed(2)
@@ -1231,8 +1275,50 @@
               value="${line.rate ?? ''}" placeholder="0.00" style="text-align:right"></td>
         <td><input class="cell-input" data-f="amount" type="text" readonly tabindex="-1"
               value="${amount}" placeholder="0.00" style="text-align:right"></td>
-        <td><button class="btn-row-del" title="Remove row" onclick="this.closest('tr').remove()">&#215;</button></td>`;
-      document.getElementById('lineRows').appendChild(tr);
+        <td>
+          <button class="btn-sm btn-toggle" type="button" onclick="toggleLineGst(this)" title="GST details">
+            <span class="po-toggle-chev">▶</span> GST
+          </button>
+        </td>
+        <td><button class="btn-row-del" title="Remove row" onclick="(function(btn){const tr=btn.closest('tr'); if(tr && tr._gstRow) tr._gstRow.remove(); tr.remove();})(this)">&#215;</button></td>`;
+
+      const gstTr = document.createElement('tr');
+      gstTr.dataset.row = 'gst';
+      gstTr.hidden = true;
+      gstTr.innerHTML = `
+        <td colspan="8" style="padding:12px 14px;background:rgba(26,101,240,0.04);border-top:1px dashed rgba(26,101,240,0.25);">
+          <div style="display:grid;grid-template-columns:repeat(4,minmax(150px,1fr));gap:10px;align-items:end;">
+            <div>
+              <label style="display:block;font-size:0.7rem;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:4px;">CGST Amount</label>
+              <input class="cell-input" data-f="cgst_amount" type="number" step="0.01" min="0" value="${esc(line.cgst_amount ?? '')}" placeholder="0.00">
+            </div>
+            <div>
+              <label style="display:block;font-size:0.7rem;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:4px;">SGST Amount</label>
+              <input class="cell-input" data-f="sgst_amount" type="number" step="0.01" min="0" value="${esc(line.sgst_amount ?? '')}" placeholder="0.00">
+            </div>
+            <div>
+              <label style="display:block;font-size:0.7rem;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:4px;">IGST Amount</label>
+              <input class="cell-input" data-f="igst_amount" type="number" step="0.01" min="0" value="${esc(line.igst_amount ?? '')}" placeholder="0.00">
+            </div>
+            <div>
+              <label style="display:block;font-size:0.7rem;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:4px;">GST Label</label>
+              <input class="cell-input" data-f="gst_label" type="text" value="${esc(line.gst_label || '')}" placeholder="18% GST">
+            </div>
+          </div>
+        </td>`;
+
+      tr._gstRow = gstTr;
+      tr.dataset.gstOpen = '0';
+      tr.dataset.gstManual = '0';
+
+      // Mark manual when user edits GST inputs
+      gstTr.querySelectorAll('input').forEach(inp => {
+        inp.addEventListener('input', () => { tr.dataset.gstManual = '1'; });
+      });
+
+      const tbody = document.getElementById('lineRows');
+      tbody.appendChild(tr);
+      tbody.appendChild(gstTr);
       const ciInput = tr.querySelector('[data-f="ci_name"]');
       const ciList  = tr.querySelector('.searchdrop-list');
       tr._sdCi = makeSD(ciInput, ciList, masterSkuOptions, { portal: true, minDropdownWidth: 240 });
@@ -1242,20 +1328,41 @@
 
     function collectLines() {
       const lines = [];
-      for (const tr of document.querySelectorAll('#lineRows tr')) {
+      for (const tr of document.querySelectorAll('#lineRows tr[data-row=\"line\"]')) {
         const ci   = tr.querySelector('[data-f="ci_name"]').value.trim();
-        const desc = tr.querySelector('[data-f="description_of_goods"]').value.trim();
+        const descRaw = tr.querySelector('[data-f="description_of_goods"]').value;
+        const desc = (descRaw == null ? '' : String(descRaw)).trim();
         const qty  = parseFloat(tr.querySelector('[data-f="quantity"]').value) || 0;
         const rate = parseFloat(tr.querySelector('[data-f="rate"]').value) || 0;
         // Skip only rows that are completely empty; a CI Name alone is a valid line.
         if (!desc && !ci && !qty && !rate) continue;
+
+        const amt = parseFloat(calcLineAmount(qty, rate)) || 0;
+        const defaults = _defaultGstForAmount(amt);
+        const gstRow = tr._gstRow;
+        const readNum = (sel) => {
+          if (!sel) return null;
+          const v = String(sel.value || '').trim();
+          if (!v) return null;
+          const n = parseFloat(v);
+          return Number.isFinite(n) ? n : null;
+        };
+        const gstLabelIn = gstRow ? gstRow.querySelector('[data-f="gst_label"]') : null;
+        const cgIn = gstRow ? gstRow.querySelector('[data-f="cgst_amount"]') : null;
+        const sgIn = gstRow ? gstRow.querySelector('[data-f="sgst_amount"]') : null;
+        const igIn = gstRow ? gstRow.querySelector('[data-f="igst_amount"]') : null;
+
         lines.push({
-          description_of_goods: desc || ci,
+          description_of_goods: desc, // keep independent; blank stays blank
           ci_name:              ci || null,
           quantity:             qty,
           unit:                 tr.querySelector('[data-f="unit"]').value,
           rate:                 rate,
-          amount:               parseFloat(calcLineAmount(qty, rate)) || 0,
+          amount:               amt,
+          gst_label:            (gstLabelIn && String(gstLabelIn.value || '').trim()) || defaults.gst_label,
+          cgst_amount:          readNum(cgIn) ?? defaults.cgst_amount,
+          sgst_amount:          readNum(sgIn) ?? defaults.sgst_amount,
+          igst_amount:          readNum(igIn) ?? defaults.igst_amount,
         });
       }
       return lines;
