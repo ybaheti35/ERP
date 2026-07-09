@@ -569,6 +569,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_po_preview()
         elif path == '/api/step2/all-pos':
             self._get_all_pos()
+        elif path == '/api/step2/ship-to-details':
+            self._get_ship_to_details()
         elif path == '/api/step2/po-next-voucher':
             self._get_po_next_voucher()
         elif path == '/api/step2/all-invoices':
@@ -1527,6 +1529,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     def _get_po_next_voucher(self):
         try:
             self.send_json({'voucher_no': po_db.peek_next_voucher_no()})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_ship_to_details(self):
+        try:
+            self.send_json(po_db.get_ship_to_details(active_only=True))
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 

@@ -315,6 +315,14 @@
             <label class="field-label" for="f_delivery">Terms of Delivery</label>
             <input class="field-input" id="f_delivery" placeholder="e.g. Ex-works" autocomplete="off">
           </div>
+          <div class="field-group">
+            <label class="field-label" for="f_ship_to">Ship To Detail <span style="color:var(--red)">*</span></label>
+            <select class="field-input" id="f_ship_to"></select>
+          </div>
+          <div class="field-group" style="grid-column: 1 / -1;">
+            <label class="field-label" for="f_remarks">Remarks</label>
+            <textarea class="field-input" id="f_remarks" rows="2" placeholder="Remarks (optional)"></textarea>
+          </div>
         </div>
 
         <!-- Line items -->
@@ -358,8 +366,10 @@
     const BASE = window.location.origin;
     const API_PN = BASE + '/api/ims/dropdown/party-names';
     const API_MASTER_OPTS = BASE + '/api/ims/master/options';
+    const API_SHIP_TO = BASE + '/api/step2/ship-to-details';
     let PN_DATA = [];
     let OPTS_ALL = [];   // [{sku_code, item_name}, …] from Inventory Master
+    let SHIP_TO = [];    // [{id,name,address,gstn,contact_no,email}, ...]
 
     function escAttr(s) {
       return String(s ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -388,6 +398,28 @@
       } catch (err) {
         console.error('[step2] Failed to load party names:', err);
         PN_DATA = [];
+      }
+    }
+
+    async function loadShipToDetails() {
+      const sel = document.getElementById('f_ship_to');
+      sel.innerHTML = `<option value="" disabled selected>Loading…</option>`;
+      try {
+        const res  = await authFetch(API_SHIP_TO);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+        SHIP_TO = Array.isArray(data) ? data : [];
+        if (!SHIP_TO.length) {
+          sel.innerHTML = `<option value="" disabled selected>No options</option>`;
+          return;
+        }
+        sel.innerHTML = `<option value="" disabled selected>Select unit…</option>` + SHIP_TO
+          .map(r => `<option value="${r.id}">${esc(r.name || '')}</option>`)
+          .join('');
+      } catch (err) {
+        console.error('[step2] Failed to load ship-to options:', err);
+        sel.innerHTML = `<option value="" disabled selected>Failed to load</option>`;
       }
     }
 
@@ -673,6 +705,7 @@
       const container = document.getElementById('pageContent');
       container.innerHTML = '<div class="state-overlay"><div class="spinner"></div> Loading…</div>';
       try {
+        await loadShipToDetails();
         const res  = await authFetch(BASE + '/api/step2/all-pos');
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
@@ -760,6 +793,8 @@
       document.getElementById('f_date').value     = '';
       document.getElementById('f_terms').value    = '';
       document.getElementById('f_delivery').value = '';
+      document.getElementById('f_ship_to').value  = '';
+      document.getElementById('f_remarks').value  = '';
       closeLineDropdowns();
       document.getElementById('lineRows').innerHTML = '';
       addLineRow();
@@ -785,6 +820,8 @@
       document.getElementById('f_date').value     = po.po_date             || '';
       document.getElementById('f_terms').value    = po.terms_of_payment    || '';
       document.getElementById('f_delivery').value = po.terms_of_delivery  || '';
+      document.getElementById('f_ship_to').value  = po.ship_to_detail_id   || '';
+      document.getElementById('f_remarks').value  = po.remarks             || '';
       closeLineDropdowns();
       document.getElementById('lineRows').innerHTML = '';
       (po.lines && po.lines.length ? po.lines : [{}]).forEach(line => addLineRow(line));
@@ -886,10 +923,16 @@
         po_date:           document.getElementById('f_date').value,
         terms_of_payment:  document.getElementById('f_terms').value.trim() || null,
         terms_of_delivery: document.getElementById('f_delivery').value.trim() || null,
+        ship_to_detail_id: parseInt(document.getElementById('f_ship_to').value, 10) || null,
+        remarks:           document.getElementById('f_remarks').value.trim() || null,
         lines:             collectLines(),
       };
       console.log('PO create payload:', payload);
 
+      if (!payload.ship_to_detail_id) {
+        showModalErr('Ship To Detail is required.');
+        return;
+      }
       if (payload.lines.length === 0) {
         showModalErr('Add at least one line item (CI Name or Description) before saving.');
         return;

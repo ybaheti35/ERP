@@ -43,6 +43,12 @@ PO_CELL_MAP = {
     'supplier_address': 'C11',    # label B11; merge C11:G13
     'supplier_gstn': 'C14',       # label B14
     'supplier_contact': 'C15',    # label B15
+    # Top header (company/unit) area
+    'unit_name': 'E2',            # merged E2:L2
+    'unit_address': 'F3',         # text cell
+    'unit_gstn': 'F5',            # text cell next to GSTN label
+    'unit_contact_no': 'I5',      # numeric/text cell after Contact No.
+    'unit_email': 'F6',           # text cell after Email
     'ship_name': 'I10',           # label H10
     'ship_address': 'I11',        # label H11; merge I11:L13
     'ship_gstn': 'I14',           # label H14; merge I14:L14
@@ -190,15 +196,13 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
     if len(lines) > MAX_LINE_ITEMS:
         raise ValueError('PO has too many items for the one-page template')
 
+    # Prefer saved unit snapshot on the PO header. Fall back to configured defaults.
     buyer = get_buyer_details()
-    ship = get_consignee_details(buyer)
-    ship_contact = (
-        _blank(os.environ.get('PO_COMPANY_CONTACT'))
-        or _blank(os.environ.get('PO_CONSIGNEE_CONTACT'))
-        or _blank(ship.get('contact'))
-        or _blank(buyer.get('contact'))
-        or '9660111060'
-    )
+    unit_name = _blank(po.get('unit_name')) or _blank(buyer.get('company_name'))
+    unit_address = _blank(po.get('unit_address')) or '\n'.join(buyer.get('address_lines') or [])
+    unit_gstn = _blank(po.get('unit_gstn')) or _blank(buyer.get('gstin'))
+    unit_contact = _blank(po.get('unit_contact_no')) or _blank(buyer.get('contact')) or '9660111060'
+    unit_email = _blank(po.get('unit_email')) or _blank(buyer.get('email'))
 
     _set_cell(ws, PO_CELL_MAP['po_number'], _blank(po.get('voucher_no')))
     _set_cell(ws, PO_CELL_MAP['po_date'], _fmt_date_display(po.get('po_date')))
@@ -208,20 +212,26 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
     _set_cell(ws, PO_CELL_MAP['supplier_gstn'], '')
     _set_cell(ws, PO_CELL_MAP['supplier_contact'], '')
 
-    # Ship-to values use the same font as the Order-To side.
+    # Unit snapshot maps to BOTH top header and Ship To Detail.
+    _set_cell(ws, PO_CELL_MAP['unit_name'], unit_name)
+    _set_cell(ws, PO_CELL_MAP['unit_address'], unit_address)
+    _set_cell(ws, PO_CELL_MAP['unit_gstn'], unit_gstn)
+    _set_cell(ws, PO_CELL_MAP['unit_contact_no'], unit_contact)
+    _set_cell(ws, PO_CELL_MAP['unit_email'], unit_email)
+
     ship_font = Font(name='Arial', size=10)
-    _set_cell(ws, PO_CELL_MAP['ship_name'], _blank(ship.get('company_name') or buyer.get('company_name')))
+    _set_cell(ws, PO_CELL_MAP['ship_name'], unit_name)
     ws[PO_CELL_MAP['ship_name']].font = copy(ship_font)
     _set_cell(
         ws,
         PO_CELL_MAP['ship_address'],
-        _ship_address_text(ship),
+        unit_address,
         alignment=Alignment(horizontal='left', vertical='top', wrap_text=True),
     )
     ws[PO_CELL_MAP['ship_address']].font = copy(ship_font)
-    _set_cell(ws, PO_CELL_MAP['ship_gstn'], _blank(ship.get('gstin')))
+    _set_cell(ws, PO_CELL_MAP['ship_gstn'], unit_gstn)
     ws[PO_CELL_MAP['ship_gstn']].font = copy(ship_font)
-    _set_cell(ws, PO_CELL_MAP['ship_contact'], ship_contact)
+    _set_cell(ws, PO_CELL_MAP['ship_contact'], unit_contact)
     ws[PO_CELL_MAP['ship_contact']].font = copy(ship_font)
 
     total_qty = 0.0

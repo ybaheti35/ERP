@@ -44,6 +44,43 @@ def migrate_po_schema(con=None):
         con = _get_conn()
     cur = con.cursor()
     try:
+        # Ship-to / unit master table (snapshot source)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS po_ship_to_details (
+                id           BIGSERIAL PRIMARY KEY,
+                name         TEXT NOT NULL,
+                address      TEXT,
+                gstn         TEXT,
+                contact_no   TEXT,
+                email        TEXT,
+                is_active    BOOLEAN NOT NULL DEFAULT TRUE,
+                created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        """)
+
+        # Seed required active units if missing (idempotent)
+        for unit_name in (
+            'Satyam Plastfab Ltd. Unit I',
+            'Satyam Plastfab Ltd. Unit II',
+            'Satyam Plastfab Ltd. Unit III',
+        ):
+            cur.execute('SELECT id FROM po_ship_to_details WHERE name = %s', (unit_name,))
+            if not cur.fetchone():
+                cur.execute(
+                    'INSERT INTO po_ship_to_details (name, is_active) VALUES (%s, TRUE)',
+                    (unit_name,),
+                )
+
+        # PO header snapshot fields (so PDFs remain stable even if master changes)
+        cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS ship_to_detail_id BIGINT')
+        cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS unit_name TEXT')
+        cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS unit_address TEXT')
+        cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS unit_gstn TEXT')
+        cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS unit_contact_no TEXT')
+        cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS unit_email TEXT')
+        cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS remarks TEXT')
+
         cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS terms_of_delivery TEXT')
         cur.execute('ALTER TABLE po_line_items ADD COLUMN IF NOT EXISTS ci_name TEXT')
         if own:
@@ -60,6 +97,37 @@ def migrate_po_schema(con=None):
 def ensure_po_tables(con=None):
     """Ensure PO schema is up to date. Kept for call-site compatibility."""
     migrate_po_schema(con)
+
+
+def get_ship_to_details(active_only: bool = True) -> list[dict]:
+    """Return available Ship To / unit options."""
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        where = 'WHERE is_active = TRUE' if active_only else ''
+        cur.execute(f"""
+            SELECT id, name, address, gstn, contact_no, email, is_active
+            FROM po_ship_to_details
+            {where}
+            ORDER BY id ASC
+        """)
+        return cur.fetchall()
+    finally:
+        con.close()
+
+
+def get_ship_to_detail_by_id(ship_to_detail_id: int) -> dict | None:
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute("""
+            SELECT id, name, address, gstn, contact_no, email, is_active
+            FROM po_ship_to_details
+            WHERE id = %s
+        """, (ship_to_detail_id,))
+        return cur.fetchone()
+    finally:
+        con.close()
 
 
 def _normalize_unit(unit):
@@ -297,6 +365,13 @@ def get_all_pos() -> list:
                 h.po_date,
                 h.terms_of_payment,
                 h.terms_of_delivery,
+                h.ship_to_detail_id,
+                h.unit_name,
+                h.unit_address,
+                h.unit_gstn,
+                h.unit_contact_no,
+                h.unit_email,
+                h.remarks,
                 d.file_name     AS source_file,
                 l.description_of_goods,
                 l.ci_name,
@@ -325,6 +400,13 @@ def get_all_pos() -> list:
                     'po_date':            row['po_date'],
                     'terms_of_payment':   row['terms_of_payment'],
                     'terms_of_delivery':  row['terms_of_delivery'],
+                    'ship_to_detail_id':  row.get('ship_to_detail_id'),
+                    'unit_name':          row.get('unit_name'),
+                    'unit_address':       row.get('unit_address'),
+                    'unit_gstn':          row.get('unit_gstn'),
+                    'unit_contact_no':    row.get('unit_contact_no'),
+                    'unit_email':         row.get('unit_email'),
+                    'remarks':            row.get('remarks'),
                     'source_file':        row['source_file'],
                     'lines':              [],
                 }
@@ -357,6 +439,13 @@ def get_po_by_id(po_id: int) -> dict | None:
                 h.po_date,
                 h.terms_of_payment,
                 h.terms_of_delivery,
+                h.ship_to_detail_id,
+                h.unit_name,
+                h.unit_address,
+                h.unit_gstn,
+                h.unit_contact_no,
+                h.unit_email,
+                h.remarks,
                 d.file_name     AS source_file,
                 l.description_of_goods,
                 l.ci_name,
@@ -383,6 +472,13 @@ def get_po_by_id(po_id: int) -> dict | None:
             'po_date':            first['po_date'],
             'terms_of_payment':   first['terms_of_payment'],
             'terms_of_delivery':  first['terms_of_delivery'],
+            'ship_to_detail_id':  first.get('ship_to_detail_id'),
+            'unit_name':          first.get('unit_name'),
+            'unit_address':       first.get('unit_address'),
+            'unit_gstn':          first.get('unit_gstn'),
+            'unit_contact_no':    first.get('unit_contact_no'),
+            'unit_email':         first.get('unit_email'),
+            'remarks':            first.get('remarks'),
             'source_file':        first['source_file'],
             'lines':              [],
         }
@@ -432,6 +528,18 @@ def create_po(data: dict) -> dict:
 
         now = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
+        ship_to_detail_id = data.get('ship_to_detail_id')
+        unit_snapshot = None
+        if ship_to_detail_id is None:
+            raise ValueError('ship_to_detail_id is required')
+        try:
+            ship_to_detail_id = int(ship_to_detail_id)
+        except (TypeError, ValueError):
+            raise ValueError('ship_to_detail_id must be a number')
+        unit_snapshot = get_ship_to_detail_by_id(ship_to_detail_id)
+        if not unit_snapshot or not unit_snapshot.get('is_active'):
+            raise ValueError('Invalid Ship To Detail selection')
+
         cur.execute(
             'INSERT INTO po_documents (file_name, imported_at) VALUES (%s, %s) RETURNING id',
             ('manual', now)
@@ -441,8 +549,10 @@ def create_po(data: dict) -> dict:
         cur.execute(
             """INSERT INTO po_headers
                    (voucher_no, supplier_name, po_date, terms_of_payment,
-                    terms_of_delivery, document_id, created_at)
-               VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    terms_of_delivery, ship_to_detail_id,
+                    unit_name, unit_address, unit_gstn, unit_contact_no, unit_email,
+                    remarks, document_id, created_at)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                RETURNING id""",
             (
                 voucher_no,
@@ -450,6 +560,13 @@ def create_po(data: dict) -> dict:
                 data.get('po_date'),
                 data.get('terms_of_payment'),
                 data.get('terms_of_delivery'),
+                ship_to_detail_id,
+                (unit_snapshot or {}).get('name'),
+                (unit_snapshot or {}).get('address'),
+                (unit_snapshot or {}).get('gstn'),
+                (unit_snapshot or {}).get('contact_no'),
+                (unit_snapshot or {}).get('email'),
+                data.get('remarks'),
                 doc_id,
                 now,
             )
@@ -493,10 +610,26 @@ def update_po(po_id: int, data: dict) -> None:
         if cur.fetchone():
             raise ValueError(f'Voucher {voucher_no} belongs to another PO')
 
+        ship_to_detail_id = data.get('ship_to_detail_id')
+        unit_snapshot = None
+        if ship_to_detail_id is None:
+            raise ValueError('ship_to_detail_id is required')
+        try:
+            ship_to_detail_id = int(ship_to_detail_id)
+        except (TypeError, ValueError):
+            raise ValueError('ship_to_detail_id must be a number')
+        unit_snapshot = get_ship_to_detail_by_id(ship_to_detail_id)
+        if not unit_snapshot or not unit_snapshot.get('is_active'):
+            raise ValueError('Invalid Ship To Detail selection')
+
         cur.execute(
             """UPDATE po_headers
                SET voucher_no = %s, supplier_name = %s, po_date = %s,
-                   terms_of_payment = %s, terms_of_delivery = %s
+                   terms_of_payment = %s, terms_of_delivery = %s,
+                   ship_to_detail_id = %s,
+                   unit_name = %s, unit_address = %s, unit_gstn = %s,
+                   unit_contact_no = %s, unit_email = %s,
+                   remarks = %s
                WHERE id = %s""",
             (
                 voucher_no,
@@ -504,6 +637,13 @@ def update_po(po_id: int, data: dict) -> None:
                 data.get('po_date'),
                 data.get('terms_of_payment'),
                 data.get('terms_of_delivery'),
+                ship_to_detail_id,
+                (unit_snapshot or {}).get('name'),
+                (unit_snapshot or {}).get('address'),
+                (unit_snapshot or {}).get('gstn'),
+                (unit_snapshot or {}).get('contact_no'),
+                (unit_snapshot or {}).get('email'),
+                data.get('remarks'),
                 po_id,
             )
         )
