@@ -24,6 +24,7 @@ Public API
 
 import os
 import re
+import traceback
 import psycopg
 from psycopg.rows import dict_row
 from datetime import datetime, timezone
@@ -189,10 +190,10 @@ def get_party_names() -> list[dict]:
 
 def get_supplier_details() -> list[dict]:
     """Return all active Party Names joined with PO supplier extra fields."""
+    ensure_po_tables()
     con = _get_conn()
     cur = con.cursor()
     try:
-        migrate_po_schema(con)
         run_id = _current_dropdown_run_id(cur)
         cur.execute("""
             WITH party AS (
@@ -204,6 +205,7 @@ def get_supplier_details() -> list[dict]:
             )
             SELECT
               p.id AS id,
+              p.id AS party_name_id,
               p.value AS name,
               d.address,
               d.gstn,
@@ -221,30 +223,26 @@ def get_supplier_details() -> list[dict]:
 
 
 def get_supplier_detail_by_party_id(party_name_id: int) -> dict | None:
+    """Look up party name + extra fields by IMS party_name row id (primary key)."""
     con = _get_conn()
     cur = con.cursor()
     try:
-        run_id = _current_dropdown_run_id(cur)
         cur.execute("""
-            WITH party AS (
-              SELECT id, value
-              FROM inventory_dropdown_values
-              WHERE id = %s
-                AND dropdown_type = 'party_name'
-                AND (import_run_id IS NULL OR import_run_id = %s)
-            )
             SELECT
               p.id AS id,
+              p.id AS party_name_id,
               p.value AS name,
               d.address,
               d.gstn,
               d.contact_no,
               d.email,
               d.total_value
-            FROM party p
+            FROM inventory_dropdown_values p
             LEFT JOIN po_supplier_details d
               ON d.party_name_id = p.id
-        """, (party_name_id, run_id))
+            WHERE p.id = %s
+              AND p.dropdown_type = 'party_name'
+        """, (party_name_id,))
         return cur.fetchone()
     finally:
         con.close()
@@ -812,10 +810,11 @@ def create_po(data: dict) -> dict:
     if not lines:
         raise ValueError('At least one line item is required')
 
+    ensure_po_tables()
+
     con = _get_conn()
     cur = con.cursor()
     try:
-        migrate_po_schema(con)
         cur.execute('SELECT id FROM po_headers WHERE voucher_no = %s', (voucher_no,))
         if cur.fetchone():
             raise ValueError(f'Voucher {voucher_no} already exists')
@@ -838,6 +837,11 @@ def create_po(data: dict) -> dict:
         supplier_snapshot = get_supplier_detail_by_party_id(supplier_party_name_id)
         if not supplier_snapshot:
             raise ValueError('Invalid Supplier selection')
+        print(
+            f'[po_db] CREATE PO {voucher_no}: party_name_id={supplier_party_name_id} '
+            f'supplier={supplier_snapshot.get("name")!r}',
+            flush=True,
+        )
 
         cur.execute(
             'INSERT INTO po_documents (file_name, imported_at) VALUES (%s, %s) RETURNING id',
@@ -878,14 +882,17 @@ def create_po(data: dict) -> dict:
             )
         )
         po_id = cur.fetchone()['id']
+        print(f'[po_db] CREATE PO {voucher_no}: header inserted po_id={po_id}', flush=True)
         inserted = _insert_line_items(cur, po_id, lines)
         if inserted != len(lines):
             raise ValueError(f'Expected to save {len(lines)} line item(s) but saved {inserted}')
 
         con.commit()
-        print(f'[po_db] created {voucher_no} (po_id={po_id}, {inserted} line items)')
+        print(f'[po_db] created {voucher_no} (po_id={po_id}, {inserted} line items)', flush=True)
         return {'id': po_id, 'voucher_no': voucher_no, 'line_items': inserted}
-    except Exception:
+    except Exception as exc:
+        print(f'[CREATE PO ERROR] {voucher_no}: {exc!r}', flush=True)
+        traceback.print_exc()
         con.rollback()
         raise
     finally:
@@ -904,7 +911,7 @@ def update_po(po_id: int, data: dict) -> None:
     con = _get_conn()
     cur = con.cursor()
     try:
-        migrate_po_schema(con)
+        ensure_po_tables()
         cur.execute('SELECT id FROM po_headers WHERE id = %s', (po_id,))
         if not cur.fetchone():
             raise ValueError(f'PO {po_id} not found')
@@ -974,8 +981,10 @@ def update_po(po_id: int, data: dict) -> None:
         inserted = _insert_line_items(cur, po_id, lines)
 
         con.commit()
-        print(f'[po_db] updated po_id={po_id} → {voucher_no} ({inserted} line items)')
-    except Exception:
+        print(f'[po_db] updated po_id={po_id} → {voucher_no} ({inserted} line items)', flush=True)
+    except Exception as exc:
+        print(f'[UPDATE PO ERROR] po_id={po_id}: {exc!r}', flush=True)
+        traceback.print_exc()
         con.rollback()
         raise
     finally:

@@ -587,7 +587,7 @@
           list.innerHTML = '<div class="searchdrop-empty">No matching suppliers — select from the list</div>';
         } else {
           list.innerHTML = all.map(s =>
-            `<div class="searchdrop-item" data-id="${s.id}" data-val="${escAttr(s.name)}">${esc(s.name)}</div>`
+            `<div class="searchdrop-item" data-id="${s.party_name_id || s.id}" data-val="${escAttr(s.name)}">${esc(s.name)}</div>`
           ).join('');
           list.querySelectorAll('.searchdrop-item').forEach(el =>
             el.addEventListener('mousedown', e => {
@@ -631,14 +631,14 @@
         const q = input.value.trim();
         const exact = SUPPLIERS.find(s => (s.name || '').trim() === q);
         if (exact) {
-          select(exact.name, exact.id);
+          select(exact.name, exact.party_name_id || exact.id);
           return;
         }
         const matches = SUPPLIERS.filter(s =>
           s.name && s.name.toLowerCase().includes(q.toLowerCase())
         );
         if (matches.length === 1) {
-          select(matches[0].name, matches[0].id);
+          select(matches[0].name, matches[0].party_name_id || matches[0].id);
           return;
         }
         input.value = committed;
@@ -1065,7 +1065,11 @@
       if (!voucher) { showModalErr('Voucher No is required.'); return; }
 
       const supplierName = document.getElementById('f_supplier').value.trim();
-      const partyNameId  = sdSupplier.getId();
+      let partyNameId  = sdSupplier.getId();
+      if (!partyNameId && supplierName) {
+        const supplierRow = SUPPLIERS.find(s => (s.name || '').trim() === supplierName);
+        partyNameId = supplierRow ? (supplierRow.party_name_id || supplierRow.id) : null;
+      }
 
       const payload = {
         voucher_no:             voucher,

@@ -34,6 +34,10 @@ TEMPLATE_PATH = os.path.join(_BACKEND_DIR, 'templates', 'po_template.xlsx')
 ITEM_START_ROW = 19
 ITEM_END_ROW = 33
 MAX_LINE_ITEMS = ITEM_END_ROW - ITEM_START_ROW + 1
+DESC_COL_WIDTH_CHARS = 17.63  # template column C width
+LINE_HEIGHT_PT = 12.0         # approx. one wrapped line at 10pt Arial
+DESC_SINGLE_LINE_MAX_CHARS = 30
+DESC_TWO_LINE_MAX_CHARS = 60
 
 # Labels stay in the workbook. Only these value cells are written.
 PO_CELL_MAP = {
@@ -170,6 +174,63 @@ def _line_description(row: dict) -> str:
     return ci or desc
 
 
+def _estimate_desc_lines(text: str, chars_per_line: float = DESC_COL_WIDTH_CHARS) -> int:
+    """Estimate wrapped line count for the Description column."""
+    text = (text or '').strip()
+    if not text:
+        return 1
+    width = max(8, int(chars_per_line))
+    total = 0
+    for para in text.split('\n'):
+        para = para.strip()
+        if not para:
+            total += 1
+            continue
+        lines = 1
+        cur = 0
+        for word in para.split():
+            wl = len(word)
+            if cur == 0:
+                cur = wl
+            elif cur + 1 + wl <= width:
+                cur += 1 + wl
+            else:
+                lines += 1
+                cur = wl
+        total += lines
+    return max(1, total)
+
+
+def _item_row_height(description: str, *, default_height: float) -> float:
+    """
+    Increase a single item row height when the description wraps.
+    Does not insert rows — only scales the existing Excel row.
+    """
+    text = (description or '').strip()
+    n = len(text)
+    lines = _estimate_desc_lines(text)
+
+    if lines <= 1 and n <= DESC_SINGLE_LINE_MAX_CHARS:
+        return default_height
+    if lines <= 2 and n <= DESC_TWO_LINE_MAX_CHARS:
+        return max(default_height, default_height * 1.6)
+    return max(default_height, 4.0 + lines * LINE_HEIGHT_PT)
+
+
+def _desc_alignment() -> Alignment:
+    return Alignment(horizontal='left', vertical='top', wrap_text=True)
+
+
+def _item_cell_alignment(col_key: str) -> Alignment:
+    if col_key == 'description':
+        return _desc_alignment()
+    if col_key in ('qty', 'unit'):
+        return Alignment(horizontal='right', vertical='center', wrap_text=False)
+    if col_key == 'gst':
+        return Alignment(horizontal='center', vertical='center', wrap_text=False)
+    return Alignment(horizontal='general', vertical='center', wrap_text=False)
+
+
 def _ship_address_text(ship: dict) -> str:
     """Address lines only; GSTN goes in its own mapped cell (I14)."""
     return '\n'.join(ln for ln in (ship.get('address_lines') or []) if ln)
@@ -241,6 +302,9 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
 
     total_qty = 0.0
     gross = 0.0
+    default_item_row_height = float(ws.sheet_format.defaultRowHeight or 15.75)
+    max_item_block_height = default_item_row_height * MAX_LINE_ITEMS
+    item_row_heights: list[float] = []
 
     for i, row in enumerate(lines):
         r = ITEM_START_ROW + i
@@ -256,26 +320,46 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
         gross += amount
 
         cols = ITEM_COLUMNS
+        description = _line_description(row)
+        row_height = _item_row_height(description, default_height=default_item_row_height)
+        ws.row_dimensions[r].height = row_height
+        item_row_heights.append(row_height)
+
         ws[f"{cols['sr_no']}{r}"] = i + 1
-        ws[f"{cols['description']}{r}"] = _line_description(row)
+        ws[f"{cols['sr_no']}{r}"].alignment = _item_cell_alignment('sr_no')
+        _set_cell(
+            ws,
+            f"{cols['description']}{r}",
+            description,
+            alignment=_desc_alignment(),
+        )
         ws[f"{cols['hsn']}{r}"] = _blank(row.get('hsn'))
+        ws[f"{cols['hsn']}{r}"].alignment = _item_cell_alignment('hsn')
         ws[f"{cols['qty']}{r}"] = qty
-        ws[f"{cols['qty']}{r}"].alignment = Alignment(horizontal='right', vertical='center')
+        ws[f"{cols['qty']}{r}"].alignment = _item_cell_alignment('qty')
         ws[f"{cols['unit']}{r}"] = _blank(row.get('unit'))
-        ws[f"{cols['unit']}{r}"].alignment = Alignment(horizontal='right', vertical='center')
+        ws[f"{cols['unit']}{r}"].alignment = _item_cell_alignment('unit')
         ws[f"{cols['rate']}{r}"] = rate
+        ws[f"{cols['rate']}{r}"].alignment = _item_cell_alignment('rate')
         ws[f"{cols['gst']}{r}"] = '18% GST'
-        ws[f"{cols['gst']}{r}"].alignment = Alignment(horizontal='center', vertical='center')
+        ws[f"{cols['gst']}{r}"].alignment = _item_cell_alignment('gst')
         ws[f"{cols['cgst']}{r}"] = cgst
+        ws[f"{cols['cgst']}{r}"].alignment = _item_cell_alignment('cgst')
         ws[f"{cols['sgst']}{r}"] = sgst
+        ws[f"{cols['sgst']}{r}"].alignment = _item_cell_alignment('sgst')
         ws[f"{cols['igst']}{r}"] = None
+        ws[f"{cols['igst']}{r}"].alignment = _item_cell_alignment('igst')
         ws[f"{cols['net_amount']}{r}"] = amount
+        ws[f"{cols['net_amount']}{r}"].alignment = _item_cell_alignment('net_amount')
 
         ws[f"{cols['qty']}{r}"].number_format = '#,##0.###'
         ws[f"{cols['rate']}{r}"].number_format = '#,##0.00'
         ws[f"{cols['cgst']}{r}"].number_format = '#,##0.00'
         ws[f"{cols['sgst']}{r}"].number_format = '#,##0.00'
         ws[f"{cols['net_amount']}{r}"].number_format = '#,##0.00'
+
+    if item_row_heights and sum(item_row_heights) > max_item_block_height:
+        raise ValueError('PO item descriptions are too long for the one-page template')
 
     freight = _to_float(po.get('freight'))
     advance = _to_float(po.get('advance'))

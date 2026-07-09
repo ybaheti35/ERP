@@ -1,6 +1,7 @@
 import os
 import json
 import re
+import traceback
 import psycopg
 from psycopg.errors import UniqueViolation
 from psycopg.rows import dict_row
@@ -1543,6 +1544,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             status = 409 if 'already exists' in msg.lower() else 400
             self.send_json({'ok': False, 'success': False, 'error': msg}, status=status)
         except Exception as exc:
+            print('[CREATE PO ERROR]', repr(exc), flush=True)
+            traceback.print_exc()
             self.send_json({'ok': False, 'success': False, 'error': str(exc)}, status=500)
 
     def _post_supplier_details(self):
