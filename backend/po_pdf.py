@@ -316,17 +316,26 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
         if amount == 0 and qty and rate:
             amount = round(qty * rate, 2)
 
-        gst_label = _blank(row.get('gst_label')) or '18% GST'
+        gst_percent = _to_float(row.get('gst_percent'))
+        gst_label = _blank(row.get('gst_label'))
         cgst = _to_float(row.get('cgst_amount'))
         sgst = _to_float(row.get('sgst_amount'))
         igst = _to_float(row.get('igst_amount'))
-        # Defaults if missing
-        if not cgst and row.get('cgst_amount') in (None, ''):
-            cgst = round(amount * CGST_RATE, 2)
-        if not sgst and row.get('sgst_amount') in (None, ''):
-            sgst = round(amount * SGST_RATE, 2)
-        if not igst and row.get('igst_amount') in (None, ''):
+
+        # Canonical: compute from GST% when present; otherwise use stored values.
+        if gst_percent and gst_percent > 0:
+            half = gst_percent / 2.0
+            cgst = round(amount * (half / 100.0), 2)
+            sgst = round(amount * (half / 100.0), 2)
             igst = 0.0
+            gst_label = f'{gst_percent:g}% GST'
+        else:
+            # If nothing stored, keep blank/zero (do NOT assume 18%)
+            if not (cgst or sgst or igst):
+                cgst = 0.0
+                sgst = 0.0
+                igst = 0.0
+                gst_label = ''
         total_gst_lines += (cgst + sgst + igst)
         total_qty += qty
         gross += amount
@@ -353,11 +362,11 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
         ws[f"{cols['unit']}{r}"].alignment = _item_cell_alignment('unit')
         ws[f"{cols['rate']}{r}"] = rate
         ws[f"{cols['rate']}{r}"].alignment = _item_cell_alignment('rate')
-        ws[f"{cols['gst']}{r}"] = gst_label
+        ws[f"{cols['gst']}{r}"] = gst_label or None
         ws[f"{cols['gst']}{r}"].alignment = _item_cell_alignment('gst')
-        ws[f"{cols['cgst']}{r}"] = cgst
+        ws[f"{cols['cgst']}{r}"] = cgst if cgst else None
         ws[f"{cols['cgst']}{r}"].alignment = _item_cell_alignment('cgst')
-        ws[f"{cols['sgst']}{r}"] = sgst
+        ws[f"{cols['sgst']}{r}"] = sgst if sgst else None
         ws[f"{cols['sgst']}{r}"].alignment = _item_cell_alignment('sgst')
         ws[f"{cols['igst']}{r}"] = igst if igst else None
         ws[f"{cols['igst']}{r}"].alignment = _item_cell_alignment('igst')

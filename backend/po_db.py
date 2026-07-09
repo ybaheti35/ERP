@@ -130,6 +130,7 @@ def migrate_po_schema(con=None):
         cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS terms_of_delivery TEXT')
         cur.execute('ALTER TABLE po_line_items ADD COLUMN IF NOT EXISTS ci_name TEXT')
         # Per-line GST details (optional; default values computed if missing)
+        cur.execute('ALTER TABLE po_line_items ADD COLUMN IF NOT EXISTS gst_percent NUMERIC')
         cur.execute('ALTER TABLE po_line_items ADD COLUMN IF NOT EXISTS gst_label TEXT')
         cur.execute('ALTER TABLE po_line_items ADD COLUMN IF NOT EXISTS cgst_amount NUMERIC')
         cur.execute('ALTER TABLE po_line_items ADD COLUMN IF NOT EXISTS sgst_amount NUMERIC')
@@ -518,6 +519,7 @@ def _clean_lines(lines):
             'quantity':             qty,
             'unit':                 line.get('unit'),
             'rate':                 rate,
+            'gst_percent':          line.get('gst_percent'),
             'gst_label':            (line.get('gst_label') or '').strip() or None,
             'cgst_amount':          line.get('cgst_amount'),
             'sgst_amount':          line.get('sgst_amount'),
@@ -532,27 +534,27 @@ def _insert_line_items(cur, po_id, lines):
         qty = line.get('quantity')
         rate = line.get('rate')
         amount = _calc_line_amount(qty, rate)
-        cgst = _to_float(line.get('cgst_amount'))
-        sgst = _to_float(line.get('sgst_amount'))
-        igst = _to_float(line.get('igst_amount'))
-        gst_label = (line.get('gst_label') or '').strip() or None
-
-        # Defaults if missing
-        if cgst == 0 and line.get('cgst_amount') in (None, ''):
-            cgst = round(amount * 0.09, 2)
-        if sgst == 0 and line.get('sgst_amount') in (None, ''):
-            sgst = round(amount * 0.09, 2)
-        if igst == 0 and line.get('igst_amount') in (None, ''):
+        gst_percent = _to_float(line.get('gst_percent'), default=0.0)
+        # Server-side canonical GST computation
+        if gst_percent and gst_percent > 0:
+            half = gst_percent / 2.0
+            cgst = round(amount * (half / 100.0), 2)
+            sgst = round(amount * (half / 100.0), 2)
             igst = 0.0
-        if not gst_label:
-            gst_label = '18% GST'
+            gst_label = f"{gst_percent:g}% GST"
+        else:
+            gst_percent = 0.0
+            cgst = 0.0
+            sgst = 0.0
+            igst = 0.0
+            gst_label = ''
 
         cur.execute(
             """INSERT INTO po_line_items
                    (po_id, description_of_goods, ci_name, quantity, unit, rate, amount,
-                    gst_label, cgst_amount, sgst_amount, igst_amount,
+                    gst_percent, gst_label, cgst_amount, sgst_amount, igst_amount,
                     sort_order)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
             (
                 po_id,
                 (line.get('description_of_goods') or '').strip() or None,
@@ -561,6 +563,7 @@ def _insert_line_items(cur, po_id, lines):
                 _normalize_unit(line.get('unit')),
                 rate,
                 amount,
+                gst_percent,
                 gst_label,
                 cgst,
                 sgst,
@@ -713,6 +716,7 @@ def get_all_pos() -> list:
                 l.unit,
                 l.rate,
                 l.amount,
+                l.gst_percent,
                 l.gst_label,
                 l.cgst_amount,
                 l.sgst_amount,
@@ -764,6 +768,7 @@ def get_all_pos() -> list:
                     'unit':                 row.get('unit') or '',
                     'rate':                 row.get('rate') or 0,
                     'amount':               row.get('amount') or 0,
+                    'gst_percent':          row.get('gst_percent') or 0,
                     'gst_label':            row.get('gst_label'),
                     'cgst_amount':          row.get('cgst_amount') or 0,
                     'sgst_amount':          row.get('sgst_amount') or 0,
@@ -809,6 +814,7 @@ def get_po_by_id(po_id: int) -> dict | None:
                 l.unit,
                 l.rate,
                 l.amount,
+                l.gst_percent,
                 l.gst_label,
                 l.cgst_amount,
                 l.sgst_amount,
@@ -856,6 +862,7 @@ def get_po_by_id(po_id: int) -> dict | None:
                     'unit':                 row.get('unit') or '',
                     'rate':                 row.get('rate') or 0,
                     'amount':               row.get('amount') or 0,
+                    'gst_percent':          row.get('gst_percent') or 0,
                     'gst_label':            row.get('gst_label'),
                     'cgst_amount':          row.get('cgst_amount') or 0,
                     'sgst_amount':          row.get('sgst_amount') or 0,
