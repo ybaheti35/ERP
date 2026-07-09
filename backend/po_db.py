@@ -26,6 +26,7 @@ import os
 import re
 import traceback
 import psycopg
+from psycopg import errors as pg_errors
 from psycopg.rows import dict_row
 from datetime import datetime, timezone
 
@@ -72,17 +73,28 @@ def migrate_po_schema(con=None):
                 contact_no    TEXT,
                 email         TEXT,
                 total_value   NUMERIC,
+                is_active     BOOLEAN NOT NULL DEFAULT TRUE,
                 created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )
         """)
         # If an older version of the table exists, ensure required columns exist.
         cur.execute('ALTER TABLE po_supplier_details ADD COLUMN IF NOT EXISTS party_name_id BIGINT')
+        cur.execute('ALTER TABLE po_supplier_details ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE')
         cur.execute('ALTER TABLE po_supplier_details ADD COLUMN IF NOT EXISTS address TEXT')
         cur.execute('ALTER TABLE po_supplier_details ADD COLUMN IF NOT EXISTS gstn TEXT')
         cur.execute('ALTER TABLE po_supplier_details ADD COLUMN IF NOT EXISTS contact_no TEXT')
         cur.execute('ALTER TABLE po_supplier_details ADD COLUMN IF NOT EXISTS email TEXT')
         cur.execute('ALTER TABLE po_supplier_details ADD COLUMN IF NOT EXISTS total_value NUMERIC')
+        # Legacy compatibility: older schema had `name TEXT NOT NULL`. Supplier names now come from IMS Party Names.
+        # If `name` still exists, make it nullable so inserts that only upsert extras do not fail.
+        try:
+            cur.execute('ALTER TABLE po_supplier_details ALTER COLUMN name DROP NOT NULL')
+        except pg_errors.UndefinedColumn:
+            pass
+        except Exception:
+            # If the column exists but cannot be altered, we will still try to operate without relying on it.
+            pass
         # Unique index for linking (safe if created repeatedly)
         cur.execute('CREATE UNIQUE INDEX IF NOT EXISTS po_supplier_details_party_name_id_uq ON po_supplier_details(party_name_id)')
 
@@ -211,7 +223,8 @@ def get_supplier_details() -> list[dict]:
               d.gstn,
               d.contact_no,
               d.email,
-              d.total_value
+              d.total_value,
+              COALESCE(d.is_active, TRUE) AS is_active
             FROM party p
             LEFT JOIN po_supplier_details d
               ON d.party_name_id = p.id
