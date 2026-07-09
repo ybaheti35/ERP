@@ -67,19 +67,44 @@
     .btn-primary:hover:not(:disabled) { background: var(--blue-dim); }
     .btn-primary:active:not(:disabled) { transform: scale(0.97); }
     .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
-    .store-msg { font-size: 0.84rem; font-weight: 500; padding: 8px 16px; border-radius: 8px; display: none; }
-    .store-msg.success  { background: var(--green-lt);  border: 1px solid var(--green-border);  color: var(--green); }
-    .store-msg.duplicate{ background: var(--amber-lt);  border: 1px solid var(--amber-border);  color: var(--amber); }
-    .store-msg.error    { background: var(--red-lt);    border: 1px solid var(--red-border);    color: var(--red);   }
+
+    /* Toast (temporary banner) */
+    .toast { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 9999;
+             font-size: 0.86rem; font-weight: 600; padding: 10px 16px; border-radius: 10px; display: none;
+             box-shadow: var(--shadow-md); max-width: min(840px, calc(100vw - 36px)); }
+    .toast.success  { background: var(--green-lt);  border: 1px solid var(--green-border);  color: var(--green); }
+    .toast.duplicate{ background: var(--amber-lt);  border: 1px solid var(--amber-border);  color: var(--amber); }
+    .toast.error    { background: var(--red-lt);    border: 1px solid var(--red-border);    color: var(--red);   }
+
+    /* Search box */
+    .search-wrap { display:flex; align-items:center; gap:10px; }
+    .search-input { width: 320px; max-width: min(360px, 70vw); padding: 9px 12px; border-radius: 10px;
+                    border: 1px solid var(--border-md); background: var(--white); font: inherit; }
+    .search-input:focus { outline: none; border-color: rgba(0, 90, 210, 0.45); box-shadow: 0 0 0 3px rgba(0,90,210,0.12); }
 
     /* ── PO list container ── */
     #pageContent { display: flex; flex-direction: column; gap: 36px; }
 
+    /* Date group UI */
+    .date-group { background: transparent; }
+    .date-group-head { background: var(--white); border: 1px solid var(--border); border-radius: 14px; padding: 14px 18px;
+                       display:flex; align-items:center; gap: 12px; cursor: pointer; user-select:none; box-shadow: var(--shadow-sm); }
+    .dg-chev { width: 18px; height: 18px; display:inline-flex; align-items:center; justify-content:center; color: var(--muted); font-weight: 900; transition: transform 0.12s; }
+    .date-group.open .dg-chev { transform: rotate(90deg); }
+    .dg-title { display:flex; flex-direction: column; gap: 1px; }
+    .dg-date { font-weight: 900; color: var(--text); }
+    .dg-sub  { font-size: 0.82rem; color: var(--muted); }
+    .dg-right { margin-left:auto; display:flex; align-items:center; gap: 18px; color: var(--muted); font-weight: 800; }
+    .dg-right .dg-amt { color: var(--blue); font-weight: 900; }
+    .date-group-body { margin-top: 10px; display:none; flex-direction: column; gap: 12px; }
+    .date-group.open .date-group-body { display:flex; }
+
     /* ── PO Section ── */
     .po-section { display: flex; flex-direction: column; gap: 0; }
     .po-header { background: var(--white); border: 1px solid var(--border); border-bottom: none; border-radius: 14px 14px 0 0; padding: 16px 24px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .po-header.collapsed { border-radius: 14px; border-bottom: 1px solid var(--border); }
     .po-badge { display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px; border-radius: 6px; background: var(--blue-lt); border: 1px solid rgba(26,101,240,0.2); font-size: 0.75rem; font-weight: 700; color: var(--blue); letter-spacing: 0.05em; font-family: var(--font2); white-space: nowrap; }
-    .po-voucher { font-family: var(--font2); font-size: 0.95rem; font-weight: 700; color: var(--text); }
+    .po-voucher { font-family: var(--font2); font-size: 0.95rem; font-weight: 800; color: var(--text); }
     .po-meta { display: flex; gap: 20px; flex-wrap: wrap; }
     .po-meta-item { display: flex; flex-direction: column; gap: 1px; }
     .po-meta-label { font-size: 0.68rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
@@ -93,7 +118,19 @@
     .btn-del:hover { background: var(--red-lt); border-color: rgba(185,28,28,0.35); }
     .btn-pdf { background: transparent; border: 1px solid var(--border-md); color: var(--blue); }
     .btn-pdf:hover { border-color: var(--blue); background: var(--blue-lt); }
+    .btn-toggle { background: transparent; border: 1px solid var(--border-md); color: var(--steel); }
+    .btn-toggle:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-lt); }
     .po-error { background: #fef2f2; border: 1px solid var(--red-border); border-radius: 14px; padding: 20px 24px; color: var(--red); font-size: 0.88rem; }
+
+    .po-summary { display:flex; flex-direction: column; gap: 2px; min-width: min(520px, 72vw); }
+    .po-topline { display:flex; align-items: baseline; gap: 10px; flex-wrap: wrap; width: 100%; }
+    .po-supplier { font-weight: 800; color: var(--text); }
+    .po-total { margin-left: auto; font-weight: 900; color: var(--blue); }
+    .po-subline { font-size: 0.84rem; color: var(--muted); display:flex; gap: 14px; flex-wrap: wrap; }
+    .po-panel { display:none; }
+    .po-section.open .po-panel { display:block; }
+    .po-toggle-chev { display:inline-block; width: 14px; text-align:center; color: var(--muted); font-weight: 900; transition: transform 0.12s; }
+    .po-section.open .po-toggle-chev { transform: rotate(90deg); }
 
     /* ── Table Card ── */
     .table-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 0 0 14px 14px; overflow: hidden; position: relative; box-shadow: var(--shadow-sm); }
@@ -257,6 +294,10 @@
 
         <div class="po-spacer" style="flex:1"></div>
 
+        <div class="search-wrap">
+          <input id="poSearch" class="search-input" type="text" placeholder="Search PO / Supplier / Item…" autocomplete="off" />
+        </div>
+
         <a class="btn-ghost" href="po-supplier-details.html">Supplier Details</a>
 
         <!-- Upload PDF -->
@@ -267,8 +308,6 @@
           Upload PDF
         </button>
         <input type="file" id="poFileInput" accept=".pdf" style="display:none" onchange="uploadPO(this)">
-
-        <span class="store-msg" id="storeMsg"></span>
       </div>
 
       <div id="pageContent">
@@ -280,6 +319,8 @@
     </div>
 
   </div>
+
+  <div id="toast" class="toast"></div>
 
   <!-- ── Modal (Create / Edit) ── -->
   <div id="poModal" class="modal-overlay" style="display:none" onclick="modalBgClick(event)">
@@ -698,6 +739,14 @@
     loadSuppliers();
     loadMasterOptions();
 
+    const _searchEl = document.getElementById('poSearch');
+    if (_searchEl) {
+      _searchEl.addEventListener('input', () => {
+        window._poUiState.search = _searchEl.value || '';
+        renderPOs(window._lastPOData || []);
+      });
+    }
+
     function closeLineDropdowns() {
       document.querySelectorAll('#lineRows tr').forEach(tr => {
         if (tr._sdCi) tr._sdCi.close();
@@ -717,10 +766,81 @@
 
     /* ── PO data cache (keyed by po_id) ── */
     window._poCache = {};
+    window._poUiState = {
+      openDateKey: null,      // 'YYYY-MM-DD'
+      openPoIds: new Set(),   // expanded POs
+      search: '',
+    };
+
+    function parseIsoDateOnly(s) {
+      const raw = String(s || '').trim();
+      if (!raw) return null;
+      const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (!m) return null;
+      const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+      return Number.isFinite(d.getTime()) ? d : null;
+    }
+
+    function dateKeyFromPo(po) {
+      const d = parseIsoDateOnly(po && po.po_date);
+      if (!d) return 'unknown';
+      const y = d.getUTCFullYear();
+      const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+      const da = String(d.getUTCDate()).padStart(2, '0');
+      return `${y}-${m}-${da}`;
+    }
+
+    function formatDateLabel(dateKey) {
+      if (dateKey === 'unknown') return 'Unknown date';
+      const d = parseIsoDateOnly(dateKey);
+      if (!d) return 'Unknown date';
+      const now = new Date();
+      const todayKey = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+      const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+      const yestKey = `${yest.getFullYear()}-${String(yest.getMonth()+1).padStart(2,'0')}-${String(yest.getDate()).padStart(2,'0')}`;
+      const base = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).replace(',', '');
+      if (dateKey === todayKey) return `Today · ${base}`;
+      if (dateKey === yestKey) return `Yesterday · ${base}`;
+      return base;
+    }
+
+    function fmtINR0(n) {
+      const v = Number(n || 0);
+      return v.toLocaleString('en-IN', { maximumFractionDigits: 0 });
+    }
+
+    function poSortKey(po) {
+      // Prefer numeric suffix in voucher_no (SS/PO/003012 etc), else fallback stable.
+      const vn = String(po && po.voucher_no || '');
+      const m = vn.match(/(\d+)\s*$/);
+      return m ? Number(m[1]) : 0;
+    }
+
+    function matchesSearch(po, q) {
+      if (!q) return true;
+      const hay = [];
+      hay.push(String(po.voucher_no || ''));
+      hay.push(String(po.supplier_name || ''));
+      hay.push(String(po.po_date || ''));
+      hay.push(String(po.terms_of_payment || ''));
+      hay.push(String(po.terms_of_delivery || ''));
+      for (const ln of (po.lines || [])) {
+        hay.push(String(ln.description_of_goods || ''));
+        hay.push(String(ln.ci_name || ''));
+      }
+      return hay.join(' ').toLowerCase().includes(q);
+    }
 
     function displayOrDash(val) {
       const s = String(val ?? '').trim();
       return s ? s : '—';
+    }
+
+    function shipToLabel(shipToDetailId) {
+      const id = parseInt(shipToDetailId, 10);
+      if (!Number.isFinite(id)) return '—';
+      const row = (SHIP_TO || []).find(r => Number(r.id) === id);
+      return row && row.name ? row.name : String(id);
     }
 
     function normalizeUnitOption(unit) {
@@ -737,8 +857,26 @@
       return (Math.round(q * r * 100) / 100).toFixed(2);
     }
 
-    /* ── Build a PO card ── */
-    function buildPoSection(po, idx) {
+    function toggleDateGroup(key) {
+      window._poUiState.openDateKey = (window._poUiState.openDateKey === key) ? null : key;
+      renderPOs(window._lastPOData || []);
+    }
+
+    function togglePo(poId) {
+      const set = window._poUiState.openPoIds;
+      if (set.has(poId)) set.delete(poId); else set.add(poId);
+      renderPOs(window._lastPOData || []);
+    }
+
+    function poBadgeText(sourceFile) {
+      const s = String(sourceFile || '').trim().toLowerCase();
+      if (!s || s === 'manual') return 'manual';
+      if (s.endsWith('.pdf')) return 'uploaded PDF';
+      return String(sourceFile || '—');
+    }
+
+    /* ── Build a collapsible PO card ── */
+    function buildPoCard(po, idx) {
       if (po.error) {
         return `
           <div class="po-section au" style="animation-delay:${idx * 0.08}s">
@@ -764,31 +902,23 @@
         ? `<tr><td colspan="7" style="padding:36px 24px;text-align:center;color:var(--muted);">No line items.</td></tr>`
         : '';
 
+      const isOpen = window._poUiState.openPoIds.has(po.id);
+      const badge = poBadgeText(po.source_file);
       return `
-        <div class="po-section au" style="animation-delay:${idx * 0.08}s">
-          <div class="po-header">
-            <span class="po-badge">${esc(po.source_file)}</span>
-            <span class="po-voucher">${esc(po.voucher_no || '—')}</span>
-            <div class="po-meta">
-              <div class="po-meta-item">
-                <span class="po-meta-label">Supplier</span>
-                <span class="po-meta-value">${esc(po.supplier_name || '—')}</span>
+        <div class="po-section au ${isOpen ? 'open' : ''}" style="animation-delay:${idx * 0.04}s">
+          <div class="po-header ${isOpen ? '' : 'collapsed'}">
+            <span class="po-badge">${esc(badge)}</span>
+            <div class="po-summary">
+              <div class="po-topline">
+                <span class="po-voucher">${esc(po.voucher_no || '—')}</span>
+                <span class="po-supplier">${esc(po.supplier_name || '—')}</span>
+                <span class="po-total">₹&thinsp;${fmt(totalAmt)}</span>
               </div>
-              <div class="po-meta-item">
-                <span class="po-meta-label">PO Date</span>
-                <span class="po-meta-value">${esc(po.po_date || '—')}</span>
-              </div>
-              <div class="po-meta-item">
-                <span class="po-meta-label">Terms of Payment</span>
-                <span class="po-meta-value">${esc(displayOrDash(po.terms_of_payment))}</span>
-              </div>
-              <div class="po-meta-item">
-                <span class="po-meta-label">Terms of Delivery</span>
-                <span class="po-meta-value">${esc(displayOrDash(po.terms_of_delivery))}</span>
-              </div>
-              <div class="po-meta-item">
-                <span class="po-meta-label">Total Amount</span>
-                <span class="po-meta-value" style="font-weight:700;color:var(--blue);">₹&thinsp;${fmt(totalAmt)}</span>
+              <div class="po-subline">
+                <span><b style="color:var(--muted);font-weight:700;">Date</b> ${esc(po.po_date || '—')}</span>
+                <span><b style="color:var(--muted);font-weight:700;">Payment</b> ${esc(displayOrDash(po.terms_of_payment))}</span>
+                <span><b style="color:var(--muted);font-weight:700;">Delivery</b> ${esc(displayOrDash(po.terms_of_delivery))}</span>
+                ${po.ship_to_detail_id ? `<span><b style="color:var(--muted);font-weight:700;">Ship To</b> ${esc(shipToLabel(po.ship_to_detail_id))}</span>` : ``}
               </div>
             </div>
             <div class="po-spacer"></div>
@@ -797,41 +927,117 @@
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
                   <path d="M6 1v7M3.5 5.5 6 8l2.5-2.5M2 10h8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
-                Download PDF
+                PDF
               </button>
-              <button class="btn-sm btn-edit" onclick="openEdit(${po.id})">
-                <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                  <path d="M8.5 1.5 10.5 3.5l-7 7H1.5V8.5l7-7z" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-                Edit
-              </button>
-              <button class="btn-sm btn-del" onclick="deletePO(${po.id})">
-                <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                  <path d="M1.5 3h9m-7 0V2a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 .5.5v1m1 0-.5 7a.5.5 0 0 1-.5.5H4a.5.5 0 0 1-.5-.5L3 3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-                Delete
+              <button class="btn-sm btn-edit" onclick="openEdit(${po.id})">Edit</button>
+              <button class="btn-sm btn-del" onclick="deletePO(${po.id})">Delete</button>
+              <button class="btn-sm btn-toggle" onclick="togglePo(${po.id})" title="Show/Hide line items">
+                <span class="po-toggle-chev">▶</span>
               </button>
             </div>
           </div>
-          <div class="table-card">
-            <div class="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Description of Goods</th>
-                    <th>CI Name</th>
-                    <th class="right">Quantity</th>
-                    <th>Unit</th>
-                    <th class="right">Rate</th>
-                    <th class="right">Amount</th>
-                  </tr>
-                </thead>
-                <tbody>${rows}${noRows}</tbody>
-              </table>
+          <div class="po-panel">
+            <div class="table-card">
+              <div class="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Description of Goods</th>
+                      <th>CI Name</th>
+                      <th class="right">Quantity</th>
+                      <th>Unit</th>
+                      <th class="right">Rate</th>
+                      <th class="right">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>${rows}${noRows}</tbody>
+                </table>
+              </div>
             </div>
           </div>
-        </div>`;
+        </div>
+      `;
+    }
+
+    function renderPOs(data) {
+      const container = document.getElementById('pageContent');
+      const q = String(window._poUiState.search || '').trim().toLowerCase();
+
+      const pos = (Array.isArray(data) ? data : []).filter(po => !po.error);
+      const filtered = q ? pos.filter(po => matchesSearch(po, q)) : pos;
+
+      if (filtered.length === 0 && (Array.isArray(data) ? data.length : 0) === 0) {
+        container.innerHTML = `
+          <div style="background:var(--card-bg);border:1px solid var(--border);border-radius:14px;padding:56px 28px;text-align:center;color:var(--muted);">
+            No purchase orders yet. Create one manually or upload a PDF.
+          </div>`;
+        return;
+      }
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div style="background:var(--card-bg);border:1px solid var(--border);border-radius:14px;padding:42px 28px;text-align:center;color:var(--muted);">
+            No purchase orders match your search.
+          </div>`;
+        return;
+      }
+
+      // group by date key
+      const groups = new Map(); // key -> { key, items: [], total }
+      for (const po of filtered) {
+        const key = dateKeyFromPo(po);
+        if (!groups.has(key)) groups.set(key, { key, items: [], total: 0 });
+        const g = groups.get(key);
+        g.items.push(po);
+        g.total += (po.lines || []).reduce((s, r) => s + (r.amount || 0), 0);
+      }
+
+      // sort date groups newest first (unknown last)
+      const keys = Array.from(groups.keys()).sort((a, b) => {
+        if (a === 'unknown' && b === 'unknown') return 0;
+        if (a === 'unknown') return 1;
+        if (b === 'unknown') return -1;
+        return a < b ? 1 : -1;
+      });
+
+      // Decide default open date group
+      if (!window._poUiState.openDateKey || !groups.has(window._poUiState.openDateKey)) {
+        const now = new Date();
+        const todayKey = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+        window._poUiState.openDateKey = groups.has(todayKey) ? todayKey : keys[0];
+      }
+      // When searching, expand all matching groups (keeps scan easy)
+      const forceOpenAll = !!q;
+
+      // sort items inside group newest first by voucher number suffix
+      for (const k of keys) {
+        groups.get(k).items.sort((a, b) => poSortKey(b) - poSortKey(a));
+      }
+
+      let cardIdx = 0;
+      container.innerHTML = keys.map(k => {
+        const g = groups.get(k);
+        if (!g || !g.items.length) return '';
+        const open = forceOpenAll || (window._poUiState.openDateKey === k);
+        const header = `
+          <div class="date-group ${open ? 'open' : ''}">
+            <div class="date-group-head" onclick="toggleDateGroup('${escAttr(k)}')">
+              <span class="dg-chev">▶</span>
+              <div class="dg-title">
+                <div class="dg-date">${esc(formatDateLabel(k))}</div>
+                <div class="dg-sub">${g.items.length} ${g.items.length === 1 ? 'PO' : 'POs'}</div>
+              </div>
+              <div class="dg-right">
+                <span class="dg-amt">₹&thinsp;${esc(fmtINR0(g.total))}</span>
+              </div>
+            </div>
+            <div class="date-group-body">
+              ${g.items.map(po => buildPoCard(po, cardIdx++)).join('')}
+            </div>
+          </div>
+        `;
+        return header;
+      }).join('');
     }
 
     /* ── Load all POs ── */
@@ -846,15 +1052,16 @@
         if (data.error) throw new Error(data.error);
 
         window._poCache = {};
+        window._lastPOData = Array.isArray(data) ? data : [];
 
-        if (data.length === 0) {
+        if (!window._lastPOData.length) {
           container.innerHTML = `
             <div style="background:var(--card-bg);border:1px solid var(--border);border-radius:14px;padding:56px 28px;text-align:center;color:var(--muted);">
-              No purchase orders yet. Use <strong>Create PO</strong> or <strong>Upload PDF</strong> to add one.
+              No purchase orders yet. Create one manually or upload a PDF.
             </div>`;
           return;
         }
-        container.innerHTML = data.map(buildPoSection).join('');
+        renderPOs(window._lastPOData);
       } catch (err) {
         console.error('[step2]', err);
         container.innerHTML = `
@@ -870,11 +1077,9 @@
     /* ── Upload PDF ── */
     async function uploadPO(input) {
       const btn  = document.getElementById('uploadBtn');
-      const msg  = document.getElementById('storeMsg');
       const file = input.files[0];
       if (!file) return;
       btn.disabled = true;
-      msg.style.display = 'none';
       try {
         const fd = new FormData();
         fd.append('file', file, file.name);
@@ -897,10 +1102,12 @@
     }
 
     function showMsg(text, cls) {
-      const el = document.getElementById('storeMsg');
+      const el = document.getElementById('toast');
       el.textContent  = text;
-      el.className    = 'store-msg ' + cls;
-      el.style.display = 'inline-block';
+      el.className    = 'toast ' + cls;
+      el.style.display = 'block';
+      clearTimeout(el._t);
+      el._t = setTimeout(() => { el.style.display = 'none'; }, 3200);
     }
 
     /* ────────────────────────────────────────────
