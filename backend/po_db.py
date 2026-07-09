@@ -431,6 +431,25 @@ def _calc_line_amount(quantity, rate):
     return round(q * r, 2)
 
 
+def _to_float(value, default: float = 0.0) -> float:
+    """Parse numbers that may arrive as strings (e.g. '₹1,234.50')."""
+    if value is None:
+        return default
+    if isinstance(value, (int, float)):
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return default
+    s = str(value).strip()
+    if not s:
+        return default
+    s = s.replace(',', '').replace('₹', '').strip()
+    try:
+        return float(s)
+    except ValueError:
+        return default
+
+
 def _max_manual_voucher_seq(cur):
     """Highest SS/PO/###### sequence among vouchers matching SS/PO/<digits> only."""
     cur.execute("""
