@@ -1519,13 +1519,31 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     def _post_create_po(self):
         try:
             length = int(self.headers.get('Content-Length', 0))
-            data   = json.loads(self.rfile.read(length))
+            raw    = self.rfile.read(length) if length > 0 else b''
+            if not raw:
+                self.send_json({
+                    'ok': False,
+                    'success': False,
+                    'error': 'Request body is required',
+                }, status=400)
+                return
+            try:
+                data = json.loads(raw)
+            except json.JSONDecodeError:
+                self.send_json({
+                    'ok': False,
+                    'success': False,
+                    'error': 'Invalid JSON in request body',
+                }, status=400)
+                return
             result = po_db.create_po(data)
-            self.send_json({'ok': True, **result})
+            self.send_json({'ok': True, 'success': True, **result})
         except ValueError as exc:
-            self.send_json({'error': str(exc)}, status=409)
+            msg = str(exc)
+            status = 409 if 'already exists' in msg.lower() else 400
+            self.send_json({'ok': False, 'success': False, 'error': msg}, status=status)
         except Exception as exc:
-            self.send_json({'error': str(exc)}, status=500)
+            self.send_json({'ok': False, 'success': False, 'error': str(exc)}, status=500)
 
     def _post_supplier_details(self):
         try:
@@ -1592,13 +1610,31 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     def _put_po(self, po_id):
         try:
             length = int(self.headers.get('Content-Length', 0))
-            data   = json.loads(self.rfile.read(length))
+            raw    = self.rfile.read(length) if length > 0 else b''
+            if not raw:
+                self.send_json({
+                    'ok': False,
+                    'success': False,
+                    'error': 'Request body is required',
+                }, status=400)
+                return
+            try:
+                data = json.loads(raw)
+            except json.JSONDecodeError:
+                self.send_json({
+                    'ok': False,
+                    'success': False,
+                    'error': 'Invalid JSON in request body',
+                }, status=400)
+                return
             po_db.update_po(po_id, data)
-            self.send_json({'ok': True})
+            self.send_json({'ok': True, 'success': True})
         except ValueError as exc:
-            self.send_json({'error': str(exc)}, status=404)
+            msg = str(exc)
+            status = 404 if 'not found' in msg.lower() else 400
+            self.send_json({'ok': False, 'success': False, 'error': msg}, status=status)
         except Exception as exc:
-            self.send_json({'error': str(exc)}, status=500)
+            self.send_json({'ok': False, 'success': False, 'error': str(exc)}, status=500)
 
     def _delete_po(self, po_id):
         try:

@@ -778,6 +778,21 @@ def get_po_by_id(po_id: int) -> dict | None:
 
 # ── Create / Update / Delete ────────────────────────────────────────────────────
 
+def _resolve_party_name_id(data: dict) -> int:
+    """Accept party_name_id, party_id, or supplier_party_name_id from the client."""
+    for key in ('party_name_id', 'party_id', 'supplier_party_name_id'):
+        val = data.get(key)
+        if val is None or val == '':
+            continue
+        try:
+            return int(val)
+        except (TypeError, ValueError):
+            raise ValueError(f'{key} must be a number')
+    raise ValueError(
+        'party_name_id is required. Please select a supplier from the dropdown.'
+    )
+
+
 def create_po(data: dict) -> dict:
     """
     Manually create a new PO.
@@ -819,13 +834,7 @@ def create_po(data: dict) -> dict:
         if not unit_snapshot or not unit_snapshot.get('is_active'):
             raise ValueError('Invalid Ship To Detail selection')
 
-        supplier_party_name_id = data.get('supplier_party_name_id')
-        if supplier_party_name_id is None:
-            raise ValueError('supplier_party_name_id is required')
-        try:
-            supplier_party_name_id = int(supplier_party_name_id)
-        except (TypeError, ValueError):
-            raise ValueError('supplier_party_name_id must be a number')
+        supplier_party_name_id = _resolve_party_name_id(data)
         supplier_snapshot = get_supplier_detail_by_party_id(supplier_party_name_id)
         if not supplier_snapshot:
             raise ValueError('Invalid Supplier selection')
@@ -919,13 +928,7 @@ def update_po(po_id: int, data: dict) -> None:
         if not unit_snapshot or not unit_snapshot.get('is_active'):
             raise ValueError('Invalid Ship To Detail selection')
 
-        supplier_party_name_id = data.get('supplier_party_name_id')
-        if supplier_party_name_id is None:
-            raise ValueError('supplier_party_name_id is required')
-        try:
-            supplier_party_name_id = int(supplier_party_name_id)
-        except (TypeError, ValueError):
-            raise ValueError('supplier_party_name_id must be a number')
+        supplier_party_name_id = _resolve_party_name_id(data)
         supplier_snapshot = get_supplier_detail_by_party_id(supplier_party_name_id)
         if not supplier_snapshot:
             raise ValueError('Invalid Supplier selection')
