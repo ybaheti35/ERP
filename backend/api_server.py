@@ -571,6 +571,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_all_pos()
         elif path == '/api/step2/ship-to-details':
             self._get_ship_to_details()
+        elif path == '/api/step2/supplier-details':
+            self._get_supplier_details()
         elif path == '/api/step2/po-next-voucher':
             self._get_po_next_voucher()
         elif path == '/api/step2/all-invoices':
@@ -654,6 +656,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_upload_po()
         elif path == '/api/step2/po':
             self._post_create_po()
+        elif path == '/api/step2/supplier-details':
+            self._post_supplier_details()
+        elif path == '/api/step2/ship-to-details':
+            self._post_ship_to_details()
         elif path == '/api/step2/upload-invoice':
             self._post_upload_invoice()
         elif path == '/api/step2/invoice':
@@ -745,6 +751,18 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             try:
                 po_id = int(path.split('/')[-1])
                 self._put_po(po_id)
+            except (ValueError, IndexError):
+                self._send_error(400)
+        elif path.startswith('/api/step2/supplier-details/'):
+            try:
+                supplier_id = int(path.split('/')[-1])
+                self._put_supplier_details(supplier_id)
+            except (ValueError, IndexError):
+                self._send_error(400)
+        elif path.startswith('/api/step2/ship-to-details/'):
+            try:
+                ship_to_id = int(path.split('/')[-1])
+                self._put_ship_to_details(ship_to_id)
             except (ValueError, IndexError):
                 self._send_error(400)
         elif path.startswith('/api/step2/invoice/'):
@@ -840,6 +858,18 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             try:
                 po_id = int(path.split('/')[-1])
                 self._delete_po(po_id)
+            except (ValueError, IndexError):
+                self._send_error(400)
+        elif path.startswith('/api/step2/supplier-details/'):
+            try:
+                supplier_id = int(path.split('/')[-1])
+                self._delete_supplier_details(supplier_id)
+            except (ValueError, IndexError):
+                self._send_error(400)
+        elif path.startswith('/api/step2/ship-to-details/'):
+            try:
+                ship_to_id = int(path.split('/')[-1])
+                self._delete_ship_to_details(ship_to_id)
             except (ValueError, IndexError):
                 self._send_error(400)
         elif path.startswith('/api/step2/invoice/'):
@@ -1497,6 +1527,68 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 
+    def _post_supplier_details(self):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            data   = json.loads(self.rfile.read(length))
+            result = po_db.upsert_supplier_detail(data, supplier_id=None)
+            self.send_json({'ok': True, **result})
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_ship_to_details(self):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            data   = json.loads(self.rfile.read(length))
+            result = po_db.upsert_ship_to_detail(data, ship_to_id=None)
+            self.send_json({'ok': True, **result})
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _put_supplier_details(self, supplier_id: int):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            data   = json.loads(self.rfile.read(length))
+            result = po_db.upsert_supplier_detail(data, supplier_id=supplier_id)
+            self.send_json({'ok': True, **result})
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _delete_supplier_details(self, supplier_id: int):
+        try:
+            po_db.deactivate_supplier_detail(supplier_id)
+            self.send_json({'ok': True})
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=404)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _put_ship_to_details(self, ship_to_id: int):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            data   = json.loads(self.rfile.read(length))
+            result = po_db.upsert_ship_to_detail(data, ship_to_id=ship_to_id)
+            self.send_json({'ok': True, **result})
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _delete_ship_to_details(self, ship_to_id: int):
+        try:
+            po_db.deactivate_ship_to_detail(ship_to_id)
+            self.send_json({'ok': True})
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=404)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
     def _put_po(self, po_id):
         try:
             length = int(self.headers.get('Content-Length', 0))
@@ -1535,6 +1627,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     def _get_ship_to_details(self):
         try:
             self.send_json(po_db.get_ship_to_details(active_only=True))
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_supplier_details(self):
+        try:
+            self.send_json(po_db.get_supplier_details(active_only=True))
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 

@@ -59,6 +59,22 @@ def migrate_po_schema(con=None):
             )
         """)
 
+        # Supplier master table (snapshot source for Order To)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS po_supplier_details (
+                id           BIGSERIAL PRIMARY KEY,
+                name         TEXT NOT NULL,
+                address      TEXT,
+                gstn         TEXT,
+                contact_no   TEXT,
+                email        TEXT,
+                total_value  NUMERIC,
+                is_active    BOOLEAN NOT NULL DEFAULT TRUE,
+                created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        """)
+
         # Seed required active units if missing (idempotent)
         for unit_name in (
             'Satyam Plastfab Ltd. Unit I',
@@ -80,6 +96,13 @@ def migrate_po_schema(con=None):
         cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS unit_contact_no TEXT')
         cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS unit_email TEXT')
         cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS remarks TEXT')
+
+        # Supplier snapshot fields
+        cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS supplier_detail_id BIGINT')
+        cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS supplier_address TEXT')
+        cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS supplier_gstn TEXT')
+        cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS supplier_contact_no TEXT')
+        cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS supplier_email TEXT')
 
         cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS terms_of_delivery TEXT')
         cur.execute('ALTER TABLE po_line_items ADD COLUMN IF NOT EXISTS ci_name TEXT')
@@ -126,6 +149,140 @@ def get_ship_to_detail_by_id(ship_to_detail_id: int) -> dict | None:
             WHERE id = %s
         """, (ship_to_detail_id,))
         return cur.fetchone()
+    finally:
+        con.close()
+
+
+def get_supplier_details(active_only: bool = True) -> list[dict]:
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        where = 'WHERE is_active = TRUE' if active_only else ''
+        cur.execute(f"""
+            SELECT id, name, address, gstn, contact_no, email, total_value, is_active
+            FROM po_supplier_details
+            {where}
+            ORDER BY id ASC
+        """)
+        return cur.fetchall()
+    finally:
+        con.close()
+
+
+def get_supplier_detail_by_id(supplier_detail_id: int) -> dict | None:
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute("""
+            SELECT id, name, address, gstn, contact_no, email, total_value, is_active
+            FROM po_supplier_details
+            WHERE id = %s
+        """, (supplier_detail_id,))
+        return cur.fetchone()
+    finally:
+        con.close()
+
+
+def upsert_supplier_detail(data: dict, supplier_id: int | None = None) -> dict:
+    name = (data.get('name') or '').strip()
+    if not name:
+        raise ValueError('Supplier name is required')
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        migrate_po_schema(con)
+        if supplier_id is None:
+            cur.execute(
+                """INSERT INTO po_supplier_details (name, address, gstn, contact_no, email, is_active, updated_at)
+                   VALUES (%s, %s, %s, %s, %s, TRUE, NOW())
+                   RETURNING id""",
+                (name, data.get('address'), data.get('gstn'), data.get('contact_no'), data.get('email'))
+            )
+            sid = cur.fetchone()['id']
+        else:
+            cur.execute(
+                """UPDATE po_supplier_details
+                   SET name=%s, address=%s, gstn=%s, contact_no=%s, email=%s, updated_at=NOW()
+                   WHERE id=%s
+                   RETURNING id""",
+                (name, data.get('address'), data.get('gstn'), data.get('contact_no'), data.get('email'), supplier_id)
+            )
+            row = cur.fetchone()
+            if not row:
+                raise ValueError(f'Supplier {supplier_id} not found')
+            sid = row['id']
+        con.commit()
+        return {'id': sid}
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
+def deactivate_supplier_detail(supplier_id: int) -> None:
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute('UPDATE po_supplier_details SET is_active=FALSE, updated_at=NOW() WHERE id=%s', (supplier_id,))
+        if cur.rowcount == 0:
+            raise ValueError(f'Supplier {supplier_id} not found')
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
+def upsert_ship_to_detail(data: dict, ship_to_id: int | None = None) -> dict:
+    name = (data.get('name') or '').strip()
+    if not name:
+        raise ValueError('Unit name is required')
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        migrate_po_schema(con)
+        if ship_to_id is None:
+            cur.execute(
+                """INSERT INTO po_ship_to_details (name, address, gstn, contact_no, email, is_active, updated_at)
+                   VALUES (%s, %s, %s, %s, %s, TRUE, NOW())
+                   RETURNING id""",
+                (name, data.get('address'), data.get('gstn'), data.get('contact_no'), data.get('email'))
+            )
+            sid = cur.fetchone()['id']
+        else:
+            cur.execute(
+                """UPDATE po_ship_to_details
+                   SET name=%s, address=%s, gstn=%s, contact_no=%s, email=%s, updated_at=NOW()
+                   WHERE id=%s
+                   RETURNING id""",
+                (name, data.get('address'), data.get('gstn'), data.get('contact_no'), data.get('email'), ship_to_id)
+            )
+            row = cur.fetchone()
+            if not row:
+                raise ValueError(f'Unit {ship_to_id} not found')
+            sid = row['id']
+        con.commit()
+        return {'id': sid}
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
+def deactivate_ship_to_detail(ship_to_id: int) -> None:
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute('UPDATE po_ship_to_details SET is_active=FALSE, updated_at=NOW() WHERE id=%s', (ship_to_id,))
+        if cur.rowcount == 0:
+            raise ValueError(f'Unit {ship_to_id} not found')
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
     finally:
         con.close()
 
@@ -372,6 +529,11 @@ def get_all_pos() -> list:
                 h.unit_contact_no,
                 h.unit_email,
                 h.remarks,
+                h.supplier_detail_id,
+                h.supplier_address,
+                h.supplier_gstn,
+                h.supplier_contact_no,
+                h.supplier_email,
                 d.file_name     AS source_file,
                 l.description_of_goods,
                 l.ci_name,
@@ -407,6 +569,11 @@ def get_all_pos() -> list:
                     'unit_contact_no':    row.get('unit_contact_no'),
                     'unit_email':         row.get('unit_email'),
                     'remarks':            row.get('remarks'),
+                    'supplier_detail_id': row.get('supplier_detail_id'),
+                    'supplier_address':   row.get('supplier_address'),
+                    'supplier_gstn':      row.get('supplier_gstn'),
+                    'supplier_contact_no':row.get('supplier_contact_no'),
+                    'supplier_email':     row.get('supplier_email'),
                     'source_file':        row['source_file'],
                     'lines':              [],
                 }
@@ -446,6 +613,11 @@ def get_po_by_id(po_id: int) -> dict | None:
                 h.unit_contact_no,
                 h.unit_email,
                 h.remarks,
+                h.supplier_detail_id,
+                h.supplier_address,
+                h.supplier_gstn,
+                h.supplier_contact_no,
+                h.supplier_email,
                 d.file_name     AS source_file,
                 l.description_of_goods,
                 l.ci_name,
@@ -479,6 +651,11 @@ def get_po_by_id(po_id: int) -> dict | None:
             'unit_contact_no':    first.get('unit_contact_no'),
             'unit_email':         first.get('unit_email'),
             'remarks':            first.get('remarks'),
+            'supplier_detail_id': first.get('supplier_detail_id'),
+            'supplier_address':   first.get('supplier_address'),
+            'supplier_gstn':      first.get('supplier_gstn'),
+            'supplier_contact_no':first.get('supplier_contact_no'),
+            'supplier_email':     first.get('supplier_email'),
             'source_file':        first['source_file'],
             'lines':              [],
         }
@@ -540,6 +717,18 @@ def create_po(data: dict) -> dict:
         if not unit_snapshot or not unit_snapshot.get('is_active'):
             raise ValueError('Invalid Ship To Detail selection')
 
+        supplier_detail_id = data.get('supplier_detail_id')
+        supplier_snapshot = None
+        if supplier_detail_id is None:
+            raise ValueError('supplier_detail_id is required')
+        try:
+            supplier_detail_id = int(supplier_detail_id)
+        except (TypeError, ValueError):
+            raise ValueError('supplier_detail_id must be a number')
+        supplier_snapshot = get_supplier_detail_by_id(supplier_detail_id)
+        if not supplier_snapshot or not supplier_snapshot.get('is_active'):
+            raise ValueError('Invalid Supplier selection')
+
         cur.execute(
             'INSERT INTO po_documents (file_name, imported_at) VALUES (%s, %s) RETURNING id',
             ('manual', now)
@@ -551,12 +740,14 @@ def create_po(data: dict) -> dict:
                    (voucher_no, supplier_name, po_date, terms_of_payment,
                     terms_of_delivery, ship_to_detail_id,
                     unit_name, unit_address, unit_gstn, unit_contact_no, unit_email,
-                    remarks, document_id, created_at)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    remarks,
+                    supplier_detail_id, supplier_address, supplier_gstn, supplier_contact_no, supplier_email,
+                    document_id, created_at)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                RETURNING id""",
             (
                 voucher_no,
-                data.get('supplier_name'),
+                (supplier_snapshot or {}).get('name') or data.get('supplier_name'),
                 data.get('po_date'),
                 data.get('terms_of_payment'),
                 data.get('terms_of_delivery'),
@@ -567,6 +758,11 @@ def create_po(data: dict) -> dict:
                 (unit_snapshot or {}).get('contact_no'),
                 (unit_snapshot or {}).get('email'),
                 data.get('remarks'),
+                supplier_detail_id,
+                (supplier_snapshot or {}).get('address'),
+                (supplier_snapshot or {}).get('gstn'),
+                (supplier_snapshot or {}).get('contact_no'),
+                (supplier_snapshot or {}).get('email'),
                 doc_id,
                 now,
             )
@@ -622,6 +818,18 @@ def update_po(po_id: int, data: dict) -> None:
         if not unit_snapshot or not unit_snapshot.get('is_active'):
             raise ValueError('Invalid Ship To Detail selection')
 
+        supplier_detail_id = data.get('supplier_detail_id')
+        supplier_snapshot = None
+        if supplier_detail_id is None:
+            raise ValueError('supplier_detail_id is required')
+        try:
+            supplier_detail_id = int(supplier_detail_id)
+        except (TypeError, ValueError):
+            raise ValueError('supplier_detail_id must be a number')
+        supplier_snapshot = get_supplier_detail_by_id(supplier_detail_id)
+        if not supplier_snapshot or not supplier_snapshot.get('is_active'):
+            raise ValueError('Invalid Supplier selection')
+
         cur.execute(
             """UPDATE po_headers
                SET voucher_no = %s, supplier_name = %s, po_date = %s,
@@ -629,11 +837,16 @@ def update_po(po_id: int, data: dict) -> None:
                    ship_to_detail_id = %s,
                    unit_name = %s, unit_address = %s, unit_gstn = %s,
                    unit_contact_no = %s, unit_email = %s,
-                   remarks = %s
+                   remarks = %s,
+                   supplier_detail_id = %s,
+                   supplier_address = %s,
+                   supplier_gstn = %s,
+                   supplier_contact_no = %s,
+                   supplier_email = %s
                WHERE id = %s""",
             (
                 voucher_no,
-                data.get('supplier_name'),
+                (supplier_snapshot or {}).get('name') or data.get('supplier_name'),
                 data.get('po_date'),
                 data.get('terms_of_payment'),
                 data.get('terms_of_delivery'),
@@ -644,6 +857,11 @@ def update_po(po_id: int, data: dict) -> None:
                 (unit_snapshot or {}).get('contact_no'),
                 (unit_snapshot or {}).get('email'),
                 data.get('remarks'),
+                supplier_detail_id,
+                (supplier_snapshot or {}).get('address'),
+                (supplier_snapshot or {}).get('gstn'),
+                (supplier_snapshot or {}).get('contact_no'),
+                (supplier_snapshot or {}).get('email'),
                 po_id,
             )
         )

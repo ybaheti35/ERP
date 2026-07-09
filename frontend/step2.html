@@ -255,6 +255,10 @@
           Create PO
         </button>
 
+        <div class="po-spacer" style="flex:1"></div>
+
+        <a class="btn-ghost" href="po-supplier-details.html">Supplier Details</a>
+
         <!-- Upload PDF -->
         <button class="btn-ghost" id="uploadBtn" onclick="document.getElementById('poFileInput').click()">
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
@@ -366,10 +370,12 @@
     const BASE = window.location.origin;
     const API_PN = BASE + '/api/ims/dropdown/party-names';
     const API_MASTER_OPTS = BASE + '/api/ims/master/options';
+    const API_SUPPLIERS = BASE + '/api/step2/supplier-details';
     const API_SHIP_TO = BASE + '/api/step2/ship-to-details';
     let PN_DATA = [];
     let OPTS_ALL = [];   // [{sku_code, item_name}, …] from Inventory Master
     let SHIP_TO = [];    // [{id,name,address,gstn,contact_no,email}, ...]
+    let SUPPLIERS = [];  // [{id,name,address,gstn,contact_no,email}, ...]
 
     function escAttr(s) {
       return String(s ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -420,6 +426,19 @@
       } catch (err) {
         console.error('[step2] Failed to load ship-to options:', err);
         sel.innerHTML = `<option value="" disabled selected>Failed to load</option>`;
+      }
+    }
+
+    async function loadSuppliers() {
+      try {
+        const res  = await authFetch(API_SUPPLIERS);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+        SUPPLIERS = Array.isArray(data) ? data : [];
+      } catch (err) {
+        console.error('[step2] Failed to load suppliers:', err);
+        SUPPLIERS = [];
       }
     }
 
@@ -557,11 +576,12 @@
     const sdSupplier = makeSD(
       document.getElementById('f_supplier'),
       document.getElementById('sdSupplier'),
-      () => PN_DATA,
+      () => SUPPLIERS.map(s => s.name).filter(Boolean),
       { creatable: true, creatableEmpty: true }
     );
 
     loadPartyNames();
+    loadSuppliers();
     loadMasterOptions();
 
     function closeLineDropdowns() {
@@ -705,7 +725,7 @@
       const container = document.getElementById('pageContent');
       container.innerHTML = '<div class="state-overlay"><div class="spinner"></div> Loading…</div>';
       try {
-        await loadShipToDetails();
+        await Promise.all([loadShipToDetails(), loadSuppliers()]);
         const res  = await authFetch(BASE + '/api/step2/all-pos');
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
@@ -917,9 +937,13 @@
       const voucher = document.getElementById('f_voucher').value.trim();
       if (!voucher) { showModalErr('Voucher No is required.'); return; }
 
+      const supplierName = document.getElementById('f_supplier').value.trim();
+      const supplierRow  = SUPPLIERS.find(s => (s.name || '').trim() === supplierName) || null;
+
       const payload = {
         voucher_no:        voucher,
-        supplier_name:     document.getElementById('f_supplier').value.trim(),
+        supplier_name:     supplierName,
+        supplier_detail_id: supplierRow ? supplierRow.id : null,
         po_date:           document.getElementById('f_date').value,
         terms_of_payment:  document.getElementById('f_terms').value.trim() || null,
         terms_of_delivery: document.getElementById('f_delivery').value.trim() || null,
@@ -929,6 +953,10 @@
       };
       console.log('PO create payload:', payload);
 
+      if (!payload.supplier_detail_id) {
+        showModalErr('Select Supplier from Supplier Details (use the dropdown/search).');
+        return;
+      }
       if (!payload.ship_to_detail_id) {
         showModalErr('Ship To Detail is required.');
         return;

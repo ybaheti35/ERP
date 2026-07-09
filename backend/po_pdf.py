@@ -208,9 +208,14 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
     _set_cell(ws, PO_CELL_MAP['po_date'], _fmt_date_display(po.get('po_date')))
 
     _set_cell(ws, PO_CELL_MAP['supplier_name'], _blank(po.get('supplier_name')))
-    _set_cell(ws, PO_CELL_MAP['supplier_address'], '')
-    _set_cell(ws, PO_CELL_MAP['supplier_gstn'], '')
-    _set_cell(ws, PO_CELL_MAP['supplier_contact'], '')
+    _set_cell(
+        ws,
+        PO_CELL_MAP['supplier_address'],
+        _blank(po.get('supplier_address')),
+        alignment=Alignment(horizontal='left', vertical='top', wrap_text=True),
+    )
+    _set_cell(ws, PO_CELL_MAP['supplier_gstn'], _blank(po.get('supplier_gstn')))
+    _set_cell(ws, PO_CELL_MAP['supplier_contact'], _blank(po.get('supplier_contact_no')))
 
     # Unit snapshot maps to BOTH top header and Ship To Detail.
     _set_cell(ws, PO_CELL_MAP['unit_name'], unit_name)
