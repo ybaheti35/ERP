@@ -673,6 +673,8 @@ def get_all_pos() -> list:
           ...
         ]
     """
+    # Ensure schema exists before selecting newly added columns
+    ensure_po_tables()
     con = _get_conn()
     cur = con.cursor()
     try:
@@ -765,6 +767,8 @@ def get_all_pos() -> list:
 
 def get_po_by_id(po_id: int) -> dict | None:
     """Return a single PO with line items, or None if not found."""
+    # Ensure schema exists before selecting newly added columns
+    ensure_po_tables()
     con = _get_conn()
     cur = con.cursor()
     try:

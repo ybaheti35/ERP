@@ -1653,8 +1653,13 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     # ------------------------------------------------------------------
     def _get_all_pos(self):
         try:
+            print("LOADING PO LIST", flush=True)
+            print("PO LIST QUERY START", flush=True)
             self.send_json(po_db.get_all_pos())
+            print("PO LIST QUERY OK", flush=True)
         except Exception as exc:
+            print("PO LIST ERROR:", repr(exc), flush=True)
+            traceback.print_exc()
             self.send_json({'error': str(exc)}, status=500)
 
     def _get_po_next_voucher(self):
