@@ -755,18 +755,19 @@ def get_all_pos() -> list:
                     'lines':              [],
                 }
                 order.append(pid)
-            if row['description_of_goods'] is not None:
+            # Do not key line existence off description text (it may be blank/NULL).
+            if row.get('sort_order') is not None:
                 pos[pid]['lines'].append({
-                    'description_of_goods': row['description_of_goods'],
-                    'ci_name':              row['ci_name'],
-                    'quantity':             row['quantity'],
-                    'unit':                 row['unit'],
-                    'rate':                 row['rate'],
-                    'amount':               row['amount'],
+                    'description_of_goods': row.get('description_of_goods') or '',
+                    'ci_name':              row.get('ci_name'),
+                    'quantity':             row.get('quantity') or 0,
+                    'unit':                 row.get('unit') or '',
+                    'rate':                 row.get('rate') or 0,
+                    'amount':               row.get('amount') or 0,
                     'gst_label':            row.get('gst_label'),
-                    'cgst_amount':          row.get('cgst_amount'),
-                    'sgst_amount':          row.get('sgst_amount'),
-                    'igst_amount':          row.get('igst_amount'),
+                    'cgst_amount':          row.get('cgst_amount') or 0,
+                    'sgst_amount':          row.get('sgst_amount') or 0,
+                    'igst_amount':          row.get('igst_amount') or 0,
                 })
 
         return [pos[pid] for pid in order]
@@ -847,18 +848,18 @@ def get_po_by_id(po_id: int) -> dict | None:
             'lines':              [],
         }
         for row in rows:
-            if row['description_of_goods'] is not None:
+            if row.get('sort_order') is not None:
                 po['lines'].append({
-                    'description_of_goods': row['description_of_goods'],
-                    'ci_name':              row['ci_name'],
-                    'quantity':             row['quantity'],
-                    'unit':                 row['unit'],
-                    'rate':                 row['rate'],
-                    'amount':               row['amount'],
+                    'description_of_goods': row.get('description_of_goods') or '',
+                    'ci_name':              row.get('ci_name'),
+                    'quantity':             row.get('quantity') or 0,
+                    'unit':                 row.get('unit') or '',
+                    'rate':                 row.get('rate') or 0,
+                    'amount':               row.get('amount') or 0,
                     'gst_label':            row.get('gst_label'),
-                    'cgst_amount':          row.get('cgst_amount'),
-                    'sgst_amount':          row.get('sgst_amount'),
-                    'igst_amount':          row.get('igst_amount'),
+                    'cgst_amount':          row.get('cgst_amount') or 0,
+                    'sgst_amount':          row.get('sgst_amount') or 0,
+                    'igst_amount':          row.get('igst_amount') or 0,
                 })
         return po
     finally:

@@ -167,8 +167,12 @@ def safe_po_pdf_filename(voucher_no: str) -> str:
 
 
 def _line_description(row: dict) -> str:
-    # Description of Goods must be independent from CI Name.
-    return _blank(row.get('description_of_goods'))
+    # Display rule: CI Name first, then " - " then description if present.
+    ci = _blank(row.get('ci_name'))
+    desc = _blank(row.get('description_of_goods'))
+    if ci and desc:
+        return f'{ci} - {desc}'
+    return ci or desc
 
 
 def _estimate_desc_lines(text: str, chars_per_line: float = DESC_COL_WIDTH_CHARS) -> int:

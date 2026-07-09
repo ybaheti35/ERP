@@ -890,10 +890,17 @@
       window._poCache[po.id] = po;
       const totalAmt = (po.lines || []).reduce((s, r) => s + (r.amount || 0), 0);
 
+      const displayDesc = (r) => {
+        const ci = String(r && r.ci_name || '').trim();
+        const d  = String(r && r.description_of_goods || '').trim();
+        if (ci && d) return `${ci} - ${d}`;
+        return ci || d || '—';
+      };
+
       const rows = (po.lines || []).map((r, i) => `
         <tr>
           <td class="cell-idx">${i + 1}</td>
-          <td class="cell-desc">${esc(r.description_of_goods || '—')}</td>
+          <td class="cell-desc">${esc(displayDesc(r))}</td>
           <td>${esc(displayOrDash(r.ci_name))}</td>
           <td class="cell-num">${fmtQty(r.quantity)}</td>
           <td><span class="cell-unit">${esc(r.unit || '—')}</span></td>
