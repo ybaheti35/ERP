@@ -3,6 +3,8 @@ import json
 import re
 import traceback
 import psycopg
+from decimal import Decimal
+from datetime import date as _date, datetime as _datetime
 from psycopg.errors import UniqueViolation
 from psycopg.rows import dict_row
 import http.server
@@ -4719,7 +4721,14 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         self.send_json({'ok': True, 'user': user})
 
     def send_json(self, data, status=200):
-        payload = json.dumps(data).encode()
+        def _json_default(obj):
+            if isinstance(obj, Decimal):
+                return float(obj)
+            if isinstance(obj, (_date, _datetime)):
+                return obj.isoformat()
+            raise TypeError(f"Object of type {obj.__class__.__name__} is not JSON serializable")
+
+        payload = json.dumps(data, default=_json_default).encode()
         self.send_response(status)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(payload)))

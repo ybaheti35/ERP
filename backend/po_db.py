@@ -147,7 +147,14 @@ def migrate_po_schema(con=None):
 
 def ensure_po_tables(con=None):
     """Ensure PO schema is up to date. Kept for call-site compatibility."""
-    migrate_po_schema(con)
+    try:
+        print("[po_db] ensure_po_tables: start", flush=True)
+        migrate_po_schema(con)
+        print("[po_db] ensure_po_tables: ok", flush=True)
+    except Exception as exc:
+        print("[po_db] ensure_po_tables: error", repr(exc), flush=True)
+        traceback.print_exc()
+        raise
 
 
 def get_ship_to_details(active_only: bool = True) -> list[dict]:
@@ -678,6 +685,7 @@ def get_all_pos() -> list:
     con = _get_conn()
     cur = con.cursor()
     try:
+        print("[po_db] get_all_pos: query start", flush=True)
         cur.execute("""
             SELECT
                 h.id            AS po_id,
@@ -716,6 +724,7 @@ def get_all_pos() -> list:
             ORDER BY h.id ASC, l.sort_order ASC
         """)
         rows = cur.fetchall()
+        print(f"[po_db] get_all_pos: query ok rows={len(rows)}", flush=True)
 
         pos = {}
         order = []
