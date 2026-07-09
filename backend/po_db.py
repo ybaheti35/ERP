@@ -59,21 +59,31 @@ def migrate_po_schema(con=None):
             )
         """)
 
-        # Supplier master table (snapshot source for Order To)
+        # Supplier extra-details table. Supplier *names* come from IMS Party Names
+        # (inventory_dropdown_values where dropdown_type='party_name').
+        # This table stores only PO-specific extra fields, linked by party_name_id.
         cur.execute("""
             CREATE TABLE IF NOT EXISTS po_supplier_details (
-                id           BIGSERIAL PRIMARY KEY,
-                name         TEXT NOT NULL,
-                address      TEXT,
-                gstn         TEXT,
-                contact_no   TEXT,
-                email        TEXT,
-                total_value  NUMERIC,
-                is_active    BOOLEAN NOT NULL DEFAULT TRUE,
-                created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                id            BIGSERIAL PRIMARY KEY,
+                party_name_id BIGINT UNIQUE,
+                address       TEXT,
+                gstn          TEXT,
+                contact_no    TEXT,
+                email         TEXT,
+                total_value   NUMERIC,
+                created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )
         """)
+        # If an older version of the table exists, ensure required columns exist.
+        cur.execute('ALTER TABLE po_supplier_details ADD COLUMN IF NOT EXISTS party_name_id BIGINT')
+        cur.execute('ALTER TABLE po_supplier_details ADD COLUMN IF NOT EXISTS address TEXT')
+        cur.execute('ALTER TABLE po_supplier_details ADD COLUMN IF NOT EXISTS gstn TEXT')
+        cur.execute('ALTER TABLE po_supplier_details ADD COLUMN IF NOT EXISTS contact_no TEXT')
+        cur.execute('ALTER TABLE po_supplier_details ADD COLUMN IF NOT EXISTS email TEXT')
+        cur.execute('ALTER TABLE po_supplier_details ADD COLUMN IF NOT EXISTS total_value NUMERIC')
+        # Unique index for linking (safe if created repeatedly)
+        cur.execute('CREATE UNIQUE INDEX IF NOT EXISTS po_supplier_details_party_name_id_uq ON po_supplier_details(party_name_id)')
 
         # Seed required active units if missing (idempotent)
         for unit_name in (
@@ -97,8 +107,8 @@ def migrate_po_schema(con=None):
         cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS unit_email TEXT')
         cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS remarks TEXT')
 
-        # Supplier snapshot fields
-        cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS supplier_detail_id BIGINT')
+        # Supplier snapshot fields (supplier name master is party_name_id)
+        cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS supplier_party_name_id BIGINT')
         cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS supplier_address TEXT')
         cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS supplier_gstn TEXT')
         cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS supplier_contact_no TEXT')
@@ -153,37 +163,113 @@ def get_ship_to_detail_by_id(ship_to_detail_id: int) -> dict | None:
         con.close()
 
 
-def get_supplier_details(active_only: bool = True) -> list[dict]:
+def _current_dropdown_run_id(cur) -> str | None:
+    cur.execute("SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = 'ims_dropdown'")
+    row = cur.fetchone()
+    return row.get('run_id') if row else None
+
+
+def get_party_names() -> list[dict]:
+    """Source of truth supplier names (IMS Dropdown → Party Names)."""
     con = _get_conn()
     cur = con.cursor()
     try:
-        where = 'WHERE is_active = TRUE' if active_only else ''
-        cur.execute(f"""
-            SELECT id, name, address, gstn, contact_no, email, total_value, is_active
-            FROM po_supplier_details
-            {where}
-            ORDER BY id ASC
-        """)
+        run_id = _current_dropdown_run_id(cur)
+        cur.execute("""
+            SELECT DISTINCT ON (value) id, value
+            FROM inventory_dropdown_values
+            WHERE dropdown_type = 'party_name'
+              AND (import_run_id IS NULL OR import_run_id = %s)
+            ORDER BY value, id
+        """, (run_id,))
         return cur.fetchall()
     finally:
         con.close()
 
 
-def get_supplier_detail_by_id(supplier_detail_id: int) -> dict | None:
+def get_supplier_details() -> list[dict]:
+    """Return all active Party Names joined with PO supplier extra fields."""
     con = _get_conn()
     cur = con.cursor()
     try:
+        migrate_po_schema(con)
+        run_id = _current_dropdown_run_id(cur)
         cur.execute("""
-            SELECT id, name, address, gstn, contact_no, email, total_value, is_active
-            FROM po_supplier_details
-            WHERE id = %s
-        """, (supplier_detail_id,))
+            WITH party AS (
+              SELECT DISTINCT ON (value) id, value
+              FROM inventory_dropdown_values
+              WHERE dropdown_type = 'party_name'
+                AND (import_run_id IS NULL OR import_run_id = %s)
+              ORDER BY value, id
+            )
+            SELECT
+              p.id AS id,
+              p.value AS name,
+              d.address,
+              d.gstn,
+              d.contact_no,
+              d.email,
+              d.total_value
+            FROM party p
+            LEFT JOIN po_supplier_details d
+              ON d.party_name_id = p.id
+            ORDER BY p.value ASC
+        """, (run_id,))
+        return cur.fetchall()
+    finally:
+        con.close()
+
+
+def get_supplier_detail_by_party_id(party_name_id: int) -> dict | None:
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        run_id = _current_dropdown_run_id(cur)
+        cur.execute("""
+            WITH party AS (
+              SELECT id, value
+              FROM inventory_dropdown_values
+              WHERE id = %s
+                AND dropdown_type = 'party_name'
+                AND (import_run_id IS NULL OR import_run_id = %s)
+            )
+            SELECT
+              p.id AS id,
+              p.value AS name,
+              d.address,
+              d.gstn,
+              d.contact_no,
+              d.email,
+              d.total_value
+            FROM party p
+            LEFT JOIN po_supplier_details d
+              ON d.party_name_id = p.id
+        """, (party_name_id, run_id))
         return cur.fetchone()
     finally:
         con.close()
 
 
-def upsert_supplier_detail(data: dict, supplier_id: int | None = None) -> dict:
+def _upsert_supplier_extras(cur, party_name_id: int, data: dict) -> None:
+    cur.execute('SELECT id FROM po_supplier_details WHERE party_name_id=%s', (party_name_id,))
+    row = cur.fetchone()
+    if not row:
+        cur.execute(
+            """INSERT INTO po_supplier_details (party_name_id, address, gstn, contact_no, email, total_value, updated_at)
+               VALUES (%s, %s, %s, %s, %s, %s, NOW())""",
+            (party_name_id, data.get('address'), data.get('gstn'), data.get('contact_no'), data.get('email'), data.get('total_value'))
+        )
+    else:
+        cur.execute(
+            """UPDATE po_supplier_details
+               SET address=%s, gstn=%s, contact_no=%s, email=%s, total_value=%s, updated_at=NOW()
+               WHERE party_name_id=%s""",
+            (data.get('address'), data.get('gstn'), data.get('contact_no'), data.get('email'), data.get('total_value'), party_name_id)
+        )
+
+
+def create_supplier_from_party(data: dict) -> dict:
+    """Create Party Name then upsert extra details."""
     name = (data.get('name') or '').strip()
     if not name:
         raise ValueError('Supplier name is required')
@@ -191,28 +277,15 @@ def upsert_supplier_detail(data: dict, supplier_id: int | None = None) -> dict:
     cur = con.cursor()
     try:
         migrate_po_schema(con)
-        if supplier_id is None:
-            cur.execute(
-                """INSERT INTO po_supplier_details (name, address, gstn, contact_no, email, is_active, updated_at)
-                   VALUES (%s, %s, %s, %s, %s, TRUE, NOW())
-                   RETURNING id""",
-                (name, data.get('address'), data.get('gstn'), data.get('contact_no'), data.get('email'))
-            )
-            sid = cur.fetchone()['id']
-        else:
-            cur.execute(
-                """UPDATE po_supplier_details
-                   SET name=%s, address=%s, gstn=%s, contact_no=%s, email=%s, updated_at=NOW()
-                   WHERE id=%s
-                   RETURNING id""",
-                (name, data.get('address'), data.get('gstn'), data.get('contact_no'), data.get('email'), supplier_id)
-            )
-            row = cur.fetchone()
-            if not row:
-                raise ValueError(f'Supplier {supplier_id} not found')
-            sid = row['id']
+        run_id = _current_dropdown_run_id(cur)
+        cur.execute(
+            "INSERT INTO inventory_dropdown_values (dropdown_type, value, import_run_id) VALUES ('party_name', %s, %s) RETURNING id",
+            (name, run_id),
+        )
+        party_id = cur.fetchone()['id']
+        _upsert_supplier_extras(cur, party_id, data)
         con.commit()
-        return {'id': sid}
+        return {'id': party_id}
     except Exception:
         con.rollback()
         raise
@@ -220,13 +293,42 @@ def upsert_supplier_detail(data: dict, supplier_id: int | None = None) -> dict:
         con.close()
 
 
-def deactivate_supplier_detail(supplier_id: int) -> None:
+def update_supplier_by_party_id(party_name_id: int, data: dict) -> dict:
+    """Update Party Name (value) and extra details."""
     con = _get_conn()
     cur = con.cursor()
     try:
-        cur.execute('UPDATE po_supplier_details SET is_active=FALSE, updated_at=NOW() WHERE id=%s', (supplier_id,))
+        migrate_po_schema(con)
+        name = (data.get('name') or '').strip()
+        if name:
+            cur.execute(
+                "UPDATE inventory_dropdown_values SET value=%s WHERE id=%s AND dropdown_type='party_name'",
+                (name, party_name_id),
+            )
+            if cur.rowcount == 0:
+                raise ValueError(f'Party Name {party_name_id} not found')
+        _upsert_supplier_extras(cur, party_name_id, data)
+        con.commit()
+        return {'id': party_name_id}
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
+def delete_supplier_by_party_id(party_name_id: int) -> None:
+    """Delete Party Name row (same behavior as IMS dropdown) and linked extras."""
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute(
+            "DELETE FROM inventory_dropdown_values WHERE id=%s AND dropdown_type='party_name'",
+            (party_name_id,),
+        )
         if cur.rowcount == 0:
-            raise ValueError(f'Supplier {supplier_id} not found')
+            raise ValueError(f'Party Name {party_name_id} not found')
+        cur.execute("DELETE FROM po_supplier_details WHERE party_name_id=%s", (party_name_id,))
         con.commit()
     except Exception:
         con.rollback()
@@ -529,7 +631,7 @@ def get_all_pos() -> list:
                 h.unit_contact_no,
                 h.unit_email,
                 h.remarks,
-                h.supplier_detail_id,
+                    h.supplier_party_name_id,
                 h.supplier_address,
                 h.supplier_gstn,
                 h.supplier_contact_no,
@@ -569,7 +671,7 @@ def get_all_pos() -> list:
                     'unit_contact_no':    row.get('unit_contact_no'),
                     'unit_email':         row.get('unit_email'),
                     'remarks':            row.get('remarks'),
-                    'supplier_detail_id': row.get('supplier_detail_id'),
+                    'supplier_party_name_id': row.get('supplier_party_name_id'),
                     'supplier_address':   row.get('supplier_address'),
                     'supplier_gstn':      row.get('supplier_gstn'),
                     'supplier_contact_no':row.get('supplier_contact_no'),
@@ -613,7 +715,7 @@ def get_po_by_id(po_id: int) -> dict | None:
                 h.unit_contact_no,
                 h.unit_email,
                 h.remarks,
-                h.supplier_detail_id,
+                h.supplier_party_name_id,
                 h.supplier_address,
                 h.supplier_gstn,
                 h.supplier_contact_no,
@@ -651,7 +753,7 @@ def get_po_by_id(po_id: int) -> dict | None:
             'unit_contact_no':    first.get('unit_contact_no'),
             'unit_email':         first.get('unit_email'),
             'remarks':            first.get('remarks'),
-            'supplier_detail_id': first.get('supplier_detail_id'),
+            'supplier_party_name_id': first.get('supplier_party_name_id'),
             'supplier_address':   first.get('supplier_address'),
             'supplier_gstn':      first.get('supplier_gstn'),
             'supplier_contact_no':first.get('supplier_contact_no'),
@@ -717,16 +819,15 @@ def create_po(data: dict) -> dict:
         if not unit_snapshot or not unit_snapshot.get('is_active'):
             raise ValueError('Invalid Ship To Detail selection')
 
-        supplier_detail_id = data.get('supplier_detail_id')
-        supplier_snapshot = None
-        if supplier_detail_id is None:
-            raise ValueError('supplier_detail_id is required')
+        supplier_party_name_id = data.get('supplier_party_name_id')
+        if supplier_party_name_id is None:
+            raise ValueError('supplier_party_name_id is required')
         try:
-            supplier_detail_id = int(supplier_detail_id)
+            supplier_party_name_id = int(supplier_party_name_id)
         except (TypeError, ValueError):
-            raise ValueError('supplier_detail_id must be a number')
-        supplier_snapshot = get_supplier_detail_by_id(supplier_detail_id)
-        if not supplier_snapshot or not supplier_snapshot.get('is_active'):
+            raise ValueError('supplier_party_name_id must be a number')
+        supplier_snapshot = get_supplier_detail_by_party_id(supplier_party_name_id)
+        if not supplier_snapshot:
             raise ValueError('Invalid Supplier selection')
 
         cur.execute(
@@ -741,7 +842,7 @@ def create_po(data: dict) -> dict:
                     terms_of_delivery, ship_to_detail_id,
                     unit_name, unit_address, unit_gstn, unit_contact_no, unit_email,
                     remarks,
-                    supplier_detail_id, supplier_address, supplier_gstn, supplier_contact_no, supplier_email,
+                    supplier_party_name_id, supplier_address, supplier_gstn, supplier_contact_no, supplier_email,
                     document_id, created_at)
                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                RETURNING id""",
@@ -758,7 +859,7 @@ def create_po(data: dict) -> dict:
                 (unit_snapshot or {}).get('contact_no'),
                 (unit_snapshot or {}).get('email'),
                 data.get('remarks'),
-                supplier_detail_id,
+                supplier_party_name_id,
                 (supplier_snapshot or {}).get('address'),
                 (supplier_snapshot or {}).get('gstn'),
                 (supplier_snapshot or {}).get('contact_no'),
@@ -818,16 +919,15 @@ def update_po(po_id: int, data: dict) -> None:
         if not unit_snapshot or not unit_snapshot.get('is_active'):
             raise ValueError('Invalid Ship To Detail selection')
 
-        supplier_detail_id = data.get('supplier_detail_id')
-        supplier_snapshot = None
-        if supplier_detail_id is None:
-            raise ValueError('supplier_detail_id is required')
+        supplier_party_name_id = data.get('supplier_party_name_id')
+        if supplier_party_name_id is None:
+            raise ValueError('supplier_party_name_id is required')
         try:
-            supplier_detail_id = int(supplier_detail_id)
+            supplier_party_name_id = int(supplier_party_name_id)
         except (TypeError, ValueError):
-            raise ValueError('supplier_detail_id must be a number')
-        supplier_snapshot = get_supplier_detail_by_id(supplier_detail_id)
-        if not supplier_snapshot or not supplier_snapshot.get('is_active'):
+            raise ValueError('supplier_party_name_id must be a number')
+        supplier_snapshot = get_supplier_detail_by_party_id(supplier_party_name_id)
+        if not supplier_snapshot:
             raise ValueError('Invalid Supplier selection')
 
         cur.execute(
@@ -838,7 +938,7 @@ def update_po(po_id: int, data: dict) -> None:
                    unit_name = %s, unit_address = %s, unit_gstn = %s,
                    unit_contact_no = %s, unit_email = %s,
                    remarks = %s,
-                   supplier_detail_id = %s,
+                   supplier_party_name_id = %s,
                    supplier_address = %s,
                    supplier_gstn = %s,
                    supplier_contact_no = %s,
@@ -857,7 +957,7 @@ def update_po(po_id: int, data: dict) -> None:
                 (unit_snapshot or {}).get('contact_no'),
                 (unit_snapshot or {}).get('email'),
                 data.get('remarks'),
-                supplier_detail_id,
+                supplier_party_name_id,
                 (supplier_snapshot or {}).get('address'),
                 (supplier_snapshot or {}).get('gstn'),
                 (supplier_snapshot or {}).get('contact_no'),

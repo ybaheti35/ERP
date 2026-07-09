@@ -943,7 +943,7 @@
       const payload = {
         voucher_no:        voucher,
         supplier_name:     supplierName,
-        supplier_detail_id: supplierRow ? supplierRow.id : null,
+        supplier_party_name_id: supplierRow ? supplierRow.id : null,
         po_date:           document.getElementById('f_date').value,
         terms_of_payment:  document.getElementById('f_terms').value.trim() || null,
         terms_of_delivery: document.getElementById('f_delivery').value.trim() || null,
@@ -953,7 +953,7 @@
       };
       console.log('PO create payload:', payload);
 
-      if (!payload.supplier_detail_id) {
+      if (!payload.supplier_party_name_id) {
         showModalErr('Select Supplier from Supplier Details (use the dropdown/search).');
         return;
       }

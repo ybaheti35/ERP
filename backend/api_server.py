@@ -1531,7 +1531,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         try:
             length = int(self.headers.get('Content-Length', 0))
             data   = json.loads(self.rfile.read(length))
-            result = po_db.upsert_supplier_detail(data, supplier_id=None)
+            result = po_db.create_supplier_from_party(data)
             self.send_json({'ok': True, **result})
         except ValueError as exc:
             self.send_json({'error': str(exc)}, status=400)
@@ -1553,7 +1553,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         try:
             length = int(self.headers.get('Content-Length', 0))
             data   = json.loads(self.rfile.read(length))
-            result = po_db.upsert_supplier_detail(data, supplier_id=supplier_id)
+            result = po_db.update_supplier_by_party_id(supplier_id, data)
             self.send_json({'ok': True, **result})
         except ValueError as exc:
             self.send_json({'error': str(exc)}, status=400)
@@ -1562,7 +1562,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
     def _delete_supplier_details(self, supplier_id: int):
         try:
-            po_db.deactivate_supplier_detail(supplier_id)
+            po_db.delete_supplier_by_party_id(supplier_id)
             self.send_json({'ok': True})
         except ValueError as exc:
             self.send_json({'error': str(exc)}, status=404)
@@ -1632,7 +1632,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
     def _get_supplier_details(self):
         try:
-            self.send_json(po_db.get_supplier_details(active_only=True))
+            self.send_json(po_db.get_supplier_details())
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 
