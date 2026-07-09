@@ -50,6 +50,8 @@ PO_CELL_MAP = {
     'total_qty': 'E34',
     'amount_in_words': 'E35',     # label B35
     'payment_terms': 'E36',       # label B36
+    'terms_of_delivery': 'E37',   # label B37 "Terms of Delivery : "
+    'remarks': 'E38',             # label B38; merge E38:I44
     'gross_amount': 'L35',        # label J35
     'total_gst': 'L36',           # label J36
     'freight': 'L37',             # label J37
@@ -282,6 +284,14 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
             _set_cell(ws, PO_CELL_MAP[key], val, number_format='#,##0.00')
     else:
         _set_cell(ws, PO_CELL_MAP['payment_terms'], _blank(po.get('terms_of_payment')))
+
+    _set_cell(ws, PO_CELL_MAP['terms_of_delivery'], _blank(po.get('terms_of_delivery')))
+    _set_cell(
+        ws,
+        PO_CELL_MAP['remarks'],
+        _blank(po.get('remarks')),
+        alignment=Alignment(horizontal='left', vertical='top', wrap_text=True),
+    )
 
     # Do not write Terms and Conditions (rows 46+) or label cells.
 
