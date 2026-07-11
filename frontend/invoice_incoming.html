@@ -87,6 +87,20 @@
     /* ── Invoice list ── */
     #pageContent { display: flex; flex-direction: column; gap: 36px; }
 
+    /* Date group UI (matches step2.html) */
+    .date-group { background: transparent; }
+    .date-group-head { background: var(--white); border: 1px solid var(--border); border-radius: 14px; padding: 14px 18px;
+                       display:flex; align-items:center; gap: 12px; cursor: pointer; user-select:none; box-shadow: var(--shadow-sm); }
+    .dg-chev { width: 18px; height: 18px; display:inline-flex; align-items:center; justify-content:center; color: var(--muted); font-weight: 900; transition: transform 0.12s; }
+    .date-group.open .dg-chev { transform: rotate(90deg); }
+    .dg-title { display:flex; flex-direction: column; gap: 1px; }
+    .dg-date { font-weight: 900; color: var(--text); }
+    .dg-sub  { font-size: 0.82rem; color: var(--muted); }
+    .dg-right { margin-left:auto; display:flex; align-items:center; gap: 18px; color: var(--muted); font-weight: 800; }
+    .dg-right .dg-amt { color: var(--blue); font-weight: 900; }
+    .date-group-body { margin-top: 10px; display:none; flex-direction: column; gap: 12px; }
+    .date-group.open .date-group-body { display:flex; }
+
     /* ── Invoice card ── */
     .inv-section { display: flex; flex-direction: column; gap: 0; }
     .inv-header { background: var(--white); border: 1px solid var(--border); border-bottom: none; border-radius: 14px 14px 0 0; padding: 14px 20px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -402,6 +416,12 @@
     let _invoiceMap = {};  // id → invoice object (for edit pre-population)
     let _editingId  = null; // null = create mode, number = edit mode
 
+    window._lastInvoiceData = [];
+    window._invUiState = {
+      openDateKeys: new Set(), // expanded date groups (YYYY-MM-DD or 'unknown')
+      _datesSeeded: false,
+    };
+
     /* ─────────────────────────────────────────────
        Formatters
     ───────────────────────────────────────────── */
@@ -420,6 +440,65 @@
     }
     function esc(s) {
       return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+    function escAttr(s) {
+      return String(s ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    function parseIsoDateOnly(s) {
+      const raw = String(s || '').trim();
+      if (!raw) return null;
+      const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (!m) return null;
+      const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+      return Number.isFinite(d.getTime()) ? d : null;
+    }
+
+    function dateKeyFromInv(inv) {
+      const d = parseIsoDateOnly(inv && inv.invoice_date);
+      if (!d) return 'unknown';
+      const y = d.getUTCFullYear();
+      const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+      const da = String(d.getUTCDate()).padStart(2, '0');
+      return `${y}-${m}-${da}`;
+    }
+
+    function formatDateLabel(dateKey) {
+      if (dateKey === 'unknown') return 'Date not available';
+      const d = parseIsoDateOnly(dateKey);
+      if (!d) return 'Date not available';
+      const now = new Date();
+      const todayKey = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+      const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+      const yestKey = `${yest.getFullYear()}-${String(yest.getMonth()+1).padStart(2,'0')}-${String(yest.getDate()).padStart(2,'0')}`;
+      const base = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).replace(',', '');
+      if (dateKey === todayKey) return `Today · ${base}`;
+      if (dateKey === yestKey) return `Yesterday · ${base}`;
+      return base;
+    }
+
+    function fmtINR0(n) {
+      const v = Number(n || 0);
+      return v.toLocaleString('en-IN', { maximumFractionDigits: 0 });
+    }
+
+    function invTotalAmount(inv) {
+      const t = inv && inv.total_amount;
+      if (t != null && t !== '') {
+        const n = Number(t);
+        if (Number.isFinite(n)) return n;
+      }
+      return (inv.lines || []).reduce((s, r) => s + (Number(r.amount) || 0), 0);
+    }
+
+    function invSortKey(inv) {
+      return Number(inv && inv.id) || 0;
+    }
+
+    function toggleDateGroup(key) {
+      const set = window._invUiState.openDateKeys;
+      if (set.has(key)) set.delete(key); else set.add(key);
+      renderInvoices(window._lastInvoiceData || []);
     }
 
     function normalizeUomOption(unit) {
@@ -544,29 +623,95 @@
         </div>`;
     }
 
+    function renderInvoices(data) {
+      const container = document.getElementById('pageContent');
+      const invoices = Array.isArray(data) ? data : [];
+
+      if (invoices.length === 0) {
+        container.innerHTML = `
+          <div style="background:var(--card-bg);border:1px solid var(--border);border-radius:14px;padding:56px 28px;text-align:center;color:var(--muted);">
+            No invoices yet. Click <strong>Create Invoice</strong> or <strong>Upload Invoice</strong> to get started.
+          </div>`;
+        return;
+      }
+
+      _invoiceMap = {};
+
+      const groups = new Map();
+      for (const inv of invoices) {
+        const key = dateKeyFromInv(inv);
+        if (!groups.has(key)) groups.set(key, { key, items: [], total: 0 });
+        const g = groups.get(key);
+        g.items.push(inv);
+        g.total += invTotalAmount(inv);
+      }
+
+      const keys = Array.from(groups.keys()).sort((a, b) => {
+        if (a === 'unknown' && b === 'unknown') return 0;
+        if (a === 'unknown') return 1;
+        if (b === 'unknown') return -1;
+        return a < b ? 1 : -1;
+      });
+
+      for (const k of Array.from(window._invUiState.openDateKeys)) {
+        if (!groups.has(k)) window._invUiState.openDateKeys.delete(k);
+      }
+
+      if (!window._invUiState._datesSeeded) {
+        const now = new Date();
+        const todayKey = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+        const seed = groups.has(todayKey) ? todayKey : keys[0];
+        if (seed) window._invUiState.openDateKeys.add(seed);
+        window._invUiState._datesSeeded = true;
+      }
+
+      for (const k of keys) {
+        groups.get(k).items.sort((a, b) => invSortKey(b) - invSortKey(a));
+      }
+
+      let cardIdx = 0;
+      container.innerHTML = keys.map(k => {
+        const g = groups.get(k);
+        if (!g || !g.items.length) return '';
+        const open = window._invUiState.openDateKeys.has(k);
+        const countLabel = g.items.length === 1 ? 'Invoice' : 'Invoices';
+        return `
+          <div class="date-group ${open ? 'open' : ''}">
+            <div class="date-group-head" onclick="toggleDateGroup('${escAttr(k)}')">
+              <span class="dg-chev">▶</span>
+              <div class="dg-title">
+                <div class="dg-date">${esc(formatDateLabel(k))}</div>
+                <div class="dg-sub">${g.items.length} ${countLabel}</div>
+              </div>
+              <div class="dg-right">
+                <span class="dg-amt">₹&thinsp;${esc(fmtINR0(g.total))}</span>
+              </div>
+            </div>
+            <div class="date-group-body">
+              ${g.items.map(inv => buildInvSection(inv, cardIdx++)).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
     /* ─────────────────────────────────────────────
        Load all invoices
     ───────────────────────────────────────────── */
     async function load() {
       const container = document.getElementById('pageContent');
       container.innerHTML = '<div class="state-overlay"><div class="spinner"></div> Loading…</div>';
-      _invoiceMap = {};
       try {
         const res  = await authFetch(BASE + '/api/step2/all-invoices');
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (data.error) throw new Error(data.error);
 
-        if (data.length === 0) {
-          container.innerHTML = `
-            <div style="background:var(--card-bg);border:1px solid var(--border);border-radius:14px;padding:56px 28px;text-align:center;color:var(--muted);">
-              No invoices yet. Click <strong>Create Invoice</strong> or <strong>Upload Invoice</strong> to get started.
-            </div>`;
-          return;
-        }
-        container.innerHTML = data.map(buildInvSection).join('');
+        window._lastInvoiceData = Array.isArray(data) ? data : [];
+        renderInvoices(window._lastInvoiceData);
       } catch (err) {
         console.error('[invoices]', err);
+        window._lastInvoiceData = [];
         container.innerHTML = `
           <div style="background:#fef2f2;border:1px solid var(--red-border);border-radius:14px;padding:32px 28px;color:var(--red);">
             <strong>Could not load invoice data.</strong><br>${esc(err.message)}<br><br>
