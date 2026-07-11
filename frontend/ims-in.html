@@ -159,6 +159,29 @@
     .btn-submit:hover { background: var(--blue-dim); box-shadow: 0 4px 12px rgba(26,101,240,0.3); }
     .btn-submit:disabled { opacity: 0.6; cursor: not-allowed; box-shadow: none; }
 
+    /* ── Invoice suggestions ── */
+    .suggestions-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow-sm); position: relative; }
+    .suggestions-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; z-index: 1; background: linear-gradient(90deg, transparent 5%, #d97706 30%, var(--blue) 65%, transparent 95%); }
+    .suggestions-head { padding: 16px 20px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--border); background: var(--bg3); }
+    .suggestions-title { font-family: var(--font2); font-size: 0.95rem; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 10px; }
+    .suggestions-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 100px; background: rgba(217,119,6,0.12); border: 1px solid rgba(217,119,6,0.25); color: #b45309; font-size: 0.72rem; font-weight: 800; }
+    .suggestions-sub { font-size: 0.78rem; color: var(--muted); flex: 1; min-width: 200px; }
+    .suggestions-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn-sug { padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border-md); background: var(--white); font-size: 0.78rem; font-weight: 600; color: var(--steel); cursor: pointer; transition: all 0.15s; }
+    .btn-sug:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-lt); }
+    .btn-sug.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+    .btn-sug.primary:hover { background: var(--blue-dim); }
+    .btn-sug.danger:hover { border-color: rgba(185,28,28,0.35); color: var(--red); background: rgba(185,28,28,0.07); }
+    .status-pill { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+    .status-pill.pending { background: rgba(217,119,6,0.1); color: #b45309; border: 1px solid rgba(217,119,6,0.22); }
+    .status-pill.needs_review { background: rgba(185,28,28,0.08); color: var(--red); border: 1px solid rgba(185,28,28,0.2); }
+    .status-pill.approved { background: rgba(5,150,105,0.08); color: #065f46; border: 1px solid rgba(5,150,105,0.22); }
+    .status-pill.rejected { background: rgba(71,85,105,0.08); color: var(--steel); border: 1px solid rgba(71,85,105,0.18); }
+    .match-ok { color: #16a34a; font-weight: 600; font-size: 0.78rem; }
+    .match-warn { color: #d97706; font-weight: 600; font-size: 0.78rem; }
+    .suggestions-empty { padding: 28px 20px; text-align: center; color: var(--muted); font-size: 0.84rem; }
+    #suggestionsSection.hidden { display: none; }
+
     /* ── Batch line items ── */
     .modal-body { max-height: 70vh; overflow-y: auto; }
     .batch-section-label { grid-column: 1 / -1; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 10px 0 2px; border-top: 1px solid var(--border); margin-top: 4px; }
@@ -324,6 +347,77 @@
     </div>
   </div>
 
+  <!-- Suggestion review modal -->
+  <div class="overlay" id="sugOverlay" role="dialog" aria-modal="true" aria-labelledby="sugModalTitle">
+    <div class="modal">
+      <div class="modal-head">
+        <span class="modal-title" id="sugModalTitle">Review Invoice Suggestion</span>
+        <button class="modal-close" id="sugBtnClose" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-row full">
+          <label class="form-label">IMS Master Product <span class="req">*</span></label>
+          <div class="searchdrop-wrap">
+            <input id="sugMaster" class="form-inp" type="text" placeholder="Search master item…" autocomplete="off" />
+            <div class="searchdrop-list" id="sugMasterList" hidden></div>
+          </div>
+          <span class="err-msg" id="sugErrMaster">Select a master product before approval.</span>
+        </div>
+        <div class="form-row full">
+          <label class="form-label">Description (from invoice)</label>
+          <input id="sugProductName" class="form-inp" type="text" readonly tabindex="-1" />
+        </div>
+        <div class="form-row">
+          <label class="form-label">CI Name</label>
+          <input id="sugCiName" class="form-inp" type="text" />
+        </div>
+        <div class="form-row">
+          <label class="form-label">Quantity <span class="req">*</span></label>
+          <input id="sugQty" class="form-inp" type="number" step="any" min="0" />
+          <span class="err-msg" id="sugErrQty">Quantity is required.</span>
+        </div>
+        <div class="form-row">
+          <label class="form-label">UOM</label>
+          <input id="sugUom" class="form-inp" type="text" />
+        </div>
+        <div class="form-row">
+          <label class="form-label">Party Name</label>
+          <input id="sugParty" class="form-inp" type="text" />
+        </div>
+        <div class="form-row">
+          <label class="form-label">Invoice Number</label>
+          <input id="sugInvoiceNo" class="form-inp" type="text" />
+        </div>
+        <div class="form-row">
+          <label class="form-label">Invoice Date</label>
+          <input id="sugInvoiceDate" class="form-inp" type="text" placeholder="YYYY-MM-DD or DD/MM/YYYY" />
+        </div>
+        <div class="form-row">
+          <label class="form-label">Batch No</label>
+          <input id="sugBatch" class="form-inp" type="text" />
+        </div>
+        <div class="form-row">
+          <label class="form-label">No. of Packs</label>
+          <input id="sugPacks" class="form-inp" type="number" step="any" />
+        </div>
+        <div class="form-row">
+          <label class="form-label">Price / UOM</label>
+          <input id="sugRate" class="form-inp" type="number" step="any" />
+        </div>
+        <div class="form-row full" id="sugReviewNote" style="display:none;">
+          <span class="err-msg show" style="color:#b45309;background:rgba(217,119,6,0.08);padding:10px 12px;border-radius:8px;border:1px solid rgba(217,119,6,0.2);">
+            Source invoice changed after a prior approval — review carefully before re-approving.
+          </span>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn-cancel" id="sugBtnCancel">Cancel</button>
+        <button class="btn-submit" id="sugBtnSave">Save Changes</button>
+        <button class="btn-submit" id="sugBtnApprove" style="background:#059669;">Approve</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Native date picker (bridges to DD/MM/YYYY text fields) -->
   <input type="date" id="imsNativeDatePicker" class="native-date-bridge" tabindex="-1" title="" />
 
@@ -419,6 +513,44 @@
         </button>
       </div>
 
+      <!-- Invoice suggestions (pending verification) -->
+      <div class="suggestions-card au au-3" id="suggestionsSection">
+        <div class="suggestions-head">
+          <div class="suggestions-title">
+            Pending Verification
+            <span class="suggestions-badge" id="sugCountBadge">0</span>
+          </div>
+          <div class="suggestions-sub">Invoice line items awaiting review before they are added to stock</div>
+          <div class="suggestions-actions" id="sugBulkActions" style="display:none;">
+            <button class="btn-sug primary" id="btnBulkApprove" type="button">Approve Selected</button>
+          </div>
+        </div>
+        <div class="table-scroll" style="max-height:42vh;">
+          <div class="state-overlay" id="sugLoadingState"><div class="spinner"></div> Loading suggestions…</div>
+          <table id="sugTable" style="display:none;">
+            <thead>
+              <tr>
+                <th><input type="checkbox" id="sugCheckAll" title="Select all"></th>
+                <th>Invoice</th>
+                <th>Party</th>
+                <th>Date</th>
+                <th>Description</th>
+                <th>CI Name</th>
+                <th>IMS Product</th>
+                <th class="right">Qty</th>
+                <th>UOM</th>
+                <th>Batch</th>
+                <th class="right">Rate</th>
+                <th>Status</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="sugBody"></tbody>
+          </table>
+          <div class="suggestions-empty" id="sugEmpty" style="display:none;">No pending invoice suggestions.</div>
+        </div>
+      </div>
+
       <!-- Table card -->
       <div class="table-card au au-4">
         <div class="table-scroll">
@@ -449,13 +581,408 @@
 
   <script>
     const API_BASE        = window.location.origin + '/api/ims/in';
+    const API_SUGGESTIONS = window.location.origin + '/api/ims/in-suggestions';
     const API_MASTER_OPTS = window.location.origin + '/api/ims/master/options';
     const API_PN          = window.location.origin + '/api/ims/dropdown/party-names';
     let IN_DATA  = [];
+    let SUG_DATA = [];
     let editId   = null;
-    let OPTS_ALL = [];   // [{sku_code, item_name}, …]  All Master options
+    let sugEditId = null;
+    let sugMasterId = null;
+    let sugMasterSD = null;
+    let OPTS_ALL = [];   // [{id, sku_code, item_name}, …]  All Master options
     let FILTERED = [];
     let PN_DATA  = [];   // Party Name managed dropdown values
+
+    function canEditSug() {
+      return typeof can === 'function' && can('ims_in', 'edit');
+    }
+    function canApproveSug() {
+      return typeof can === 'function' && can('ims_in', 'add');
+    }
+
+    function fmtStatusLabel(s) {
+      const map = {
+        pending: 'Pending',
+        needs_review: 'Needs Review',
+        approved: 'Approved',
+        rejected: 'Rejected',
+      };
+      return map[s] || s || '—';
+    }
+
+    function fmtQtyShort(n) {
+      if (n == null || n === '') return '—';
+      const v = Number(n);
+      return Number.isFinite(v) ? v.toLocaleString('en-IN', { maximumFractionDigits: 3 }) : '—';
+    }
+
+    function makeMasterSD(input, list) {
+      let hiIdx = -1;
+      let committed = '';
+      let selectedId = null;
+
+      function getOpts(q) {
+        const query = (q || '').toLowerCase().trim();
+        return OPTS_ALL.filter(o => {
+          const hay = `${o.sku_code || ''} ${o.item_name || ''}`.toLowerCase();
+          return hay && (!query || hay.includes(query));
+        });
+      }
+
+      function build(q) {
+        const all = getOpts(q);
+        if (!all.length) {
+          list.innerHTML = '<div class="searchdrop-empty">No matching master items</div>';
+        } else {
+          list.innerHTML = all.map(o =>
+            `<div class="searchdrop-item" data-id="${o.id}" data-val="${escAttr(o.item_name)}">${esc(o.sku_code || '—')} — ${esc(o.item_name)}</div>`
+          ).join('');
+          list.querySelectorAll('.searchdrop-item').forEach(el =>
+            el.addEventListener('mousedown', e => {
+              e.preventDefault();
+              select(el.dataset.val, parseInt(el.dataset.id, 10));
+            })
+          );
+        }
+        hiIdx = -1;
+      }
+
+      function open(q) { build(q); list.hidden = false; }
+      function close() { list.hidden = true; hiIdx = -1; }
+
+      function select(val, id) {
+        committed = val || '';
+        input.value = committed;
+        selectedId = id != null && !Number.isNaN(id) ? id : null;
+        sugMasterId = selectedId;
+        close();
+      }
+
+      input.addEventListener('focus', () => open(input.value));
+      input.addEventListener('input', () => { selectedId = null; sugMasterId = null; open(input.value); });
+      input.addEventListener('blur', () => setTimeout(close, 150));
+
+      return {
+        setValue(val, id) {
+          committed = val || '';
+          input.value = committed;
+          selectedId = id != null && !Number.isNaN(parseInt(id, 10)) ? parseInt(id, 10) : null;
+          sugMasterId = selectedId;
+        },
+        clear() {
+          committed = '';
+          input.value = '';
+          selectedId = null;
+          sugMasterId = null;
+          close();
+        },
+        getId: () => selectedId,
+      };
+    }
+
+    async function loadSuggestions() {
+      const loading = document.getElementById('sugLoadingState');
+      const table = document.getElementById('sugTable');
+      const empty = document.getElementById('sugEmpty');
+      try {
+        loading.style.display = 'flex';
+        table.style.display = 'none';
+        empty.style.display = 'none';
+        const res = await authFetch(API_SUGGESTIONS);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        SUG_DATA = await res.json();
+        if (!Array.isArray(SUG_DATA)) SUG_DATA = [];
+        loading.style.display = 'none';
+        renderSuggestions();
+      } catch (err) {
+        loading.innerHTML = `<span style="color:#dc2626;">Could not load suggestions: ${esc(err.message)}</span>`;
+      }
+    }
+
+    function renderSuggestions() {
+      const section = document.getElementById('suggestionsSection');
+      const badge = document.getElementById('sugCountBadge');
+      const tbody = document.getElementById('sugBody');
+      const table = document.getElementById('sugTable');
+      const empty = document.getElementById('sugEmpty');
+      const bulkBar = document.getElementById('sugBulkActions');
+      const pending = SUG_DATA.filter(s => s.status === 'pending' || s.status === 'needs_review');
+
+      badge.textContent = String(pending.length);
+      if (!pending.length) {
+        table.style.display = 'none';
+        empty.style.display = 'block';
+        bulkBar.style.display = 'none';
+        return;
+      }
+
+      table.style.display = '';
+      empty.style.display = 'none';
+      bulkBar.style.display = canApproveSug() ? 'flex' : 'none';
+
+      tbody.innerHTML = pending.map(s => {
+        const matched = s.matched_master_id && s.matched_master_name;
+        const matchCell = matched
+          ? `<span class="match-ok">${esc(s.matched_master_name)}</span>`
+          : `<span class="match-warn">Unmatched</span>`;
+        const actions = [];
+        if (canEditSug()) {
+          actions.push(`<button class="btn-action btn-edit sug-edit" data-id="${s.id}" title="Review">✏️</button>`);
+          actions.push(`<button class="btn-action btn-delete sug-reject" data-id="${s.id}" title="Reject">✕</button>`);
+        }
+        if (canApproveSug()) {
+          const blockReapprove = s.status === 'needs_review' && s.approved_ims_in_id;
+          if (!blockReapprove) {
+            actions.push(`<button class="btn-sug primary sug-approve" data-id="${s.id}" type="button">Approve</button>`);
+          } else {
+            actions.push(`<span class="match-warn" title="Already in IMS In #${s.approved_ims_in_id}">Review IMS #${s.approved_ims_in_id}</span>`);
+          }
+        }
+        const viewInv = s.invoice_id
+          ? `<a class="btn-sug" href="invoice_incoming.html?invoice_id=${s.invoice_id}#inv-${s.invoice_id}" target="_blank" rel="noopener">View Invoice</a>`
+          : '';
+        const chk = canApproveSug()
+          ? `<input type="checkbox" class="sug-check" data-id="${s.id}">`
+          : '';
+        return `
+          <tr data-sug-id="${s.id}">
+            <td>${chk}</td>
+            <td class="cell-mono">${esc(s.invoice_number || '—')}</td>
+            <td>${s.party_name ? `<span class="badge badge-party">${esc(s.party_name)}</span>` : '—'}</td>
+            <td>${esc(s.invoice_date || '—')}</td>
+            <td class="cell-name">${esc(s.product_name || '—')}</td>
+            <td>${esc(s.ci_name || '—')}</td>
+            <td>${matchCell}</td>
+            <td class="cell-num">${fmtQtyShort(s.quantity)}</td>
+            <td>${esc(s.uom || '—')}</td>
+            <td class="cell-mono">${esc(s.batch_number || '—')}</td>
+            <td class="cell-num">${s.price_per_uom != null ? '₹ ' + fmtQtyShort(s.price_per_uom) : '—'}</td>
+            <td><span class="status-pill ${esc(s.status)}">${esc(fmtStatusLabel(s.status))}</span></td>
+            <td><div class="action-btns" style="flex-wrap:wrap;gap:4px;">${viewInv}${actions.join('')}</div></td>
+          </tr>`;
+      }).join('');
+
+      document.getElementById('sugCheckAll').checked = false;
+    }
+
+    function openSugModal(sug) {
+      if (!canEditSug()) return;
+      sugEditId = sug.id;
+      document.getElementById('sugReviewNote').style.display =
+        sug.status === 'needs_review' ? 'block' : 'none';
+      document.getElementById('sugProductName').value = sug.product_name || '';
+      document.getElementById('sugCiName').value = sug.ci_name || '';
+      document.getElementById('sugQty').value = sug.quantity != null ? sug.quantity : '';
+      document.getElementById('sugUom').value = sug.uom || '';
+      document.getElementById('sugParty').value = sug.party_name || '';
+      document.getElementById('sugInvoiceNo').value = sug.invoice_number || '';
+      document.getElementById('sugInvoiceDate').value = sug.invoice_date || '';
+      document.getElementById('sugBatch').value = sug.batch_number || '';
+      document.getElementById('sugPacks').value = sug.number_of_packs != null ? sug.number_of_packs : '';
+      document.getElementById('sugRate').value = sug.price_per_uom != null ? sug.price_per_uom : '';
+      document.getElementById('sugErrMaster').classList.remove('show');
+      document.getElementById('sugErrQty').classList.remove('show');
+      if (!sugMasterSD) {
+        sugMasterSD = makeMasterSD(
+          document.getElementById('sugMaster'),
+          document.getElementById('sugMasterList')
+        );
+      }
+      if (sug.matched_master_id && sug.matched_master_name) {
+        sugMasterSD.setValue(sug.matched_master_name, sug.matched_master_id);
+      } else {
+        sugMasterSD.clear();
+      }
+      document.getElementById('sugBtnApprove').style.display =
+        (canApproveSug() && !(sug.status === 'needs_review' && sug.approved_ims_in_id)) ? '' : 'none';
+      document.getElementById('sugBtnSave').style.display = canEditSug() ? '' : 'none';
+      document.getElementById('sugOverlay').classList.add('open');
+    }
+
+    function closeSugModal() {
+      document.getElementById('sugOverlay').classList.remove('open');
+      sugEditId = null;
+    }
+
+    function collectSugPayload() {
+      return {
+        product_name: document.getElementById('sugProductName').value.trim() || null,
+        ci_name: document.getElementById('sugCiName').value.trim() || null,
+        matched_master_id: sugMasterSD ? sugMasterSD.getId() : null,
+        party_name: document.getElementById('sugParty').value.trim() || null,
+        invoice_number: document.getElementById('sugInvoiceNo').value.trim() || null,
+        invoice_date: document.getElementById('sugInvoiceDate').value.trim() || null,
+        quantity: parseFloat(document.getElementById('sugQty').value),
+        uom: document.getElementById('sugUom').value.trim() || null,
+        batch_number: document.getElementById('sugBatch').value.trim() || null,
+        number_of_packs: document.getElementById('sugPacks').value.trim() !== ''
+          ? parseFloat(document.getElementById('sugPacks').value) : null,
+        price_per_uom: document.getElementById('sugRate').value.trim() !== ''
+          ? parseFloat(document.getElementById('sugRate').value) : null,
+      };
+    }
+
+    function validateSugModal() {
+      let ok = true;
+      const masterErr = document.getElementById('sugErrMaster');
+      const qtyErr = document.getElementById('sugErrQty');
+      masterErr.classList.remove('show');
+      qtyErr.classList.remove('show');
+      if (!sugMasterSD || !sugMasterSD.getId()) {
+        masterErr.classList.add('show');
+        ok = false;
+      }
+      const q = parseFloat(document.getElementById('sugQty').value);
+      if (!Number.isFinite(q) || q <= 0) {
+        qtyErr.classList.add('show');
+        ok = false;
+      }
+      return ok;
+    }
+
+    async function saveSugChanges() {
+      if (!sugEditId) return false;
+      const payload = collectSugPayload();
+      const res = await authFetch(`${API_SUGGESTIONS}/${sugEditId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Save failed');
+      return true;
+    }
+
+    async function approveSuggestionById(id) {
+      const res = await authFetch(`${API_SUGGESTIONS}/${id}/approve`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok || data.ok === false) throw new Error(data.error || 'Approval failed');
+      return data;
+    }
+
+    async function rejectSuggestionById(id) {
+      const reason = prompt('Rejection reason (optional):') || '';
+      const res = await authFetch(`${API_SUGGESTIONS}/${id}/reject`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Reject failed');
+    }
+
+    document.getElementById('sugBody').addEventListener('click', async e => {
+      const editBtn = e.target.closest('.sug-edit');
+      const rejectBtn = e.target.closest('.sug-reject');
+      const approveBtn = e.target.closest('.sug-approve');
+      if (editBtn) {
+        const id = parseInt(editBtn.dataset.id, 10);
+        const sug = SUG_DATA.find(s => s.id === id);
+        if (sug) openSugModal(sug);
+        return;
+      }
+      if (rejectBtn && canEditSug()) {
+        const id = parseInt(rejectBtn.dataset.id, 10);
+        try {
+          await rejectSuggestionById(id);
+          toast('Suggestion rejected', 'success');
+          await loadSuggestions();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+        return;
+      }
+      if (approveBtn && canApproveSug()) {
+        const id = parseInt(approveBtn.dataset.id, 10);
+        const sug = SUG_DATA.find(s => s.id === id);
+        if (sug && (!sug.matched_master_id || !sug.matched_master_name)) {
+          openSugModal(sug);
+          toast('Select an IMS master product before approving', 'error');
+          return;
+        }
+        try {
+          await approveSuggestionById(id);
+          toast('Approved — added to IMS In', 'success');
+          await Promise.all([loadSuggestions(), loadData()]);
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      }
+    });
+
+    document.getElementById('sugBtnClose').addEventListener('click', closeSugModal);
+    document.getElementById('sugBtnCancel').addEventListener('click', closeSugModal);
+    document.getElementById('sugOverlay').addEventListener('click', e => {
+      if (e.target === document.getElementById('sugOverlay')) closeSugModal();
+    });
+
+    document.getElementById('sugBtnSave').addEventListener('click', async () => {
+      if (!validateSugModal()) return;
+      try {
+        await saveSugChanges();
+        toast('Suggestion updated', 'success');
+        closeSugModal();
+        await loadSuggestions();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+
+    document.getElementById('sugBtnApprove').addEventListener('click', async () => {
+      if (!validateSugModal() || !sugEditId) return;
+      try {
+        await saveSugChanges();
+        await approveSuggestionById(sugEditId);
+        toast('Approved — added to IMS In', 'success');
+        closeSugModal();
+        await Promise.all([loadSuggestions(), loadData()]);
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+
+    document.getElementById('sugCheckAll').addEventListener('change', e => {
+      document.querySelectorAll('.sug-check').forEach(cb => { cb.checked = e.target.checked; });
+    });
+
+    document.getElementById('btnBulkApprove').addEventListener('click', async () => {
+      const ids = Array.from(document.querySelectorAll('.sug-check:checked')).map(cb => parseInt(cb.dataset.id, 10));
+      if (!ids.length) {
+        toast('Select at least one suggestion', 'error');
+        return;
+      }
+      const unmatched = ids.filter(id => {
+        const s = SUG_DATA.find(x => x.id === id);
+        return s && (!s.matched_master_id || !s.matched_master_name);
+      });
+      if (unmatched.length) {
+        toast(`${unmatched.length} selected item(s) need an IMS master match first`, 'error');
+        return;
+      }
+      const btn = document.getElementById('btnBulkApprove');
+      btn.disabled = true;
+      try {
+        const res = await authFetch(`${API_SUGGESTIONS}/bulk-approve`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids }),
+        });
+        const data = await res.json();
+        const failed = (data.results || []).filter(r => !r.ok);
+        if (failed.length) {
+          toast(`${data.succeeded || 0} approved, ${failed.length} failed — see console`, 'error');
+          console.warn('[bulk-approve]', failed);
+        } else {
+          toast(`${data.succeeded || ids.length} suggestion(s) approved`, 'success');
+        }
+        await Promise.all([loadSuggestions(), loadData()]);
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
 
     function escAttr(s) {
       return String(s ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -1210,6 +1737,7 @@
     });
 
     loadData();
+    loadSuggestions();
     loadFormOptions();
     loadPartyNames();
   </script>

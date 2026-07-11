@@ -23,6 +23,7 @@ import po_fulfillment
 import zone_placement
 import permissions
 import po_pdf
+import invoice_in_suggestions
 
 from paths import FRONTEND_DIR, UPLOADS_DIR, PROJECT_ROOT
 DIR  = FRONTEND_DIR
@@ -439,6 +440,7 @@ API_ROUTES = {
     '/api/ims/summary',
     '/api/ims/master',
     '/api/ims/in',
+    '/api/ims/in-suggestions',
     '/api/ims/out',
     '/api/ims/inventory',
     '/api/ims/fact-check',
@@ -526,6 +528,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_master()
         elif path == '/api/ims/in':
             self._get_in()
+        elif path == '/api/ims/in-suggestions':
+            self._get_in_suggestions()
         elif path == '/api/ims/out':
             self._get_out()
         elif path == '/api/ims/inventory':
@@ -651,6 +655,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_master()
         elif path == '/api/ims/in':
             self._post_in()
+        elif path == '/api/ims/in-suggestions/bulk-approve':
+            self._post_in_suggestions_bulk_approve()
+        elif (m := re.match(r'^/api/ims/in-suggestions/(\d+)/approve$', path)):
+            self._post_in_suggestion_approve(int(m.group(1)))
+        elif (m := re.match(r'^/api/ims/in-suggestions/(\d+)/reject$', path)):
+            self._post_in_suggestion_reject(int(m.group(1)))
         elif path == '/api/ims/out':
             self._post_out()
         elif path == '/api/step2/store-pos':
@@ -744,6 +754,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 self._put_in(item_id)
             except (ValueError, IndexError):
                 self._send_error(400)
+        elif (m := re.match(r'^/api/ims/in-suggestions/(\d+)$', path)):
+            self._put_in_suggestion(int(m.group(1)))
         elif path.startswith('/api/ims/out/'):
             try:
                 item_id = int(path.split('/')[-1])
@@ -1355,6 +1367,79 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self.send_json(rows)
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
+
+    def _get_in_suggestions(self):
+        try:
+            from urllib.parse import parse_qs, urlparse
+            qs = parse_qs(urlparse(self.path).query)
+            status_raw = (qs.get('status', [''])[0] or '').strip()
+            if status_raw.lower() == 'all':
+                status_filter = ['all']
+            elif status_raw:
+                status_filter = [
+                    s.strip()
+                    for s in status_raw.split(',')
+                    if s.strip() in invoice_in_suggestions.VALID_STATUSES
+                ]
+            else:
+                status_filter = None
+            rows = invoice_in_suggestions.list_suggestions(status_filter)
+            self.send_json(rows)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _put_in_suggestion(self, suggestion_id: int):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body = json.loads(self.rfile.read(length)) if length else {}
+            row = invoice_in_suggestions.update_suggestion(suggestion_id, body)
+            self.send_json({'ok': True, 'suggestion': row})
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _post_in_suggestion_approve(self, suggestion_id: int):
+        try:
+            user = self._get_session_user()
+            approved_by = (user or {}).get('username')
+            result = invoice_in_suggestions.approve_suggestion(
+                suggestion_id, approved_by=approved_by
+            )
+            self.send_json(result)
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _post_in_suggestion_reject(self, suggestion_id: int):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body = json.loads(self.rfile.read(length)) if length else {}
+            reason = body.get('reason') or body.get('rejection_reason')
+            row = invoice_in_suggestions.reject_suggestion(suggestion_id, reason)
+            self.send_json({'ok': True, 'suggestion': row})
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _post_in_suggestions_bulk_approve(self):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body = json.loads(self.rfile.read(length)) if length else {}
+            ids = body.get('ids') or body.get('suggestion_ids') or []
+            if not isinstance(ids, list) or not ids:
+                self.send_json({'ok': False, 'error': 'ids array required'}, status=400)
+                return
+            user = self._get_session_user()
+            approved_by = (user or {}).get('username')
+            result = invoice_in_suggestions.bulk_approve_suggestions(
+                ids, approved_by=approved_by
+            )
+            self.send_json(result)
+        except Exception as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
 
     def _sync_breakdown_delta(self, cur, product_name, party_name, received_date_str, delta_qty):
         """Apply delta_qty to the matching ims_product_wise_breakdown row.
@@ -1968,6 +2053,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
             # Store in DB — invoice/PO number may still be null, that is fine
             result = invoice_db.store_invoice(parsed, save_name, save_path)
+            try:
+                invoice_in_suggestions.sync_invoice_in_suggestions(result['id'])
+            except Exception as sync_exc:
+                print(f'[upload-invoice] suggestion sync failed: {sync_exc}')
             self.send_json({
                 'status':                   'success',
                 'id':                       result['id'],
@@ -1995,6 +2084,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 body.get('header', {}),
                 body.get('lines', []),
             )
+            try:
+                invoice_in_suggestions.sync_invoice_in_suggestions(result['id'])
+            except Exception as sync_exc:
+                print(f'[create-invoice] suggestion sync failed: {sync_exc}')
             self.send_json({'status': 'success', 'id': result['id']})
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
@@ -2011,6 +2104,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 body.get('header', {}),
                 body.get('lines', []),
             )
+            try:
+                invoice_in_suggestions.sync_invoice_in_suggestions(inv_id)
+            except Exception as sync_exc:
+                print(f'[update-invoice] suggestion sync failed: {sync_exc}')
             self.send_json({'status': 'success'})
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
@@ -2021,6 +2118,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     def _delete_invoice(self, inv_id: int):
         print(f'[delete-invoice] request received: invoice_id={inv_id}')
         try:
+            invoice_in_suggestions.handle_invoice_deleted(inv_id)
             invoice_db.delete_invoice(inv_id)
             print(f'[delete-invoice] success: invoice_id={inv_id}')
             self.send_json({'status': 'success'})
@@ -2173,7 +2271,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             cur = con.cursor()
             if category:
                 cur.execute("""
-                    SELECT sku_code, item_name
+                    SELECT id, sku_code, item_name
                     FROM inventory_master
                     WHERE category = %s
                       AND import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master')
@@ -2182,7 +2280,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 """, (category,))
             else:
                 cur.execute("""
-                    SELECT sku_code, item_name
+                    SELECT id, sku_code, item_name
                     FROM inventory_master
                     WHERE import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master')
                       AND sku_code IS NOT NULL AND sku_code != ''
@@ -4823,6 +4921,7 @@ def _seed_out_custom_values():
 
 po_db.ensure_po_tables()
 invoice_db.ensure_invoice_tables()
+invoice_in_suggestions.ensure_invoice_in_suggestions_table()
 zone_placement.ensure_zone_tables()
 _seed_category_values()
 _seed_party_name_values()

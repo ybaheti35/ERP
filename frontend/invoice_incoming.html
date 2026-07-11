@@ -695,6 +695,27 @@
       }).join('');
     }
 
+    function scrollToInvoiceHighlight(invId) {
+      requestAnimationFrame(() => {
+        const el = document.getElementById('inv-' + invId);
+        if (!el) return;
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.style.boxShadow = '0 0 0 3px rgba(26,101,240,0.35)';
+        el.style.borderRadius = '14px';
+        setTimeout(() => { el.style.boxShadow = ''; }, 4000);
+      });
+    }
+
+    function applyInvoiceUrlHighlight() {
+      const params = new URLSearchParams(window.location.search);
+      const invId = parseInt(params.get('invoice_id'), 10);
+      if (!Number.isFinite(invId)) return false;
+      const inv = (window._lastInvoiceData || []).find(i => Number(i.id) === invId);
+      if (!inv) return false;
+      window._invUiState.openDateKeys.add(dateKeyFromInv(inv));
+      return invId;
+    }
+
     /* ─────────────────────────────────────────────
        Load all invoices
     ───────────────────────────────────────────── */
@@ -708,7 +729,9 @@
         if (data.error) throw new Error(data.error);
 
         window._lastInvoiceData = Array.isArray(data) ? data : [];
+        const highlightId = applyInvoiceUrlHighlight();
         renderInvoices(window._lastInvoiceData);
+        if (highlightId) scrollToInvoiceHighlight(highlightId);
       } catch (err) {
         console.error('[invoices]', err);
         window._lastInvoiceData = [];

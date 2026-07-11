@@ -513,6 +513,7 @@ def get_invoice_by_id(inv_id: int) -> dict | None:
                 ppu  = row['price_per_uom'] if row['price_per_uom'] is not None else row['rate']
                 inv['lines'].append({
                     'id':                   row['line_id'],
+                    'sort_order':           row['sort_order'],
                     'product_no':           row['product_no'],
                     'description_of_goods': desc,
                     'ci_name':              row['ci_name'],
