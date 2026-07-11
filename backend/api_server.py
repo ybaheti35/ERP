@@ -1874,6 +1874,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         try:
             self.send_json(invoice_db.get_all_invoices())
         except Exception as exc:
+            print('[get-all-invoices] FAILED')
+            print(traceback.format_exc())
             self.send_json({'error': str(exc)}, status=500)
 
     # ------------------------------------------------------------------
@@ -1883,6 +1885,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         try:
             self.send_json(invoice_db.get_invoice_list())
         except Exception as exc:
+            print('[get-invoice-list] FAILED')
+            print(traceback.format_exc())
             self.send_json({'error': str(exc)}, status=500)
 
     # ------------------------------------------------------------------
@@ -1896,6 +1900,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             else:
                 self.send_json(inv)
         except Exception as exc:
+            print(f'[get-invoice-detail] FAILED invoice_id={inv_id}')
+            print(traceback.format_exc())
             self.send_json({'error': str(exc)}, status=500)
 
     # ------------------------------------------------------------------

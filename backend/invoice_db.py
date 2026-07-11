@@ -31,7 +31,8 @@ Public API
 import os
 import psycopg
 from psycopg.rows import dict_row
-from datetime import datetime, timezone
+from datetime import datetime, timezone, date
+from decimal import Decimal
 
 
 def _get_conn():
@@ -54,6 +55,9 @@ def migrate_invoice_schema(con=None):
     cur = con.cursor()
     try:
         cur.execute('ALTER TABLE invoice_line_items ADD COLUMN IF NOT EXISTS ci_name TEXT')
+        cur.execute(
+            'ALTER TABLE invoice_line_items ADD COLUMN IF NOT EXISTS sort_order INTEGER'
+        )
         for col_ddl in (
             "ALTER TABLE invoice_headers ADD COLUMN IF NOT EXISTS supplier_party_name_id BIGINT",
             "ALTER TABLE invoice_headers ADD COLUMN IF NOT EXISTS supplier_match_status TEXT",
@@ -61,11 +65,9 @@ def migrate_invoice_schema(con=None):
             "ALTER TABLE invoice_headers ADD COLUMN IF NOT EXISTS supplier_match_updated_at TIMESTAMPTZ",
         ):
             cur.execute(col_ddl)
-        if own_con:
-            con.commit()
+        con.commit()
     except Exception:
-        if own_con:
-            con.rollback()
+        con.rollback()
         raise
     finally:
         if own_con:
@@ -331,6 +333,56 @@ def delete_invoice(inv_id: int) -> None:
 
 # ── Fetch ──────────────────────────────────────────────────────────────────────
 
+def _json_safe_value(v):
+    """Convert DB values to JSON-serializable forms; NULL stays None."""
+    if v is None:
+        return None
+    if isinstance(v, Decimal):
+        return float(v)
+    if isinstance(v, datetime):
+        return v.isoformat()
+    if isinstance(v, date):
+        return v.isoformat()
+    return v
+
+
+def _serialize_invoice_header(inv: dict) -> dict:
+    """Ensure header fields are JSON-safe for API responses."""
+    out = dict(inv)
+    for key in (
+        'id',
+        'supplier_name',
+        'supplier_invoice_number',
+        'invoice_date',
+        'our_po_number',
+        'total_amount',
+        'created_at',
+        'received_at',
+        'source_file',
+        'supplier_party_name_id',
+        'supplier_party_name',
+        'supplier_match_status',
+        'supplier_match_reason',
+        'supplier_match_updated_at',
+        'matched_po_id',
+        'po_party_name_id',
+        'po_party_name',
+        'po_match_source',
+    ):
+        if key in out:
+            out[key] = _json_safe_value(out[key])
+    lines = out.get('lines') or []
+    out['lines'] = [_serialize_invoice_line(ln) for ln in lines]
+    return out
+
+
+def _serialize_invoice_line(line: dict) -> dict:
+    out = dict(line)
+    for key, val in out.items():
+        out[key] = _json_safe_value(val)
+    return out
+
+
 _SUPPLIER_HEADER_COLS = """
                 h.supplier_party_name_id,
                 h.supplier_match_status,
@@ -340,38 +392,9 @@ _SUPPLIER_HEADER_COLS = """
 """
 
 
-def _apply_supplier_header_fields(target: dict, row: dict) -> None:
-    target['supplier_party_name_id'] = row.get('supplier_party_name_id')
-    target['supplier_match_status'] = row.get('supplier_match_status')
-    target['supplier_match_reason'] = row.get('supplier_match_reason')
-    target['supplier_match_updated_at'] = row.get('supplier_match_updated_at')
-    target['supplier_party_name'] = row.get('supplier_party_name')
-
-
-def get_all_invoices() -> list:
-    """
-    Return all stored invoices with their line items (newest first).
-
-        [
-          {
-            "id": ..., "supplier_name": ..., "supplier_invoice_number": ...,
-            "invoice_date": ..., "our_po_number": ..., "total_amount": ...,
-            "created_at": ..., "source_file": ...,   # source_file is null for manual entries
-            "lines": [
-              {
-                "product_no": ..., "description_of_goods": ..., "hsn_sac_code": ...,
-                "batch_no": ..., "no_of_packs": ..., "pack_unit": ...,
-                "total_qty": ..., "uom": ..., "price_per_uom": ..., "amount": ...
-              }, ...
-            ]
-          }, ...
-        ]
-    """
-    con = _get_conn()
-    cur = con.cursor()
-    try:
-        migrate_invoice_schema(con)
-        cur.execute("""
+def _fetch_all_invoices_rows(cur):
+    """Load invoice headers + lines; fall back if supplier columns are missing."""
+    base_select = """
             SELECT
                 h.id                      AS invoice_id,
                 h.supplier_name,
@@ -381,7 +404,8 @@ def get_all_invoices() -> list:
                 h.total_amount,
                 h.created_at,
                 d.file_name               AS source_file,
-""" + _SUPPLIER_HEADER_COLS + """
+"""
+    line_select = """
                 l.id                      AS line_id,
                 l.product_no,
                 l.description_of_goods,
@@ -401,63 +425,140 @@ def get_all_invoices() -> list:
                 l.rate
             FROM invoice_headers h
             LEFT JOIN invoice_documents  d ON d.id         = h.document_id
+"""
+    order_by = """
+            ORDER BY h.id DESC, l.sort_order ASC NULLS LAST, l.id ASC
+"""
+    try:
+        cur.execute(
+            base_select + _SUPPLIER_HEADER_COLS + line_select
+            + """
             LEFT JOIN inventory_dropdown_values pn
                    ON pn.id = h.supplier_party_name_id AND pn.dropdown_type = 'party_name'
             LEFT JOIN invoice_line_items l ON l.invoice_id = h.id
-            ORDER BY h.id DESC, l.sort_order ASC
-        """)
-        rows = cur.fetchall()
+"""
+            + order_by
+        )
+        return cur.fetchall(), True
+    except psycopg.Error as exc:
+        print(f'[invoice_db] supplier-aware invoice query failed, retrying legacy: {exc}')
+        cur.execute(
+            base_select + line_select
+            + """
+            LEFT JOIN invoice_line_items l ON l.invoice_id = h.id
+"""
+            + order_by
+        )
+        return cur.fetchall(), False
 
-        invoices = {}
-        order    = []
 
-        for row in rows:
-            iid = row['invoice_id']
-            if iid not in invoices:
-                invoices[iid] = {
-                    'id':                       iid,
-                    'supplier_name':            row['supplier_name'],
-                    'supplier_invoice_number':  row['supplier_invoice_number'],
-                    'invoice_date':             row['invoice_date'],
-                    'our_po_number':            row['our_po_number'],
-                    'total_amount':             row['total_amount'],
-                    'created_at':               row['created_at'],
-                    'source_file':              row['source_file'],
-                    'lines':                    [],
-                }
+def _append_invoice_line(invoices: dict, iid: int, row: dict) -> None:
+    if row.get('line_id') is None:
+        return
+    desc = row.get('description_of_goods') or row.get('product_name')
+    qty = row.get('total_qty') if row.get('total_qty') is not None else row.get('quantity')
+    uom = row.get('uom') or row.get('unit')
+    ppu = row.get('price_per_uom') if row.get('price_per_uom') is not None else row.get('rate')
+    invoices[iid]['lines'].append({
+        'id':                   row.get('line_id'),
+        'sort_order':           row.get('sort_order'),
+        'product_no':           row.get('product_no'),
+        'description_of_goods': desc,
+        'ci_name':              row.get('ci_name'),
+        'hsn_sac_code':         row.get('hsn_sac_code'),
+        'batch_no':             row.get('batch_no'),
+        'no_of_packs':          row.get('no_of_packs'),
+        'pack_unit':            row.get('pack_unit'),
+        'total_qty':            qty,
+        'uom':                  uom,
+        'price_per_uom':        ppu,
+        'amount':               row.get('amount'),
+    })
+
+
+def _build_invoices_from_rows(rows: list, *, has_supplier_cols: bool) -> list:
+    invoices = {}
+    order = []
+    party_ids = set()
+
+    for row in rows:
+        iid = row['invoice_id']
+        if iid not in invoices:
+            invoices[iid] = {
+                'id':                       iid,
+                'supplier_name':            row.get('supplier_name'),
+                'supplier_invoice_number':  row.get('supplier_invoice_number'),
+                'invoice_date':             row.get('invoice_date'),
+                'our_po_number':            row.get('our_po_number'),
+                'total_amount':             row.get('total_amount'),
+                'created_at':               row.get('created_at'),
+                'source_file':              row.get('source_file'),
+                'lines':                    [],
+            }
+            if has_supplier_cols:
                 _apply_supplier_header_fields(invoices[iid], row)
-                _attach_received_at(invoices[iid])
-                order.append(iid)
+            else:
+                pid = row.get('supplier_party_name_id')
+                if pid is not None:
+                    party_ids.add(pid)
+                    invoices[iid]['supplier_party_name_id'] = pid
+            _attach_received_at(invoices[iid])
+            order.append(iid)
+        _append_invoice_line(invoices, iid, row)
 
-            if row['line_id'] is not None:
-                # Prefer new column names; fall back to legacy columns for old data
-                desc = row['description_of_goods'] or row['product_name']
-                qty  = row['total_qty'] if row['total_qty'] is not None else row['quantity']
-                uom  = row['uom'] or row['unit']
-                ppu  = row['price_per_uom'] if row['price_per_uom'] is not None else row['rate']
-                invoices[iid]['lines'].append({
-                    'product_no':           row['product_no'],
-                    'description_of_goods': desc,
-                    'ci_name':              row['ci_name'],
-                    'hsn_sac_code':         row['hsn_sac_code'],
-                    'batch_no':             row['batch_no'],
-                    'no_of_packs':          row['no_of_packs'],
-                    'pack_unit':            row['pack_unit'],
-                    'total_qty':            qty,
-                    'uom':                  uom,
-                    'price_per_uom':        ppu,
-                    'amount':               row['amount'],
-                })
+    return invoices, order, party_ids
 
-        result = [_attach_received_at(invoices[iid]) for iid in order]
-        try:
-            import po_fulfillment
-            po_fulfillment.enrich_invoices_po_supplier(result)
-        except Exception as exc:
-            print(f'[invoice_db] PO supplier enrich failed: {exc}')
+
+def _apply_supplier_header_fields(target: dict, row: dict) -> None:
+    target['supplier_party_name_id'] = row.get('supplier_party_name_id')
+    target['supplier_match_status'] = row.get('supplier_match_status')
+    target['supplier_match_reason'] = row.get('supplier_match_reason')
+    target['supplier_match_updated_at'] = row.get('supplier_match_updated_at')
+    target['supplier_party_name'] = row.get('supplier_party_name')
+
+
+def get_all_invoices() -> list:
+    """
+    Return all stored invoices with their line items (newest first).
+    """
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        migrate_invoice_schema(con)
+        rows, has_supplier_cols = _fetch_all_invoices_rows(cur)
+        invoices, order, party_ids = _build_invoices_from_rows(
+            rows, has_supplier_cols=has_supplier_cols
+        )
+        if party_ids:
+            names = _lookup_supplier_party_names(cur, party_ids)
+            for iid in order:
+                pid = invoices[iid].get('supplier_party_name_id')
+                if pid in names:
+                    invoices[iid]['supplier_party_name'] = names[pid]
+        result = [_serialize_invoice_header(invoices[iid]) for iid in order]
         return result
     finally:
         con.close()
+
+
+def _lookup_supplier_party_names(cur, party_ids: set) -> dict:
+    """Batch-resolve canonical Party Name text for invoice headers."""
+    ids = [pid for pid in party_ids if pid is not None]
+    if not ids:
+        return {}
+    try:
+        cur.execute(
+            """
+            SELECT id, value
+            FROM inventory_dropdown_values
+            WHERE dropdown_type = 'party_name' AND id = ANY(%s)
+            """,
+            (ids,),
+        )
+        return {row['id']: row['value'] for row in cur.fetchall()}
+    except psycopg.Error as exc:
+        print(f'[invoice_db] party name lookup failed: {exc}')
+        return {}
 
 
 def get_invoice_list() -> list:
@@ -483,7 +584,10 @@ def get_invoice_list() -> list:
             ORDER BY h.id DESC
         """)
         rows = cur.fetchall()
-        return [_attach_received_at(dict(r)) for r in rows]
+        return [
+            {k: _json_safe_value(v) for k, v in _attach_received_at(dict(r)).items()}
+            for r in rows
+        ]
     finally:
         con.close()
 
@@ -497,7 +601,8 @@ def get_invoice_by_id(inv_id: int) -> dict | None:
     cur = con.cursor()
     try:
         migrate_invoice_schema(con)
-        cur.execute("""
+        try:
+            cur.execute("""
             SELECT
                 h.id                      AS invoice_id,
                 h.supplier_name,
@@ -531,55 +636,66 @@ def get_invoice_by_id(inv_id: int) -> dict | None:
                    ON pn.id = h.supplier_party_name_id AND pn.dropdown_type = 'party_name'
             LEFT JOIN invoice_line_items l ON l.invoice_id = h.id
             WHERE h.id = %s
-            ORDER BY l.sort_order ASC
+            ORDER BY l.sort_order ASC NULLS LAST, l.id ASC
         """, (inv_id,))
+            has_supplier_cols = True
+        except psycopg.Error as exc:
+            print(f'[invoice_db] supplier-aware invoice detail query failed, retrying legacy: {exc}')
+            cur.execute("""
+            SELECT
+                h.id                      AS invoice_id,
+                h.supplier_name,
+                h.supplier_invoice_number,
+                h.invoice_date,
+                h.our_po_number,
+                h.total_amount,
+                h.created_at,
+                d.file_name               AS source_file,
+                l.id                      AS line_id,
+                l.product_no,
+                l.description_of_goods,
+                l.ci_name,
+                l.hsn_sac_code,
+                l.batch_no,
+                l.no_of_packs,
+                l.pack_unit,
+                l.total_qty,
+                l.uom,
+                l.price_per_uom,
+                l.amount,
+                l.sort_order,
+                l.product_name,
+                l.quantity,
+                l.unit,
+                l.rate
+            FROM invoice_headers h
+            LEFT JOIN invoice_documents  d ON d.id         = h.document_id
+            LEFT JOIN invoice_line_items l ON l.invoice_id = h.id
+            WHERE h.id = %s
+            ORDER BY l.sort_order ASC NULLS LAST, l.id ASC
+        """, (inv_id,))
+            has_supplier_cols = False
         rows = cur.fetchall()
 
         if not rows:
             return None
 
-        inv = None
-        for row in rows:
-            if inv is None:
-                inv = {
-                    'id':                       row['invoice_id'],
-                    'supplier_name':            row['supplier_name'],
-                    'supplier_invoice_number':  row['supplier_invoice_number'],
-                    'invoice_date':             row['invoice_date'],
-                    'our_po_number':            row['our_po_number'],
-                    'total_amount':             row['total_amount'],
-                    'created_at':               row['created_at'],
-                    'source_file':              row['source_file'],
-                    'lines':                    [],
-                }
-                _apply_supplier_header_fields(inv, row)
-                _attach_received_at(inv)
-            if row['line_id'] is not None:
-                desc = row['description_of_goods'] or row['product_name']
-                qty  = row['total_qty'] if row['total_qty'] is not None else row['quantity']
-                uom  = row['uom'] or row['unit']
-                ppu  = row['price_per_uom'] if row['price_per_uom'] is not None else row['rate']
-                inv['lines'].append({
-                    'id':                   row['line_id'],
-                    'sort_order':           row['sort_order'],
-                    'product_no':           row['product_no'],
-                    'description_of_goods': desc,
-                    'ci_name':              row['ci_name'],
-                    'hsn_sac_code':         row['hsn_sac_code'],
-                    'batch_no':             row['batch_no'],
-                    'no_of_packs':          row['no_of_packs'],
-                    'pack_unit':            row['pack_unit'],
-                    'total_qty':            qty,
-                    'uom':                  uom,
-                    'price_per_uom':        ppu,
-                    'amount':               row['amount'],
-                })
-        if inv:
-            try:
-                import po_fulfillment
-                po_fulfillment.enrich_invoices_po_supplier([inv])
-            except Exception as exc:
-                print(f'[invoice_db] PO supplier enrich failed: {exc}')
-        return inv
+        invoices, order, party_ids = _build_invoices_from_rows(
+            rows, has_supplier_cols=has_supplier_cols
+        )
+        inv = invoices.get(order[0]) if order else None
+        if not inv:
+            return None
+        if party_ids:
+            names = _lookup_supplier_party_names(cur, party_ids)
+            pid = inv.get('supplier_party_name_id')
+            if pid in names:
+                inv['supplier_party_name'] = names[pid]
+        try:
+            import po_fulfillment
+            po_fulfillment.enrich_invoices_po_supplier([inv])
+        except Exception as exc:
+            print(f'[invoice_db] PO supplier enrich failed: {exc}')
+        return _serialize_invoice_header(inv)
     finally:
         con.close()

@@ -638,93 +638,33 @@ def enrich_invoices_po_supplier(invoices: list) -> None:
             inv_id = inv.get("id")
             if not inv_id:
                 continue
-            cur.execute(
-                """
-                SELECT
-                    l.id AS inv_line_id,
-                    COALESCE(l.description_of_goods, l.product_name) AS description_of_goods,
-                    COALESCE(l.total_qty, l.quantity) AS total_qty
-                FROM invoice_line_items l
-                WHERE l.invoice_id = %s
-                ORDER BY l.sort_order ASC, l.id ASC
-                """,
-                (inv_id,),
-            )
-            line_rows = cur.fetchall()
+            existing_lines = inv.get("lines") or []
+            if existing_lines:
+                line_rows = [
+                    {
+                        "description_of_goods": ln.get("description_of_goods"),
+                        "total_qty": ln.get("total_qty"),
+                    }
+                    for ln in existing_lines
+                ]
+            else:
+                cur.execute(
+                    """
+                    SELECT
+                        l.id AS inv_line_id,
+                        COALESCE(l.description_of_goods, l.product_name) AS description_of_goods,
+                        COALESCE(l.total_qty, l.quantity) AS total_qty
+                    FROM invoice_line_items l
+                    WHERE l.invoice_id = %s
+                    ORDER BY l.sort_order ASC NULLS LAST, l.id ASC
+                    """,
+                    (inv_id,),
+                )
+                line_rows = cur.fetchall()
             inv_dict = {
                 "our_po_number": inv.get("our_po_number"),
                 "supplier_name": inv.get("supplier_name"),
-                "lines": [
-                    {
-                        "description_of_goods": r["description_of_goods"],
-                        "total_qty": r["total_qty"],
-                    }
-                    for r in line_rows
-                ],
-            }
-            matched_po_id, match_source = _resolve_invoice_po_id(
-                inv_dict, voucher_index, supplier_index, pos
-            )
-            if not matched_po_id:
-                inv["matched_po_id"] = None
-                inv["po_party_name_id"] = None
-                inv["po_party_name"] = None
-                inv["po_match_source"] = None
-                continue
-            po = pos.get(matched_po_id) or {}
-            cur.execute(
-                """
-                SELECT supplier_party_name_id, supplier_name
-                FROM po_headers WHERE id = %s
-                """,
-                (matched_po_id,),
-            )
-            po_hdr = cur.fetchone() or {}
-            inv["matched_po_id"] = matched_po_id
-            inv["po_party_name_id"] = (
-                po_hdr.get("supplier_party_name_id") or po.get("supplier_party_name_id")
-            )
-            inv["po_party_name"] = po_hdr.get("supplier_name") or po.get("supplier_name")
-            inv["po_match_source"] = match_source
-    finally:
-        con.close()
-
-
-def enrich_invoices_po_supplier(invoices: list) -> None:
-    """Attach matched PO supplier fields to invoice dicts (in place)."""
-    if not invoices:
-        return
-    con = _get_conn()
-    cur = con.cursor()
-    try:
-        pos, voucher_index, supplier_index = _load_po_index(cur)
-        for inv in invoices:
-            inv_id = inv.get("id")
-            if not inv_id:
-                continue
-            cur.execute(
-                """
-                SELECT
-                    l.id AS inv_line_id,
-                    COALESCE(l.description_of_goods, l.product_name) AS description_of_goods,
-                    COALESCE(l.total_qty, l.quantity) AS total_qty
-                FROM invoice_line_items l
-                WHERE l.invoice_id = %s
-                ORDER BY l.sort_order ASC, l.id ASC
-                """,
-                (inv_id,),
-            )
-            line_rows = cur.fetchall()
-            inv_dict = {
-                "our_po_number": inv.get("our_po_number"),
-                "supplier_name": inv.get("supplier_name"),
-                "lines": [
-                    {
-                        "description_of_goods": r["description_of_goods"],
-                        "total_qty": r["total_qty"],
-                    }
-                    for r in line_rows
-                ],
+                "lines": line_rows,
             }
             matched_po_id, match_source = _resolve_invoice_po_id(
                 inv_dict, voucher_index, supplier_index, pos

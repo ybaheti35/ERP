@@ -939,11 +939,20 @@
       container.innerHTML = '<div class="state-overlay"><div class="spinner"></div> Loading…</div>';
       try {
         const res  = await authFetch(BASE + '/api/step2/all-invoices');
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (data.error) throw new Error(data.error);
+        let data = null;
+        try {
+          data = await res.json();
+        } catch (_) {
+          data = null;
+        }
+        if (!res.ok) {
+          const apiMsg = data && (data.error || data.message);
+          throw new Error(apiMsg || `Invoice API failed (HTTP ${res.status})`);
+        }
+        if (data && data.error) throw new Error(data.error);
+        if (!Array.isArray(data)) throw new Error('Unexpected response from invoice API');
 
-        window._lastInvoiceData = Array.isArray(data) ? data : [];
+        window._lastInvoiceData = data;
         const highlightId = applyInvoiceUrlHighlight();
         renderInvoices(window._lastInvoiceData);
         if (highlightId) {
@@ -962,8 +971,7 @@
         window._lastInvoiceData = [];
         container.innerHTML = `
           <div style="background:#fef2f2;border:1px solid var(--red-border);border-radius:14px;padding:32px 28px;color:var(--red);">
-            <strong>Could not load invoice data.</strong><br>${esc(err.message)}<br><br>
-            <span style="font-size:0.82rem;color:#9b1c1c;">Make sure api_server.py is running on port 8083.</span>
+            <strong>Could not load invoice data.</strong><br>${esc(err.message)}
           </div>`;
       }
     }
