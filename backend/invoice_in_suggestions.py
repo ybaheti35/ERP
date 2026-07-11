@@ -16,6 +16,7 @@ from decimal import Decimal
 from typing import Any, Optional
 
 import invoice_db
+import po_fulfillment
 import psycopg
 from psycopg.rows import dict_row
 
@@ -126,6 +127,15 @@ def ensure_invoice_in_suggestions_table(con=None) -> None:
             ON invoice_in_suggestions (invoice_id)
             """
         )
+        for col_ddl in (
+            "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS matched_po_id INTEGER",
+            "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS matched_po_line_id INTEGER",
+            "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS po_ci_name TEXT",
+            "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS match_status TEXT",
+            "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS match_reason TEXT",
+            "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS received_date TEXT",
+        ):
+            cur.execute(col_ddl)
         if own:
             con.commit()
         _SCHEMA_ENSURED = True
@@ -138,6 +148,92 @@ def ensure_invoice_in_suggestions_table(con=None) -> None:
             con.close()
 
 
+def _norm_ci_name(s: Optional[str]) -> str:
+    """Normalize CI Name for exact comparison only."""
+    if not s:
+        return ""
+    return re.sub(r"\s+", " ", str(s).strip()).casefold()
+
+
+def _invoice_received_dmy(header: dict) -> Optional[str]:
+    """ERP receipt date (immutable created_at) as DD/MM/YYYY for IMS In."""
+    ts = header.get("received_at") or header.get("created_at")
+    if not ts:
+        return None
+    if isinstance(ts, datetime):
+        return ts.strftime("%d/%m/%Y")
+    raw = str(ts).strip()
+    try:
+        normalized = raw.replace("Z", "+00:00")
+        dt = datetime.fromisoformat(normalized)
+        return dt.strftime("%d/%m/%Y")
+    except ValueError:
+        return to_dmy(raw[:10] if len(raw) >= 10 else raw)
+
+
+def _match_master_by_ci_name(cur, ci_name: Optional[str]):
+    """
+    Exact normalized CI Name -> inventory_master.item_name.
+    Returns (master_id, item_name, match_reason_if_unmatched).
+    """
+    norm = _norm_ci_name(ci_name)
+    if not norm:
+        return None, None, "CI Name missing in PO"
+
+    cur.execute(
+        """
+        SELECT id, item_name FROM inventory_master
+        WHERE import_run_id = (
+            SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master'
+        )
+        """
+    )
+    for row in cur.fetchall():
+        if _norm_ci_name(row.get("item_name")) == norm:
+            return row["id"], row["item_name"], None
+    return None, None, "CI Name not found in IMS Master"
+
+
+def _compute_line_match(cur, header: dict, line: dict, po_matches: dict) -> dict:
+    """Derive PO line, CI Name, and IMS master match for one invoice line."""
+    line_id = line.get("id")
+    pm = po_matches.get(line_id) or {}
+    po_ci_raw = pm.get("po_ci_name")
+    if po_ci_raw:
+        po_ci_raw = str(po_ci_raw).strip()
+
+    received_dmy = _invoice_received_dmy(header)
+    match_reason = pm.get("match_reason") or "No matched PO"
+    matched_po_id = pm.get("matched_po_id")
+    matched_po_line_id = pm.get("matched_po_line_id")
+    master_id = None
+    match_status = "unmatched"
+
+    if matched_po_id and matched_po_line_id:
+        if not po_ci_raw:
+            match_reason = "CI Name missing in PO"
+        else:
+            master_id, _master_name, master_reason = _match_master_by_ci_name(cur, po_ci_raw)
+            if master_id:
+                match_status = "matched"
+                match_reason = None
+            else:
+                match_reason = master_reason or "CI Name not found in IMS Master"
+    elif matched_po_id and not matched_po_line_id:
+        match_reason = pm.get("match_reason") or "PO line not matched"
+
+    return {
+        "matched_po_id": matched_po_id,
+        "matched_po_line_id": matched_po_line_id,
+        "po_ci_name": po_ci_raw or None,
+        "ci_name": po_ci_raw or None,
+        "matched_master_id": master_id,
+        "match_status": match_status,
+        "match_reason": match_reason,
+        "received_date": received_dmy,
+    }
+
+
 def _line_product_name(line: dict) -> Optional[str]:
     for key in ("description_of_goods", "ci_name", "product_no", "product_name"):
         val = line.get(key)
@@ -146,7 +242,7 @@ def _line_product_name(line: dict) -> Optional[str]:
     return None
 
 
-def _build_line_snapshot(header: dict, line: dict) -> dict:
+def _build_line_snapshot(header: dict, line: dict, match_fields: Optional[dict] = None) -> dict:
     qty = line.get("total_qty")
     if qty is None:
         qty = line.get("quantity")
@@ -154,16 +250,24 @@ def _build_line_snapshot(header: dict, line: dict) -> dict:
     ppu = line.get("price_per_uom")
     if ppu is None:
         ppu = line.get("rate")
+    mf = match_fields or {}
     return _json_safe(
         {
             "invoice_id": header.get("id"),
             "invoice_line_id": line.get("id"),
             "line_sort_order": line.get("sort_order", 0),
             "product_name": _line_product_name(line),
-            "ci_name": line.get("ci_name"),
+            "ci_name": mf.get("ci_name") or line.get("ci_name"),
+            "po_ci_name": mf.get("po_ci_name"),
+            "matched_po_id": mf.get("matched_po_id"),
+            "matched_po_line_id": mf.get("matched_po_line_id"),
+            "matched_master_id": mf.get("matched_master_id"),
+            "match_status": mf.get("match_status"),
+            "match_reason": mf.get("match_reason"),
             "party_name": header.get("supplier_name"),
             "invoice_number": header.get("supplier_invoice_number"),
             "invoice_date": header.get("invoice_date"),
+            "received_date": mf.get("received_date") or _invoice_received_dmy(header),
             "quantity": _to_float(qty),
             "uom": uom,
             "batch_number": line.get("batch_no"),
@@ -179,9 +283,16 @@ def _snapshots_differ(a: dict, b: dict) -> bool:
     keys = (
         "product_name",
         "ci_name",
+        "po_ci_name",
+        "matched_po_id",
+        "matched_po_line_id",
+        "matched_master_id",
+        "match_status",
+        "match_reason",
         "party_name",
         "invoice_number",
         "invoice_date",
+        "received_date",
         "quantity",
         "uom",
         "batch_number",
@@ -194,68 +305,6 @@ def _snapshots_differ(a: dict, b: dict) -> bool:
         if (a or {}).get(k) != (b or {}).get(k):
             return True
     return False
-
-
-def _suggest_master_match(cur, product_name: Optional[str], ci_name: Optional[str]):
-    """Return (master_id, item_name) or (None, None)."""
-    names = []
-    for n in (product_name, ci_name):
-        if n and str(n).strip():
-            s = str(n).strip()
-            if s not in names:
-                names.append(s)
-    if not names:
-        return None, None
-
-    for name in names:
-        cur.execute(
-            """
-            SELECT id, item_name FROM inventory_master
-            WHERE item_name = %s
-              AND import_run_id = (
-                  SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master'
-              )
-            LIMIT 1
-            """,
-            (name,),
-        )
-        row = cur.fetchone()
-        if row:
-            return row["id"], row["item_name"]
-
-    for name in names:
-        cur.execute(
-            """
-            SELECT id, item_name FROM inventory_master
-            WHERE LOWER(TRIM(item_name)) = LOWER(TRIM(%s))
-              AND import_run_id = (
-                  SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master'
-              )
-            LIMIT 1
-            """,
-            (name,),
-        )
-        row = cur.fetchone()
-        if row:
-            return row["id"], row["item_name"]
-
-    for name in names:
-        cur.execute(
-            """
-            SELECT id, item_name FROM inventory_master
-            WHERE sku_code = %s
-              AND import_run_id = (
-                  SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master'
-              )
-            LIMIT 1
-            """,
-            (name,),
-        )
-        row = cur.fetchone()
-        if row:
-            return row["id"], row["item_name"]
-
-    return None, None
 
 
 def _resolve_master_item_name(cur, matched_master_id: Optional[int]) -> Optional[str]:
@@ -409,6 +458,9 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
             if ln.get("sort_order") is None:
                 ln["sort_order"] = line_meta.get(ln.get("id"), i)
 
+        invoice_db._attach_received_at(inv)
+        po_matches = po_fulfillment.get_invoice_po_line_matches(invoice_id)
+
         cur.execute(
             "SELECT * FROM invoice_in_suggestions WHERE invoice_id = %s",
             (invoice_id,),
@@ -429,12 +481,9 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
             current_line_ids.add(line_id)
             current_sort_orders.add(sort_order)
 
-            snap = _build_line_snapshot(inv, line)
+            match_fields = _compute_line_match(cur, inv, line, po_matches)
+            snap = _build_line_snapshot(inv, line, match_fields)
             sug = by_line_id.get(line_id) or by_sort.get(sort_order)
-
-            master_id, master_name = _suggest_master_match(
-                cur, snap.get("product_name"), snap.get("ci_name")
-            )
 
             if sug is None:
                 cur.execute(
@@ -442,12 +491,16 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
                     INSERT INTO invoice_in_suggestions (
                         invoice_id, invoice_line_id, line_sort_order, status,
                         product_name, ci_name, matched_master_id,
+                        matched_po_id, matched_po_line_id, po_ci_name,
+                        match_status, match_reason, received_date,
                         party_name, invoice_number, invoice_date,
                         quantity, uom, batch_number, number_of_packs, pack_unit,
                         price_per_uom, amount, source_snapshot,
                         created_at, updated_at
                     ) VALUES (
                         %s, %s, %s, %s,
+                        %s, %s, %s,
+                        %s, %s, %s,
                         %s, %s, %s,
                         %s, %s, %s,
                         %s, %s, %s, %s, %s,
@@ -461,8 +514,14 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
                         sort_order,
                         STATUS_PENDING,
                         snap.get("product_name"),
-                        snap.get("ci_name"),
-                        master_id,
+                        match_fields.get("ci_name"),
+                        match_fields.get("matched_master_id"),
+                        match_fields.get("matched_po_id"),
+                        match_fields.get("matched_po_line_id"),
+                        match_fields.get("po_ci_name"),
+                        match_fields.get("match_status"),
+                        match_fields.get("match_reason"),
+                        match_fields.get("received_date"),
                         snap.get("party_name"),
                         snap.get("invoice_number"),
                         snap.get("invoice_date"),
@@ -504,6 +563,14 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
                             status = %s,
                             invoice_line_id = %s,
                             line_sort_order = %s,
+                            ci_name = %s,
+                            matched_master_id = %s,
+                            matched_po_id = %s,
+                            matched_po_line_id = %s,
+                            po_ci_name = %s,
+                            match_status = %s,
+                            match_reason = %s,
+                            received_date = %s,
                             source_snapshot = %s::jsonb,
                             updated_at = %s
                         WHERE id = %s
@@ -512,6 +579,14 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
                             STATUS_NEEDS_REVIEW,
                             line_id,
                             sort_order,
+                            match_fields.get("ci_name"),
+                            match_fields.get("matched_master_id"),
+                            match_fields.get("matched_po_id"),
+                            match_fields.get("matched_po_line_id"),
+                            match_fields.get("po_ci_name"),
+                            match_fields.get("match_status"),
+                            match_fields.get("match_reason"),
+                            match_fields.get("received_date"),
                             json.dumps(merged),
                             now,
                             sug["id"],
@@ -544,7 +619,7 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
                     )
                 continue
 
-            matched_id = sug.get("matched_master_id") or master_id
+            matched_id = match_fields.get("matched_master_id")
             cur.execute(
                 """
                 UPDATE invoice_in_suggestions SET
@@ -552,7 +627,13 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
                     line_sort_order = %s,
                     product_name = %s,
                     ci_name = %s,
-                    matched_master_id = COALESCE(matched_master_id, %s),
+                    matched_master_id = %s,
+                    matched_po_id = %s,
+                    matched_po_line_id = %s,
+                    po_ci_name = %s,
+                    match_status = %s,
+                    match_reason = %s,
+                    received_date = %s,
                     party_name = %s,
                     invoice_number = %s,
                     invoice_date = %s,
@@ -571,8 +652,14 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
                     line_id,
                     sort_order,
                     snap.get("product_name"),
-                    snap.get("ci_name"),
-                    master_id,
+                    match_fields.get("ci_name"),
+                    matched_id,
+                    match_fields.get("matched_po_id"),
+                    match_fields.get("matched_po_line_id"),
+                    match_fields.get("po_ci_name"),
+                    match_fields.get("match_status"),
+                    match_fields.get("match_reason"),
+                    match_fields.get("received_date"),
                     snap.get("party_name"),
                     snap.get("invoice_number"),
                     snap.get("invoice_date"),
@@ -822,17 +909,16 @@ def _validate_for_approval(sug: dict, cur) -> tuple[str, dict]:
     master_id = sug.get("matched_master_id")
     item_name = _resolve_master_item_name(cur, master_id) if master_id else None
     if not item_name:
-        raw = (sug.get("product_name") or "").strip() or None
-        if raw and _check_master_sku(cur, raw):
-            item_name = raw
-    if not item_name:
-        raise ValueError("Product match required — select an IMS master item")
+        raise ValueError(
+            "Product match required — select an IMS master item (matched via PO CI Name)"
+        )
 
     qty = _to_float(sug.get("quantity"))
     if qty is None or qty <= 0:
         raise ValueError("Valid quantity is required")
 
-    dmy = to_dmy(sug.get("invoice_date")) or to_dmy(datetime.now().strftime("%Y-%m-%d"))
+    inc_dmy = to_dmy(sug.get("invoice_date")) or to_dmy(datetime.now().strftime("%Y-%m-%d"))
+    rec_dmy = to_dmy(sug.get("received_date")) or inc_dmy
 
     payload = {
         "product_name": item_name,
@@ -840,8 +926,8 @@ def _validate_for_approval(sug: dict, cur) -> tuple[str, dict]:
         "qty": qty,
         "party_name": (sug.get("party_name") or "").strip() or None,
         "invoice_number": (sug.get("invoice_number") or "").strip() or None,
-        "inc_date": dmy,
-        "received_date": dmy,
+        "inc_date": inc_dmy,
+        "received_date": rec_dmy,
     }
     return item_name, payload
 

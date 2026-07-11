@@ -39,6 +39,13 @@ def _get_conn():
     return psycopg.connect(os.environ['SUPABASE_DB_URL'], row_factory=dict_row)
 
 
+def _attach_received_at(header: dict) -> dict:
+    """Expose immutable ERP receipt time (same as created_at on first insert)."""
+    if header is not None and header.get("created_at") is not None:
+        header["received_at"] = header["created_at"]
+    return header
+
+
 def migrate_invoice_schema(con=None):
     """Add new columns safely without recreating tables."""
     own_con = con is None
@@ -391,6 +398,7 @@ def get_all_invoices() -> list:
                     'source_file':              row['source_file'],
                     'lines':                    [],
                 }
+                _attach_received_at(invoices[iid])
                 order.append(iid)
 
             if row['line_id'] is not None:
@@ -413,7 +421,7 @@ def get_all_invoices() -> list:
                     'amount':               row['amount'],
                 })
 
-        return [invoices[iid] for iid in order]
+        return [_attach_received_at(invoices[iid]) for iid in order]
     finally:
         con.close()
 
@@ -440,7 +448,8 @@ def get_invoice_list() -> list:
             LEFT JOIN invoice_documents d ON d.id = h.document_id
             ORDER BY h.id DESC
         """)
-        return cur.fetchall()
+        rows = cur.fetchall()
+        return [_attach_received_at(dict(r)) for r in rows]
     finally:
         con.close()
 
@@ -506,6 +515,7 @@ def get_invoice_by_id(inv_id: int) -> dict | None:
                     'source_file':              row['source_file'],
                     'lines':                    [],
                 }
+                _attach_received_at(inv)
             if row['line_id'] is not None:
                 desc = row['description_of_goods'] or row['product_name']
                 qty  = row['total_qty'] if row['total_qty'] is not None else row['quantity']

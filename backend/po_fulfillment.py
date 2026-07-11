@@ -122,6 +122,7 @@ def _run(con) -> dict:
             h.po_date,
             l.id            AS line_id,
             l.description_of_goods,
+            l.ci_name,
             l.quantity,
             l.unit,
             l.sort_order
@@ -149,6 +150,7 @@ def _run(con) -> dict:
             pos[pid]['lines'].append({
                 'line_id':              row['line_id'],
                 'description_of_goods': row['description_of_goods'],
+                'ci_name':              row['ci_name'],
                 'quantity':             row['quantity'],
                 'unit':                 row['unit'],
                 '_deliveries':          [],   # matched invoice line refs
@@ -351,3 +353,200 @@ def _run(con) -> dict:
             'total_unmatched_invoice_lines': len(unmatched_invoice_lines),
         },
     }
+
+
+def _load_po_index(cur):
+    """Load all PO headers/lines and build lookup indexes."""
+    cur.execute("""
+        SELECT
+            h.id            AS po_id,
+            h.voucher_no,
+            h.supplier_name,
+            h.po_date,
+            l.id            AS line_id,
+            l.description_of_goods,
+            l.ci_name,
+            l.quantity,
+            l.unit,
+            l.sort_order
+        FROM po_headers h
+        LEFT JOIN po_line_items l ON l.po_id = h.id
+        ORDER BY h.id ASC, l.sort_order ASC
+    """)
+    po_rows = cur.fetchall()
+
+    pos = {}
+    for row in po_rows:
+        pid = row['po_id']
+        if pid not in pos:
+            pos[pid] = {
+                'po_id':         pid,
+                'voucher_no':    row['voucher_no'],
+                'supplier_name': row['supplier_name'],
+                'po_date':       row['po_date'],
+                'lines':         [],
+            }
+        if row['line_id'] is not None:
+            pos[pid]['lines'].append({
+                'line_id':              row['line_id'],
+                'description_of_goods': row['description_of_goods'],
+                'ci_name':              row['ci_name'],
+                'quantity':             row['quantity'],
+                'unit':                 row['unit'],
+            })
+
+    voucher_index = {
+        (po['voucher_no'] or '').strip().upper(): pid
+        for pid, po in pos.items()
+        if po['voucher_no']
+    }
+
+    supplier_index = {}
+    for pid, po in pos.items():
+        sn = _norm_supplier(po['supplier_name'])
+        if sn:
+            supplier_index.setdefault(sn, []).append(pid)
+
+    return pos, voucher_index, supplier_index
+
+
+def _resolve_invoice_po_id(inv: dict, voucher_index: dict, supplier_index: dict, pos: dict):
+    """Same PO header matching as compute_fulfillment. Returns (po_id, match_source) or (None, None)."""
+    po_number = (inv.get('our_po_number') or '').strip().upper()
+    if po_number and po_number in voucher_index:
+        return voucher_index[po_number], 'Exact PO match'
+
+    inv_supplier = _norm_supplier(inv.get('supplier_name'))
+    if inv_supplier and inv_supplier in supplier_index:
+        candidates = supplier_index[inv_supplier]
+        best_po = None
+        best_score = 0.0
+        for cand_pid in candidates:
+            cand_po = pos[cand_pid]
+            score = 0.0
+            for inv_line in inv.get('lines') or []:
+                for po_line in cand_po['lines']:
+                    s = _similarity(
+                        inv_line.get('description_of_goods'),
+                        po_line.get('description_of_goods'),
+                    )
+                    if s >= SIMILARITY_THRESHOLD:
+                        score += s
+            if score > best_score:
+                best_score = score
+                best_po = cand_pid
+        if best_po is not None and best_score > 0:
+            return best_po, 'Supplier+product inferred'
+
+    return None, None
+
+
+def _best_po_line_for_invoice_line(inv_line: dict, po_lines: list):
+    """Match one invoice line to the best PO line (same logic as compute_fulfillment)."""
+    best_po_line = None
+    best_sim = 0.0
+    for po_line in po_lines:
+        s = _similarity(
+            inv_line.get('description_of_goods'),
+            po_line.get('description_of_goods'),
+        )
+        if s > best_sim:
+            best_sim = s
+            best_po_line = po_line
+    if best_po_line is not None and best_sim >= SIMILARITY_THRESHOLD:
+        return best_po_line, best_sim
+    return None, best_sim
+
+
+def get_invoice_po_line_matches(invoice_id: int) -> dict:
+    """
+    Map invoice_line_id -> PO line match metadata for IMS In suggestion sync.
+
+    Uses the same PO / line matching rules as compute_fulfillment().
+    """
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        pos, voucher_index, supplier_index = _load_po_index(cur)
+
+        cur.execute("""
+            SELECT
+                h.id                                              AS inv_id,
+                h.supplier_invoice_number,
+                h.invoice_date,
+                h.supplier_name,
+                h.our_po_number,
+                l.id                                              AS inv_line_id,
+                COALESCE(l.description_of_goods, l.product_name) AS description_of_goods,
+                COALESCE(l.total_qty, l.quantity)                 AS total_qty,
+                COALESCE(l.uom, l.unit)                           AS uom
+            FROM invoice_headers h
+            LEFT JOIN invoice_line_items l ON l.invoice_id = h.id
+            WHERE h.id = %s
+            ORDER BY l.sort_order ASC, l.id ASC
+        """, (invoice_id,))
+        rows = cur.fetchall()
+        if not rows:
+            return {}
+
+        inv = {
+            'inv_id':                  invoice_id,
+            'supplier_invoice_number': rows[0]['supplier_invoice_number'],
+            'invoice_date':            rows[0]['invoice_date'],
+            'supplier_name':           rows[0]['supplier_name'],
+            'our_po_number':           rows[0]['our_po_number'],
+            'lines':                   [],
+        }
+        for row in rows:
+            if row['inv_line_id'] is not None:
+                inv['lines'].append({
+                    'inv_line_id':          row['inv_line_id'],
+                    'description_of_goods': row['description_of_goods'],
+                    'total_qty':            row['total_qty'],
+                    'uom':                  row['uom'],
+                })
+
+        results = {}
+        for inv_line in inv['lines']:
+            lid = inv_line['inv_line_id']
+            results[lid] = {
+                'matched_po_id':      None,
+                'matched_po_line_id': None,
+                'po_ci_name':         None,
+                'match_status':       'unmatched',
+                'match_reason':       'No matched PO',
+                'po_match_source':    None,
+            }
+
+        matched_po_id, match_source = _resolve_invoice_po_id(
+            inv, voucher_index, supplier_index, pos
+        )
+        if matched_po_id is None:
+            return results
+
+        target_po = pos.get(matched_po_id)
+        if not target_po:
+            return results
+
+        for inv_line in inv['lines']:
+            lid = inv_line['inv_line_id']
+            entry = results[lid]
+            entry['matched_po_id'] = matched_po_id
+            entry['po_match_source'] = match_source
+
+            po_line, sim = _best_po_line_for_invoice_line(inv_line, target_po['lines'])
+            if po_line is None:
+                entry['match_reason'] = 'PO line not matched'
+                continue
+
+            entry['matched_po_line_id'] = po_line['line_id']
+            ci_raw = (po_line.get('ci_name') or '').strip()
+            entry['po_ci_name'] = ci_raw or None
+            if not ci_raw:
+                entry['match_reason'] = 'CI Name missing in PO'
+            else:
+                entry['match_reason'] = None
+
+        return results
+    finally:
+        con.close()

@@ -724,8 +724,9 @@
       tbody.innerHTML = pending.map(s => {
         const matched = s.matched_master_id && s.matched_master_name;
         const matchCell = matched
-          ? `<span class="match-ok">${esc(s.matched_master_name)}</span>`
-          : `<span class="match-warn">Unmatched</span>`;
+          ? `<span class="match-ok" title="${esc(s.po_ci_name || s.ci_name || '')}">${esc(s.matched_master_name)}</span>`
+          : `<span class="match-warn" title="${esc(s.match_reason || 'Unmatched')}">${esc(s.match_reason || 'Unmatched')}</span>`;
+        const ciDisplay = s.po_ci_name || s.ci_name || '—';
         const actions = [];
         if (canEditSug()) {
           actions.push(`<button class="btn-action btn-edit sug-edit" data-id="${s.id}" title="Review">✏️</button>`);
@@ -752,7 +753,7 @@
             <td>${s.party_name ? `<span class="badge badge-party">${esc(s.party_name)}</span>` : '—'}</td>
             <td>${esc(s.invoice_date || '—')}</td>
             <td class="cell-name">${esc(s.product_name || '—')}</td>
-            <td>${esc(s.ci_name || '—')}</td>
+            <td>${esc(ciDisplay)}</td>
             <td>${matchCell}</td>
             <td class="cell-num">${fmtQtyShort(s.quantity)}</td>
             <td>${esc(s.uom || '—')}</td>
@@ -791,6 +792,8 @@
       }
       if (sug.matched_master_id && sug.matched_master_name) {
         sugMasterSD.setValue(sug.matched_master_name, sug.matched_master_id);
+      } else if (sug.po_ci_name) {
+        sugMasterSD.setValue(sug.po_ci_name, null);
       } else {
         sugMasterSD.clear();
       }

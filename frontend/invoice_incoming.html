@@ -438,6 +438,49 @@
       // display value: null/empty → em dash
       return (v == null || v === '') ? '—' : String(v);
     }
+
+    function fmtHeaderInvoiceDate(val) {
+      if (val == null || val === '') return '—';
+      const s = String(val).trim();
+      let d = null;
+      if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+        const [y, m, day] = s.slice(0, 10).split('-').map(Number);
+        d = new Date(Date.UTC(y, m - 1, day));
+      } else if (/^\d{2}\/\d{2}\/\d{4}$/.test(s)) {
+        const [day, m, y] = s.split('/').map(Number);
+        d = new Date(Date.UTC(y, m - 1, day));
+      }
+      if (d && !Number.isNaN(d.getTime())) {
+        return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+      }
+      return s;
+    }
+
+    function fmtReceivedDate(val) {
+      if (val == null || val === '') return '—';
+      try {
+        const dt = new Date(String(val).replace('Z', '+00:00'));
+        if (Number.isNaN(dt.getTime())) return '—';
+        return dt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+      } catch (_) {
+        return '—';
+      }
+    }
+
+    function fmtReceivedTooltip(val) {
+      if (val == null || val === '') return '';
+      try {
+        const dt = new Date(String(val).replace('Z', '+00:00'));
+        if (Number.isNaN(dt.getTime())) return '';
+        return 'Received ' + dt.toLocaleString('en-GB', {
+          day: 'numeric', month: 'short', year: 'numeric',
+          hour: 'numeric', minute: '2-digit',
+        });
+      } catch (_) {
+        return '';
+      }
+    }
+
     function esc(s) {
       return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     }
@@ -557,14 +600,12 @@
              PO: ${esc(inv.our_po_number)}
            </span>` : '';
 
-      const srcBadge = inv.source_file
-        ? `<span class="inv-badge" title="${esc(inv.source_file)}">${esc(inv.source_file)}</span>`
-        : `<span class="inv-badge manual">Manual Entry</span>`;
+      const receivedTs = inv.received_at || inv.created_at;
+      const receivedTip = fmtReceivedTooltip(receivedTs);
 
       return `
         <div class="inv-section au" style="animation-delay:${idx * 0.07}s" id="inv-${inv.id}">
           <div class="inv-header">
-            ${srcBadge}
             <span class="inv-number">${esc(inv.supplier_invoice_number || '— No Invoice No. —')}</span>
             <div class="inv-meta">
               <div class="inv-meta-item">
@@ -572,8 +613,12 @@
                 <span class="inv-meta-value">${esc(d(inv.supplier_name))}</span>
               </div>
               <div class="inv-meta-item">
-                <span class="inv-meta-label">Date</span>
-                <span class="inv-meta-value">${esc(d(inv.invoice_date))}</span>
+                <span class="inv-meta-label">Invoice Date</span>
+                <span class="inv-meta-value">${esc(fmtHeaderInvoiceDate(inv.invoice_date))}</span>
+              </div>
+              <div class="inv-meta-item">
+                <span class="inv-meta-label">Received</span>
+                <span class="inv-meta-value"${receivedTip ? ` title="${esc(receivedTip)}"` : ''}>${esc(fmtReceivedDate(receivedTs))}</span>
               </div>
               <div class="inv-meta-item">
                 <span class="inv-meta-label">Total</span>
