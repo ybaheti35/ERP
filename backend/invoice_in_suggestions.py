@@ -16,6 +16,7 @@ from decimal import Decimal
 from typing import Any, Optional
 
 import invoice_db
+import invoice_supplier_match
 import po_fulfillment
 import psycopg
 from psycopg.rows import dict_row
@@ -30,6 +31,23 @@ VALID_STATUSES = frozenset(
 )
 
 _SCHEMA_ENSURED = False
+
+
+class SupplierNotVerifiedError(ValueError):
+    """Raised when IMS In approval is blocked due to unresolved supplier."""
+
+    error_code = "supplier_not_verified"
+
+    def __init__(self, message: Optional[str] = None):
+        super().__init__(
+            message
+            or "Fix the invoice supplier before approving this IMS In suggestion."
+        )
+
+
+REVIEW_RESOLUTION_KEPT = "kept_existing"
+REVIEW_RESOLUTION_UPDATED = "updated_existing"
+REVIEW_RESOLUTION_INVOICE = "invoice_corrected"
 
 
 def _get_conn():
@@ -134,6 +152,19 @@ def ensure_invoice_in_suggestions_table(con=None) -> None:
             "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS match_status TEXT",
             "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS match_reason TEXT",
             "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS received_date TEXT",
+            "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS invoice_supplier_raw TEXT",
+            "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS invoice_party_name_id BIGINT",
+            "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS invoice_party_name TEXT",
+            "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS po_party_name_id BIGINT",
+            "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS po_party_name TEXT",
+            "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS effective_party_name_id BIGINT",
+            "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS effective_party_name TEXT",
+            "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS party_match_status TEXT",
+            "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS party_match_reason TEXT",
+            "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS review_resolution TEXT",
+            "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS review_resolved_at TIMESTAMPTZ",
+            "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS review_resolved_by TEXT",
+            "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS needs_review_at TIMESTAMPTZ",
         ):
             cur.execute(col_ddl)
         if own:
@@ -242,7 +273,45 @@ def _line_product_name(line: dict) -> Optional[str]:
     return None
 
 
-def _build_line_snapshot(header: dict, line: dict, match_fields: Optional[dict] = None) -> dict:
+def sync_invoice_pipeline(invoice_id: int, *, manual_party_id: Optional[int] = None) -> None:
+    """Run supplier matching then refresh IMS In suggestions."""
+    invoice_supplier_match.sync_invoice_supplier_match(
+        invoice_id, manual_party_id=manual_party_id
+    )
+    sync_invoice_in_suggestions(invoice_id)
+
+
+def _party_fields_for_invoice(inv: dict) -> dict:
+    """Compute effective supplier fields for suggestion sync."""
+    inv = dict(inv)
+    if not inv.get("supplier_party_name") and inv.get("supplier_party_name_id"):
+        con = _get_conn()
+        cur = con.cursor()
+        try:
+            cur.execute(
+                """
+                SELECT value FROM inventory_dropdown_values
+                WHERE id = %s AND dropdown_type = 'party_name'
+                LIMIT 1
+                """,
+                (inv["supplier_party_name_id"],),
+            )
+            row = cur.fetchone()
+            if row:
+                inv["supplier_party_name"] = row["value"]
+        finally:
+            con.close()
+    po_info = {
+        "matched_po_id": inv.get("matched_po_id"),
+        "supplier_party_name_id": inv.get("po_party_name_id"),
+        "supplier_name": inv.get("po_party_name"),
+    }
+    if not po_info.get("matched_po_id"):
+        po_info = po_fulfillment.get_invoice_matched_po(inv.get("id"))
+    return invoice_supplier_match.compute_effective_party(inv, po_info)
+
+
+def _build_line_snapshot(header: dict, line: dict, match_fields: Optional[dict] = None, party_fields: Optional[dict] = None) -> dict:
     qty = line.get("total_qty")
     if qty is None:
         qty = line.get("quantity")
@@ -251,6 +320,8 @@ def _build_line_snapshot(header: dict, line: dict, match_fields: Optional[dict] 
     if ppu is None:
         ppu = line.get("rate")
     mf = match_fields or {}
+    pf = party_fields or {}
+    effective_party = pf.get("effective_party_name") or pf.get("invoice_party_name")
     return _json_safe(
         {
             "invoice_id": header.get("id"),
@@ -264,7 +335,16 @@ def _build_line_snapshot(header: dict, line: dict, match_fields: Optional[dict] 
             "matched_master_id": mf.get("matched_master_id"),
             "match_status": mf.get("match_status"),
             "match_reason": mf.get("match_reason"),
-            "party_name": header.get("supplier_name"),
+            "party_name": effective_party or header.get("supplier_name"),
+            "invoice_supplier_raw": pf.get("invoice_supplier_raw") or header.get("supplier_name"),
+            "invoice_party_name_id": pf.get("invoice_party_name_id"),
+            "invoice_party_name": pf.get("invoice_party_name"),
+            "po_party_name_id": pf.get("po_party_name_id"),
+            "po_party_name": pf.get("po_party_name"),
+            "effective_party_name_id": pf.get("effective_party_name_id"),
+            "effective_party_name": pf.get("effective_party_name"),
+            "party_match_status": pf.get("party_match_status"),
+            "party_match_reason": pf.get("party_match_reason"),
             "invoice_number": header.get("supplier_invoice_number"),
             "invoice_date": header.get("invoice_date"),
             "received_date": mf.get("received_date") or _invoice_received_dmy(header),
@@ -290,6 +370,15 @@ def _snapshots_differ(a: dict, b: dict) -> bool:
         "match_status",
         "match_reason",
         "party_name",
+        "invoice_supplier_raw",
+        "invoice_party_name_id",
+        "invoice_party_name",
+        "po_party_name_id",
+        "po_party_name",
+        "effective_party_name_id",
+        "effective_party_name",
+        "party_match_status",
+        "party_match_reason",
         "invoice_number",
         "invoice_date",
         "received_date",
@@ -460,6 +549,7 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
 
         invoice_db._attach_received_at(inv)
         po_matches = po_fulfillment.get_invoice_po_line_matches(invoice_id)
+        party_fields = _party_fields_for_invoice(inv)
 
         cur.execute(
             "SELECT * FROM invoice_in_suggestions WHERE invoice_id = %s",
@@ -482,8 +572,20 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
             current_sort_orders.add(sort_order)
 
             match_fields = _compute_line_match(cur, inv, line, po_matches)
-            snap = _build_line_snapshot(inv, line, match_fields)
+            snap = _build_line_snapshot(inv, line, match_fields, party_fields)
             sug = by_line_id.get(line_id) or by_sort.get(sort_order)
+
+            party_vals = (
+                party_fields.get("invoice_supplier_raw"),
+                party_fields.get("invoice_party_name_id"),
+                party_fields.get("invoice_party_name"),
+                party_fields.get("po_party_name_id"),
+                party_fields.get("po_party_name"),
+                party_fields.get("effective_party_name_id"),
+                party_fields.get("effective_party_name"),
+                party_fields.get("party_match_status"),
+                party_fields.get("party_match_reason"),
+            )
 
             if sug is None:
                 cur.execute(
@@ -493,6 +595,10 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
                         product_name, ci_name, matched_master_id,
                         matched_po_id, matched_po_line_id, po_ci_name,
                         match_status, match_reason, received_date,
+                        invoice_supplier_raw, invoice_party_name_id, invoice_party_name,
+                        po_party_name_id, po_party_name,
+                        effective_party_name_id, effective_party_name,
+                        party_match_status, party_match_reason,
                         party_name, invoice_number, invoice_date,
                         quantity, uom, batch_number, number_of_packs, pack_unit,
                         price_per_uom, amount, source_snapshot,
@@ -502,6 +608,10 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
                         %s, %s, %s,
                         %s, %s, %s,
                         %s, %s, %s,
+                        %s, %s, %s,
+                        %s, %s,
+                        %s, %s,
+                        %s, %s,
                         %s, %s, %s,
                         %s, %s, %s, %s, %s,
                         %s, %s, %s::jsonb,
@@ -522,6 +632,7 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
                         match_fields.get("match_status"),
                         match_fields.get("match_reason"),
                         match_fields.get("received_date"),
+                        *party_vals,
                         snap.get("party_name"),
                         snap.get("invoice_number"),
                         snap.get("invoice_date"),
@@ -571,7 +682,24 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
                             match_status = %s,
                             match_reason = %s,
                             received_date = %s,
+                            invoice_supplier_raw = %s,
+                            invoice_party_name_id = %s,
+                            invoice_party_name = %s,
+                            po_party_name_id = %s,
+                            po_party_name = %s,
+                            effective_party_name_id = %s,
+                            effective_party_name = %s,
+                            party_match_status = %s,
+                            party_match_reason = %s,
+                            party_name = %s,
+                            product_name = %s,
+                            invoice_number = %s,
+                            invoice_date = %s,
+                            quantity = %s,
+                            uom = %s,
+                            batch_number = %s,
                             source_snapshot = %s::jsonb,
+                            needs_review_at = COALESCE(needs_review_at, %s),
                             updated_at = %s
                         WHERE id = %s
                         """,
@@ -587,7 +715,16 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
                             match_fields.get("match_status"),
                             match_fields.get("match_reason"),
                             match_fields.get("received_date"),
+                            *party_vals,
+                            snap.get("party_name"),
+                            snap.get("product_name"),
+                            snap.get("invoice_number"),
+                            snap.get("invoice_date"),
+                            snap.get("quantity"),
+                            snap.get("uom"),
+                            snap.get("batch_number"),
                             json.dumps(merged),
+                            now,
                             now,
                             sug["id"],
                         ),
@@ -634,6 +771,15 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
                     match_status = %s,
                     match_reason = %s,
                     received_date = %s,
+                    invoice_supplier_raw = %s,
+                    invoice_party_name_id = %s,
+                    invoice_party_name = %s,
+                    po_party_name_id = %s,
+                    po_party_name = %s,
+                    effective_party_name_id = %s,
+                    effective_party_name = %s,
+                    party_match_status = %s,
+                    party_match_reason = %s,
                     party_name = %s,
                     invoice_number = %s,
                     invoice_date = %s,
@@ -660,6 +806,7 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
                     match_fields.get("match_status"),
                     match_fields.get("match_reason"),
                     match_fields.get("received_date"),
+                    *party_vals,
                     snap.get("party_name"),
                     snap.get("invoice_number"),
                     snap.get("invoice_date"),
@@ -700,7 +847,7 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
 
 
 def handle_invoice_deleted(invoice_id: int) -> None:
-    """Remove pending suggestions when an invoice is deleted."""
+    """Remove pending suggestions; mark approved rows for review."""
     ensure_invoice_in_suggestions_table()
     con = _get_conn()
     cur = con.cursor()
@@ -711,6 +858,19 @@ def handle_invoice_deleted(invoice_id: int) -> None:
             WHERE invoice_id = %s AND status = %s
             """,
             (invoice_id, STATUS_PENDING),
+        )
+        cur.execute(
+            """
+            UPDATE invoice_in_suggestions SET
+                status = %s,
+                party_match_reason = COALESCE(
+                    party_match_reason, 'Source invoice was deleted'
+                ),
+                needs_review_at = COALESCE(needs_review_at, NOW()),
+                updated_at = NOW()
+            WHERE invoice_id = %s AND status = %s
+            """,
+            (STATUS_NEEDS_REVIEW, invoice_id, STATUS_APPROVED),
         )
         con.commit()
     except Exception:
@@ -755,6 +915,11 @@ def list_suggestions(status_filter: Optional[list[str]] = None) -> list:
                 row["matched_master_name"] = _resolve_master_item_name(cur, mid)
             else:
                 row["matched_master_name"] = None
+            row["supplier_verified"] = (
+                row.get("party_match_status") == invoice_supplier_match.STATUS_MATCHED
+                and bool(row.get("effective_party_name_id"))
+                and bool((row.get("effective_party_name") or "").strip())
+            )
         return rows
     finally:
         con.close()
@@ -780,6 +945,11 @@ def get_suggestion_by_id(suggestion_id: int) -> Optional[dict]:
         out = _row_to_dict(row)
         mid = out.get("matched_master_id")
         out["matched_master_name"] = _resolve_master_item_name(cur, mid) if mid else None
+        out["supplier_verified"] = (
+            out.get("party_match_status") == invoice_supplier_match.STATUS_MATCHED
+            and bool(out.get("effective_party_name_id"))
+            and bool((out.get("effective_party_name") or "").strip())
+        )
         return out
     finally:
         con.close()
@@ -904,8 +1074,22 @@ def reject_suggestion(suggestion_id: int, reason: Optional[str] = None) -> dict:
         con.close()
 
 
+def _validate_supplier_for_approval(sug: dict) -> None:
+    status = sug.get("party_match_status")
+    eff_id = sug.get("effective_party_name_id")
+    eff_name = (sug.get("effective_party_name") or "").strip()
+    if (
+        status != invoice_supplier_match.STATUS_MATCHED
+        or not eff_id
+        or not eff_name
+    ):
+        reason = sug.get("party_match_reason") or "Supplier not verified"
+        raise SupplierNotVerifiedError(reason)
+
+
 def _validate_for_approval(sug: dict, cur) -> tuple[str, dict]:
     """Return (resolved_item_name, ims_in_payload)."""
+    _validate_supplier_for_approval(sug)
     master_id = sug.get("matched_master_id")
     item_name = _resolve_master_item_name(cur, master_id) if master_id else None
     if not item_name:
@@ -919,12 +1103,13 @@ def _validate_for_approval(sug: dict, cur) -> tuple[str, dict]:
 
     inc_dmy = to_dmy(sug.get("invoice_date")) or to_dmy(datetime.now().strftime("%Y-%m-%d"))
     rec_dmy = to_dmy(sug.get("received_date")) or inc_dmy
+    party = (sug.get("effective_party_name") or "").strip() or None
 
     payload = {
         "product_name": item_name,
         "product": item_name,
         "qty": qty,
-        "party_name": (sug.get("party_name") or "").strip() or None,
+        "party_name": party,
         "invoice_number": (sug.get("invoice_number") or "").strip() or None,
         "inc_date": inc_dmy,
         "received_date": rec_dmy,
@@ -961,15 +1146,12 @@ def approve_suggestion(suggestion_id: int, approved_by: Optional[str] = None) ->
                 }
             raise ValueError("Suggestion already approved but missing IMS In link")
 
-        if sug["status"] not in (STATUS_PENDING, STATUS_NEEDS_REVIEW):
+        if sug["status"] not in (STATUS_PENDING,):
+            if sug["status"] == STATUS_NEEDS_REVIEW:
+                raise ValueError(
+                    "Source invoice changed after approval. Use Review Changes to resolve."
+                )
             raise ValueError(f"Cannot approve suggestion with status '{sug['status']}'")
-
-        if sug["status"] == STATUS_NEEDS_REVIEW and sug.get("approved_ims_in_id"):
-            raise ValueError(
-                f"This line was already approved (IMS In #{sug['approved_ims_in_id']}). "
-                "The source invoice changed — review the existing stock entry manually, "
-                "then reject this alert."
-            )
 
         sug_dict = _row_to_dict(sug)
         _, ims_payload = _validate_for_approval(sug_dict, cur)
@@ -1030,6 +1212,15 @@ def bulk_approve_suggestions(
                     "already_approved": r.get("already_approved", False),
                 }
             )
+        except SupplierNotVerifiedError as exc:
+            results.append(
+                {
+                    "id": sid_int,
+                    "ok": False,
+                    "error": exc.error_code,
+                    "message": str(exc),
+                }
+            )
         except Exception as exc:
             results.append({"id": sid_int, "ok": False, "error": str(exc)})
 
@@ -1040,3 +1231,334 @@ def bulk_approve_suggestions(
         "failed": len(results) - ok_count,
         "results": results,
     }
+
+
+_REVIEW_FIELD_LABELS = {
+    "party_name": "Party Name",
+    "effective_party_name": "Party Name",
+    "quantity": "Quantity",
+    "matched_master_id": "IMS Product",
+    "product_name": "Description",
+    "invoice_number": "Invoice Number",
+    "invoice_date": "Invoice Date",
+    "received_date": "Received Date",
+    "uom": "UOM",
+    "batch_number": "Batch",
+    "matched_po_id": "Matched PO",
+    "po_ci_name": "PO CI Name",
+}
+
+
+def _parse_snapshot(raw) -> dict:
+    if not raw:
+        return {}
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except json.JSONDecodeError:
+            return {}
+    return raw if isinstance(raw, dict) else {}
+
+
+def _review_snaps(sug: dict) -> tuple[dict, dict]:
+    snap = _parse_snapshot(sug.get("source_snapshot"))
+    if "previous" in snap and "current" in snap:
+        return snap.get("previous") or {}, snap.get("current") or {}
+    return snap, snap
+
+
+def get_review_diff(suggestion_id: int) -> dict:
+    """Return field-level diff for a needs_review suggestion."""
+    ensure_invoice_in_suggestions_table()
+    sug = get_suggestion_by_id(suggestion_id)
+    if not sug:
+        raise ValueError("Suggestion not found")
+    if sug["status"] != STATUS_NEEDS_REVIEW:
+        raise ValueError("Suggestion is not in needs_review state")
+
+    prev, current = _review_snaps(sug)
+    ims_row = None
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        ims_id = sug.get("approved_ims_in_id")
+        if ims_id:
+            cur.execute(
+                """
+                SELECT id, product_name, product, qty, party_name,
+                       invoice_number, inc_date, received_date
+                FROM inventory_in WHERE id = %s
+                """,
+                (ims_id,),
+            )
+            row = cur.fetchone()
+            ims_row = _row_to_dict(row) if row else None
+
+        changes = []
+        keys = set(_REVIEW_FIELD_LABELS) | set(prev.keys()) | set(current.keys())
+        for key in sorted(keys):
+            if key not in _REVIEW_FIELD_LABELS:
+                continue
+            old_val = prev.get(key)
+            new_val = current.get(key)
+            if old_val == new_val:
+                continue
+            ims_val = None
+            if ims_row:
+                if key in ("party_name", "effective_party_name"):
+                    ims_val = ims_row.get("party_name")
+                elif key == "quantity":
+                    ims_val = ims_row.get("qty")
+                elif key == "invoice_number":
+                    ims_val = ims_row.get("invoice_number")
+                elif key == "invoice_date":
+                    ims_val = ims_row.get("inc_date")
+                elif key == "received_date":
+                    ims_val = ims_row.get("received_date")
+                elif key == "matched_master_id":
+                    ims_val = ims_row.get("product_name")
+            label = _REVIEW_FIELD_LABELS.get(key, key)
+            if key == "matched_master_id":
+                old_val = _resolve_master_item_name(cur, old_val) if old_val else old_val
+                new_val = _resolve_master_item_name(cur, new_val) if new_val else new_val
+            changes.append(
+                {
+                    "field": key,
+                    "label": label,
+                    "approved_value": old_val,
+                    "current_value": new_val,
+                    "ims_in_value": ims_val,
+                }
+            )
+
+        product_changed = prev.get("matched_master_id") != current.get("matched_master_id")
+        return {
+            "suggestion_id": suggestion_id,
+            "invoice_id": sug.get("invoice_id"),
+            "ims_in_id": ims_id,
+            "ims_in_row": ims_row,
+            "changes": changes,
+            "product_change_blocked": product_changed,
+            "quantity_changed": prev.get("quantity") != current.get("quantity"),
+            "party_changed": (
+                prev.get("effective_party_name") != current.get("effective_party_name")
+                or prev.get("party_name") != current.get("party_name")
+            ),
+            "needs_review_at": sug.get("needs_review_at"),
+            "approved_at": sug.get("approved_at"),
+            "approved_by": sug.get("approved_by"),
+        }
+    finally:
+        con.close()
+
+
+def acknowledge_current(
+    suggestion_id: int, resolved_by: Optional[str] = None
+) -> dict:
+    """Keep existing IMS In row; refresh approved snapshot to current invoice state."""
+    ensure_invoice_in_suggestions_table()
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute(
+            """
+            SELECT * FROM invoice_in_suggestions WHERE id = %s FOR UPDATE
+            """,
+            (suggestion_id,),
+        )
+        sug = cur.fetchone()
+        if not sug:
+            raise ValueError("Suggestion not found")
+        if sug["status"] != STATUS_NEEDS_REVIEW:
+            raise ValueError("Suggestion is not in needs_review state")
+        if not sug.get("approved_ims_in_id"):
+            raise ValueError("No linked IMS In entry to keep")
+
+        _, current = _review_snaps(_row_to_dict(sug))
+        now = _now_iso()
+        audit = {
+            "resolution": REVIEW_RESOLUTION_KEPT,
+            "resolved_at": now,
+            "resolved_by": resolved_by,
+            "previous_snapshot": _parse_snapshot(sug.get("source_snapshot")).get(
+                "previous"
+            ),
+        }
+        merged = dict(current)
+        merged["_review_audit"] = audit
+
+        cur.execute(
+            """
+            UPDATE invoice_in_suggestions SET
+                status = %s,
+                source_snapshot = %s::jsonb,
+                review_resolution = %s,
+                review_resolved_at = %s,
+                review_resolved_by = %s,
+                updated_at = %s
+            WHERE id = %s
+            """,
+            (
+                STATUS_APPROVED,
+                json.dumps(_json_safe(merged)),
+                REVIEW_RESOLUTION_KEPT,
+                now,
+                resolved_by,
+                now,
+                suggestion_id,
+            ),
+        )
+        con.commit()
+        return get_suggestion_by_id(suggestion_id)
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
+def update_approved_entry(
+    suggestion_id: int,
+    *,
+    resolved_by: Optional[str] = None,
+    confirm_quantity: bool = False,
+) -> dict:
+    """Update the existing approved inventory_in row from current suggestion values."""
+    ensure_invoice_in_suggestions_table()
+    sug = get_suggestion_by_id(suggestion_id)
+    if not sug:
+        raise ValueError("Suggestion not found")
+    if sug["status"] != STATUS_NEEDS_REVIEW:
+        raise ValueError("Suggestion is not in needs_review state")
+    ims_id = sug.get("approved_ims_in_id")
+    if not ims_id:
+        raise ValueError("No linked IMS In entry to update")
+
+    prev, current = _review_snaps(sug)
+    if prev.get("matched_master_id") != current.get("matched_master_id"):
+        raise ValueError(
+            "Product/CI match changed — update the invoice or use Keep Existing Entry. "
+            "Changing IMS product requires a controlled reversal workflow."
+        )
+
+    qty_changed = prev.get("quantity") != current.get("quantity")
+    if qty_changed and not confirm_quantity:
+        raise ValueError(
+            "Quantity changed — set confirm_quantity=true to update stock totals."
+        )
+
+    _validate_supplier_for_approval(sug)
+
+    master_id = sug.get("matched_master_id")
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        item_name = _resolve_master_item_name(cur, master_id) if master_id else None
+        if not item_name:
+            raise ValueError("Matched master item not found")
+
+        cur.execute(
+            """
+            SELECT product_name, party_name, received_date, qty
+            FROM inventory_in WHERE id = %s FOR UPDATE
+            """,
+            (ims_id,),
+        )
+        old = cur.fetchone()
+        if not old:
+            raise ValueError(f"IMS In row #{ims_id} not found")
+
+        party = (sug.get("effective_party_name") or "").strip() or None
+        qty = _to_float(sug.get("quantity"))
+        inc_dmy = to_dmy(sug.get("invoice_date"))
+        rec_dmy = to_dmy(sug.get("received_date")) or inc_dmy
+        inv_no = (sug.get("invoice_number") or "").strip() or None
+        is_valid = _check_master_sku(cur, item_name)
+
+        cur.execute(
+            """
+            UPDATE inventory_in SET
+                product_name = %s,
+                product = %s,
+                qty = %s,
+                party_name = %s,
+                invoice_number = %s,
+                inc_date = %s,
+                received_date = %s,
+                is_valid_master = %s
+            WHERE id = %s
+            """,
+            (
+                item_name,
+                item_name,
+                qty,
+                party,
+                inv_no,
+                inc_dmy,
+                rec_dmy,
+                is_valid,
+                ims_id,
+            ),
+        )
+
+        _sync_breakdown_delta(
+            cur,
+            old["product_name"],
+            old["party_name"],
+            old["received_date"],
+            -(float(old["qty"]) or 0),
+        )
+        _sync_breakdown_delta(cur, item_name, party, rec_dmy, float(qty or 0))
+
+        now = _now_iso()
+        audit = {
+            "resolution": REVIEW_RESOLUTION_UPDATED,
+            "resolved_at": now,
+            "resolved_by": resolved_by,
+            "updated_fields": [
+                k
+                for k in _REVIEW_FIELD_LABELS
+                if prev.get(k) != current.get(k)
+            ],
+        }
+        merged = dict(current)
+        merged["_review_audit"] = audit
+
+        cur.execute(
+            """
+            UPDATE invoice_in_suggestions SET
+                status = %s,
+                party_name = %s,
+                effective_party_name = %s,
+                quantity = %s,
+                source_snapshot = %s::jsonb,
+                review_resolution = %s,
+                review_resolved_at = %s,
+                review_resolved_by = %s,
+                updated_at = %s
+            WHERE id = %s
+            """,
+            (
+                STATUS_APPROVED,
+                party,
+                party,
+                qty,
+                json.dumps(_json_safe(merged)),
+                REVIEW_RESOLUTION_UPDATED,
+                now,
+                resolved_by,
+                now,
+                suggestion_id,
+            ),
+        )
+        con.commit()
+        return {
+            "ok": True,
+            "suggestion": get_suggestion_by_id(suggestion_id),
+            "ims_in_id": ims_id,
+        }
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()

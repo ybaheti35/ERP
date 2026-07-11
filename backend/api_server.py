@@ -528,6 +528,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_master()
         elif path == '/api/ims/in':
             self._get_in()
+        elif (m := re.match(r'^/api/ims/in-suggestions/(\d+)/review$', path)):
+            self._get_in_suggestion_review(int(m.group(1)))
         elif path == '/api/ims/in-suggestions':
             self._get_in_suggestions()
         elif path == '/api/ims/out':
@@ -655,6 +657,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_master()
         elif path == '/api/ims/in':
             self._post_in()
+        elif (m := re.match(r'^/api/ims/in-suggestions/(\d+)/acknowledge-current$', path)):
+            self._post_in_suggestion_acknowledge(int(m.group(1)))
+        elif (m := re.match(r'^/api/ims/in-suggestions/(\d+)/update-approved-entry$', path)):
+            self._post_in_suggestion_update_approved(int(m.group(1)))
         elif path == '/api/ims/in-suggestions/bulk-approve':
             self._post_in_suggestions_bulk_approve()
         elif (m := re.match(r'^/api/ims/in-suggestions/(\d+)/approve$', path)):
@@ -778,6 +784,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             try:
                 ship_to_id = int(path.split('/')[-1])
                 self._put_ship_to_details(ship_to_id)
+            except (ValueError, IndexError):
+                self._send_error(400)
+        elif path.startswith('/api/step2/invoice/') and path.endswith('/supplier-match'):
+            try:
+                inv_id = int(path.split('/')[-2])
+                self._put_invoice_supplier_match(inv_id)
             except (ValueError, IndexError):
                 self._send_error(400)
         elif path.startswith('/api/step2/invoice/'):
@@ -1388,6 +1400,67 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 
+    def _get_in_suggestion_review(self, suggestion_id: int):
+        try:
+            diff = invoice_in_suggestions.get_review_diff(suggestion_id)
+            self.send_json(diff)
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _post_in_suggestion_acknowledge(self, suggestion_id: int):
+        try:
+            user = self._get_session_user()
+            resolved_by = (user or {}).get('username')
+            row = invoice_in_suggestions.acknowledge_current(
+                suggestion_id, resolved_by=resolved_by
+            )
+            self.send_json({'ok': True, 'suggestion': row})
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _post_in_suggestion_update_approved(self, suggestion_id: int):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body = json.loads(self.rfile.read(length)) if length else {}
+            user = self._get_session_user()
+            resolved_by = (user or {}).get('username')
+            result = invoice_in_suggestions.update_approved_entry(
+                suggestion_id,
+                resolved_by=resolved_by,
+                confirm_quantity=bool(body.get('confirm_quantity')),
+            )
+            self.send_json(result)
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _put_invoice_supplier_match(self, inv_id: int):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body = json.loads(self.rfile.read(length)) if length else {}
+            party_id = body.get('supplier_party_name_id')
+            if party_id is None:
+                self.send_json(
+                    {'ok': False, 'error': 'supplier_party_name_id required'},
+                    status=400,
+                )
+                return
+            import invoice_supplier_match
+            match = invoice_supplier_match.sync_invoice_supplier_match(
+                inv_id, manual_party_id=int(party_id)
+            )
+            invoice_in_suggestions.sync_invoice_in_suggestions(inv_id)
+            self.send_json({'ok': True, 'match': match})
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
     def _put_in_suggestion(self, suggestion_id: int):
         try:
             length = int(self.headers.get('Content-Length', 0))
@@ -1407,6 +1480,11 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 suggestion_id, approved_by=approved_by
             )
             self.send_json(result)
+        except invoice_in_suggestions.SupplierNotVerifiedError as exc:
+            self.send_json(
+                {'ok': False, 'error': exc.error_code, 'message': str(exc)},
+                status=400,
+            )
         except ValueError as exc:
             self.send_json({'ok': False, 'error': str(exc)}, status=400)
         except Exception as exc:
@@ -2054,7 +2132,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             # Store in DB — invoice/PO number may still be null, that is fine
             result = invoice_db.store_invoice(parsed, save_name, save_path)
             try:
-                invoice_in_suggestions.sync_invoice_in_suggestions(result['id'])
+                invoice_in_suggestions.sync_invoice_pipeline(result['id'])
             except Exception as sync_exc:
                 print(f'[upload-invoice] suggestion sync failed: {sync_exc}')
             self.send_json({
@@ -2085,7 +2163,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 body.get('lines', []),
             )
             try:
-                invoice_in_suggestions.sync_invoice_in_suggestions(result['id'])
+                invoice_in_suggestions.sync_invoice_pipeline(result['id'])
             except Exception as sync_exc:
                 print(f'[create-invoice] suggestion sync failed: {sync_exc}')
             self.send_json({'status': 'success', 'id': result['id']})
@@ -2105,7 +2183,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 body.get('lines', []),
             )
             try:
-                invoice_in_suggestions.sync_invoice_in_suggestions(inv_id)
+                invoice_in_suggestions.sync_invoice_pipeline(inv_id)
             except Exception as sync_exc:
                 print(f'[update-invoice] suggestion sync failed: {sync_exc}')
             self.send_json({'status': 'success'})

@@ -179,6 +179,14 @@
     .status-pill.rejected { background: rgba(71,85,105,0.08); color: var(--steel); border: 1px solid rgba(71,85,105,0.18); }
     .match-ok { color: #16a34a; font-weight: 600; font-size: 0.78rem; }
     .match-warn { color: #d97706; font-weight: 600; font-size: 0.78rem; }
+    .sup-cell { display: flex; flex-direction: column; gap: 3px; min-width: 140px; }
+    .sup-raw { font-size: 0.78rem; color: var(--text-2); }
+    .sup-canonical { font-size: 0.78rem; font-weight: 600; color: var(--text); }
+    .sup-po { font-size: 0.72rem; color: var(--muted); }
+    .sup-block { font-size: 0.72rem; font-weight: 700; color: var(--red); margin-top: 2px; }
+    .review-diff-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; margin-top: 8px; }
+    .review-diff-table th, .review-diff-table td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
+    .review-diff-table th { background: var(--bg3); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
     .suggestions-empty { padding: 28px 20px; text-align: center; color: var(--muted); font-size: 0.84rem; }
     #suggestionsSection.hidden { display: none; }
 
@@ -382,7 +390,12 @@
         </div>
         <div class="form-row">
           <label class="form-label">Party Name</label>
-          <input id="sugParty" class="form-inp" type="text" />
+          <input id="sugParty" class="form-inp" type="text" readonly tabindex="-1" />
+        </div>
+        <div class="form-row full" id="sugSupplierPanel" style="display:none;">
+          <div class="err-msg show" style="color:#b45309;background:rgba(217,119,6,0.08);padding:10px 12px;border-radius:8px;border:1px solid rgba(217,119,6,0.2);">
+            <div id="sugSupplierDetail"></div>
+          </div>
         </div>
         <div class="form-row">
           <label class="form-label">Invoice Number</label>
@@ -414,6 +427,27 @@
         <button class="btn-cancel" id="sugBtnCancel">Cancel</button>
         <button class="btn-submit" id="sugBtnSave">Save Changes</button>
         <button class="btn-submit" id="sugBtnApprove" style="background:#059669;">Approve</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Post-approval review modal -->
+  <div class="overlay" id="sugReviewOverlay" role="dialog" aria-modal="true">
+    <div class="modal" style="max-width:760px;">
+      <div class="modal-head">
+        <span class="modal-title">Review Changes</span>
+        <button class="modal-close" id="sugReviewClose" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="sugReviewSummary" style="font-size:0.84rem;color:var(--muted);margin-bottom:8px;"></div>
+        <div id="sugReviewDiffWrap"></div>
+        <div id="sugReviewProductWarn" class="err-msg show" style="display:none;margin-top:12px;color:#b45309;background:rgba(217,119,6,0.08);padding:10px 12px;border-radius:8px;border:1px solid rgba(217,119,6,0.2);"></div>
+      </div>
+      <div class="modal-foot" style="flex-wrap:wrap;gap:8px;">
+        <button class="btn-cancel" id="sugReviewBtnCancel">Close</button>
+        <a class="btn-sug" id="sugReviewBtnInvoice" href="#" target="_blank" rel="noopener">Correct Invoice</a>
+        <button class="btn-submit" id="sugReviewBtnKeep" style="background:#475569;">Keep Existing IMS Entry</button>
+        <button class="btn-submit" id="sugReviewBtnUpdate" style="background:#059669;">Update Existing IMS Entry</button>
       </div>
     </div>
   </div>
@@ -588,6 +622,8 @@
     let SUG_DATA = [];
     let editId   = null;
     let sugEditId = null;
+    let sugReviewId = null;
+    let sugReviewData = null;
     let sugMasterId = null;
     let sugMasterSD = null;
     let OPTS_ALL = [];   // [{id, sku_code, item_name}, …]  All Master options
@@ -727,30 +763,45 @@
           ? `<span class="match-ok" title="${esc(s.po_ci_name || s.ci_name || '')}">${esc(s.matched_master_name)}</span>`
           : `<span class="match-warn" title="${esc(s.match_reason || 'Unmatched')}">${esc(s.match_reason || 'Unmatched')}</span>`;
         const ciDisplay = s.po_ci_name || s.ci_name || '—';
+        const supplierOk = !!s.supplier_verified;
+        const rawSup = s.invoice_supplier_raw || s.invoice_supplier_name || '—';
+        const canonSup = s.effective_party_name || s.party_name || '';
+        const supplierCell = `
+          <div class="sup-cell">
+            <div class="sup-raw" title="Invoice supplier">${esc(rawSup)}</div>
+            ${canonSup ? `<div class="sup-canonical">${esc(canonSup)}</div>` : ''}
+            ${s.po_party_name ? `<div class="sup-po">PO: ${esc(s.po_party_name)}</div>` : ''}
+            ${!supplierOk ? `<div class="sup-block">${esc(s.party_match_reason || 'Supplier must be fixed before approval')}</div>` : ''}
+          </div>`;
         const actions = [];
+        const viewInv = s.invoice_id
+          ? `<a class="btn-sug" href="invoice_incoming.html?invoice_id=${s.invoice_id}#inv-${s.invoice_id}" target="_blank" rel="noopener">View Invoice</a>`
+          : '';
+        if (!supplierOk && s.invoice_id) {
+          actions.push(`<a class="btn-sug danger" href="invoice_incoming.html?invoice_id=${s.invoice_id}&focus=supplier" target="_blank" rel="noopener">Fix Supplier</a>`);
+        }
+        if (s.status === 'needs_review' && s.approved_ims_in_id && canEditSug()) {
+          actions.push(`<button class="btn-sug primary sug-review-changes" data-id="${s.id}" type="button">Review Changes</button>`);
+        }
         if (canEditSug()) {
           actions.push(`<button class="btn-action btn-edit sug-edit" data-id="${s.id}" title="Review">✏️</button>`);
           actions.push(`<button class="btn-action btn-delete sug-reject" data-id="${s.id}" title="Reject">✕</button>`);
         }
-        if (canApproveSug()) {
-          const blockReapprove = s.status === 'needs_review' && s.approved_ims_in_id;
-          if (!blockReapprove) {
-            actions.push(`<button class="btn-sug primary sug-approve" data-id="${s.id}" type="button">Approve</button>`);
-          } else {
-            actions.push(`<span class="match-warn" title="Already in IMS In #${s.approved_ims_in_id}">Review IMS #${s.approved_ims_in_id}</span>`);
-          }
+        if (canApproveSug() && supplierOk && !(s.status === 'needs_review' && s.approved_ims_in_id)) {
+          actions.push(`<button class="btn-sug primary sug-approve" data-id="${s.id}" type="button">Approve</button>`);
+        } else if (canApproveSug() && s.status === 'needs_review' && s.approved_ims_in_id) {
+          actions.push(`<span class="match-warn" title="Use Review Changes">IMS In #${s.approved_ims_in_id}</span>`);
+        } else if (canApproveSug() && !supplierOk) {
+          actions.push(`<span class="match-warn" title="Fix supplier first">Blocked</span>`);
         }
-        const viewInv = s.invoice_id
-          ? `<a class="btn-sug" href="invoice_incoming.html?invoice_id=${s.invoice_id}#inv-${s.invoice_id}" target="_blank" rel="noopener">View Invoice</a>`
-          : '';
-        const chk = canApproveSug()
+        const chk = (canApproveSug() && supplierOk && !(s.status === 'needs_review' && s.approved_ims_in_id))
           ? `<input type="checkbox" class="sug-check" data-id="${s.id}">`
           : '';
         return `
           <tr data-sug-id="${s.id}">
             <td>${chk}</td>
             <td class="cell-mono">${esc(s.invoice_number || '—')}</td>
-            <td>${s.party_name ? `<span class="badge badge-party">${esc(s.party_name)}</span>` : '—'}</td>
+            <td>${supplierCell}</td>
             <td>${esc(s.invoice_date || '—')}</td>
             <td class="cell-name">${esc(s.product_name || '—')}</td>
             <td>${esc(ciDisplay)}</td>
@@ -776,7 +827,21 @@
       document.getElementById('sugCiName').value = sug.ci_name || '';
       document.getElementById('sugQty').value = sug.quantity != null ? sug.quantity : '';
       document.getElementById('sugUom').value = sug.uom || '';
-      document.getElementById('sugParty').value = sug.party_name || '';
+      document.getElementById('sugParty').value = sug.effective_party_name || sug.party_name || '';
+      const supPanel = document.getElementById('sugSupplierPanel');
+      const supDetail = document.getElementById('sugSupplierDetail');
+      if (!sug.supplier_verified) {
+        supPanel.style.display = '';
+        supDetail.innerHTML = [
+          `<div><strong>Invoice supplier:</strong> ${esc(sug.invoice_supplier_raw || sug.invoice_supplier_name || '—')}</div>`,
+          sug.po_party_name ? `<div><strong>PO supplier:</strong> ${esc(sug.po_party_name)}</div>` : '',
+          `<div style="margin-top:6px;">${esc(sug.party_match_reason || 'Fix supplier name before approval')}</div>`,
+          sug.invoice_id ? `<div style="margin-top:8px;"><a href="invoice_incoming.html?invoice_id=${sug.invoice_id}&focus=supplier" target="_blank" rel="noopener">Open invoice to fix supplier</a></div>` : '',
+        ].join('');
+      } else {
+        supPanel.style.display = 'none';
+        supDetail.innerHTML = '';
+      }
       document.getElementById('sugInvoiceNo').value = sug.invoice_number || '';
       document.getElementById('sugInvoiceDate').value = sug.invoice_date || '';
       document.getElementById('sugBatch').value = sug.batch_number || '';
@@ -798,7 +863,7 @@
         sugMasterSD.clear();
       }
       document.getElementById('sugBtnApprove').style.display =
-        (canApproveSug() && !(sug.status === 'needs_review' && sug.approved_ims_in_id)) ? '' : 'none';
+        (canApproveSug() && sug.supplier_verified && !(sug.status === 'needs_review' && sug.approved_ims_in_id)) ? '' : 'none';
       document.getElementById('sugBtnSave').style.display = canEditSug() ? '' : 'none';
       document.getElementById('sugOverlay').classList.add('open');
     }
@@ -832,6 +897,11 @@
       const qtyErr = document.getElementById('sugErrQty');
       masterErr.classList.remove('show');
       qtyErr.classList.remove('show');
+      const sug = SUG_DATA.find(s => s.id === sugEditId);
+      if (sug && !sug.supplier_verified) {
+        toast(sug.party_match_reason || 'Fix supplier before approval', 'error');
+        return false;
+      }
       if (!sugMasterSD || !sugMasterSD.getId()) {
         masterErr.classList.add('show');
         ok = false;
@@ -860,8 +930,90 @@
     async function approveSuggestionById(id) {
       const res = await authFetch(`${API_SUGGESTIONS}/${id}/approve`, { method: 'POST' });
       const data = await res.json();
-      if (!res.ok || data.ok === false) throw new Error(data.error || 'Approval failed');
+      if (!res.ok || data.ok === false) {
+        const msg = data.message || data.error || 'Approval failed';
+        throw new Error(msg);
+      }
       return data;
+    }
+
+    function closeSugReviewModal() {
+      document.getElementById('sugReviewOverlay').classList.remove('open');
+      sugReviewId = null;
+      sugReviewData = null;
+    }
+
+    async function openSugReviewModal(id) {
+      if (!canEditSug()) return;
+      sugReviewId = id;
+      const wrap = document.getElementById('sugReviewDiffWrap');
+      const summary = document.getElementById('sugReviewSummary');
+      wrap.innerHTML = '<div class="spinner" style="margin:12px auto;"></div>';
+      document.getElementById('sugReviewProductWarn').style.display = 'none';
+      document.getElementById('sugReviewOverlay').classList.add('open');
+      try {
+        const res = await authFetch(`${API_SUGGESTIONS}/${id}/review`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not load review diff');
+        sugReviewData = data;
+        summary.textContent = data.ims_in_id
+          ? `Linked IMS In entry #${data.ims_in_id}. Compare approved values with the current invoice suggestion.`
+          : 'Compare approved values with the current invoice suggestion.';
+        const rows = (data.changes || []).map(c => `
+          <tr>
+            <td>${esc(c.label)}</td>
+            <td>${esc(c.approved_value == null ? '—' : c.approved_value)}</td>
+            <td>${esc(c.current_value == null ? '—' : c.current_value)}</td>
+            <td>${esc(c.ims_in_value == null ? '—' : c.ims_in_value)}</td>
+          </tr>`).join('');
+        wrap.innerHTML = rows
+          ? `<table class="review-diff-table"><thead><tr><th>Field</th><th>Approved snapshot</th><th>Current invoice</th><th>IMS In entry</th></tr></thead><tbody>${rows}</tbody></table>`
+          : '<div style="padding:12px;color:var(--muted);">No field differences detected.</div>';
+        const prodWarn = document.getElementById('sugReviewProductWarn');
+        if (data.product_change_blocked) {
+          prodWarn.style.display = '';
+          prodWarn.textContent = 'Product/CI match changed — Update Existing Entry is blocked for product changes. Keep the existing IMS entry or correct the invoice.';
+        }
+        const invBtn = document.getElementById('sugReviewBtnInvoice');
+        invBtn.href = data.invoice_id
+          ? `invoice_incoming.html?invoice_id=${data.invoice_id}`
+          : '#';
+        document.getElementById('sugReviewBtnUpdate').style.display =
+          (canEditSug() && !data.product_change_blocked) ? '' : 'none';
+        document.getElementById('sugReviewBtnKeep').style.display = canEditSug() ? '' : 'none';
+      } catch (err) {
+        wrap.innerHTML = `<div style="color:#dc2626;">${esc(err.message)}</div>`;
+      }
+    }
+
+    async function acknowledgeSugReview() {
+      if (!sugReviewId) return;
+      const res = await authFetch(`${API_SUGGESTIONS}/${sugReviewId}/acknowledge-current`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Acknowledge failed');
+      closeSugReviewModal();
+      toast('Kept existing IMS In entry.', 'success');
+      await loadSuggestions();
+    }
+
+    async function updateSugReviewEntry() {
+      if (!sugReviewId || !sugReviewData) return;
+      const confirmQty = !!sugReviewData.quantity_changed;
+      if (confirmQty) {
+        const ok = confirm('Quantity changed — this will update stock totals on the existing IMS In entry. Continue?');
+        if (!ok) return;
+      }
+      const res = await authFetch(`${API_SUGGESTIONS}/${sugReviewId}/update-approved-entry`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm_quantity: confirmQty }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Update failed');
+      closeSugReviewModal();
+      toast('Updated existing IMS In entry.', 'success');
+      await loadSuggestions();
+      if (typeof loadData === 'function') await loadData();
     }
 
     async function rejectSuggestionById(id) {
@@ -877,12 +1029,18 @@
 
     document.getElementById('sugBody').addEventListener('click', async e => {
       const editBtn = e.target.closest('.sug-edit');
+      const reviewBtn = e.target.closest('.sug-review-changes');
       const rejectBtn = e.target.closest('.sug-reject');
       const approveBtn = e.target.closest('.sug-approve');
       if (editBtn) {
         const id = parseInt(editBtn.dataset.id, 10);
         const sug = SUG_DATA.find(s => s.id === id);
         if (sug) openSugModal(sug);
+        return;
+      }
+      if (reviewBtn && canEditSug()) {
+        const id = parseInt(reviewBtn.dataset.id, 10);
+        if (Number.isFinite(id)) openSugReviewModal(id);
         return;
       }
       if (rejectBtn && canEditSug()) {
@@ -899,6 +1057,10 @@
       if (approveBtn && canApproveSug()) {
         const id = parseInt(approveBtn.dataset.id, 10);
         const sug = SUG_DATA.find(s => s.id === id);
+        if (sug && !sug.supplier_verified) {
+          toast(sug.party_match_reason || 'Fix supplier name before approval', 'error');
+          return;
+        }
         if (sug && (!sug.matched_master_id || !sug.matched_master_name)) {
           openSugModal(sug);
           toast('Select an IMS master product before approving', 'error');
@@ -916,6 +1078,18 @@
 
     document.getElementById('sugBtnClose').addEventListener('click', closeSugModal);
     document.getElementById('sugBtnCancel').addEventListener('click', closeSugModal);
+    document.getElementById('sugReviewOverlay').addEventListener('click', e => {
+      if (e.target === document.getElementById('sugReviewOverlay')) closeSugReviewModal();
+    });
+    document.getElementById('sugReviewClose').addEventListener('click', closeSugReviewModal);
+    document.getElementById('sugReviewBtnCancel').addEventListener('click', closeSugReviewModal);
+    document.getElementById('sugReviewBtnKeep').addEventListener('click', () => {
+      acknowledgeSugReview().catch(err => toast(err.message, 'error'));
+    });
+    document.getElementById('sugReviewBtnUpdate').addEventListener('click', () => {
+      updateSugReviewEntry().catch(err => toast(err.message, 'error'));
+    });
+
     document.getElementById('sugOverlay').addEventListener('click', e => {
       if (e.target === document.getElementById('sugOverlay')) closeSugModal();
     });

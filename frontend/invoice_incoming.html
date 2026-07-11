@@ -113,6 +113,16 @@
     .inv-meta-value { font-size: 0.84rem; font-weight: 500; color: var(--text-2); }
     .inv-spacer { flex: 1; }
     .inv-po-tag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 6px; background: var(--green-lt); border: 1px solid var(--green-border); font-size: 0.73rem; font-weight: 600; color: var(--green); white-space: nowrap; }
+    .supplier-warn-badge { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 100px; background: var(--red-lt); border: 1px solid var(--red-border); font-size: 0.72rem; font-weight: 700; color: var(--red); letter-spacing: 0.03em; text-transform: uppercase; cursor: help; }
+    .supplier-resolve-panel { border: 1px solid var(--amber-border); background: var(--amber-lt); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+    .supplier-match-info { font-size: 0.82rem; color: var(--text-2); line-height: 1.55; }
+    .supplier-match-info strong { color: var(--text); font-weight: 600; }
+    .searchdrop-wrap { position: relative; }
+    .searchdrop-list { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 50; max-height: 220px; overflow-y: auto; background: var(--white); border: 1px solid var(--border-md); border-radius: 10px; box-shadow: var(--shadow-md); }
+    .searchdrop-item { padding: 9px 12px; font-size: 0.84rem; cursor: pointer; border-bottom: 1px solid var(--border); }
+    .searchdrop-item:last-child { border-bottom: none; }
+    .searchdrop-item:hover, .searchdrop-item.sd-hi { background: var(--blue-lt); color: var(--blue); }
+    .searchdrop-empty { padding: 12px; font-size: 0.82rem; color: var(--muted); }
     .inv-actions { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
     .btn-icon { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: 7px; border: 1px solid var(--border-md); background: transparent; font-size: 0.76rem; font-weight: 600; color: var(--steel); cursor: pointer; transition: all 0.15s; }
     .btn-icon:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-lt); }
@@ -316,6 +326,20 @@
               <label class="form-label" for="fSupplier">Supplier Name</label>
               <input class="form-input" id="fSupplier" type="text" placeholder="Supplier company name">
             </div>
+            <div class="form-field full-width" id="supplierResolvePanel" style="display:none; grid-column: 1 / -1;">
+              <div class="supplier-resolve-panel">
+                <div class="form-section-label" style="margin:0;">Supplier Matching</div>
+                <div class="supplier-match-info" id="supplierMatchInfo"></div>
+                <div class="form-field">
+                  <label class="form-label" for="fPartyCanonical">Canonical Party Name</label>
+                  <div class="searchdrop-wrap">
+                    <input class="form-input" id="fPartyCanonical" type="text" placeholder="Search IMS Party Names…" autocomplete="off">
+                    <div class="searchdrop-list" id="fPartyCanonicalList" hidden></div>
+                  </div>
+                </div>
+                <button type="button" class="btn-ghost" id="btnResolveSupplier" style="align-self:flex-start;">Verify Supplier</button>
+              </div>
+            </div>
             <div class="form-field">
               <label class="form-label" for="fInvNo">Invoice Number</label>
               <input class="form-input" id="fInvNo" type="text" placeholder="e.g. INV/2024/001">
@@ -409,6 +433,9 @@
 
   <script>
     const BASE = window.location.origin;
+    const API_PN = BASE + '/api/ims/dropdown/party-names';
+    let PN_DATA = [];
+    let partySd = null;
 
     /* ─────────────────────────────────────────────
        State
@@ -425,6 +452,143 @@
     /* ─────────────────────────────────────────────
        Formatters
     ───────────────────────────────────────────── */
+    function supplierNeedsWarning(inv) {
+      const st = inv && inv.supplier_match_status;
+      return st && st !== 'matched';
+    }
+
+    function supplierWarnTip(inv) {
+      return (inv && inv.supplier_match_reason) || 'Supplier mismatch';
+    }
+
+    function escAttr(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;');
+    }
+
+    async function loadPartyNames() {
+      try {
+        const res = await authFetch(API_PN);
+        if (!res.ok) return;
+        PN_DATA = await res.json();
+        if (!Array.isArray(PN_DATA)) PN_DATA = [];
+      } catch (_) { PN_DATA = []; }
+    }
+
+    function makePartySD(input, list) {
+      let hiIdx = -1;
+      let committed = '';
+      let selectedId = null;
+
+      function build(q) {
+        const query = (q || '').toLowerCase().trim();
+        const all = PN_DATA.filter(p =>
+          p.value && (!query || String(p.value).toLowerCase().includes(query))
+        );
+        if (!all.length) {
+          list.innerHTML = '<div class="searchdrop-empty">No matching Party Names</div>';
+        } else {
+          list.innerHTML = all.map(p =>
+            `<div class="searchdrop-item" data-id="${p.id}" data-val="${escAttr(p.value)}">${esc(p.value)}</div>`
+          ).join('');
+          list.querySelectorAll('.searchdrop-item').forEach(el =>
+            el.addEventListener('mousedown', e => {
+              e.preventDefault();
+              select(el.dataset.val, parseInt(el.dataset.id, 10));
+            })
+          );
+        }
+        hiIdx = -1;
+      }
+
+      function open(q) { build(q); list.hidden = false; }
+      function close() { list.hidden = true; hiIdx = -1; }
+
+      function select(val, id) {
+        committed = val;
+        input.value = val;
+        selectedId = Number.isFinite(id) ? id : null;
+        close();
+      }
+
+      input.addEventListener('focus', () => open(input.value));
+      input.addEventListener('input', () => { selectedId = null; open(input.value); });
+      input.addEventListener('blur', () => setTimeout(() => {
+        const q = input.value.trim();
+        const exact = PN_DATA.find(p => (p.value || '').trim() === q);
+        if (exact) select(exact.value, exact.id);
+        else { input.value = committed; close(); }
+      }, 150));
+
+      return {
+        setValue(val, id) { committed = val || ''; input.value = committed; selectedId = id || null; },
+        getId() { return selectedId; },
+        clear() { committed = ''; input.value = ''; selectedId = null; },
+        close,
+      };
+    }
+
+    function updateSupplierResolvePanel(inv) {
+      const panel = document.getElementById('supplierResolvePanel');
+      const info = document.getElementById('supplierMatchInfo');
+      if (!panel || !info) return;
+      if (!_editingId || !inv) {
+        panel.style.display = 'none';
+        return;
+      }
+      panel.style.display = '';
+      const lines = [
+        `<div><strong>Raw invoice supplier:</strong> ${esc(inv.supplier_name || '—')}</div>`,
+        `<div><strong>Canonical Party Name:</strong> ${esc(inv.supplier_party_name || '— not selected —')}</div>`,
+      ];
+      if (inv.po_party_name) {
+        lines.push(`<div><strong>Matched PO supplier:</strong> ${esc(inv.po_party_name)}</div>`);
+      }
+      if (inv.supplier_match_reason) {
+        lines.push(`<div style="color:var(--red);margin-top:6px;"><strong>Issue:</strong> ${esc(inv.supplier_match_reason)}</div>`);
+      }
+      info.innerHTML = lines.join('');
+      if (!partySd) {
+        partySd = makePartySD(
+          document.getElementById('fPartyCanonical'),
+          document.getElementById('fPartyCanonicalList')
+        );
+      }
+      if (inv.supplier_party_name && inv.supplier_party_name_id) {
+        partySd.setValue(inv.supplier_party_name, inv.supplier_party_name_id);
+      } else {
+        partySd.clear();
+      }
+    }
+
+    async function resolveSupplierMatch() {
+      if (!_editingId) return;
+      const partyId = partySd ? partySd.getId() : null;
+      if (!partyId) {
+        alert('Select a canonical Party Name from the list.');
+        return;
+      }
+      const btn = document.getElementById('btnResolveSupplier');
+      btn.disabled = true;
+      try {
+        const res = await authFetch(BASE + '/api/step2/invoice/' + _editingId + '/supplier-match', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ supplier_party_name_id: partyId }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Verify failed');
+        showMsg('Supplier verified.', 'success');
+        await load();
+        openEdit(_editingId);
+      } catch (err) {
+        alert('Supplier verify failed: ' + err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
     function fmt(n) {
       if (n == null || n === '') return '—';
       return Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -603,10 +767,15 @@
       const receivedTs = inv.received_at || inv.created_at;
       const receivedTip = fmtReceivedTooltip(receivedTs);
 
+      const supWarn = supplierNeedsWarning(inv)
+        ? `<span class="supplier-warn-badge" title="${escAttr(supplierWarnTip(inv))}">Supplier mismatch</span>`
+        : '';
+
       return `
         <div class="inv-section au" style="animation-delay:${idx * 0.07}s" id="inv-${inv.id}">
           <div class="inv-header">
             <span class="inv-number">${esc(inv.supplier_invoice_number || '— No Invoice No. —')}</span>
+            ${supWarn}
             <div class="inv-meta">
               <div class="inv-meta-item">
                 <span class="inv-meta-label">Supplier</span>
@@ -758,6 +927,7 @@
       const inv = (window._lastInvoiceData || []).find(i => Number(i.id) === invId);
       if (!inv) return false;
       window._invUiState.openDateKeys.add(dateKeyFromInv(inv));
+      window._focusSupplierAfterLoad = params.get('focus') === 'supplier';
       return invId;
     }
 
@@ -776,7 +946,17 @@
         window._lastInvoiceData = Array.isArray(data) ? data : [];
         const highlightId = applyInvoiceUrlHighlight();
         renderInvoices(window._lastInvoiceData);
-        if (highlightId) scrollToInvoiceHighlight(highlightId);
+        if (highlightId) {
+          scrollToInvoiceHighlight(highlightId);
+          if (window._focusSupplierAfterLoad) {
+            openEdit(highlightId);
+            setTimeout(() => {
+              const panel = document.getElementById('supplierResolvePanel');
+              if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 300);
+            window._focusSupplierAfterLoad = false;
+          }
+        }
       } catch (err) {
         console.error('[invoices]', err);
         window._lastInvoiceData = [];
@@ -788,7 +968,8 @@
       }
     }
 
-    load();
+    loadPartyNames().then(() => load());
+    document.getElementById('btnResolveSupplier').addEventListener('click', resolveSupplierMatch);
 
     /* ─────────────────────────────────────────────
        Upload Invoice (PDF / image — AI extraction)
@@ -863,6 +1044,7 @@
       _editingId = null;
       document.getElementById('modalTitle').textContent = 'Create Invoice';
       clearForm();
+      updateSupplierResolvePanel(null);
       addLineRow(); // start with one blank row
       document.getElementById('modalOverlay').classList.add('open');
     }
@@ -873,6 +1055,7 @@
       if (!inv) return;
       document.getElementById('modalTitle').textContent = 'Edit Invoice';
       populateForm(inv);
+      updateSupplierResolvePanel(inv);
       document.getElementById('modalOverlay').classList.add('open');
     }
 
@@ -1061,6 +1244,17 @@
         if (!res.ok) {
           alert(`Save failed: ${data.error || 'Unknown error.'}`);
           return;
+        }
+
+        const savedId = _editingId || data.id;
+        if (partySd && partySd.getId() && savedId) {
+          try {
+            await authFetch(BASE + '/api/step2/invoice/' + savedId + '/supplier-match', {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ supplier_party_name_id: partySd.getId() }),
+            });
+          } catch (_) { /* sync on next load */ }
         }
 
         closeModal();

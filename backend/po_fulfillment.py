@@ -119,6 +119,7 @@ def _run(con) -> dict:
             h.id            AS po_id,
             h.voucher_no,
             h.supplier_name,
+            h.supplier_party_name_id,
             h.po_date,
             l.id            AS line_id,
             l.description_of_goods,
@@ -142,6 +143,7 @@ def _run(con) -> dict:
                 'po_id':        pid,
                 'voucher_no':   row['voucher_no'],
                 'supplier_name': row['supplier_name'],
+                'supplier_party_name_id': row.get('supplier_party_name_id'),
                 'po_date':      row['po_date'],
                 'lines':        [],
             }
@@ -362,6 +364,7 @@ def _load_po_index(cur):
             h.id            AS po_id,
             h.voucher_no,
             h.supplier_name,
+            h.supplier_party_name_id,
             h.po_date,
             l.id            AS line_id,
             l.description_of_goods,
@@ -383,6 +386,7 @@ def _load_po_index(cur):
                 'po_id':         pid,
                 'voucher_no':    row['voucher_no'],
                 'supplier_name': row['supplier_name'],
+                'supplier_party_name_id': row.get('supplier_party_name_id'),
                 'po_date':       row['po_date'],
                 'lines':         [],
             }
@@ -548,5 +552,203 @@ def get_invoice_po_line_matches(invoice_id: int) -> dict:
                 entry['match_reason'] = None
 
         return results
+    finally:
+        con.close()
+
+
+def get_invoice_matched_po(invoice_id: int) -> dict:
+    """Return matched PO header supplier info for an invoice, or matched_po_id=None."""
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute(
+            """
+            SELECT id, supplier_name, our_po_number
+            FROM invoice_headers WHERE id = %s
+            """,
+            (invoice_id,),
+        )
+        inv_row = cur.fetchone()
+        if not inv_row:
+            return {"matched_po_id": None}
+
+        cur.execute(
+            """
+            SELECT
+                l.id AS inv_line_id,
+                COALESCE(l.description_of_goods, l.product_name) AS description_of_goods,
+                COALESCE(l.total_qty, l.quantity) AS total_qty
+            FROM invoice_line_items l
+            WHERE l.invoice_id = %s
+            ORDER BY l.sort_order ASC, l.id ASC
+            """,
+            (invoice_id,),
+        )
+        line_rows = cur.fetchall()
+
+        inv = {
+            "our_po_number": inv_row["our_po_number"],
+            "supplier_name": inv_row["supplier_name"],
+            "lines": [
+                {
+                    "description_of_goods": r["description_of_goods"],
+                    "total_qty": r["total_qty"],
+                }
+                for r in line_rows
+            ],
+        }
+
+        pos, voucher_index, supplier_index = _load_po_index(cur)
+        matched_po_id, match_source = _resolve_invoice_po_id(
+            inv, voucher_index, supplier_index, pos
+        )
+        if not matched_po_id:
+            return {"matched_po_id": None}
+
+        po = pos.get(matched_po_id) or {}
+        cur.execute(
+            """
+            SELECT supplier_party_name_id, supplier_name
+            FROM po_headers WHERE id = %s
+            """,
+            (matched_po_id,),
+        )
+        po_hdr = cur.fetchone() or {}
+        return {
+            "matched_po_id": matched_po_id,
+            "voucher_no": po.get("voucher_no"),
+            "supplier_party_name_id": po_hdr.get("supplier_party_name_id")
+            or po.get("supplier_party_name_id"),
+            "supplier_name": po_hdr.get("supplier_name") or po.get("supplier_name"),
+            "match_source": match_source,
+        }
+    finally:
+        con.close()
+
+
+def enrich_invoices_po_supplier(invoices: list) -> None:
+    """Attach matched PO supplier fields to invoice dicts (in place)."""
+    if not invoices:
+        return
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        pos, voucher_index, supplier_index = _load_po_index(cur)
+        for inv in invoices:
+            inv_id = inv.get("id")
+            if not inv_id:
+                continue
+            cur.execute(
+                """
+                SELECT
+                    l.id AS inv_line_id,
+                    COALESCE(l.description_of_goods, l.product_name) AS description_of_goods,
+                    COALESCE(l.total_qty, l.quantity) AS total_qty
+                FROM invoice_line_items l
+                WHERE l.invoice_id = %s
+                ORDER BY l.sort_order ASC, l.id ASC
+                """,
+                (inv_id,),
+            )
+            line_rows = cur.fetchall()
+            inv_dict = {
+                "our_po_number": inv.get("our_po_number"),
+                "supplier_name": inv.get("supplier_name"),
+                "lines": [
+                    {
+                        "description_of_goods": r["description_of_goods"],
+                        "total_qty": r["total_qty"],
+                    }
+                    for r in line_rows
+                ],
+            }
+            matched_po_id, match_source = _resolve_invoice_po_id(
+                inv_dict, voucher_index, supplier_index, pos
+            )
+            if not matched_po_id:
+                inv["matched_po_id"] = None
+                inv["po_party_name_id"] = None
+                inv["po_party_name"] = None
+                inv["po_match_source"] = None
+                continue
+            po = pos.get(matched_po_id) or {}
+            cur.execute(
+                """
+                SELECT supplier_party_name_id, supplier_name
+                FROM po_headers WHERE id = %s
+                """,
+                (matched_po_id,),
+            )
+            po_hdr = cur.fetchone() or {}
+            inv["matched_po_id"] = matched_po_id
+            inv["po_party_name_id"] = (
+                po_hdr.get("supplier_party_name_id") or po.get("supplier_party_name_id")
+            )
+            inv["po_party_name"] = po_hdr.get("supplier_name") or po.get("supplier_name")
+            inv["po_match_source"] = match_source
+    finally:
+        con.close()
+
+
+def enrich_invoices_po_supplier(invoices: list) -> None:
+    """Attach matched PO supplier fields to invoice dicts (in place)."""
+    if not invoices:
+        return
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        pos, voucher_index, supplier_index = _load_po_index(cur)
+        for inv in invoices:
+            inv_id = inv.get("id")
+            if not inv_id:
+                continue
+            cur.execute(
+                """
+                SELECT
+                    l.id AS inv_line_id,
+                    COALESCE(l.description_of_goods, l.product_name) AS description_of_goods,
+                    COALESCE(l.total_qty, l.quantity) AS total_qty
+                FROM invoice_line_items l
+                WHERE l.invoice_id = %s
+                ORDER BY l.sort_order ASC, l.id ASC
+                """,
+                (inv_id,),
+            )
+            line_rows = cur.fetchall()
+            inv_dict = {
+                "our_po_number": inv.get("our_po_number"),
+                "supplier_name": inv.get("supplier_name"),
+                "lines": [
+                    {
+                        "description_of_goods": r["description_of_goods"],
+                        "total_qty": r["total_qty"],
+                    }
+                    for r in line_rows
+                ],
+            }
+            matched_po_id, match_source = _resolve_invoice_po_id(
+                inv_dict, voucher_index, supplier_index, pos
+            )
+            if not matched_po_id:
+                inv["matched_po_id"] = None
+                inv["po_party_name_id"] = None
+                inv["po_party_name"] = None
+                inv["po_match_source"] = None
+                continue
+            po = pos.get(matched_po_id) or {}
+            cur.execute(
+                """
+                SELECT supplier_party_name_id, supplier_name
+                FROM po_headers WHERE id = %s
+                """,
+                (matched_po_id,),
+            )
+            po_hdr = cur.fetchone() or {}
+            inv["matched_po_id"] = matched_po_id
+            inv["po_party_name_id"] = (
+                po_hdr.get("supplier_party_name_id") or po.get("supplier_party_name_id")
+            )
+            inv["po_party_name"] = po_hdr.get("supplier_name") or po.get("supplier_name")
+            inv["po_match_source"] = match_source
     finally:
         con.close()

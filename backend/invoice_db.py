@@ -54,6 +54,13 @@ def migrate_invoice_schema(con=None):
     cur = con.cursor()
     try:
         cur.execute('ALTER TABLE invoice_line_items ADD COLUMN IF NOT EXISTS ci_name TEXT')
+        for col_ddl in (
+            "ALTER TABLE invoice_headers ADD COLUMN IF NOT EXISTS supplier_party_name_id BIGINT",
+            "ALTER TABLE invoice_headers ADD COLUMN IF NOT EXISTS supplier_match_status TEXT",
+            "ALTER TABLE invoice_headers ADD COLUMN IF NOT EXISTS supplier_match_reason TEXT",
+            "ALTER TABLE invoice_headers ADD COLUMN IF NOT EXISTS supplier_match_updated_at TIMESTAMPTZ",
+        ):
+            cur.execute(col_ddl)
         if own_con:
             con.commit()
     except Exception:
@@ -324,6 +331,23 @@ def delete_invoice(inv_id: int) -> None:
 
 # ── Fetch ──────────────────────────────────────────────────────────────────────
 
+_SUPPLIER_HEADER_COLS = """
+                h.supplier_party_name_id,
+                h.supplier_match_status,
+                h.supplier_match_reason,
+                h.supplier_match_updated_at,
+                pn.value                    AS supplier_party_name,
+"""
+
+
+def _apply_supplier_header_fields(target: dict, row: dict) -> None:
+    target['supplier_party_name_id'] = row.get('supplier_party_name_id')
+    target['supplier_match_status'] = row.get('supplier_match_status')
+    target['supplier_match_reason'] = row.get('supplier_match_reason')
+    target['supplier_match_updated_at'] = row.get('supplier_match_updated_at')
+    target['supplier_party_name'] = row.get('supplier_party_name')
+
+
 def get_all_invoices() -> list:
     """
     Return all stored invoices with their line items (newest first).
@@ -357,6 +381,7 @@ def get_all_invoices() -> list:
                 h.total_amount,
                 h.created_at,
                 d.file_name               AS source_file,
+""" + _SUPPLIER_HEADER_COLS + """
                 l.id                      AS line_id,
                 l.product_no,
                 l.description_of_goods,
@@ -376,6 +401,8 @@ def get_all_invoices() -> list:
                 l.rate
             FROM invoice_headers h
             LEFT JOIN invoice_documents  d ON d.id         = h.document_id
+            LEFT JOIN inventory_dropdown_values pn
+                   ON pn.id = h.supplier_party_name_id AND pn.dropdown_type = 'party_name'
             LEFT JOIN invoice_line_items l ON l.invoice_id = h.id
             ORDER BY h.id DESC, l.sort_order ASC
         """)
@@ -398,6 +425,7 @@ def get_all_invoices() -> list:
                     'source_file':              row['source_file'],
                     'lines':                    [],
                 }
+                _apply_supplier_header_fields(invoices[iid], row)
                 _attach_received_at(invoices[iid])
                 order.append(iid)
 
@@ -421,7 +449,13 @@ def get_all_invoices() -> list:
                     'amount':               row['amount'],
                 })
 
-        return [_attach_received_at(invoices[iid]) for iid in order]
+        result = [_attach_received_at(invoices[iid]) for iid in order]
+        try:
+            import po_fulfillment
+            po_fulfillment.enrich_invoices_po_supplier(result)
+        except Exception as exc:
+            print(f'[invoice_db] PO supplier enrich failed: {exc}')
+        return result
     finally:
         con.close()
 
@@ -473,6 +507,7 @@ def get_invoice_by_id(inv_id: int) -> dict | None:
                 h.total_amount,
                 h.created_at,
                 d.file_name               AS source_file,
+""" + _SUPPLIER_HEADER_COLS + """
                 l.id                      AS line_id,
                 l.product_no,
                 l.description_of_goods,
@@ -492,6 +527,8 @@ def get_invoice_by_id(inv_id: int) -> dict | None:
                 l.rate
             FROM invoice_headers h
             LEFT JOIN invoice_documents  d ON d.id         = h.document_id
+            LEFT JOIN inventory_dropdown_values pn
+                   ON pn.id = h.supplier_party_name_id AND pn.dropdown_type = 'party_name'
             LEFT JOIN invoice_line_items l ON l.invoice_id = h.id
             WHERE h.id = %s
             ORDER BY l.sort_order ASC
@@ -515,6 +552,7 @@ def get_invoice_by_id(inv_id: int) -> dict | None:
                     'source_file':              row['source_file'],
                     'lines':                    [],
                 }
+                _apply_supplier_header_fields(inv, row)
                 _attach_received_at(inv)
             if row['line_id'] is not None:
                 desc = row['description_of_goods'] or row['product_name']
@@ -536,6 +574,12 @@ def get_invoice_by_id(inv_id: int) -> dict | None:
                     'price_per_uom':        ppu,
                     'amount':               row['amount'],
                 })
+        if inv:
+            try:
+                import po_fulfillment
+                po_fulfillment.enrich_invoices_po_supplier([inv])
+            except Exception as exc:
+                print(f'[invoice_db] PO supplier enrich failed: {exc}')
         return inv
     finally:
         con.close()
