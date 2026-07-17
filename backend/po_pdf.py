@@ -34,10 +34,11 @@ TEMPLATE_PATH = os.path.join(_BACKEND_DIR, 'templates', 'po_template.xlsx')
 ITEM_START_ROW = 19
 ITEM_END_ROW = 33
 MAX_LINE_ITEMS = ITEM_END_ROW - ITEM_START_ROW + 1
-DESC_COL_WIDTH_CHARS = 17.63  # template column C width
+# Description spans template columns C+D (HSN column removed from the PDF).
+DESC_COL_WIDTH_CHARS = 17.63 + 13.0
 LINE_HEIGHT_PT = 12.0         # approx. one wrapped line at 10pt Arial
-DESC_SINGLE_LINE_MAX_CHARS = 30
-DESC_TWO_LINE_MAX_CHARS = 60
+DESC_SINGLE_LINE_MAX_CHARS = 50
+DESC_TWO_LINE_MAX_CHARS = 100
 
 # Labels stay in the workbook. Only these value cells are written.
 PO_CELL_MAP = {
@@ -73,7 +74,8 @@ PO_CELL_MAP = {
 ITEM_COLUMNS = {
     'sr_no': 'B',
     'description': 'C',
-    'hsn': 'D',
+    # Column D is reserved in the template for description overflow (HSN removed).
+    'desc_span': 'D',
     'qty': 'E',
     'unit': 'F',
     'rate': 'G',
@@ -167,12 +169,8 @@ def safe_po_pdf_filename(voucher_no: str) -> str:
 
 
 def _line_description(row: dict) -> str:
-    # Display rule: CI Name first, then " - " then description if present.
-    ci = _blank(row.get('ci_name'))
-    desc = _blank(row.get('description_of_goods'))
-    if ci and desc:
-        return f'{ci} - {desc}'
-    return ci or desc
+    # PDF display: description only. CI Name stays internal (form/DB/matching).
+    return _blank(row.get('description_of_goods'))
 
 
 def _estimate_desc_lines(text: str, chars_per_line: float = DESC_COL_WIDTH_CHARS) -> int:
@@ -348,14 +346,16 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
 
         ws[f"{cols['sr_no']}{r}"] = i + 1
         ws[f"{cols['sr_no']}{r}"].alignment = _item_cell_alignment('sr_no')
+        # Description spans C:D — HSN is no longer shown on the PO PDF.
+        desc_merge = f"{cols['description']}{r}:{cols['desc_span']}{r}"
+        if desc_merge not in {str(m) for m in ws.merged_cells.ranges}:
+            ws.merge_cells(desc_merge)
         _set_cell(
             ws,
             f"{cols['description']}{r}",
-            description,
+            description or None,
             alignment=_desc_alignment(),
         )
-        ws[f"{cols['hsn']}{r}"] = _blank(row.get('hsn'))
-        ws[f"{cols['hsn']}{r}"].alignment = _item_cell_alignment('hsn')
         ws[f"{cols['qty']}{r}"] = qty
         ws[f"{cols['qty']}{r}"].alignment = _item_cell_alignment('qty')
         ws[f"{cols['unit']}{r}"] = _blank(row.get('unit'))

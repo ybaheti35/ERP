@@ -891,10 +891,8 @@
       const totalAmt = (po.lines || []).reduce((s, r) => s + (r.amount || 0), 0);
 
       const displayDesc = (r) => {
-        const ci = String(r && r.ci_name || '').trim();
-        const d  = String(r && r.description_of_goods || '').trim();
-        if (ci && d) return `${ci} - ${d}`;
-        return ci || d || '—';
+        const d = String(r && r.description_of_goods || '').trim();
+        return d || '—';
       };
 
       const rows = (po.lines || []).map((r, i) => `
