@@ -25,10 +25,29 @@ STATUS_PENDING = "pending"
 STATUS_APPROVED = "approved"
 STATUS_REJECTED = "rejected"
 STATUS_NEEDS_REVIEW = "needs_review"
+STATUS_SOURCE_DELETED = "source_deleted"
+STATUS_APPROVED_ENTRY_MISSING = "approved_entry_missing"
+STATUS_DISMISSED = "dismissed"
 
 VALID_STATUSES = frozenset(
-    {STATUS_PENDING, STATUS_APPROVED, STATUS_REJECTED, STATUS_NEEDS_REVIEW}
+    {
+        STATUS_PENDING,
+        STATUS_APPROVED,
+        STATUS_REJECTED,
+        STATUS_NEEDS_REVIEW,
+        STATUS_SOURCE_DELETED,
+        STATUS_APPROVED_ENTRY_MISSING,
+        STATUS_DISMISSED,
+    }
 )
+
+# Shown in Pending Verification (pre-approval / missing entry only).
+PENDING_QUEUE_STATUSES = frozenset(
+    {STATUS_PENDING, STATUS_APPROVED_ENTRY_MISSING}
+)
+
+# Linked IMS In rows that should be yellow-highlighted.
+ROW_REVIEW_STATUSES = frozenset({STATUS_NEEDS_REVIEW, STATUS_SOURCE_DELETED})
 
 _SCHEMA_ENSURED = False
 
@@ -48,6 +67,9 @@ class SupplierNotVerifiedError(ValueError):
 REVIEW_RESOLUTION_KEPT = "kept_existing"
 REVIEW_RESOLUTION_UPDATED = "updated_existing"
 REVIEW_RESOLUTION_INVOICE = "invoice_corrected"
+REVIEW_RESOLUTION_DELETED_ENTRY = "deleted_ims_entry"
+REVIEW_RESOLUTION_RECREATED = "recreated_entry"
+REVIEW_RESOLUTION_DISMISSED = "dismissed"
 
 
 def _get_conn():
@@ -360,41 +382,174 @@ def _build_line_snapshot(header: dict, line: dict, match_fields: Optional[dict] 
     )
 
 
-def _snapshots_differ(a: dict, b: dict) -> bool:
-    keys = (
-        "product_name",
-        "ci_name",
-        "po_ci_name",
+_MATERIAL_COMPARE_KEYS = (
+    "product_name",
+    "ci_name",
+    "po_ci_name",
+    "matched_po_id",
+    "matched_po_line_id",
+    "matched_master_id",
+    "party_name",
+    "invoice_party_name_id",
+    "invoice_party_name",
+    "effective_party_name_id",
+    "effective_party_name",
+    "invoice_number",
+    "invoice_date",
+    "received_date",
+    "quantity",
+    "uom",
+    "batch_number",
+    "number_of_packs",
+    "pack_unit",
+    "price_per_uom",
+    "amount",
+)
+
+
+def _norm_text(v) -> str:
+    if v is None:
+        return ""
+    return re.sub(r"\s+", " ", str(v).strip()).casefold()
+
+
+def _norm_compare_value(key: str, v):
+    """Normalize a snapshot value for material comparison."""
+    if v is None:
+        return None
+    if key in ("invoice_date", "received_date"):
+        dmy = to_dmy(str(v))
+        return _norm_text(dmy) if dmy else _norm_text(v)
+    if key in (
+        "quantity",
+        "number_of_packs",
+        "price_per_uom",
+        "amount",
         "matched_po_id",
         "matched_po_line_id",
         "matched_master_id",
-        "match_status",
-        "match_reason",
-        "party_name",
-        "invoice_supplier_raw",
         "invoice_party_name_id",
-        "invoice_party_name",
-        "po_party_name_id",
-        "po_party_name",
         "effective_party_name_id",
-        "effective_party_name",
-        "party_match_status",
-        "party_match_reason",
-        "invoice_number",
-        "invoice_date",
-        "received_date",
-        "quantity",
-        "uom",
-        "batch_number",
-        "number_of_packs",
-        "pack_unit",
-        "price_per_uom",
-        "amount",
-    )
-    for k in keys:
-        if (a or {}).get(k) != (b or {}).get(k):
+        "po_party_name_id",
+    ):
+        num = _to_float(v)
+        if num is not None:
+            return round(num, 6)
+        return _norm_text(v)
+    return _norm_text(v)
+
+
+def _values_materially_equal(key: str, a, b) -> bool:
+    return _norm_compare_value(key, a) == _norm_compare_value(key, b)
+
+
+def _snapshots_differ(a: dict, b: dict) -> bool:
+    """True when any material business field differs (ignores formatting-only noise)."""
+    for k in _MATERIAL_COMPARE_KEYS:
+        if not _values_materially_equal(k, (a or {}).get(k), (b or {}).get(k)):
             return True
     return False
+
+
+def _baseline_snapshot(prev_snap) -> dict:
+    """Last approved/acknowledged snapshot used as the review baseline."""
+    snap = prev_snap if isinstance(prev_snap, dict) else {}
+    if "previous" in snap and "current" in snap:
+        # Keep comparing against the last approved baseline, not the prior current.
+        return snap.get("previous") or {}
+    if "_review_audit" in snap:
+        out = dict(snap)
+        out.pop("_review_audit", None)
+        return out
+    return snap
+
+
+def _ims_row_exists(cur, ims_in_id: Optional[int]) -> bool:
+    if not ims_in_id:
+        return False
+    cur.execute("SELECT 1 FROM inventory_in WHERE id = %s LIMIT 1", (ims_in_id,))
+    return cur.fetchone() is not None
+
+
+def _mark_needs_review_update(
+    cur,
+    *,
+    sug_id: int,
+    line_id: int,
+    sort_order: int,
+    match_fields: dict,
+    party_vals: tuple,
+    snap: dict,
+    baseline: dict,
+    now: str,
+    status: str = STATUS_NEEDS_REVIEW,
+) -> None:
+    merged = {
+        "previous": baseline,
+        "current": snap,
+        "changed_at": now,
+    }
+    cur.execute(
+        """
+        UPDATE invoice_in_suggestions SET
+            status = %s,
+            invoice_line_id = %s,
+            line_sort_order = %s,
+            ci_name = %s,
+            matched_master_id = %s,
+            matched_po_id = %s,
+            matched_po_line_id = %s,
+            po_ci_name = %s,
+            match_status = %s,
+            match_reason = %s,
+            received_date = %s,
+            invoice_supplier_raw = %s,
+            invoice_party_name_id = %s,
+            invoice_party_name = %s,
+            po_party_name_id = %s,
+            po_party_name = %s,
+            effective_party_name_id = %s,
+            effective_party_name = %s,
+            party_match_status = %s,
+            party_match_reason = %s,
+            party_name = %s,
+            product_name = %s,
+            invoice_number = %s,
+            invoice_date = %s,
+            quantity = %s,
+            uom = %s,
+            batch_number = %s,
+            source_snapshot = %s::jsonb,
+            needs_review_at = COALESCE(needs_review_at, %s),
+            updated_at = %s
+        WHERE id = %s
+        """,
+        (
+            status,
+            line_id,
+            sort_order,
+            match_fields.get("ci_name"),
+            match_fields.get("matched_master_id"),
+            match_fields.get("matched_po_id"),
+            match_fields.get("matched_po_line_id"),
+            match_fields.get("po_ci_name"),
+            match_fields.get("match_status"),
+            match_fields.get("match_reason"),
+            match_fields.get("received_date"),
+            *party_vals,
+            snap.get("party_name"),
+            snap.get("product_name"),
+            snap.get("invoice_number"),
+            snap.get("invoice_date"),
+            snap.get("quantity"),
+            snap.get("uom"),
+            snap.get("batch_number"),
+            json.dumps(merged),
+            now,
+            now,
+            sug_id,
+        ),
+    )
 
 
 def _resolve_master_item_name(cur, matched_master_id: Optional[int]) -> Optional[str]:
@@ -659,22 +814,20 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
                 except json.JSONDecodeError:
                     prev_snap = {}
 
-            if status == STATUS_APPROVED:
-                compare_snap = prev_snap
-                if isinstance(prev_snap, dict) and "current" in prev_snap:
-                    compare_snap = prev_snap.get("current") or prev_snap
-                if _snapshots_differ(compare_snap or {}, snap):
-                    merged = {
-                        "previous": compare_snap,
-                        "current": snap,
-                        "changed_at": now,
-                    }
+            if status in (STATUS_APPROVED, STATUS_NEEDS_REVIEW, STATUS_SOURCE_DELETED):
+                baseline = _baseline_snapshot(prev_snap)
+                ims_id = sug.get("approved_ims_in_id")
+                ims_exists = _ims_row_exists(cur, ims_id) if ims_id else False
+
+                if ims_id and not ims_exists:
+                    # Approved IMS In was deleted — do not recreate automatically.
                     cur.execute(
                         """
                         UPDATE invoice_in_suggestions SET
                             status = %s,
                             invoice_line_id = %s,
                             line_sort_order = %s,
+                            product_name = %s,
                             ci_name = %s,
                             matched_master_id = %s,
                             matched_po_id = %s,
@@ -693,7 +846,6 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
                             party_match_status = %s,
                             party_match_reason = %s,
                             party_name = %s,
-                            product_name = %s,
                             invoice_number = %s,
                             invoice_date = %s,
                             quantity = %s,
@@ -705,9 +857,10 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
                         WHERE id = %s
                         """,
                         (
-                            STATUS_NEEDS_REVIEW,
+                            STATUS_APPROVED_ENTRY_MISSING,
                             line_id,
                             sort_order,
+                            snap.get("product_name"),
                             match_fields.get("ci_name"),
                             match_fields.get("matched_master_id"),
                             match_fields.get("matched_po_id"),
@@ -718,17 +871,55 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
                             match_fields.get("received_date"),
                             *party_vals,
                             snap.get("party_name"),
-                            snap.get("product_name"),
                             snap.get("invoice_number"),
                             snap.get("invoice_date"),
                             snap.get("quantity"),
                             snap.get("uom"),
                             snap.get("batch_number"),
-                            json.dumps(merged),
+                            json.dumps(
+                                {
+                                    "previous": baseline,
+                                    "current": snap,
+                                    "changed_at": now,
+                                    "note": "Previously approved IMS In entry was deleted",
+                                }
+                            ),
                             now,
                             now,
                             sug["id"],
                         ),
+                    )
+                    continue
+
+                if status == STATUS_SOURCE_DELETED:
+                    # Invoice already deleted; keep flag until user resolves.
+                    continue
+
+                if _snapshots_differ(baseline or {}, snap):
+                    _mark_needs_review_update(
+                        cur,
+                        sug_id=sug["id"],
+                        line_id=line_id,
+                        sort_order=sort_order,
+                        match_fields=match_fields,
+                        party_vals=party_vals,
+                        snap=snap,
+                        baseline=baseline or {},
+                        now=now,
+                        status=STATUS_NEEDS_REVIEW,
+                    )
+                elif status == STATUS_NEEDS_REVIEW:
+                    # Values returned to the last approved baseline — clear highlight.
+                    cur.execute(
+                        """
+                        UPDATE invoice_in_suggestions SET
+                            status = %s,
+                            source_snapshot = %s::jsonb,
+                            needs_review_at = NULL,
+                            updated_at = %s
+                        WHERE id = %s
+                        """,
+                        (STATUS_APPROVED, json.dumps(snap), now, sug["id"]),
                     )
                 elif sug["invoice_line_id"] != line_id:
                     cur.execute(
@@ -743,7 +934,75 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
                     )
                 continue
 
-            if status == STATUS_REJECTED:
+            if status == STATUS_APPROVED_ENTRY_MISSING:
+                # Keep missing-entry state; refresh current invoice values for explicit recreate.
+                cur.execute(
+                    """
+                    UPDATE invoice_in_suggestions SET
+                        invoice_line_id = %s,
+                        line_sort_order = %s,
+                        product_name = %s,
+                        ci_name = %s,
+                        matched_master_id = %s,
+                        matched_po_id = %s,
+                        matched_po_line_id = %s,
+                        po_ci_name = %s,
+                        match_status = %s,
+                        match_reason = %s,
+                        received_date = %s,
+                        invoice_supplier_raw = %s,
+                        invoice_party_name_id = %s,
+                        invoice_party_name = %s,
+                        po_party_name_id = %s,
+                        po_party_name = %s,
+                        effective_party_name_id = %s,
+                        effective_party_name = %s,
+                        party_match_status = %s,
+                        party_match_reason = %s,
+                        party_name = %s,
+                        invoice_number = %s,
+                        invoice_date = %s,
+                        quantity = %s,
+                        uom = %s,
+                        batch_number = %s,
+                        source_snapshot = %s::jsonb,
+                        updated_at = %s
+                    WHERE id = %s
+                    """,
+                    (
+                        line_id,
+                        sort_order,
+                        snap.get("product_name"),
+                        match_fields.get("ci_name"),
+                        match_fields.get("matched_master_id"),
+                        match_fields.get("matched_po_id"),
+                        match_fields.get("matched_po_line_id"),
+                        match_fields.get("po_ci_name"),
+                        match_fields.get("match_status"),
+                        match_fields.get("match_reason"),
+                        match_fields.get("received_date"),
+                        *party_vals,
+                        snap.get("party_name"),
+                        snap.get("invoice_number"),
+                        snap.get("invoice_date"),
+                        snap.get("quantity"),
+                        snap.get("uom"),
+                        snap.get("batch_number"),
+                        json.dumps(
+                            {
+                                "previous": _baseline_snapshot(prev_snap),
+                                "current": snap,
+                                "changed_at": now,
+                                "note": "Previously approved IMS In entry was deleted",
+                            }
+                        ),
+                        now,
+                        sug["id"],
+                    ),
+                )
+                continue
+
+            if status in (STATUS_REJECTED, STATUS_DISMISSED):
                 if sug["invoice_line_id"] != line_id:
                     cur.execute(
                         """
@@ -848,7 +1107,7 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
 
 
 def handle_invoice_deleted(invoice_id: int) -> None:
-    """Remove pending suggestions; mark approved rows for review."""
+    """Remove pending suggestions; flag approved rows without deleting inventory."""
     ensure_invoice_in_suggestions_table()
     con = _get_conn()
     cur = con.cursor()
@@ -860,6 +1119,24 @@ def handle_invoice_deleted(invoice_id: int) -> None:
             """,
             (invoice_id, STATUS_PENDING),
         )
+        # Invoice + IMS both gone → audit-only (no active pending item).
+        cur.execute(
+            """
+            UPDATE invoice_in_suggestions SET
+                status = %s,
+                review_resolution = %s,
+                review_resolved_at = NOW(),
+                updated_at = NOW()
+            WHERE invoice_id = %s AND status = %s
+            """,
+            (
+                STATUS_DISMISSED,
+                REVIEW_RESOLUTION_DISMISSED,
+                invoice_id,
+                STATUS_APPROVED_ENTRY_MISSING,
+            ),
+        )
+        # Approved / needs_review with an IMS entry → yellow "source deleted".
         cur.execute(
             """
             UPDATE invoice_in_suggestions SET
@@ -869,9 +1146,16 @@ def handle_invoice_deleted(invoice_id: int) -> None:
                 ),
                 needs_review_at = COALESCE(needs_review_at, NOW()),
                 updated_at = NOW()
-            WHERE invoice_id = %s AND status = %s
+            WHERE invoice_id = %s
+              AND status IN (%s, %s)
+              AND approved_ims_in_id IS NOT NULL
             """,
-            (STATUS_NEEDS_REVIEW, invoice_id, STATUS_APPROVED),
+            (
+                STATUS_SOURCE_DELETED,
+                invoice_id,
+                STATUS_APPROVED,
+                STATUS_NEEDS_REVIEW,
+            ),
         )
         con.commit()
     except Exception:
@@ -881,10 +1165,132 @@ def handle_invoice_deleted(invoice_id: int) -> None:
         con.close()
 
 
+def handle_ims_in_deleted(ims_in_id: int) -> None:
+    """When an approved IMS In row is manually deleted, mark linked suggestions."""
+    ensure_invoice_in_suggestions_table()
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute(
+            """
+            SELECT id, invoice_id, status
+            FROM invoice_in_suggestions
+            WHERE approved_ims_in_id = %s
+              AND status IN (%s, %s, %s)
+            FOR UPDATE
+            """,
+            (
+                ims_in_id,
+                STATUS_APPROVED,
+                STATUS_NEEDS_REVIEW,
+                STATUS_SOURCE_DELETED,
+            ),
+        )
+        rows = cur.fetchall()
+        now = _now_iso()
+        for row in rows:
+            # Invoice already gone → audit only.
+            if row["status"] == STATUS_SOURCE_DELETED:
+                new_status = STATUS_DISMISSED
+                resolution = REVIEW_RESOLUTION_DISMISSED
+            else:
+                # Check invoice still exists
+                cur.execute(
+                    "SELECT 1 FROM invoice_headers WHERE id = %s LIMIT 1",
+                    (row["invoice_id"],),
+                )
+                if cur.fetchone():
+                    new_status = STATUS_APPROVED_ENTRY_MISSING
+                    resolution = None
+                else:
+                    new_status = STATUS_DISMISSED
+                    resolution = REVIEW_RESOLUTION_DISMISSED
+            cur.execute(
+                """
+                UPDATE invoice_in_suggestions SET
+                    status = %s,
+                    review_resolution = COALESCE(%s, review_resolution),
+                    review_resolved_at = CASE
+                        WHEN %s = %s THEN NOW() ELSE review_resolved_at END,
+                    needs_review_at = COALESCE(needs_review_at, %s),
+                    updated_at = %s
+                WHERE id = %s
+                """,
+                (
+                    new_status,
+                    resolution,
+                    new_status,
+                    STATUS_DISMISSED,
+                    now,
+                    now,
+                    row["id"],
+                ),
+            )
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
+def list_row_review_flags() -> list:
+    """Return suggestion flags for yellow-highlighting IMS In table rows."""
+    ensure_invoice_in_suggestions_table()
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute(
+            """
+            SELECT
+                s.id AS suggestion_id,
+                s.approved_ims_in_id AS ims_in_id,
+                s.invoice_id,
+                s.invoice_number,
+                s.status,
+                s.party_match_reason,
+                s.needs_review_at,
+                h.supplier_invoice_number AS invoice_supplier_invoice_number
+            FROM invoice_in_suggestions s
+            LEFT JOIN invoice_headers h ON h.id = s.invoice_id
+            WHERE s.status = ANY(%s)
+              AND s.approved_ims_in_id IS NOT NULL
+            ORDER BY s.updated_at DESC
+            """,
+            (list(ROW_REVIEW_STATUSES),),
+        )
+        out = []
+        for r in cur.fetchall():
+            status = r["status"]
+            badge = (
+                "Source invoice deleted"
+                if status == STATUS_SOURCE_DELETED
+                else "Invoice changed"
+            )
+            out.append(
+                {
+                    "suggestion_id": r["suggestion_id"],
+                    "ims_in_id": r["ims_in_id"],
+                    "invoice_id": r["invoice_id"],
+                    "invoice_number": r["invoice_number"]
+                    or r["invoice_supplier_invoice_number"],
+                    "status": status,
+                    "badge": badge,
+                    "reason": r["party_match_reason"],
+                    "needs_review_at": r["needs_review_at"].isoformat()
+                    if isinstance(r["needs_review_at"], datetime)
+                    else r["needs_review_at"],
+                }
+            )
+        return out
+    finally:
+        con.close()
+
+
 def list_suggestions(status_filter: Optional[list[str]] = None) -> list:
     ensure_invoice_in_suggestions_table()
     if not status_filter:
-        status_filter = [STATUS_PENDING, STATUS_NEEDS_REVIEW]
+        status_filter = list(PENDING_QUEUE_STATUSES)
 
     con = _get_conn()
     cur = con.cursor()
@@ -1373,6 +1779,7 @@ def bulk_approve_suggestions(
 _REVIEW_FIELD_LABELS = {
     "party_name": "Party Name",
     "effective_party_name": "Party Name",
+    "invoice_party_name": "Party Name",
     "quantity": "Quantity",
     "matched_master_id": "IMS Product",
     "product_name": "Description",
@@ -1383,6 +1790,8 @@ _REVIEW_FIELD_LABELS = {
     "batch_number": "Batch",
     "matched_po_id": "Matched PO",
     "po_ci_name": "PO CI Name",
+    "number_of_packs": "No. of Packs",
+    "price_per_uom": "Price / UOM",
 }
 
 
@@ -1405,13 +1814,19 @@ def _review_snaps(sug: dict) -> tuple[dict, dict]:
 
 
 def get_review_diff(suggestion_id: int) -> dict:
-    """Return field-level diff for a needs_review suggestion."""
+    """Return field-level diff for a post-approval review suggestion."""
     ensure_invoice_in_suggestions_table()
     sug = get_suggestion_by_id(suggestion_id)
     if not sug:
         raise ValueError("Suggestion not found")
-    if sug["status"] != STATUS_NEEDS_REVIEW:
-        raise ValueError("Suggestion is not in needs_review state")
+    if sug["status"] not in (
+        STATUS_NEEDS_REVIEW,
+        STATUS_SOURCE_DELETED,
+        STATUS_APPROVED_ENTRY_MISSING,
+    ):
+        raise ValueError(
+            f"Suggestion is not in a reviewable state (status={sug['status']})"
+        )
 
     prev, current = _review_snaps(sug)
     ims_row = None
@@ -1432,17 +1847,24 @@ def get_review_diff(suggestion_id: int) -> dict:
             ims_row = _row_to_dict(row) if row else None
 
         changes = []
-        keys = set(_REVIEW_FIELD_LABELS) | set(prev.keys()) | set(current.keys())
-        for key in sorted(keys):
-            if key not in _REVIEW_FIELD_LABELS:
-                continue
+        seen_labels = set()
+        for key in _REVIEW_FIELD_LABELS:
             old_val = prev.get(key)
             new_val = current.get(key)
-            if old_val == new_val:
+            if _values_materially_equal(key, old_val, new_val):
                 continue
+            label = _REVIEW_FIELD_LABELS[key]
+            # Collapse duplicate Party Name labels into one row.
+            if label in seen_labels and key in (
+                "party_name",
+                "effective_party_name",
+                "invoice_party_name",
+            ):
+                continue
+            seen_labels.add(label)
             ims_val = None
             if ims_row:
-                if key in ("party_name", "effective_party_name"):
+                if key in ("party_name", "effective_party_name", "invoice_party_name"):
                     ims_val = ims_row.get("party_name")
                 elif key == "quantity":
                     ims_val = ims_row.get("qty")
@@ -1454,36 +1876,55 @@ def get_review_diff(suggestion_id: int) -> dict:
                     ims_val = ims_row.get("received_date")
                 elif key == "matched_master_id":
                     ims_val = ims_row.get("product_name")
-            label = _REVIEW_FIELD_LABELS.get(key, key)
+            display_old = old_val
+            display_new = new_val
             if key == "matched_master_id":
-                old_val = _resolve_master_item_name(cur, old_val) if old_val else old_val
-                new_val = _resolve_master_item_name(cur, new_val) if new_val else new_val
+                display_old = (
+                    _resolve_master_item_name(cur, old_val) if old_val else old_val
+                )
+                display_new = (
+                    _resolve_master_item_name(cur, new_val) if new_val else new_val
+                )
             changes.append(
                 {
                     "field": key,
                     "label": label,
-                    "approved_value": old_val,
-                    "current_value": new_val,
+                    "approved_value": display_old,
+                    "current_value": display_new,
                     "ims_in_value": ims_val,
                 }
             )
 
-        product_changed = prev.get("matched_master_id") != current.get("matched_master_id")
+        product_changed = not _values_materially_equal(
+            "matched_master_id",
+            prev.get("matched_master_id"),
+            current.get("matched_master_id"),
+        )
+        qty_changed = not _values_materially_equal(
+            "quantity", prev.get("quantity"), current.get("quantity")
+        )
         return {
             "suggestion_id": suggestion_id,
             "invoice_id": sug.get("invoice_id"),
+            "invoice_number": sug.get("invoice_number"),
             "ims_in_id": ims_id,
             "ims_in_row": ims_row,
+            "status": sug.get("status"),
             "changes": changes,
-            "product_change_blocked": product_changed,
-            "quantity_changed": prev.get("quantity") != current.get("quantity"),
-            "party_changed": (
-                prev.get("effective_party_name") != current.get("effective_party_name")
-                or prev.get("party_name") != current.get("party_name")
+            "product_change_blocked": product_changed
+            and sug.get("status") == STATUS_NEEDS_REVIEW,
+            "quantity_changed": qty_changed,
+            "party_changed": not _values_materially_equal(
+                "effective_party_name",
+                prev.get("effective_party_name") or prev.get("party_name"),
+                current.get("effective_party_name") or current.get("party_name"),
             ),
             "needs_review_at": sug.get("needs_review_at"),
             "approved_at": sug.get("approved_at"),
             "approved_by": sug.get("approved_by"),
+            "source_deleted": sug.get("status") == STATUS_SOURCE_DELETED,
+            "approved_entry_missing": sug.get("status")
+            == STATUS_APPROVED_ENTRY_MISSING,
         }
     finally:
         con.close()
@@ -1492,7 +1933,7 @@ def get_review_diff(suggestion_id: int) -> dict:
 def acknowledge_current(
     suggestion_id: int, resolved_by: Optional[str] = None
 ) -> dict:
-    """Keep existing IMS In row; refresh approved snapshot to current invoice state."""
+    """Reject changes: keep existing IMS In row; refresh approved snapshot."""
     ensure_invoice_in_suggestions_table()
     con = _get_conn()
     cur = con.cursor()
@@ -1506,10 +1947,15 @@ def acknowledge_current(
         sug = cur.fetchone()
         if not sug:
             raise ValueError("Suggestion not found")
-        if sug["status"] != STATUS_NEEDS_REVIEW:
-            raise ValueError("Suggestion is not in needs_review state")
+        if sug["status"] not in (STATUS_NEEDS_REVIEW, STATUS_SOURCE_DELETED):
+            if sug["status"] == STATUS_APPROVED:
+                con.commit()
+                return get_suggestion_by_id(suggestion_id)
+            raise ValueError("Suggestion is not in a reviewable state")
         if not sug.get("approved_ims_in_id"):
             raise ValueError("No linked IMS In entry to keep")
+        if not _ims_row_exists(cur, sug["approved_ims_in_id"]):
+            raise ValueError("Linked IMS In entry is missing")
 
         _, current = _review_snaps(_row_to_dict(sug))
         now = _now_iso()
@@ -1521,7 +1967,7 @@ def acknowledge_current(
                 "previous"
             ),
         }
-        merged = dict(current)
+        merged = dict(current) if current else {}
         merged["_review_audit"] = audit
 
         cur.execute(
@@ -1532,6 +1978,7 @@ def acknowledge_current(
                 review_resolution = %s,
                 review_resolved_at = %s,
                 review_resolved_by = %s,
+                needs_review_at = NULL,
                 updated_at = %s
             WHERE id = %s
             """,
@@ -1560,25 +2007,38 @@ def update_approved_entry(
     resolved_by: Optional[str] = None,
     confirm_quantity: bool = False,
 ) -> dict:
-    """Update the existing approved inventory_in row from current suggestion values."""
+    """Approve changes: update existing inventory_in from current suggestion values."""
     ensure_invoice_in_suggestions_table()
     sug = get_suggestion_by_id(suggestion_id)
     if not sug:
         raise ValueError("Suggestion not found")
     if sug["status"] != STATUS_NEEDS_REVIEW:
+        if sug["status"] == STATUS_APPROVED and sug.get("approved_ims_in_id"):
+            return {
+                "ok": True,
+                "suggestion": sug,
+                "ims_in_id": sug["approved_ims_in_id"],
+                "already_resolved": True,
+            }
         raise ValueError("Suggestion is not in needs_review state")
     ims_id = sug.get("approved_ims_in_id")
     if not ims_id:
         raise ValueError("No linked IMS In entry to update")
 
     prev, current = _review_snaps(sug)
-    if prev.get("matched_master_id") != current.get("matched_master_id"):
+    if not _values_materially_equal(
+        "matched_master_id",
+        prev.get("matched_master_id"),
+        current.get("matched_master_id"),
+    ):
         raise ValueError(
-            "Product/CI match changed — update the invoice or use Keep Existing Entry. "
+            "Product/CI match changed — update the invoice or reject changes. "
             "Changing IMS product requires a controlled reversal workflow."
         )
 
-    qty_changed = prev.get("quantity") != current.get("quantity")
+    qty_changed = not _values_materially_equal(
+        "quantity", prev.get("quantity"), current.get("quantity")
+    )
     if qty_changed and not confirm_quantity:
         raise ValueError(
             "Quantity changed — set confirm_quantity=true to update stock totals."
@@ -1605,7 +2065,7 @@ def update_approved_entry(
         if not old:
             raise ValueError(f"IMS In row #{ims_id} not found")
 
-        party = (sug.get("effective_party_name") or "").strip() or None
+        party = (sug.get("effective_party_name") or sug.get("party_name") or "").strip() or None
         qty = _to_float(sug.get("quantity"))
         inc_dmy = to_dmy(sug.get("invoice_date"))
         rec_dmy = to_dmy(sug.get("received_date")) or inc_dmy
@@ -1655,7 +2115,7 @@ def update_approved_entry(
             "updated_fields": [
                 k
                 for k in _REVIEW_FIELD_LABELS
-                if prev.get(k) != current.get(k)
+                if not _values_materially_equal(k, prev.get(k), current.get(k))
             ],
         }
         merged = dict(current)
@@ -1672,6 +2132,7 @@ def update_approved_entry(
                 review_resolution = %s,
                 review_resolved_at = %s,
                 review_resolved_by = %s,
+                needs_review_at = NULL,
                 updated_at = %s
             WHERE id = %s
             """,
@@ -1694,6 +2155,220 @@ def update_approved_entry(
             "suggestion": get_suggestion_by_id(suggestion_id),
             "ims_in_id": ims_id,
         }
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
+def delete_approved_entry_for_source_deleted(
+    suggestion_id: int, *, resolved_by: Optional[str] = None
+) -> dict:
+    """Explicitly delete the IMS In entry after its source invoice was deleted."""
+    ensure_invoice_in_suggestions_table()
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute(
+            "SELECT * FROM invoice_in_suggestions WHERE id = %s FOR UPDATE",
+            (suggestion_id,),
+        )
+        sug = cur.fetchone()
+        if not sug:
+            raise ValueError("Suggestion not found")
+        if sug["status"] != STATUS_SOURCE_DELETED:
+            raise ValueError("Suggestion is not marked source_deleted")
+        ims_id = sug.get("approved_ims_in_id")
+        if not ims_id:
+            raise ValueError("No linked IMS In entry")
+
+        cur.execute(
+            """
+            SELECT product_name, party_name, received_date, qty
+            FROM inventory_in WHERE id = %s FOR UPDATE
+            """,
+            (ims_id,),
+        )
+        old = cur.fetchone()
+        if old:
+            cur.execute("DELETE FROM inventory_in WHERE id = %s", (ims_id,))
+            _sync_breakdown_delta(
+                cur,
+                old["product_name"],
+                old["party_name"],
+                old["received_date"],
+                -(float(old["qty"]) or 0),
+            )
+
+        now = _now_iso()
+        cur.execute(
+            """
+            UPDATE invoice_in_suggestions SET
+                status = %s,
+                review_resolution = %s,
+                review_resolved_at = %s,
+                review_resolved_by = %s,
+                needs_review_at = NULL,
+                updated_at = %s
+            WHERE id = %s
+            """,
+            (
+                STATUS_DISMISSED,
+                REVIEW_RESOLUTION_DELETED_ENTRY,
+                now,
+                resolved_by,
+                now,
+                suggestion_id,
+            ),
+        )
+        con.commit()
+        return {"ok": True, "deleted_ims_in_id": ims_id}
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
+def recreate_approved_entry(
+    suggestion_id: int, *, approved_by: Optional[str] = None
+) -> dict:
+    """Explicitly recreate a missing approved IMS In entry (idempotent)."""
+    ensure_invoice_in_suggestions_table()
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute(
+            "SELECT * FROM invoice_in_suggestions WHERE id = %s FOR UPDATE",
+            (suggestion_id,),
+        )
+        sug = cur.fetchone()
+        if not sug:
+            raise ValueError("Suggestion not found")
+
+        if sug["status"] == STATUS_APPROVED and sug.get("approved_ims_in_id"):
+            if _ims_row_exists(cur, sug["approved_ims_in_id"]):
+                con.commit()
+                return {
+                    "ok": True,
+                    "ims_in_id": sug["approved_ims_in_id"],
+                    "already_recreated": True,
+                }
+
+        if sug["status"] != STATUS_APPROVED_ENTRY_MISSING:
+            raise ValueError(
+                "Suggestion is not in approved_entry_missing state"
+            )
+
+        sug_dict = _row_to_dict(sug)
+        _, ims_payload = _validate_for_approval(sug_dict, cur)
+        ims_in_id, is_valid = _insert_ims_in(cur, ims_payload)
+        now = _now_iso()
+        _, current = _review_snaps(sug_dict)
+        snap = current or {
+            k: sug_dict.get(k)
+            for k in (
+                "product_name",
+                "quantity",
+                "party_name",
+                "effective_party_name",
+                "invoice_number",
+                "invoice_date",
+                "received_date",
+                "matched_master_id",
+            )
+        }
+        snap["_review_audit"] = {
+            "resolution": REVIEW_RESOLUTION_RECREATED,
+            "resolved_at": now,
+            "resolved_by": approved_by,
+        }
+        cur.execute(
+            """
+            UPDATE invoice_in_suggestions SET
+                status = %s,
+                approved_ims_in_id = %s,
+                approved_at = %s,
+                approved_by = %s,
+                source_snapshot = %s::jsonb,
+                review_resolution = %s,
+                review_resolved_at = %s,
+                review_resolved_by = %s,
+                needs_review_at = NULL,
+                updated_at = %s
+            WHERE id = %s
+            """,
+            (
+                STATUS_APPROVED,
+                ims_in_id,
+                now,
+                approved_by,
+                json.dumps(_json_safe(snap)),
+                REVIEW_RESOLUTION_RECREATED,
+                now,
+                approved_by,
+                now,
+                suggestion_id,
+            ),
+        )
+        con.commit()
+        return {
+            "ok": True,
+            "ims_in_id": ims_in_id,
+            "is_valid_master": is_valid,
+            "already_recreated": False,
+        }
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
+def dismiss_suggestion(
+    suggestion_id: int, *, resolved_by: Optional[str] = None
+) -> dict:
+    """Dismiss an approved_entry_missing suggestion (audit only)."""
+    ensure_invoice_in_suggestions_table()
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute(
+            "SELECT * FROM invoice_in_suggestions WHERE id = %s FOR UPDATE",
+            (suggestion_id,),
+        )
+        sug = cur.fetchone()
+        if not sug:
+            raise ValueError("Suggestion not found")
+        if sug["status"] == STATUS_DISMISSED:
+            con.commit()
+            return get_suggestion_by_id(suggestion_id)
+        if sug["status"] != STATUS_APPROVED_ENTRY_MISSING:
+            raise ValueError("Only missing-entry suggestions can be dismissed")
+        now = _now_iso()
+        cur.execute(
+            """
+            UPDATE invoice_in_suggestions SET
+                status = %s,
+                review_resolution = %s,
+                review_resolved_at = %s,
+                review_resolved_by = %s,
+                needs_review_at = NULL,
+                updated_at = %s
+            WHERE id = %s
+            """,
+            (
+                STATUS_DISMISSED,
+                REVIEW_RESOLUTION_DISMISSED,
+                now,
+                resolved_by,
+                now,
+                suggestion_id,
+            ),
+        )
+        con.commit()
+        return get_suggestion_by_id(suggestion_id)
     except Exception:
         con.rollback()
         raise

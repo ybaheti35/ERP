@@ -530,6 +530,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_in()
         elif (m := re.match(r'^/api/ims/in-suggestions/(\d+)/review$', path)):
             self._get_in_suggestion_review(int(m.group(1)))
+        elif path == '/api/ims/in-suggestions/review-flags':
+            self._get_in_suggestion_review_flags()
         elif path == '/api/ims/in-suggestions':
             self._get_in_suggestions()
         elif path == '/api/ims/out':
@@ -661,6 +663,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_in_suggestion_acknowledge(int(m.group(1)))
         elif (m := re.match(r'^/api/ims/in-suggestions/(\d+)/update-approved-entry$', path)):
             self._post_in_suggestion_update_approved(int(m.group(1)))
+        elif (m := re.match(r'^/api/ims/in-suggestions/(\d+)/delete-approved-entry$', path)):
+            self._post_in_suggestion_delete_approved(int(m.group(1)))
+        elif (m := re.match(r'^/api/ims/in-suggestions/(\d+)/recreate-approved-entry$', path)):
+            self._post_in_suggestion_recreate(int(m.group(1)))
+        elif (m := re.match(r'^/api/ims/in-suggestions/(\d+)/dismiss$', path)):
+            self._post_in_suggestion_dismiss(int(m.group(1)))
         elif path == '/api/ims/in-suggestions/bulk-approve':
             self._post_in_suggestions_bulk_approve()
         elif (m := re.match(r'^/api/ims/in-suggestions/(\d+)/approve$', path)):
@@ -1376,7 +1384,29 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 return float(v) if isinstance(v, Decimal) else v
             rows = [{k: _safe(v) for k, v in dict(r).items()} for r in cur.fetchall()]
             con.close()
+            try:
+                flags = {
+                    f['ims_in_id']: f
+                    for f in invoice_in_suggestions.list_row_review_flags()
+                    if f.get('ims_in_id')
+                }
+                for row in rows:
+                    flag = flags.get(row['id'])
+                    if flag:
+                        row['review_status'] = flag.get('status')
+                        row['review_badge'] = flag.get('badge')
+                        row['review_suggestion_id'] = flag.get('suggestion_id')
+                        row['review_invoice_id'] = flag.get('invoice_id')
+                        row['review_invoice_number'] = flag.get('invoice_number')
+            except Exception as flag_exc:
+                print(f'[get-in] review flags enrich failed: {flag_exc}')
             self.send_json(rows)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_in_suggestion_review_flags(self):
+        try:
+            self.send_json(invoice_in_suggestions.list_row_review_flags())
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 
@@ -1434,6 +1464,45 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 confirm_quantity=bool(body.get('confirm_quantity')),
             )
             self.send_json(result)
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _post_in_suggestion_delete_approved(self, suggestion_id: int):
+        try:
+            user = self._get_session_user()
+            resolved_by = (user or {}).get('username')
+            result = invoice_in_suggestions.delete_approved_entry_for_source_deleted(
+                suggestion_id, resolved_by=resolved_by
+            )
+            self.send_json(result)
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _post_in_suggestion_recreate(self, suggestion_id: int):
+        try:
+            user = self._get_session_user()
+            approved_by = (user or {}).get('username')
+            result = invoice_in_suggestions.recreate_approved_entry(
+                suggestion_id, approved_by=approved_by
+            )
+            self.send_json(result)
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _post_in_suggestion_dismiss(self, suggestion_id: int):
+        try:
+            user = self._get_session_user()
+            resolved_by = (user or {}).get('username')
+            row = invoice_in_suggestions.dismiss_suggestion(
+                suggestion_id, resolved_by=resolved_by
+            )
+            self.send_json({'ok': True, 'suggestion': row})
         except ValueError as exc:
             self.send_json({'ok': False, 'error': str(exc)}, status=400)
         except Exception as exc:
@@ -1654,6 +1723,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 )
             con.commit()
             con.close()
+            try:
+                invoice_in_suggestions.handle_ims_in_deleted(item_id)
+            except Exception as link_exc:
+                print(f'[delete-in] suggestion link update failed: {link_exc}')
             self.send_json({'ok': True})
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)

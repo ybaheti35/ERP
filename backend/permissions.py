@@ -208,9 +208,17 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
             return ("ims_in", "view")
         if re.match(r"^/api/ims/in-suggestions/\d+/review$", path):
             return ("ims_in", "view")
+        if path == "/api/ims/in-suggestions/review-flags":
+            return ("ims_in", "view")
         if re.match(r"^/api/ims/in-suggestions/\d+/acknowledge-current$", path):
             return ("ims_in", "edit")
         if re.match(r"^/api/ims/in-suggestions/\d+/update-approved-entry$", path):
+            return ("ims_in", "edit")
+        if re.match(r"^/api/ims/in-suggestions/\d+/delete-approved-entry$", path):
+            return ("ims_in", "delete")
+        if re.match(r"^/api/ims/in-suggestions/\d+/recreate-approved-entry$", path):
+            return ("ims_in", "add")
+        if re.match(r"^/api/ims/in-suggestions/\d+/dismiss$", path):
             return ("ims_in", "edit")
         if path == "/api/ims/in-suggestions":
             if m == "POST":
