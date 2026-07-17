@@ -245,12 +245,23 @@ def _set_cell(ws, coord: str, value: Any, *, number_format: Optional[str] = None
         cell.alignment = alignment
 
 
+def _merge_description_cells(ws) -> None:
+    """Use the former C/D item cells as one description cell on every row."""
+    existing_merges = {str(cell_range) for cell_range in ws.merged_cells.ranges}
+    for row in range(ITEM_START_ROW, ITEM_END_ROW + 1):
+        cell_range = f"C{row}:D{row}"
+        if cell_range not in existing_merges:
+            ws.merge_cells(cell_range)
+
+
 def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
     if not os.path.isfile(TEMPLATE_PATH):
         raise FileNotFoundError(f'PO Excel template not found: {TEMPLATE_PATH}')
 
     wb = load_workbook(TEMPLATE_PATH)
     ws = wb.active
+    # Merge populated and blank item rows alike so no internal divider remains.
+    _merge_description_cells(ws)
 
     lines = list(po.get('lines') or [])
     if len(lines) > MAX_LINE_ITEMS:
@@ -347,9 +358,6 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
         ws[f"{cols['sr_no']}{r}"] = i + 1
         ws[f"{cols['sr_no']}{r}"].alignment = _item_cell_alignment('sr_no')
         # Description spans C:D — HSN is no longer shown on the PO PDF.
-        desc_merge = f"{cols['description']}{r}:{cols['desc_span']}{r}"
-        if desc_merge not in {str(m) for m in ws.merged_cells.ranges}:
-            ws.merge_cells(desc_merge)
         _set_cell(
             ws,
             f"{cols['description']}{r}",
