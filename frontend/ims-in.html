@@ -389,8 +389,12 @@
           <input id="sugUom" class="form-inp" type="text" />
         </div>
         <div class="form-row">
-          <label class="form-label">Party Name</label>
-          <input id="sugParty" class="form-inp" type="text" readonly tabindex="-1" />
+          <label class="form-label">Party Name <span class="req">*</span></label>
+          <div class="searchdrop-wrap">
+            <input id="sugParty" class="form-inp" type="text" placeholder="Search IMS Party Names…" autocomplete="off" />
+            <div class="searchdrop-list" id="sugPartyList" hidden></div>
+          </div>
+          <span class="err-msg" id="sugErrParty">Select a Party Name from the official list.</span>
         </div>
         <div class="form-row full" id="sugSupplierPanel" style="display:none;">
           <div class="err-msg show" style="color:#b45309;background:rgba(217,119,6,0.08);padding:10px 12px;border-radius:8px;border:1px solid rgba(217,119,6,0.2);">
@@ -626,9 +630,11 @@
     let sugReviewData = null;
     let sugMasterId = null;
     let sugMasterSD = null;
+    let sugPartySD = null;
     let OPTS_ALL = [];   // [{id, sku_code, item_name}, …]  All Master options
     let FILTERED = [];
     let PN_DATA  = [];   // Party Name managed dropdown values
+    let PN_OPTIONS = []; // [{id, value}] official Party Name records
 
     function canEditSug() {
       return typeof can === 'function' && can('ims_in', 'edit');
@@ -714,6 +720,83 @@
           close();
         },
         getId: () => selectedId,
+      };
+    }
+
+    function makeSuggestionPartySD(input, list) {
+      let committed = '';
+      let selectedId = null;
+
+      function matching(q) {
+        const query = (q || '').trim().toLowerCase();
+        return PN_OPTIONS.filter(p =>
+          p.value && (!query || p.value.toLowerCase().includes(query))
+        );
+      }
+
+      function close() {
+        list.hidden = true;
+      }
+
+      function select(value, id) {
+        committed = value || '';
+        input.value = committed;
+        selectedId = Number.isFinite(Number(id)) ? Number(id) : null;
+        close();
+        document.getElementById('sugErrParty').classList.remove('show');
+      }
+
+      function open(q) {
+        const options = matching(q);
+        list.innerHTML = options.length
+          ? options.map(p =>
+              `<div class="searchdrop-item" data-id="${p.id}" data-val="${escAttr(p.value)}">${esc(p.value)}</div>`
+            ).join('')
+          : '<div class="searchdrop-empty">No matching Party Names</div>';
+        list.querySelectorAll('.searchdrop-item').forEach(el => {
+          el.addEventListener('mousedown', e => {
+            e.preventDefault();
+            select(el.dataset.val, el.dataset.id);
+          });
+        });
+        list.hidden = false;
+      }
+
+      input.addEventListener('focus', () => open(input.value));
+      input.addEventListener('input', () => {
+        selectedId = null;
+        open(input.value);
+      });
+      input.addEventListener('blur', () => {
+        setTimeout(() => {
+          const exact = PN_OPTIONS.find(
+            p => p.value.toLowerCase() === input.value.trim().toLowerCase()
+          );
+          if (exact) select(exact.value, exact.id);
+          else input.value = committed;
+          close();
+        }, 150);
+      });
+      input.addEventListener('keydown', e => {
+        if (e.key === 'Escape') {
+          input.value = committed;
+          close();
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          const options = matching(input.value);
+          if (options.length === 1) select(options[0].value, options[0].id);
+        }
+      });
+
+      return {
+        setValue(value, id) {
+          committed = value || '';
+          input.value = committed;
+          selectedId = Number.isFinite(Number(id)) ? Number(id) : null;
+          close();
+        },
+        getId: () => selectedId,
+        close,
       };
     }
 
@@ -827,7 +910,15 @@
       document.getElementById('sugCiName').value = sug.ci_name || '';
       document.getElementById('sugQty').value = sug.quantity != null ? sug.quantity : '';
       document.getElementById('sugUom').value = sug.uom || '';
-      document.getElementById('sugParty').value = sug.effective_party_name || sug.party_name || '';
+      if (!sugPartySD) {
+        sugPartySD = makeSuggestionPartySD(
+          document.getElementById('sugParty'),
+          document.getElementById('sugPartyList')
+        );
+      }
+      const currentPartyId = sug.party_name_id || sug.effective_party_name_id || sug.invoice_party_name_id;
+      const currentPartyName = sug.effective_party_name || sug.invoice_party_name || sug.party_name || '';
+      sugPartySD.setValue(currentPartyName, currentPartyId);
       const supPanel = document.getElementById('sugSupplierPanel');
       const supDetail = document.getElementById('sugSupplierDetail');
       if (!sug.supplier_verified) {
@@ -849,6 +940,7 @@
       document.getElementById('sugRate').value = sug.price_per_uom != null ? sug.price_per_uom : '';
       document.getElementById('sugErrMaster').classList.remove('show');
       document.getElementById('sugErrQty').classList.remove('show');
+      document.getElementById('sugErrParty').classList.remove('show');
       if (!sugMasterSD) {
         sugMasterSD = makeMasterSD(
           document.getElementById('sugMaster'),
@@ -878,7 +970,7 @@
         product_name: document.getElementById('sugProductName').value.trim() || null,
         ci_name: document.getElementById('sugCiName').value.trim() || null,
         matched_master_id: sugMasterSD ? sugMasterSD.getId() : null,
-        party_name: document.getElementById('sugParty').value.trim() || null,
+        party_name_id: sugPartySD ? sugPartySD.getId() : null,
         invoice_number: document.getElementById('sugInvoiceNo').value.trim() || null,
         invoice_date: document.getElementById('sugInvoiceDate').value.trim() || null,
         quantity: parseFloat(document.getElementById('sugQty').value),
@@ -895,12 +987,13 @@
       let ok = true;
       const masterErr = document.getElementById('sugErrMaster');
       const qtyErr = document.getElementById('sugErrQty');
+      const partyErr = document.getElementById('sugErrParty');
       masterErr.classList.remove('show');
       qtyErr.classList.remove('show');
-      const sug = SUG_DATA.find(s => s.id === sugEditId);
-      if (sug && !sug.supplier_verified) {
-        toast(sug.party_match_reason || 'Fix supplier before approval', 'error');
-        return false;
+      partyErr.classList.remove('show');
+      if (!sugPartySD || !sugPartySD.getId()) {
+        partyErr.classList.add('show');
+        ok = false;
       }
       if (!sugMasterSD || !sugMasterSD.getId()) {
         masterErr.classList.add('show');
@@ -1179,9 +1272,16 @@
       try {
         const res  = await authFetch(API_PN);
         const json = await res.json();
-        PN_DATA = Array.isArray(json) ? json.map(item => item.value).filter(Boolean) : [];
+        PN_OPTIONS = Array.isArray(json)
+          ? json
+              .filter(item => item && item.id != null && item.value)
+              .map(item => ({ id: Number(item.id), value: String(item.value) }))
+          : [];
+        PN_DATA = PN_OPTIONS.map(item => item.value);
       } catch (err) {
         console.error('Failed to load party names:', err);
+        PN_OPTIONS = [];
+        PN_DATA = [];
       }
     }
 

@@ -153,6 +153,7 @@ def ensure_invoice_in_suggestions_table(con=None) -> None:
             "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS match_reason TEXT",
             "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS received_date TEXT",
             "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS invoice_supplier_raw TEXT",
+            "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS party_name_id BIGINT",
             "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS invoice_party_name_id BIGINT",
             "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS invoice_party_name TEXT",
             "ALTER TABLE invoice_in_suggestions ADD COLUMN IF NOT EXISTS po_party_name_id BIGINT",
@@ -960,7 +961,6 @@ _EDITABLE_FIELDS = frozenset(
         "product_name",
         "ci_name",
         "matched_master_id",
-        "party_name",
         "invoice_number",
         "invoice_date",
         "quantity",
@@ -972,6 +972,80 @@ _EDITABLE_FIELDS = frozenset(
         "amount",
     }
 )
+
+
+def _get_official_party_name(cur, party_name_id) -> tuple[int, str]:
+    """Validate an ID against the same active IMS Party Names source as the UI."""
+    try:
+        party_id = int(party_name_id)
+    except (TypeError, ValueError):
+        raise ValueError("Select a valid Party Name from the IMS Party Names list")
+    cur.execute(
+        """
+        SELECT id, value
+        FROM inventory_dropdown_values
+        WHERE id = %s
+          AND dropdown_type = 'party_name'
+          AND (
+              import_run_id IS NULL
+              OR import_run_id = (
+                  SELECT MAX(id)::text
+                  FROM import_runs
+                  WHERE module = 'ims_dropdown'
+              )
+          )
+        LIMIT 1
+        """,
+        (party_id,),
+    )
+    row = cur.fetchone()
+    if not row:
+        raise ValueError("Selected Party Name is not in the official IMS Party Names list")
+    return int(row["id"]), str(row["value"]).strip()
+
+
+def _supplier_update_for_selection(sug: dict, party_id: int, party_name: str) -> dict:
+    """Build canonical supplier fields, preserving a real PO supplier conflict."""
+    matched_po_id = sug.get("matched_po_id")
+    po_party_id = sug.get("po_party_name_id")
+    po_party_name = (sug.get("po_party_name") or "").strip()
+
+    conflicts = False
+    if matched_po_id:
+        if po_party_id:
+            conflicts = int(po_party_id) != party_id
+        elif po_party_name:
+            conflicts = (
+                invoice_supplier_match.normalize_supplier_name(po_party_name)
+                != invoice_supplier_match.normalize_supplier_name(party_name)
+            )
+
+    if conflicts:
+        return {
+            "party_name_id": party_id,
+            "party_name": party_name,
+            "invoice_party_name_id": party_id,
+            "invoice_party_name": party_name,
+            "effective_party_name_id": None,
+            "effective_party_name": None,
+            "party_match_status": invoice_supplier_match.STATUS_PO_MISMATCH,
+            "party_match_reason": "Invoice supplier differs from PO supplier",
+        }
+
+    # If a PO is matched and agrees, its canonical ID is authoritative. The
+    # selected official text is still canonical and is safe to persist.
+    effective_id = int(po_party_id) if matched_po_id and po_party_id else party_id
+    effective_name = party_name
+    return {
+        "party_name_id": party_id,
+        "party_name": party_name,
+        "invoice_party_name_id": party_id,
+        "invoice_party_name": party_name,
+        "effective_party_name_id": effective_id,
+        "effective_party_name": effective_name,
+        "party_match_status": invoice_supplier_match.STATUS_MATCHED,
+        "party_match_reason": None,
+    }
 
 
 def update_suggestion(suggestion_id: int, data: dict) -> dict:
@@ -1004,6 +1078,14 @@ def update_suggestion(suggestion_id: int, data: dict) -> dict:
     con = _get_conn()
     cur = con.cursor()
     try:
+        selected_supplier = None
+        if "party_name_id" in data:
+            party_id, party_name = _get_official_party_name(cur, data["party_name_id"])
+            selected_supplier = _supplier_update_for_selection(
+                sug, party_id, party_name
+            )
+            updates.update(selected_supplier)
+
         if updates.get("matched_master_id"):
             name = _resolve_master_item_name(cur, updates["matched_master_id"])
             if not name:
@@ -1031,6 +1113,61 @@ def update_suggestion(suggestion_id: int, data: dict) -> dict:
         )
         if cur.rowcount == 0:
             raise ValueError("Suggestion not found or not editable")
+
+        if selected_supplier:
+            invoice_status = selected_supplier["party_match_status"]
+            invoice_reason = selected_supplier["party_match_reason"]
+            cur.execute(
+                """
+                UPDATE invoice_headers SET
+                    supplier_party_name_id = %s,
+                    supplier_match_status = %s,
+                    supplier_match_reason = %s,
+                    supplier_match_updated_at = %s
+                WHERE id = %s
+                """,
+                (
+                    selected_supplier["invoice_party_name_id"],
+                    invoice_status,
+                    invoice_reason,
+                    _now_iso(),
+                    sug["invoice_id"],
+                ),
+            )
+            # Supplier verification is invoice-level. Keep sibling pending
+            # suggestions synchronized without touching raw OCR supplier text.
+            cur.execute(
+                """
+                UPDATE invoice_in_suggestions SET
+                    party_name_id = %s,
+                    party_name = %s,
+                    invoice_party_name_id = %s,
+                    invoice_party_name = %s,
+                    effective_party_name_id = %s,
+                    effective_party_name = %s,
+                    party_match_status = %s,
+                    party_match_reason = %s,
+                    updated_at = %s
+                WHERE invoice_id = %s
+                  AND id <> %s
+                  AND status IN (%s, %s)
+                """,
+                (
+                    selected_supplier["party_name_id"],
+                    selected_supplier["party_name"],
+                    selected_supplier["invoice_party_name_id"],
+                    selected_supplier["invoice_party_name"],
+                    selected_supplier["effective_party_name_id"],
+                    selected_supplier["effective_party_name"],
+                    selected_supplier["party_match_status"],
+                    selected_supplier["party_match_reason"],
+                    _now_iso(),
+                    sug["invoice_id"],
+                    suggestion_id,
+                    STATUS_PENDING,
+                    STATUS_NEEDS_REVIEW,
+                ),
+            )
         con.commit()
         return get_suggestion_by_id(suggestion_id)
     except Exception:
