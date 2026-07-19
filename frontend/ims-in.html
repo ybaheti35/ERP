@@ -134,6 +134,7 @@
     .overlay { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(14,23,38,0.45); backdrop-filter: blur(4px); opacity: 0; pointer-events: none; transition: opacity 0.22s; }
     .overlay.open { opacity: 1; pointer-events: auto; }
     .modal { background: var(--white); border-radius: 20px; width: 100%; max-width: 680px; box-shadow: var(--shadow-lg); transform: translateY(16px); transition: transform 0.22s; overflow: visible; }
+    .modal.modal-wide { max-width: 960px; }
     .overlay.open .modal { transform: translateY(0); }
     .modal-head { padding: 22px 28px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
     .modal-title { font-family: var(--font2); font-size: 1.05rem; font-weight: 700; color: var(--text); }
@@ -212,14 +213,62 @@
     .line-item .form-row:nth-child(1) { flex: 2; min-width: 140px; }
     .line-item .form-row:nth-child(2) { flex: 1.5; min-width: 100px; }
     .line-item .form-row:nth-child(3) { flex: 1; min-width: 80px; }
-    #wipLineItems .line-item .form-row:nth-child(2),
-    #wipLineItems .line-item .form-row:nth-child(3),
-    #wipLineItems .line-item .form-row:nth-child(4) { flex: 1; min-width: 100px; }
     .line-item .form-label { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
     .line-item .form-inp { width: 100%; padding: 10px 13px; font-size: 0.84rem; border-radius: 9px; border: 1px solid var(--border-md); font-family: var(--font); color: var(--text); background: var(--white); outline: none; transition: border-color 0.18s, box-shadow 0.18s; }
     .line-item .form-inp:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(26,101,240,0.1); }
     .line-item .form-inp[readonly] { background: var(--bg3); color: var(--steel); }
     .line-item .err-msg { font-size: 0.74rem; }
+
+    /* WIP material rows: explicit columns so headers stay readable */
+    #wipLineItems {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 2px;
+    }
+    #wipLineItems .line-item {
+      display: grid;
+      grid-template-columns:
+        minmax(220px, 2.2fr)
+        minmax(128px, 1fr)
+        minmax(136px, 1fr)
+        minmax(148px, 1fr)
+        40px;
+      gap: 12px 14px;
+      align-items: end;
+      flex-wrap: nowrap;
+      min-width: 720px;
+    }
+    #wipLineItems .line-item .form-row {
+      flex: unset;
+      min-width: 0;
+      width: auto;
+    }
+    #wipLineItems .line-item .form-row:nth-child(1),
+    #wipLineItems .line-item .form-row:nth-child(2),
+    #wipLineItems .line-item .form-row:nth-child(3),
+    #wipLineItems .line-item .form-row:nth-child(4) {
+      flex: unset;
+      min-width: 0;
+    }
+    #wipLineItems .line-item .btn-remove-row {
+      margin-bottom: 3px;
+      justify-self: end;
+    }
+    #wipLineItems .line-item .line-err {
+      grid-column: 1 / -1;
+    }
+    @media (max-width: 640px) {
+      .modal.modal-wide { max-width: 100%; }
+      #wipLineItems .line-item {
+        grid-template-columns: 1fr;
+        min-width: 0;
+        align-items: stretch;
+      }
+      #wipLineItems .line-item .btn-remove-row {
+        justify-self: start;
+        margin-top: 4px;
+      }
+    }
     .btn-remove-row { flex-shrink: 0; width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--border); background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 0.9rem; transition: all 0.15s; margin-bottom: 3px; margin-left: 2px; }
     .btn-remove-row:hover { border-color: rgba(185,28,28,0.3); background: rgba(185,28,28,0.07); color: var(--red); }
     .btn-add-row { grid-column: 1 / -1; padding: 10px 14px; border-radius: 9px; border: 1px dashed var(--border-md); background: transparent; font-size: 0.84rem; font-weight: 500; color: var(--blue); cursor: pointer; transition: all 0.18s; display: flex; align-items: center; gap: 6px; justify-content: center; margin-top: 4px; }
@@ -2240,6 +2289,8 @@
 
     function syncModalLocationBlocks(isEdit) {
       const isWip = LOC_VIEW === 'wip';
+      const modalEl = document.querySelector('#overlay .modal');
+      if (modalEl) modalEl.classList.toggle('modal-wide', isWip);
       document.getElementById('storeModalBlock').style.display = isWip ? 'none' : '';
       document.getElementById('wipModalBlock').style.display = isWip ? '' : 'none';
 
@@ -2334,6 +2385,8 @@
       pendingReviewEditImsId = null;
       pendingReviewSuggestionId = null;
       setWipRmAutoHint('', false);
+      const modalEl = document.querySelector('#overlay .modal');
+      if (modalEl) modalEl.classList.remove('modal-wide');
     }
 
     function clearErrors() {
