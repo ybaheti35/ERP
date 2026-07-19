@@ -251,6 +251,15 @@
     .au-2 { animation-delay: 0.14s; }
     .au-3 { animation-delay: 0.21s; }
     .au-4 { animation-delay: 0.28s; }
+  
+    .loc-tabs { display:flex; gap:6px; margin:0 0 14px; flex-wrap:wrap; }
+    .loc-tab {
+      border:1px solid var(--border); background:#fff; color:var(--muted);
+      padding:7px 14px; border-radius:8px; font-size:0.8rem; font-weight:700;
+      cursor:pointer;
+    }
+    .loc-tab.active { background:rgba(26,101,240,0.08); color:var(--blue); border-color:rgba(26,101,240,0.35); }
+
   </style>
   <link rel="stylesheet" href="css/ims-layout.css" />
 </head>
@@ -501,6 +510,7 @@
           <span class="tab-dot"></span>In
         </a>
         <a class="module-tab" href="ims-out.html">Out</a>
+        <a class="module-tab" href="ims-transfers.html">Transfers</a>
         <a class="module-tab" href="ims-grade-wise.html">Grade Wise Stock</a>
         <a class="module-tab" href="ims-month-wise-consumption.html">Month Wise Consumption</a>
         <a class="module-tab" href="ims-stock-history.html">Stock History</a>
@@ -511,6 +521,21 @@
     </div>
 
     <div class="page-content">
+      <div class="loc-tabs au au-1" id="locTabs" role="tablist" aria-label="In location">
+        <button type="button" class="loc-tab active" data-loc="store">Store</button>
+        <button type="button" class="loc-tab" data-loc="wip" id="tabWipIn">WIP</button>
+      </div>
+
+      <div id="wipPendingTransfers" class="table-card" style="display:none;">
+        <div style="padding:12px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:12px;">
+          <div>
+            <div style="font-weight:700;font-size:0.9rem;">Awaiting WIP Receipt</div>
+            <div style="font-size:0.75rem;color:var(--muted);">Store → WIP transfers that have been dispatched</div>
+          </div>
+          <a class="btn-ghost" href="ims-transfers.html">Open Transfers</a>
+        </div>
+        <div id="wipPendingBody" style="padding:12px 16px;font-size:0.84rem;color:var(--muted);">Loading…</div>
+      </div>
 
       <!-- Stat strip -->
       <div class="stat-strip au au-2">
@@ -1082,23 +1107,27 @@
           document.getElementById('sugReviewTitle').textContent = 'Review Changes';
           summary.textContent = `${invLabel} changed after approval`
             + (data.ims_in_id ? ` (IMS In #${data.ims_in_id}).` : '.')
-            + ' Compare the approved values with the current invoice.';
+            + ' Compare original invoice, current IMS In, and the latest invoice values.';
         }
+        const fmtReview = (v) => (v == null || v === '' ? '—' : v);
         const rows = (data.changes || []).map(c => `
           <tr>
-            <td>${esc(c.label)}</td>
-            <td>${esc(c.approved_value == null || c.approved_value === '' ? '—' : c.approved_value)}</td>
-            <td>${esc(c.current_value == null || c.current_value === '' ? '—' : c.current_value)}</td>
+            <td>${esc(c.label)}${c.note ? `<div style="margin-top:4px;font-size:0.72rem;color:#b45309;">${esc(c.note)}</div>` : ''}</td>
+            <td>${esc(fmtReview(c.original_invoice_value ?? c.approved_value))}</td>
+            <td>${esc(fmtReview(c.current_ims_in_value ?? c.ims_in_value))}</td>
+            <td>${esc(fmtReview(c.new_invoice_value ?? c.current_value))}</td>
           </tr>`).join('');
         wrap.innerHTML = rows
-          ? `<table class="review-diff-table"><thead><tr><th>Field</th><th>Approved value</th><th>Current invoice</th></tr></thead><tbody>${rows}</tbody></table>`
+          ? `<table class="review-diff-table"><thead><tr><th>Field</th><th>Original Invoice</th><th>Current IMS In</th><th>New Invoice</th></tr></thead><tbody>${rows}</tbody></table>`
           : (data.source_deleted
             ? '<div style="padding:12px;color:var(--muted);">Source invoice no longer exists. Keep or delete the IMS In entry.</div>'
             : '<div style="padding:12px;color:var(--muted);">No material field differences detected.</div>');
         const prodWarn = document.getElementById('sugReviewProductWarn');
-        if (data.product_change_blocked) {
+        if (data.product_will_keep_current) {
           prodWarn.style.display = '';
-          prodWarn.textContent = 'Product/CI match changed — Approve Changes is blocked for product changes. Reject changes or edit the invoice.';
+          prodWarn.textContent = 'New invoice has no valid IMS product match — Approve Changes will keep the current IMS In product.';
+        } else {
+          prodWarn.style.display = 'none';
         }
         const invBtn = document.getElementById('sugReviewBtnInvoice');
         invBtn.href = data.invoice_id
@@ -1108,7 +1137,7 @@
 
         const isDeleted = !!data.source_deleted;
         document.getElementById('sugReviewBtnApprove').style.display =
-          (!isDeleted && canEditSug() && !data.product_change_blocked) ? '' : 'none';
+          (!isDeleted && canEditSug()) ? '' : 'none';
         document.getElementById('sugReviewBtnReject').style.display =
           (!isDeleted && canEditSug()) ? '' : 'none';
         document.getElementById('sugReviewBtnEdit').style.display =
@@ -1505,9 +1534,10 @@
     }
 
     // ── Fetch ────────────────────────────────────────────────────────────────
+    let LOC_VIEW = 'store';
     async function loadData() {
       try {
-        const res = await authFetch(API_BASE);
+        const res = await authFetch(API_BASE + '?location=' + encodeURIComponent(LOC_VIEW));
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         IN_DATA = await res.json();
         if (IN_DATA.error) throw new Error(IN_DATA.error);
@@ -1964,6 +1994,7 @@
           invoice_number: document.getElementById('inp-invoice').value.trim() || null,
           inc_date:       document.getElementById('inp-incdate').value.trim() || null,
           received_date:  document.getElementById('inp-recdate').value.trim() || null,
+          location:       LOC_VIEW,
         };
         btn.disabled = true;
         try {
@@ -2016,6 +2047,7 @@
           product_name: entry.pnameInput.value.trim(),
           product:      entry.productInput.value.trim() || null,
           qty:          parseFloat(entry.qtyInput.value) || null,
+          location:     LOC_VIEW,
         };
         try {
           const res  = await authFetch(API_BASE, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
@@ -2152,6 +2184,73 @@
         FILTERED.map(r => [r.product_name, r.product, r.qty, r.party_name, r.invoice_number, r.inc_date, r.received_date])
       );
     });
+
+    document.getElementById('locTabs')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.loc-tab');
+      if (!btn) return;
+      LOC_VIEW = btn.dataset.loc || 'store';
+      document.querySelectorAll('#locTabs .loc-tab').forEach(b => b.classList.toggle('active', b === btn));
+      // Invoice suggestions remain Store-only
+      const sugSec = document.getElementById('sugSection') || document.querySelector('.sug-section');
+      if (sugSec) sugSec.style.display = LOC_VIEW === 'store' ? '' : 'none';
+      const pending = document.getElementById('wipPendingTransfers');
+      if (pending) pending.style.display = LOC_VIEW === 'wip' ? '' : 'none';
+      if (LOC_VIEW === 'wip') loadWipPendingTransfers();
+      loadData();
+    });
+
+    async function loadWipPendingTransfers() {
+      const wrap = document.getElementById('wipPendingBody');
+      if (!wrap) return;
+      wrap.textContent = 'Loading…';
+      try {
+        const res = await authFetch(window.location.origin + '/api/ims/transfers?direction=store_to_wip&status=dispatched');
+        const rows = await res.json();
+        if (!res.ok) throw new Error(rows.error || 'Failed to load transfers');
+        if (!Array.isArray(rows) || !rows.length) {
+          wrap.textContent = 'No dispatched Store → WIP transfers awaiting receipt.';
+          return;
+        }
+        wrap.innerHTML = `<table style="width:100%;border-collapse:collapse;">
+          <thead><tr>
+            <th style="text-align:left;padding:6px;">Transfer</th>
+            <th style="text-align:left;padding:6px;">Lines</th>
+            <th style="text-align:left;padding:6px;">Requested Qty</th>
+            <th style="text-align:left;padding:6px;"></th>
+          </tr></thead>
+          <tbody>${rows.map(t => `
+            <tr>
+              <td style="padding:6px;">#${t.id}</td>
+              <td style="padding:6px;">${t.line_count ?? '—'}</td>
+              <td style="padding:6px;">${t.total_requested_qty ?? '—'}</td>
+              <td style="padding:6px;">
+                <button class="btn-ghost" data-receive-transfer="${t.id}">Receive</button>
+              </td>
+            </tr>`).join('')}
+          </tbody></table>`;
+        wrap.querySelectorAll('[data-receive-transfer]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const id = btn.getAttribute('data-receive-transfer');
+            if (!confirm(`Receive transfer #${id} into WIP?`)) return;
+            btn.disabled = true;
+            try {
+              const r = await authFetch(`${window.location.origin}/api/ims/transfers/${id}/receive`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+              });
+              const data = await r.json();
+              if (!r.ok || !data.ok) throw new Error(data.error || 'Receive failed');
+              toast(data.warning || `Transfer #${id} received`, data.warning ? 'error' : 'success');
+              await Promise.all([loadWipPendingTransfers(), loadData()]);
+            } catch (err) {
+              toast(err.message, 'error');
+              btn.disabled = false;
+            }
+          });
+        });
+      } catch (err) {
+        wrap.textContent = err.message || 'Could not load pending transfers';
+      }
+    }
 
     loadData();
     loadSuggestions();

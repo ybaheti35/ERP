@@ -27,6 +27,7 @@ STAFF_MATRIX: dict[str, frozenset[str]] = {
     "ims_inventory": frozenset({"view"}),
     "ims_in": frozenset({"view", "add", "edit"}),
     "ims_out": frozenset({"view", "add", "edit"}),
+    "ims_transfers": frozenset(),  # manager-only until location roles are assigned
     "ims_grade_wise": frozenset(),
     "ims_month_wise_consumption": frozenset({"view"}),
     "ims_stock_history": frozenset({"view"}),
@@ -44,6 +45,23 @@ STAFF_MATRIX: dict[str, frozenset[str]] = {
     "zone_placement": frozenset(ACTIONS),
     "users": frozenset(),
 }
+
+# Future Store/WIP location permission keys (not assigned to non-manager roles yet).
+# See ims_locations.FUTURE_LOCATION_PERMISSIONS for the canonical list.
+FUTURE_IMS_LOCATION_ACTIONS = frozenset(
+    {
+        "view_store",
+        "view_wip",
+        "create_wip_request",
+        "dispatch_store_transfer",
+        "receive_wip_transfer",
+        "dispatch_wip_return",
+        "receive_store_return",
+        "manual_wip_in",
+        "manual_wip_out",
+        "resolve_transfer_discrepancy",
+    }
+)
 
 MARKETING_MATRIX: dict[str, frozenset[str]] = {
     "production_pi": frozenset(ACTIONS),
@@ -250,6 +268,17 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
             if m == "PUT":
                 return ("ims_out", "edit")
 
+        if path.startswith("/api/ims/transfers"):
+            if m == "GET":
+                return ("ims_transfers", "view")
+            if m == "POST":
+                return ("ims_transfers", "add")
+            if m == "PUT":
+                return ("ims_transfers", "edit")
+            if m == "DELETE":
+                return ("ims_transfers", "delete")
+            return ("ims_transfers", "view")
+
         if path == "/api/ims/stock":
             if m == "POST":
                 return ("ims_grade_wise", "add")
@@ -269,6 +298,8 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
             return ("ims_month_wise_consumption", "view")
 
         if path.startswith("/api/ims/stock-history-month"):
+            return ("ims_stock_history", "view")
+        if path.startswith("/api/ims/stock-history"):
             return ("ims_stock_history", "view")
 
         if path == "/api/ims/rm":

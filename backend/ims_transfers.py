@@ -1,0 +1,811 @@
+"""
+ims_transfers.py
+================
+Store ↔ WIP transfer workflow.
+
+Store → WIP:
+  1. requested  — WIP request; no stock change
+  2. dispatched — Store Out created; Store stock reduced; WIP not yet increased
+  3. received   — WIP In created; WIP stock increased
+
+WIP → Store return:
+  1. requested
+  2. dispatched — WIP Out created
+  3. received   — Store In created
+
+Normal returns require bag_count × kg_per_bag = quantity (complete bags).
+Discrepancies between dispatched and received require manager resolution.
+
+Future production linking:
+  ims_transfer_lines.production_ref_type / production_ref_id are reserved for
+  formulation sheets, Production Sheets, job cards, or batches. WIP production
+  consumption is entered manually via WIP Out for now (see inventory_out
+  production_ref_* columns).
+"""
+
+from __future__ import annotations
+
+import os
+from datetime import datetime, timezone
+from decimal import Decimal
+from typing import Any, Optional
+
+import ims_locations as loc
+import psycopg
+from psycopg.rows import dict_row
+
+DIR_STORE_TO_WIP = "store_to_wip"
+DIR_WIP_TO_STORE = "wip_to_store"
+VALID_DIRECTIONS = frozenset({DIR_STORE_TO_WIP, DIR_WIP_TO_STORE})
+
+STATUS_REQUESTED = "requested"
+STATUS_DISPATCHED = "dispatched"
+STATUS_RECEIVED = "received"
+STATUS_CANCELLED = "cancelled"
+STATUS_DISCREPANCY = "discrepancy"
+VALID_STATUSES = frozenset(
+    {
+        STATUS_REQUESTED,
+        STATUS_DISPATCHED,
+        STATUS_RECEIVED,
+        STATUS_CANCELLED,
+        STATUS_DISCREPANCY,
+    }
+)
+
+TRANSFER_PARTY_STORE_TO_WIP = "Transfer Store → WIP"
+TRANSFER_PARTY_WIP_TO_STORE = "Transfer WIP → Store"
+TRANSFER_HANDOVER_STORE_TO_WIP = "WIP Transfer"
+TRANSFER_HANDOVER_WIP_TO_STORE = "Store Return"
+
+
+def _get_conn():
+    return psycopg.connect(os.environ["SUPABASE_DB_URL"], row_factory=dict_row)
+
+
+def _now():
+    return datetime.now(timezone.utc)
+
+
+def _now_iso():
+    return _now().isoformat()
+
+
+def _to_float(v) -> Optional[float]:
+    if v is None or v == "":
+        return None
+    try:
+        return float(str(v).replace(",", "").strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def _json_safe(obj: Any) -> Any:
+    if isinstance(obj, Decimal):
+        return float(obj)
+    if isinstance(obj, datetime):
+        return obj.isoformat()
+    if isinstance(obj, dict):
+        return {k: _json_safe(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_json_safe(v) for v in obj]
+    return obj
+
+
+def _row(row) -> dict:
+    return _json_safe(dict(row)) if row else {}
+
+
+def _today_dmy() -> str:
+    return datetime.now().strftime("%d/%m/%Y")
+
+
+def _qty_from_bags(bag_count, kg_per_bag) -> Optional[float]:
+    b = _to_float(bag_count)
+    k = _to_float(kg_per_bag)
+    if b is None or k is None:
+        return None
+    return round(b * k, 6)
+
+
+def _bags_match_qty(qty, bag_count, kg_per_bag, *, tol: float = 0.001) -> bool:
+    expected = _qty_from_bags(bag_count, kg_per_bag)
+    q = _to_float(qty)
+    if expected is None or q is None:
+        return False
+    return abs(expected - q) <= tol
+
+
+def _run_id(cur, module: str):
+    cur.execute(
+        "SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = %s",
+        (module,),
+    )
+    row = cur.fetchone()
+    return row["run_id"] if row else None
+
+
+def _check_master(cur, product_name: str) -> int:
+    if not product_name:
+        return 0
+    cur.execute(
+        """
+        SELECT 1 FROM inventory_master
+        WHERE item_name = %s
+          AND import_run_id = (
+              SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master'
+          )
+        LIMIT 1
+        """,
+        (product_name,),
+    )
+    return 1 if cur.fetchone() else 0
+
+
+def _resolve_master_id(cur, product_name: str) -> Optional[int]:
+    cur.execute(
+        """
+        SELECT id FROM inventory_master
+        WHERE item_name = %s
+          AND import_run_id = (
+              SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master'
+          )
+        LIMIT 1
+        """,
+        (product_name,),
+    )
+    row = cur.fetchone()
+    return int(row["id"]) if row else None
+
+
+def _clean_lines(raw_lines: list) -> list[dict]:
+    cleaned = []
+    for i, ln in enumerate(raw_lines or []):
+        name = (ln.get("product_name") or "").strip()
+        if not name:
+            continue
+        req = _to_float(ln.get("requested_qty"))
+        bags = _to_float(ln.get("bag_count"))
+        kpb = _to_float(ln.get("kg_per_bag"))
+        if req is None and bags is not None and kpb is not None:
+            req = _qty_from_bags(bags, kpb)
+        if req is None or req <= 0:
+            raise ValueError(f"Line {i + 1}: requested quantity must be > 0")
+        cleaned.append(
+            {
+                "master_id": ln.get("master_id"),
+                "product_name": name,
+                "requested_qty": req,
+                "bag_count": bags,
+                "kg_per_bag": kpb,
+                "notes": (ln.get("notes") or "").strip() or None,
+                "sort_order": int(ln.get("sort_order") or i),
+                "production_ref_type": (ln.get("production_ref_type") or "").strip()
+                or None,
+                "production_ref_id": (ln.get("production_ref_id") or "").strip() or None,
+            }
+        )
+    if not cleaned:
+        raise ValueError("At least one product line is required")
+    return cleaned
+
+
+def create_transfer(
+    *,
+    direction: str,
+    lines: list,
+    notes: Optional[str] = None,
+    requested_by: Optional[str] = None,
+    require_complete_bags: bool = False,
+) -> dict:
+    """Create a transfer in requested status (no stock movement)."""
+    loc.ensure_location_schema()
+    direction = (direction or "").strip().lower()
+    if direction not in VALID_DIRECTIONS:
+        raise ValueError("direction must be store_to_wip or wip_to_store")
+
+    cleaned = _clean_lines(lines)
+    if require_complete_bags or direction == DIR_WIP_TO_STORE:
+        for ln in cleaned:
+            if not _bags_match_qty(ln["requested_qty"], ln["bag_count"], ln["kg_per_bag"]):
+                raise ValueError(
+                    f"{ln['product_name']}: return quantity must equal "
+                    "bag count × kg per bag (complete bags only)"
+                )
+
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        now = _now()
+        cur.execute(
+            """
+            INSERT INTO ims_transfers
+                (direction, status, notes, requested_by, requested_at, created_at, updated_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            RETURNING id
+            """,
+            (
+                direction,
+                STATUS_REQUESTED,
+                (notes or "").strip() or None,
+                requested_by,
+                now,
+                now,
+                now,
+            ),
+        )
+        transfer_id = cur.fetchone()["id"]
+        for ln in cleaned:
+            mid = ln.get("master_id") or _resolve_master_id(cur, ln["product_name"])
+            cur.execute(
+                """
+                INSERT INTO ims_transfer_lines
+                    (transfer_id, sort_order, master_id, product_name,
+                     requested_qty, bag_count, kg_per_bag, notes,
+                     production_ref_type, production_ref_id)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    transfer_id,
+                    ln["sort_order"],
+                    mid,
+                    ln["product_name"],
+                    ln["requested_qty"],
+                    ln["bag_count"],
+                    ln["kg_per_bag"],
+                    ln["notes"],
+                    ln["production_ref_type"],
+                    ln["production_ref_id"],
+                ),
+            )
+        con.commit()
+        return get_transfer(transfer_id)
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
+def list_transfers(
+    *,
+    direction: Optional[str] = None,
+    status: Optional[str] = None,
+) -> list[dict]:
+    loc.ensure_location_schema()
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        clauses = []
+        params: list[Any] = []
+        if direction:
+            d = direction.strip().lower()
+            if d not in VALID_DIRECTIONS:
+                raise ValueError("Invalid direction")
+            clauses.append("t.direction = %s")
+            params.append(d)
+        if status:
+            s = status.strip().lower()
+            if s not in VALID_STATUSES:
+                raise ValueError("Invalid status")
+            clauses.append("t.status = %s")
+            params.append(s)
+        where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+        cur.execute(
+            f"""
+            SELECT t.*,
+                   (SELECT COUNT(*) FROM ims_transfer_lines l WHERE l.transfer_id = t.id)
+                     AS line_count,
+                   (SELECT COALESCE(SUM(requested_qty), 0)
+                      FROM ims_transfer_lines l WHERE l.transfer_id = t.id)
+                     AS total_requested_qty
+            FROM ims_transfers t
+            {where}
+            ORDER BY t.created_at DESC, t.id DESC
+            """,
+            params,
+        )
+        return [_row(r) for r in cur.fetchall()]
+    finally:
+        con.close()
+
+
+def get_transfer(transfer_id: int) -> dict:
+    loc.ensure_location_schema()
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute("SELECT * FROM ims_transfers WHERE id = %s", (transfer_id,))
+        header = cur.fetchone()
+        if not header:
+            raise ValueError("Transfer not found")
+        cur.execute(
+            """
+            SELECT * FROM ims_transfer_lines
+            WHERE transfer_id = %s
+            ORDER BY sort_order ASC, id ASC
+            """,
+            (transfer_id,),
+        )
+        lines = [_row(r) for r in cur.fetchall()]
+        out = _row(header)
+        out["lines"] = lines
+        return out
+    finally:
+        con.close()
+
+
+def cancel_transfer(
+    transfer_id: int,
+    *,
+    cancelled_by: Optional[str] = None,
+    reason: Optional[str] = None,
+) -> dict:
+    loc.ensure_location_schema()
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute(
+            "SELECT * FROM ims_transfers WHERE id = %s FOR UPDATE", (transfer_id,)
+        )
+        t = cur.fetchone()
+        if not t:
+            raise ValueError("Transfer not found")
+        if t["status"] != STATUS_REQUESTED:
+            raise ValueError("Only requested transfers can be cancelled")
+        now = _now()
+        cur.execute(
+            """
+            UPDATE ims_transfers SET
+                status = %s,
+                cancelled_by = %s,
+                cancel_reason = %s,
+                cancelled_at = %s,
+                updated_at = %s
+            WHERE id = %s
+            """,
+            (
+                STATUS_CANCELLED,
+                cancelled_by,
+                (reason or "").strip() or None,
+                now,
+                now,
+                transfer_id,
+            ),
+        )
+        con.commit()
+        return get_transfer(transfer_id)
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
+def _line_dispatch_qty(ln: dict, override: Optional[dict]) -> tuple[float, Optional[float], Optional[float]]:
+    ov = override or {}
+    bags = _to_float(ov.get("bag_count", ln.get("bag_count")))
+    kpb = _to_float(ov.get("kg_per_bag", ln.get("kg_per_bag")))
+    qty = _to_float(ov.get("qty", ov.get("dispatched_qty")))
+    if qty is None and bags is not None and kpb is not None:
+        qty = _qty_from_bags(bags, kpb)
+    if qty is None:
+        qty = _to_float(ln.get("requested_qty"))
+    if qty is None or qty <= 0:
+        raise ValueError(f"{ln['product_name']}: dispatch quantity must be > 0")
+    return qty, bags, kpb
+
+
+def _line_receive_qty(ln: dict, override: Optional[dict]) -> tuple[float, Optional[float], Optional[float]]:
+    ov = override or {}
+    bags = _to_float(ov.get("bag_count", ln.get("received_bag_count") or ln.get("dispatched_bag_count") or ln.get("bag_count")))
+    kpb = _to_float(ov.get("kg_per_bag", ln.get("received_kg_per_bag") or ln.get("dispatched_kg_per_bag") or ln.get("kg_per_bag")))
+    qty = _to_float(ov.get("qty", ov.get("received_qty")))
+    if qty is None and bags is not None and kpb is not None:
+        qty = _qty_from_bags(bags, kpb)
+    if qty is None:
+        qty = _to_float(ln.get("dispatched_qty") or ln.get("requested_qty"))
+    if qty is None or qty < 0:
+        raise ValueError(f"{ln['product_name']}: received quantity is invalid")
+    return qty, bags, kpb
+
+
+def dispatch_transfer(
+    transfer_id: int,
+    *,
+    line_overrides: Optional[list] = None,
+    dispatched_by: Optional[str] = None,
+) -> dict:
+    """
+    Dispatch a requested transfer.
+    Store→WIP: creates Store Out (reduces Store).
+    WIP→Store: creates WIP Out (reduces WIP). Idempotent if already dispatched.
+    """
+    loc.ensure_location_schema()
+    overrides_by_id = {}
+    for ov in line_overrides or []:
+        if ov.get("line_id") is not None:
+            overrides_by_id[int(ov["line_id"])] = ov
+
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute(
+            "SELECT * FROM ims_transfers WHERE id = %s FOR UPDATE", (transfer_id,)
+        )
+        t = cur.fetchone()
+        if not t:
+            raise ValueError("Transfer not found")
+        if t["status"] == STATUS_DISPATCHED:
+            con.commit()
+            return get_transfer(transfer_id)
+        if t["status"] in (STATUS_RECEIVED, STATUS_CANCELLED, STATUS_DISCREPANCY):
+            raise ValueError(f"Cannot dispatch transfer in status '{t['status']}'")
+        if t["status"] != STATUS_REQUESTED:
+            raise ValueError(f"Cannot dispatch transfer in status '{t['status']}'")
+
+        cur.execute(
+            """
+            SELECT * FROM ims_transfer_lines
+            WHERE transfer_id = %s
+            ORDER BY sort_order ASC, id ASC
+            FOR UPDATE
+            """,
+            (transfer_id,),
+        )
+        lines = cur.fetchall()
+        if not lines:
+            raise ValueError("Transfer has no lines")
+
+        direction = t["direction"]
+        out_location = loc.LOC_STORE if direction == DIR_STORE_TO_WIP else loc.LOC_WIP
+        out_run = _run_id(cur, "ims_out")
+        if not out_run:
+            raise ValueError("No IMS Out import run found")
+
+        now = _now()
+        date_dmy = _today_dmy()
+
+        for ln in lines:
+            if ln.get("store_out_id") or ln.get("wip_out_id"):
+                raise ValueError("Transfer line already has an Out entry — aborting")
+            qty, bags, kpb = _line_dispatch_qty(ln, overrides_by_id.get(ln["id"]))
+
+            if direction == DIR_WIP_TO_STORE:
+                if not _bags_match_qty(qty, bags, kpb):
+                    raise ValueError(
+                        f"{ln['product_name']}: return dispatch must equal "
+                        "bag count × kg per bag"
+                    )
+
+            available = loc.get_location_stock(cur, ln["product_name"], out_location)
+            if qty > available + 1e-6:
+                raise ValueError(
+                    f"{ln['product_name']}: cannot dispatch {qty} — "
+                    f"only {available} available in {out_location}"
+                )
+
+            is_valid = _check_master(cur, ln["product_name"])
+            handover = (
+                TRANSFER_HANDOVER_STORE_TO_WIP
+                if direction == DIR_STORE_TO_WIP
+                else TRANSFER_HANDOVER_WIP_TO_STORE
+            )
+            cur.execute(
+                """
+                INSERT INTO inventory_out
+                    (product_name, sku_code, dispatch_qty, handover_to, indent_no,
+                     output_product, date, is_valid_master, import_run_id,
+                     location, transfer_id, transfer_line_id, transfer_direction,
+                     bag_count, kg_per_bag, txn_type, notes)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s,
+                        %s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING id
+                """,
+                (
+                    ln["product_name"],
+                    None,
+                    qty,
+                    handover,
+                    f"TR-{transfer_id}",
+                    None,
+                    date_dmy,
+                    is_valid,
+                    out_run,
+                    out_location,
+                    transfer_id,
+                    ln["id"],
+                    direction,
+                    bags,
+                    kpb,
+                    loc.TXN_TRANSFER_OUT,
+                    ln.get("notes"),
+                ),
+            )
+            out_id = cur.fetchone()["id"]
+
+            if direction == DIR_STORE_TO_WIP:
+                cur.execute(
+                    """
+                    UPDATE ims_transfer_lines SET
+                        dispatched_qty = %s,
+                        dispatched_bag_count = %s,
+                        dispatched_kg_per_bag = %s,
+                        store_out_id = %s,
+                        updated_at = %s
+                    WHERE id = %s
+                    """,
+                    (qty, bags, kpb, out_id, now, ln["id"]),
+                )
+            else:
+                cur.execute(
+                    """
+                    UPDATE ims_transfer_lines SET
+                        dispatched_qty = %s,
+                        dispatched_bag_count = %s,
+                        dispatched_kg_per_bag = %s,
+                        wip_out_id = %s,
+                        updated_at = %s
+                    WHERE id = %s
+                    """,
+                    (qty, bags, kpb, out_id, now, ln["id"]),
+                )
+
+        cur.execute(
+            """
+            UPDATE ims_transfers SET
+                status = %s,
+                dispatched_by = %s,
+                dispatched_at = %s,
+                updated_at = %s
+            WHERE id = %s AND status = %s
+            """,
+            (
+                STATUS_DISPATCHED,
+                dispatched_by,
+                now,
+                now,
+                transfer_id,
+                STATUS_REQUESTED,
+            ),
+        )
+        if cur.rowcount != 1:
+            raise ValueError("Transfer was modified concurrently — dispatch aborted")
+
+        con.commit()
+        return get_transfer(transfer_id)
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
+def receive_transfer(
+    transfer_id: int,
+    *,
+    line_overrides: Optional[list] = None,
+    received_by: Optional[str] = None,
+    role: Optional[str] = None,
+) -> dict:
+    """
+    Receive a dispatched transfer.
+    Store→WIP: creates WIP In.
+    WIP→Store: creates Store In.
+    Quantity mismatch → discrepancy status (requires manager resolution).
+    """
+    loc.ensure_location_schema()
+    overrides_by_id = {}
+    for ov in line_overrides or []:
+        if ov.get("line_id") is not None:
+            overrides_by_id[int(ov["line_id"])] = ov
+
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute(
+            "SELECT * FROM ims_transfers WHERE id = %s FOR UPDATE", (transfer_id,)
+        )
+        t = cur.fetchone()
+        if not t:
+            raise ValueError("Transfer not found")
+        if t["status"] == STATUS_RECEIVED:
+            con.commit()
+            return get_transfer(transfer_id)
+        if t["status"] != STATUS_DISPATCHED:
+            raise ValueError(
+                f"Cannot receive transfer in status '{t['status']}' "
+                "(must be dispatched first)"
+            )
+
+        cur.execute(
+            """
+            SELECT * FROM ims_transfer_lines
+            WHERE transfer_id = %s
+            ORDER BY sort_order ASC, id ASC
+            FOR UPDATE
+            """,
+            (transfer_id,),
+        )
+        lines = cur.fetchall()
+        direction = t["direction"]
+        in_location = loc.LOC_WIP if direction == DIR_STORE_TO_WIP else loc.LOC_STORE
+        in_run = _run_id(cur, "ims_in")
+        if not in_run:
+            raise ValueError("No IMS In import run found")
+
+        now = _now()
+        date_dmy = _today_dmy()
+        has_discrepancy = False
+
+        for ln in lines:
+            if ln.get("wip_in_id") or ln.get("store_in_id"):
+                raise ValueError("Transfer line already has an In entry — aborting")
+            qty, bags, kpb = _line_receive_qty(ln, overrides_by_id.get(ln["id"]))
+            dispatched = _to_float(ln.get("dispatched_qty")) or 0.0
+            if abs(qty - dispatched) > 0.001:
+                has_discrepancy = True
+
+            if direction == DIR_WIP_TO_STORE:
+                if not _bags_match_qty(qty, bags, kpb):
+                    raise ValueError(
+                        f"{ln['product_name']}: return receipt must equal "
+                        "bag count × kg per bag"
+                    )
+
+            is_valid = _check_master(cur, ln["product_name"])
+            party = (
+                TRANSFER_PARTY_STORE_TO_WIP
+                if direction == DIR_STORE_TO_WIP
+                else TRANSFER_PARTY_WIP_TO_STORE
+            )
+            cur.execute(
+                """
+                INSERT INTO inventory_in
+                    (product_name, product, qty, party_name, invoice_number,
+                     inc_date, received_date, is_valid_master, import_run_id,
+                     location, transfer_id, transfer_line_id, transfer_direction,
+                     bag_count, kg_per_bag, txn_type, notes)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s,
+                        %s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING id
+                """,
+                (
+                    ln["product_name"],
+                    ln["product_name"],
+                    qty,
+                    party,
+                    f"TR-{transfer_id}",
+                    date_dmy,
+                    date_dmy,
+                    is_valid,
+                    in_run,
+                    in_location,
+                    transfer_id,
+                    ln["id"],
+                    direction,
+                    bags,
+                    kpb,
+                    loc.TXN_TRANSFER_IN,
+                    ln.get("notes"),
+                ),
+            )
+            in_id = cur.fetchone()["id"]
+
+            if direction == DIR_STORE_TO_WIP:
+                cur.execute(
+                    """
+                    UPDATE ims_transfer_lines SET
+                        received_qty = %s,
+                        received_bag_count = %s,
+                        received_kg_per_bag = %s,
+                        wip_in_id = %s,
+                        updated_at = %s
+                    WHERE id = %s
+                    """,
+                    (qty, bags, kpb, in_id, now, ln["id"]),
+                )
+            else:
+                cur.execute(
+                    """
+                    UPDATE ims_transfer_lines SET
+                        received_qty = %s,
+                        received_bag_count = %s,
+                        received_kg_per_bag = %s,
+                        store_in_id = %s,
+                        updated_at = %s
+                    WHERE id = %s
+                    """,
+                    (qty, bags, kpb, in_id, now, ln["id"]),
+                )
+
+        new_status = STATUS_DISCREPANCY if has_discrepancy else STATUS_RECEIVED
+        cur.execute(
+            """
+            UPDATE ims_transfers SET
+                status = %s,
+                received_by = %s,
+                received_at = %s,
+                discrepancy = %s,
+                updated_at = %s
+            WHERE id = %s AND status = %s
+            """,
+            (
+                new_status,
+                received_by,
+                now,
+                has_discrepancy,
+                now,
+                transfer_id,
+                STATUS_DISPATCHED,
+            ),
+        )
+        if cur.rowcount != 1:
+            raise ValueError("Transfer was modified concurrently — receive aborted")
+
+        con.commit()
+        result = get_transfer(transfer_id)
+        if has_discrepancy:
+            result["warning"] = (
+                "Dispatched and received quantities differ — "
+                "manager resolution required"
+            )
+        return result
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
+def resolve_discrepancy(
+    transfer_id: int,
+    *,
+    note: str,
+    resolved_by: Optional[str] = None,
+    role: Optional[str] = None,
+) -> dict:
+    """Mark a discrepancy as acknowledged by a manager. Does not alter stock."""
+    if not loc.can_use_location_action(role, "resolve_transfer_discrepancy"):
+        raise PermissionError("Manager required to resolve transfer discrepancy")
+    if not (note or "").strip():
+        raise ValueError("Resolution note is required")
+
+    loc.ensure_location_schema()
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute(
+            "SELECT * FROM ims_transfers WHERE id = %s FOR UPDATE", (transfer_id,)
+        )
+        t = cur.fetchone()
+        if not t:
+            raise ValueError("Transfer not found")
+        if t["status"] != STATUS_DISCREPANCY and not t.get("discrepancy"):
+            raise ValueError("Transfer has no open discrepancy")
+        now = _now()
+        cur.execute(
+            """
+            UPDATE ims_transfers SET
+                status = %s,
+                discrepancy_resolved = TRUE,
+                discrepancy_note = %s,
+                discrepancy_resolved_by = %s,
+                updated_at = %s
+            WHERE id = %s
+            """,
+            (
+                STATUS_RECEIVED,
+                note.strip(),
+                resolved_by,
+                now,
+                transfer_id,
+            ),
+        )
+        con.commit()
+        return get_transfer(transfer_id)
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()

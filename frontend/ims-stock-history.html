@@ -135,6 +135,7 @@
         <a class="module-tab" href="ims-inventory.html">Inventory</a>
         <a class="module-tab" href="ims-in.html">In</a>
         <a class="module-tab" href="ims-out.html">Out</a>
+        <a class="module-tab" href="ims-transfers.html">Transfers</a>
         <a class="module-tab" href="ims-grade-wise.html">Grade Wise Stock</a>
         <a class="module-tab" href="ims-month-wise-consumption.html">Month Wise Consumption</a>
         <a class="module-tab tab-active" href="ims-stock-history.html" aria-current="page"><span class="tab-dot"></span>Stock History</a>
@@ -160,6 +161,11 @@
           </button>
         </div>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <select id="filterLocation" class="filter-sel" style="padding:6px 12px;border:1px solid var(--border-md);border-radius:8px;font-size:0.8rem;">
+            <option value="all">Total / All locations</option>
+            <option value="store">Store</option>
+            <option value="wip">WIP</option>
+          </select>
           <input id="searchInput" type="text" placeholder="Search product…"
             style="padding:6px 12px;border:1px solid var(--border-md);border-radius:8px;font-size:0.8rem;font-family:var(--font);background:var(--bg3);color:var(--text);outline:none;min-width:200px;" />
           <button class="btn-ghost" id="btnExport" style="flex-shrink:0;">
@@ -217,7 +223,10 @@
       tbody.innerHTML = '<tr><td colspan="33"><div class="state-msg"><div class="spinner"></div>Loading…</div></td></tr>';
 
       try {
-        const params = (month && year) ? `?month=${month}&year=${year}` : '';
+        const loc = document.getElementById('filterLocation')?.value || 'all';
+        const params = (month && year)
+          ? `?month=${month}&year=${year}&location=${encodeURIComponent(loc)}`
+          : `?location=${encodeURIComponent(loc)}`;
         const res = await authFetch(`${API}/api/ims/stock-history-month${params}`, { cache: 'no-store' });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
@@ -301,6 +310,9 @@
         const name = (tr.firstElementChild?.textContent || '').toLowerCase();
         tr.style.display = (!q || name.includes(q)) ? '' : 'none';
       });
+    });
+    document.getElementById('filterLocation')?.addEventListener('change', () => {
+      loadHistory(viewMonth, viewYear);
     });
 
     // ── Export CSV ────────────────────────────────────────────────────────────

@@ -110,6 +110,14 @@
     .cell-name  { font-weight: 500; color: var(--text); }
     .cell-num   { font-variant-numeric: tabular-nums; font-size: 0.84rem; font-weight: 600; color: var(--text); }
     .cell-num.negative { color: var(--red); }
+    .loc-tabs { display:flex; gap:6px; margin:0 0 14px; flex-wrap:wrap; }
+    .loc-tab {
+      border:1px solid var(--border); background:#fff; color:var(--muted);
+      padding:7px 14px; border-radius:8px; font-size:0.8rem; font-weight:700;
+      cursor:pointer; letter-spacing:0.02em;
+    }
+    .loc-tab.active { background:rgba(26,101,240,0.08); color:var(--blue); border-color:rgba(26,101,240,0.35); }
+    .loc-tab[hidden] { display:none !important; }
     .badge { display: inline-block; padding: 2px 9px; border-radius: 6px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; }
     .badge-cat   { background: rgba(8,145,178,0.08);  color: var(--cyan);  border: 1px solid rgba(8,145,178,0.18); }
     .badge-grade { background: rgba(26,101,240,0.07); color: var(--blue);  border: 1px solid rgba(26,101,240,0.18); }
@@ -244,6 +252,7 @@
         </a>
         <a class="module-tab" href="ims-in.html">In</a>
         <a class="module-tab" href="ims-out.html">Out</a>
+        <a class="module-tab" href="ims-transfers.html">Transfers</a>
         <a class="module-tab" href="ims-grade-wise.html">Grade Wise Stock</a>
         <a class="module-tab" href="ims-month-wise-consumption.html">Month Wise Consumption</a>
         <a class="module-tab" href="ims-stock-history.html">Stock History</a>
@@ -254,6 +263,13 @@
     </div>
 
     <div class="page-content">
+
+      <!-- Location tabs (structure ready for future view_store / view_wip checks) -->
+      <div class="loc-tabs au au-1" id="locTabs" role="tablist" aria-label="Inventory location">
+        <button type="button" class="loc-tab active" data-loc="total" id="tabTotal">Total</button>
+        <button type="button" class="loc-tab" data-loc="store" id="tabStore">Store</button>
+        <button type="button" class="loc-tab" data-loc="wip" id="tabWip">WIP</button>
+      </div>
 
       <!-- Stat Strip -->
       <div class="stat-strip au au-1">
@@ -312,11 +328,11 @@
         <div class="table-scroll">
           <table>
             <thead>
-              <tr>
+              <tr id="invHeadRow">
                 <th>#</th>
                 <th>SKU Code</th>
                 <th>Product</th>
-                <th>Total Available</th>
+                <th class="right" id="qtyHead">Total Available</th>
                 <th>Qty. Unit</th>
                 <th>Category</th>
                 <th>Grade</th>
@@ -364,6 +380,32 @@
 
     let INV_DATA = [];
     let FILTERED = [];
+    // total | store | wip — hide tabs later via canLocation('view_store') etc.
+    let LOC_VIEW = 'total';
+
+    function canLocation(action) {
+      // Future hooks: view_store / view_wip. Managers always pass via can().
+      if (typeof isManager === 'function' && isManager()) return true;
+      if (typeof can === 'function' && can('ims_inventory', 'view')) return true;
+      return true;
+    }
+
+    function applyLocationTabVisibility() {
+      const storeTab = document.getElementById('tabStore');
+      const wipTab = document.getElementById('tabWip');
+      if (storeTab) storeTab.hidden = !canLocation('view_store');
+      if (wipTab) wipTab.hidden = !canLocation('view_wip');
+    }
+
+    function qtyForRow(r) {
+      if (LOC_VIEW === 'store') return Number(r.store_qty ?? 0);
+      if (LOC_VIEW === 'wip') return Number(r.wip_qty ?? 0);
+      return Number(r.total_available ?? ((r.store_qty || 0) + (r.wip_qty || 0)));
+    }
+
+    function fmtQty(n) {
+      return Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+    }
 
     // ── Fetch ─────────────────────────────────────────────────────────────────
     async function loadData() {
@@ -372,6 +414,7 @@
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         INV_DATA = await res.json();
         if (INV_DATA.error) throw new Error(INV_DATA.error);
+        applyLocationTabVisibility();
         init();
       } catch (err) {
         document.getElementById('loadingState').innerHTML =
@@ -386,12 +429,16 @@
 
       const catSel   = document.getElementById('filterCategory');
       const gradeSel = document.getElementById('filterGrade');
-      cats.forEach(c   => { const o = document.createElement('option'); o.value = c; o.textContent = c; catSel.appendChild(o); });
-      grades.forEach(g => { const o = document.createElement('option'); o.value = g; o.textContent = g; gradeSel.appendChild(o); });
+      if (catSel.options.length <= 1) {
+        cats.forEach(c   => { const o = document.createElement('option'); o.value = c; o.textContent = c; catSel.appendChild(o); });
+      }
+      if (gradeSel.options.length <= 1) {
+        grades.forEach(g => { const o = document.createElement('option'); o.value = g; o.textContent = g; gradeSel.appendChild(o); });
+      }
 
       const total   = INV_DATA.length;
-      const inStock = INV_DATA.filter(r => (r.total_available ?? 0) > 0).length;
-      const low     = INV_DATA.filter(r => (r.total_available ?? 0) <= 0).length;
+      const inStock = INV_DATA.filter(r => qtyForRow(r) > 0).length;
+      const low     = INV_DATA.filter(r => qtyForRow(r) <= 0).length;
 
       document.getElementById('statTotal').textContent      = total;
       document.getElementById('statInStock').textContent    = inStock;
@@ -409,12 +456,24 @@
       const gradeF = document.getElementById('filterGrade').value;
       const stockF = document.getElementById('filterStock').value;
 
+      const head = document.getElementById('invHeadRow');
+      if (LOC_VIEW === 'total') {
+        head.innerHTML = `<th>#</th><th>SKU Code</th><th>Product</th>
+          <th class="right">Store Quantity</th><th class="right">WIP Quantity</th><th class="right">Total Quantity</th>
+          <th>Qty. Unit</th><th>Category</th><th>Grade</th>`;
+      } else {
+        const label = LOC_VIEW === 'store' ? 'Store Quantity' : 'WIP Quantity';
+        head.innerHTML = `<th>#</th><th>SKU Code</th><th>Product</th>
+          <th class="right">${label}</th>
+          <th>Qty. Unit</th><th>Category</th><th>Grade</th>`;
+      }
+
       const filtered = INV_DATA.filter(r => {
         if (q && ![r.item_name, r.sku_code, r.category, r.grade]
                     .filter(Boolean).some(v => v.toLowerCase().includes(q))) return false;
         if (catF   && r.category !== catF)   return false;
         if (gradeF && r.grade    !== gradeF) return false;
-        const qty = r.total_available ?? 0;
+        const qty = qtyForRow(r);
         if (stockF === 'positive' && !(qty  > 0)) return false;
         if (stockF === 'zero'     &&   qty !== 0)  return false;
         if (stockF === 'negative' && !(qty  < 0)) return false;
@@ -428,21 +487,38 @@
           : `${filtered.length} of ${INV_DATA.length}`;
 
       const tbody = document.getElementById('invBody');
+      const colSpan = LOC_VIEW === 'total' ? 9 : 7;
       if (filtered.length === 0) {
-        tbody.innerHTML = `<tr class="empty-row"><td colspan="7">No items match the current filters.</td></tr>`;
+        tbody.innerHTML = `<tr class="empty-row"><td colspan="${colSpan}">No items match the current filters.</td></tr>`;
         return;
       }
 
       tbody.innerHTML = filtered.map((r, i) => {
-        const qty    = r.total_available ?? 0;
-        const qtyFmt = qty.toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
-        const numCls = qty < 0 ? 'cell-num negative' : 'cell-num';
+        const storeQ = Number(r.store_qty ?? 0);
+        const wipQ = Number(r.wip_qty ?? 0);
+        const totalQ = Number(r.total_available ?? (storeQ + wipQ));
+        const qty = qtyForRow(r);
+        const numCls = (n) => (n < 0 ? 'cell-num negative' : 'cell-num');
+
+        if (LOC_VIEW === 'total') {
+          return `<tr class="drillable" data-name="${esc(r.item_name || '')}">
+            <td>${i + 1}</td>
+            <td class="cell-sku">${esc(r.sku_code || '—')}</td>
+            <td class="cell-name">${esc(r.item_name || '—')}</td>
+            <td class="${numCls(storeQ)}">${fmtQty(storeQ)}</td>
+            <td class="${numCls(wipQ)}">${fmtQty(wipQ)}</td>
+            <td class="${numCls(totalQ)}">${fmtQty(totalQ)}</td>
+            <td>${r.qty_unit ? `<span class="badge badge-unit">${esc(r.qty_unit)}</span>` : '—'}</td>
+            <td>${r.category ? `<span class="badge badge-cat">${esc(r.category)}</span>` : '—'}</td>
+            <td>${r.grade ? `<span class="badge badge-grade">${esc(r.grade)}</span>` : '—'}</td>
+          </tr>`;
+        }
 
         return `<tr class="drillable" data-name="${esc(r.item_name || '')}">
           <td>${i + 1}</td>
           <td class="cell-sku">${esc(r.sku_code || '—')}</td>
           <td class="cell-name">${esc(r.item_name || '—')}</td>
-          <td class="${numCls}">${qtyFmt}</td>
+          <td class="${numCls(qty)}">${fmtQty(qty)}</td>
           <td>${r.qty_unit ? `<span class="badge badge-unit">${esc(r.qty_unit)}</span>` : '—'}</td>
           <td>${r.category ? `<span class="badge badge-cat">${esc(r.category)}</span>` : '—'}</td>
           <td>${r.grade ? `<span class="badge badge-grade">${esc(r.grade)}</span>` : '—'}</td>
@@ -464,6 +540,13 @@
     document.getElementById('filterCategory').addEventListener('change', render);
     document.getElementById('filterGrade').addEventListener('change', render);
     document.getElementById('filterStock').addEventListener('change', render);
+    document.getElementById('locTabs').addEventListener('click', (e) => {
+      const btn = e.target.closest('.loc-tab');
+      if (!btn || btn.hidden) return;
+      LOC_VIEW = btn.dataset.loc || 'total';
+      document.querySelectorAll('#locTabs .loc-tab').forEach(b => b.classList.toggle('active', b === btn));
+      init();
+    });
 
     // ── History Modal ─────────────────────────────────────────────────────────
     const histOverlay = document.getElementById('histOverlay');

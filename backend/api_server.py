@@ -24,6 +24,8 @@ import zone_placement
 import permissions
 import po_pdf
 import invoice_in_suggestions
+import ims_locations
+import ims_transfers
 
 from paths import FRONTEND_DIR, UPLOADS_DIR, PROJECT_ROOT
 DIR  = FRONTEND_DIR
@@ -459,6 +461,8 @@ API_ROUTES = {
     '/api/ims/finished-goods-history',
     '/api/ims/finished-goods-materials',
     '/api/ims/product-stock',
+    '/api/ims/transfers',
+    '/api/ims/stock-history',
     '/api/step2/po-preview',
     '/api/step2/store-pos',
     '/api/step2/all-pos',
@@ -568,6 +572,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_finished_goods_materials()
         elif path == '/api/ims/product-stock':
             self._get_product_stock()
+        elif path == '/api/ims/transfers':
+            self._get_transfers()
+        elif (m := re.match(r'^/api/ims/transfers/(\d+)$', path)):
+            self._get_transfer(int(m.group(1)))
+        elif path == '/api/ims/stock-history':
+            self._get_stock_history()
         elif path == '/api/ims/product-history':
             from urllib.parse import parse_qs, urlparse
             qs = parse_qs(urlparse(self.path).query)
@@ -677,6 +687,16 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_in_suggestion_reject(int(m.group(1)))
         elif path == '/api/ims/out':
             self._post_out()
+        elif path == '/api/ims/transfers':
+            self._post_transfer()
+        elif (m := re.match(r'^/api/ims/transfers/(\d+)/dispatch$', path)):
+            self._post_transfer_dispatch(int(m.group(1)))
+        elif (m := re.match(r'^/api/ims/transfers/(\d+)/receive$', path)):
+            self._post_transfer_receive(int(m.group(1)))
+        elif (m := re.match(r'^/api/ims/transfers/(\d+)/cancel$', path)):
+            self._post_transfer_cancel(int(m.group(1)))
+        elif (m := re.match(r'^/api/ims/transfers/(\d+)/resolve-discrepancy$', path)):
+            self._post_transfer_resolve(int(m.group(1)))
         elif path == '/api/step2/store-pos':
             self._post_store_pos()
         elif path == '/api/step2/upload-po':
@@ -1251,22 +1271,30 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     # ------------------------------------------------------------------
     def _get_out(self):
         try:
+            from urllib.parse import parse_qs, urlparse
+            qs = parse_qs(urlparse(self.path).query)
+            location = ims_locations.normalize_location(qs.get('location', [None])[0])
+            ims_locations.ensure_location_schema()
             con = get_supabase_conn()
             cur = con.cursor()
             cur.execute("""
                 SELECT id, product_name, sku_code, dispatch_qty, handover_to,
-                       indent_no, output_product, date, is_valid_master, source_row
+                       indent_no, output_product, date, is_valid_master, source_row,
+                       location, transfer_id, transfer_line_id, transfer_direction,
+                       bag_count, kg_per_bag, txn_type, production_ref_type,
+                       production_ref_id, notes
                 FROM inventory_out
                 WHERE import_run_id = (
                     SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out'
                 )
+                  AND COALESCE(NULLIF(TRIM(location), ''), 'store') = %s
                 ORDER BY
                     CASE WHEN date IS NOT NULL AND date != ''
                          THEN substr(date,7,4)||substr(date,4,2)||substr(date,1,2)
                          ELSE '' END DESC,
                     COALESCE(NULLIF(source_row, '')::integer, 9999999) ASC,
                     id ASC
-            """)
+            """, (location,))
             from decimal import Decimal
             def _safe(v):
                 return float(v) if isinstance(v, Decimal) else v
@@ -1283,6 +1311,25 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             body   = self.rfile.read(length)
             data   = json.loads(body)
 
+            ims_locations.ensure_location_schema()
+            location = ims_locations.normalize_location(data.get('location'))
+            user = self._get_session_user() or {}
+            role = user.get('role')
+            if location == ims_locations.LOC_WIP and not ims_locations.can_use_location_action(
+                role, 'manual_wip_out'
+            ):
+                self.send_json({'error': 'Manager required for WIP Out'}, status=403)
+                return
+
+            bag_count = data.get('bag_count')
+            kg_per_bag = data.get('kg_per_bag')
+            dispatch_qty = data.get('dispatch_qty')
+            if dispatch_qty in (None, '') and bag_count not in (None, '') and kg_per_bag not in (None, ''):
+                try:
+                    dispatch_qty = float(bag_count) * float(kg_per_bag)
+                except (TypeError, ValueError):
+                    pass
+
             con = get_supabase_conn()
             cur = con.cursor()
             cur.execute(
@@ -1292,22 +1339,33 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
             product_name = data.get('product_name')
             is_valid     = self._check_master_sku(con, product_name)
+            txn_type = data.get('txn_type') or (
+                ims_locations.TXN_PRODUCTION if location == ims_locations.LOC_WIP
+                else ims_locations.TXN_DISPATCH
+            )
 
             cur.execute(
                 """INSERT INTO inventory_out
                    (product_name, sku_code, dispatch_qty, handover_to, indent_no,
-                    output_product, date, is_valid_master, import_run_id)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    output_product, date, is_valid_master, import_run_id,
+                    location, bag_count, kg_per_bag, txn_type,
+                    production_ref_type, production_ref_id, notes)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s,
+                           %s, %s, %s, %s, %s, %s, %s)
                    RETURNING id""",
-                (product_name, data.get('sku_code'), data.get('dispatch_qty'),
+                (product_name, data.get('sku_code'), dispatch_qty,
                  data.get('handover_to'), data.get('indent_no'),
                  data.get('output_product'), data.get('date'),
-                 is_valid, run_id)
+                 is_valid, run_id,
+                 location, bag_count, kg_per_bag, txn_type,
+                 data.get('production_ref_type'), data.get('production_ref_id'),
+                 data.get('notes'))
             )
             new_id = cur.fetchone()['id']
             con.commit()
             con.close()
-            self.send_json({'ok': True, 'id': new_id, 'is_valid_master': is_valid})
+            self.send_json({'ok': True, 'id': new_id, 'is_valid_master': is_valid,
+                            'location': location})
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 
@@ -1317,20 +1375,34 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             body   = self.rfile.read(length)
             data   = json.loads(body)
 
+            ims_locations.ensure_location_schema()
             con          = get_supabase_conn()
             cur          = con.cursor()
             product_name = data.get('product_name')
             is_valid     = self._check_master_sku(con, product_name)
+            location = ims_locations.normalize_location(data.get('location'))
+            bag_count = data.get('bag_count')
+            kg_per_bag = data.get('kg_per_bag')
+            dispatch_qty = data.get('dispatch_qty')
+            if dispatch_qty in (None, '') and bag_count not in (None, '') and kg_per_bag not in (None, ''):
+                try:
+                    dispatch_qty = float(bag_count) * float(kg_per_bag)
+                except (TypeError, ValueError):
+                    pass
 
             cur.execute(
                 """UPDATE inventory_out SET
                    product_name=%s, sku_code=%s, dispatch_qty=%s, handover_to=%s,
-                   indent_no=%s, output_product=%s, date=%s, is_valid_master=%s
+                   indent_no=%s, output_product=%s, date=%s, is_valid_master=%s,
+                   location=%s, bag_count=%s, kg_per_bag=%s, txn_type=%s,
+                   production_ref_type=%s, production_ref_id=%s, notes=%s
                    WHERE id=%s""",
-                (product_name, data.get('sku_code'), data.get('dispatch_qty'),
+                (product_name, data.get('sku_code'), dispatch_qty,
                  data.get('handover_to'), data.get('indent_no'),
                  data.get('output_product'), data.get('date'),
-                 is_valid, item_id)
+                 is_valid, location, bag_count, kg_per_bag,
+                 data.get('txn_type'), data.get('production_ref_type'),
+                 data.get('production_ref_id'), data.get('notes'), item_id)
             )
             con.commit()
             con.close()
@@ -1368,38 +1440,46 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
     def _get_in(self):
         try:
+            from urllib.parse import parse_qs, urlparse
+            qs = parse_qs(urlparse(self.path).query)
+            location = ims_locations.normalize_location(qs.get('location', [None])[0])
+            ims_locations.ensure_location_schema()
             con = get_supabase_conn()
             cur = con.cursor()
             cur.execute("""
                 SELECT id, product_name, product, qty, party_name,
-                       invoice_number, inc_date, received_date, is_valid_master
+                       invoice_number, inc_date, received_date, is_valid_master,
+                       location, transfer_id, transfer_line_id, transfer_direction,
+                       bag_count, kg_per_bag, txn_type, notes
                 FROM inventory_in
                 WHERE import_run_id = (
                     SELECT MAX(id) FROM import_runs WHERE module = 'ims_in'
                 )
+                  AND COALESCE(NULLIF(TRIM(location), ''), 'store') = %s
                 ORDER BY id DESC
-            """)
+            """, (location,))
             from decimal import Decimal
             def _safe(v):
                 return float(v) if isinstance(v, Decimal) else v
             rows = [{k: _safe(v) for k, v in dict(r).items()} for r in cur.fetchall()]
             con.close()
-            try:
-                flags = {
-                    f['ims_in_id']: f
-                    for f in invoice_in_suggestions.list_row_review_flags()
-                    if f.get('ims_in_id')
-                }
-                for row in rows:
-                    flag = flags.get(row['id'])
-                    if flag:
-                        row['review_status'] = flag.get('status')
-                        row['review_badge'] = flag.get('badge')
-                        row['review_suggestion_id'] = flag.get('suggestion_id')
-                        row['review_invoice_id'] = flag.get('invoice_id')
-                        row['review_invoice_number'] = flag.get('invoice_number')
-            except Exception as flag_exc:
-                print(f'[get-in] review flags enrich failed: {flag_exc}')
+            if location == ims_locations.LOC_STORE:
+                try:
+                    flags = {
+                        f['ims_in_id']: f
+                        for f in invoice_in_suggestions.list_row_review_flags()
+                        if f.get('ims_in_id')
+                    }
+                    for row in rows:
+                        flag = flags.get(row['id'])
+                        if flag:
+                            row['review_status'] = flag.get('status')
+                            row['review_badge'] = flag.get('badge')
+                            row['review_suggestion_id'] = flag.get('suggestion_id')
+                            row['review_invoice_id'] = flag.get('invoice_id')
+                            row['review_invoice_number'] = flag.get('invoice_number')
+                except Exception as flag_exc:
+                    print(f'[get-in] review flags enrich failed: {flag_exc}')
             self.send_json(rows)
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
@@ -1617,6 +1697,25 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             body   = self.rfile.read(length)
             data   = json.loads(body)
 
+            ims_locations.ensure_location_schema()
+            location = ims_locations.normalize_location(data.get('location'))
+            user = self._get_session_user() or {}
+            role = user.get('role')
+            if location == ims_locations.LOC_WIP and not ims_locations.can_use_location_action(
+                role, 'manual_wip_in'
+            ):
+                self.send_json({'error': 'Manager required for manual WIP In'}, status=403)
+                return
+
+            bag_count = data.get('bag_count')
+            kg_per_bag = data.get('kg_per_bag')
+            qty = data.get('qty')
+            if qty in (None, '') and bag_count not in (None, '') and kg_per_bag not in (None, ''):
+                try:
+                    qty = float(bag_count) * float(kg_per_bag)
+                except (TypeError, ValueError):
+                    pass
+
             con = get_supabase_conn()
             cur = con.cursor()
             cur.execute(
@@ -1626,29 +1725,36 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
             product_name = data.get('product_name')
             is_valid     = self._check_master_sku(con, product_name)
+            txn_type = data.get('txn_type') or ims_locations.TXN_RECEIPT
 
             cur.execute(
                 """INSERT INTO inventory_in
                    (product_name, product, qty, party_name, invoice_number,
-                    inc_date, received_date, is_valid_master, import_run_id)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    inc_date, received_date, is_valid_master, import_run_id,
+                    location, bag_count, kg_per_bag, txn_type, notes)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s,
+                           %s, %s, %s, %s, %s)
                    RETURNING id""",
-                (product_name, data.get('product'), data.get('qty'),
+                (product_name, data.get('product'), qty,
                  data.get('party_name'), data.get('invoice_number'),
                  data.get('inc_date'), data.get('received_date'),
-                 is_valid, run_id)
+                 is_valid, run_id,
+                 location, bag_count, kg_per_bag, txn_type, data.get('notes'))
             )
             new_id = cur.fetchone()['id']
-            self._sync_breakdown_delta(
-                cur,
-                product_name,
-                data.get('party_name'),
-                data.get('received_date'),
-                float(data.get('qty') or 0),
-            )
+            # Keep existing breakdown behaviour for Store receipts only.
+            if location == ims_locations.LOC_STORE and not data.get('transfer_id'):
+                self._sync_breakdown_delta(
+                    cur,
+                    product_name,
+                    data.get('party_name'),
+                    data.get('received_date'),
+                    float(qty or 0),
+                )
             con.commit()
             con.close()
-            self.send_json({'ok': True, 'id': new_id, 'is_valid_master': is_valid})
+            self.send_json({'ok': True, 'id': new_id, 'is_valid_master': is_valid,
+                            'location': location})
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 
@@ -1658,14 +1764,24 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             body   = self.rfile.read(length)
             data   = json.loads(body)
 
+            ims_locations.ensure_location_schema()
             con          = get_supabase_conn()
             product_name = data.get('product_name')
             is_valid     = self._check_master_sku(con, product_name)
+            location = ims_locations.normalize_location(data.get('location'))
+            bag_count = data.get('bag_count')
+            kg_per_bag = data.get('kg_per_bag')
+            qty = data.get('qty')
+            if qty in (None, '') and bag_count not in (None, '') and kg_per_bag not in (None, ''):
+                try:
+                    qty = float(bag_count) * float(kg_per_bag)
+                except (TypeError, ValueError):
+                    pass
 
             cur = con.cursor()
-            # Fetch old values before update so we can reverse its breakdown contribution
             cur.execute(
-                "SELECT product_name, party_name, received_date, qty FROM inventory_in WHERE id = %s",
+                "SELECT product_name, party_name, received_date, qty, location, transfer_id "
+                "FROM inventory_in WHERE id = %s",
                 (item_id,)
             )
             old = cur.fetchone()
@@ -1673,29 +1789,33 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             cur.execute(
                 """UPDATE inventory_in SET
                    product_name=%s, product=%s, qty=%s, party_name=%s,
-                   invoice_number=%s, inc_date=%s, received_date=%s, is_valid_master=%s
+                   invoice_number=%s, inc_date=%s, received_date=%s, is_valid_master=%s,
+                   location=%s, bag_count=%s, kg_per_bag=%s, txn_type=%s, notes=%s
                    WHERE id=%s""",
-                (product_name, data.get('product'), data.get('qty'),
+                (product_name, data.get('product'), qty,
                  data.get('party_name'), data.get('invoice_number'),
                  data.get('inc_date'), data.get('received_date'),
-                 is_valid, item_id)
+                 is_valid, location, bag_count, kg_per_bag,
+                 data.get('txn_type'), data.get('notes'), item_id)
             )
-            # Undo the old row's contribution, then apply the new row's contribution
-            if old:
-                self._sync_breakdown_delta(
-                    cur,
-                    old['product_name'],
-                    old['party_name'],
-                    old['received_date'],
-                    -(float(old['qty']) or 0),
-                )
-            self._sync_breakdown_delta(
-                cur,
-                product_name,
-                data.get('party_name'),
-                data.get('received_date'),
-                float(data.get('qty') or 0),
-            )
+            if old and not old.get('transfer_id'):
+                old_loc = ims_locations.normalize_location(old.get('location'))
+                if old_loc == ims_locations.LOC_STORE:
+                    self._sync_breakdown_delta(
+                        cur,
+                        old['product_name'],
+                        old['party_name'],
+                        old['received_date'],
+                        -(float(old['qty']) or 0),
+                    )
+                if location == ims_locations.LOC_STORE:
+                    self._sync_breakdown_delta(
+                        cur,
+                        product_name,
+                        data.get('party_name'),
+                        data.get('received_date'),
+                        float(qty or 0),
+                    )
             con.commit()
             con.close()
             self.send_json({'ok': True, 'is_valid_master': is_valid})
@@ -2364,7 +2484,184 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'error': str(exc)}, status=500)
 
     # ------------------------------------------------------------------
-    # IMS Inventory (computed: opening + IN - OUT)
+    # Store ↔ WIP Transfers
+    # ------------------------------------------------------------------
+    def _get_transfers(self):
+        try:
+            from urllib.parse import parse_qs, urlparse
+            qs = parse_qs(urlparse(self.path).query)
+            rows = ims_transfers.list_transfers(
+                direction=(qs.get('direction', [None])[0] or None),
+                status=(qs.get('status', [None])[0] or None),
+            )
+            self.send_json(rows)
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_transfer(self, transfer_id: int):
+        try:
+            self.send_json(ims_transfers.get_transfer(transfer_id))
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=404)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_transfer(self):
+        try:
+            body = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))))
+            user = self._get_session_user() or {}
+            row = ims_transfers.create_transfer(
+                direction=body.get('direction'),
+                lines=body.get('lines') or [],
+                notes=body.get('notes'),
+                requested_by=user.get('username'),
+                require_complete_bags=bool(body.get('require_complete_bags')),
+            )
+            self.send_json({'ok': True, 'transfer': row})
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _post_transfer_dispatch(self, transfer_id: int):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body = json.loads(self.rfile.read(length)) if length else {}
+            user = self._get_session_user() or {}
+            row = ims_transfers.dispatch_transfer(
+                transfer_id,
+                line_overrides=body.get('lines') or body.get('line_overrides'),
+                dispatched_by=user.get('username'),
+            )
+            self.send_json({'ok': True, 'transfer': row})
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _post_transfer_receive(self, transfer_id: int):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body = json.loads(self.rfile.read(length)) if length else {}
+            user = self._get_session_user() or {}
+            row = ims_transfers.receive_transfer(
+                transfer_id,
+                line_overrides=body.get('lines') or body.get('line_overrides'),
+                received_by=user.get('username'),
+                role=user.get('role'),
+            )
+            self.send_json({'ok': True, 'transfer': row, 'warning': row.get('warning')})
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _post_transfer_cancel(self, transfer_id: int):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body = json.loads(self.rfile.read(length)) if length else {}
+            user = self._get_session_user() or {}
+            row = ims_transfers.cancel_transfer(
+                transfer_id,
+                cancelled_by=user.get('username'),
+                reason=body.get('reason'),
+            )
+            self.send_json({'ok': True, 'transfer': row})
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _post_transfer_resolve(self, transfer_id: int):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body = json.loads(self.rfile.read(length)) if length else {}
+            user = self._get_session_user() or {}
+            row = ims_transfers.resolve_discrepancy(
+                transfer_id,
+                note=body.get('note') or body.get('discrepancy_note') or '',
+                resolved_by=user.get('username'),
+                role=user.get('role'),
+            )
+            self.send_json({'ok': True, 'transfer': row})
+        except PermissionError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=403)
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _get_stock_history(self):
+        """GET /api/ims/stock-history — transaction list with location / transfer filters."""
+        from urllib.parse import parse_qs, urlparse
+        try:
+            ims_locations.ensure_location_schema()
+            qs = parse_qs(urlparse(self.path).query)
+            location = (qs.get('location', ['all'])[0] or 'all').strip().lower()
+            kind = (qs.get('kind', ['all'])[0] or 'all').strip().lower()
+            # kind: all | transfer | normal
+            con = get_supabase_conn()
+            cur = con.cursor()
+            loc_filter_in = ""
+            loc_filter_out = ""
+            params_in = []
+            params_out = []
+            if location in (ims_locations.LOC_STORE, ims_locations.LOC_WIP):
+                loc_filter_in = "AND COALESCE(NULLIF(TRIM(location), ''), 'store') = %s"
+                loc_filter_out = loc_filter_in
+                params_in.append(location)
+                params_out.append(location)
+            transfer_in = ""
+            transfer_out = ""
+            if kind == 'transfer':
+                transfer_in = "AND transfer_id IS NOT NULL"
+                transfer_out = "AND transfer_id IS NOT NULL"
+            elif kind == 'normal':
+                transfer_in = "AND transfer_id IS NULL"
+                transfer_out = "AND transfer_id IS NULL"
+
+            cur.execute(f"""
+                SELECT id, 'in' AS side, product_name, qty AS quantity,
+                       party_name AS counterparty, invoice_number AS reference,
+                       received_date AS txn_date, location, transfer_id,
+                       transfer_direction, bag_count, kg_per_bag, txn_type
+                FROM inventory_in
+                WHERE import_run_id = (
+                    SELECT MAX(id) FROM import_runs WHERE module = 'ims_in'
+                )
+                {loc_filter_in}
+                {transfer_in}
+                UNION ALL
+                SELECT id, 'out' AS side, product_name, dispatch_qty AS quantity,
+                       handover_to AS counterparty, indent_no AS reference,
+                       date AS txn_date, location, transfer_id,
+                       transfer_direction, bag_count, kg_per_bag, txn_type
+                FROM inventory_out
+                WHERE import_run_id = (
+                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out'
+                )
+                {loc_filter_out}
+                {transfer_out}
+                ORDER BY
+                    CASE WHEN txn_date IS NOT NULL AND txn_date != ''
+                         THEN substr(txn_date,7,4)||substr(txn_date,4,2)||substr(txn_date,1,2)
+                         ELSE '' END DESC,
+                    id DESC
+                LIMIT 2000
+            """, params_in + params_out)
+            from decimal import Decimal
+            def _safe(v):
+                return float(v) if isinstance(v, Decimal) else v
+            rows = [{k: _safe(v) for k, v in dict(r).items()} for r in cur.fetchall()]
+            con.close()
+            self.send_json(rows)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    # ------------------------------------------------------------------
+    # IMS Inventory (computed: opening + IN - OUT by location)
     # ------------------------------------------------------------------
     def _get_inventory(self):
         try:
@@ -2372,9 +2669,11 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             def _safe(v):
                 return float(v) if isinstance(v, Decimal) else v
 
+            ims_locations.ensure_location_schema()
+            fr = ims_locations.location_stock_sql_fragments()
             con = get_supabase_conn()
             cur = con.cursor()
-            cur.execute("""
+            cur.execute(f"""
                 SELECT
                     m.id,
                     m.sku_code,
@@ -2382,29 +2681,16 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     m.qty_unit,
                     m.category,
                     m.grade,
-                    COALESCE(o.opening_stock, 0)
-                    + COALESCE(in_sum.total_in,  0)
-                    - COALESCE(out_sum.total_out, 0)
-                    AS total_available
+                    ({fr['store_qty_expr']}) AS store_qty,
+                    ({fr['wip_qty_expr']}) AS wip_qty,
+                    ({fr['total_qty_expr']}) AS total_available
                 FROM inventory_master m
                 LEFT JOIN inventory_opening_stock o
                     ON o.item_name = m.item_name
-                LEFT JOIN (
-                    SELECT product_name, SUM(qty) AS total_in
-                    FROM inventory_in
-                    WHERE import_run_id = (
-                        SELECT MAX(id) FROM import_runs WHERE module = 'ims_in'
-                    )
-                    GROUP BY product_name
-                ) in_sum ON in_sum.product_name = m.item_name
-                LEFT JOIN (
-                    SELECT product_name, SUM(dispatch_qty) AS total_out
-                    FROM inventory_out
-                    WHERE import_run_id = (
-                        SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out'
-                    )
-                    GROUP BY product_name
-                ) out_sum ON out_sum.product_name = m.item_name
+                {fr['store_in']}
+                {fr['store_out']}
+                {fr['wip_in']}
+                {fr['wip_out']}
                 WHERE m.import_run_id = (
                     SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master'
                 )
@@ -2716,39 +3002,50 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 
+
     def _get_stock_history_month(self):
-        """GET /api/ims/stock-history-month?month=MM&year=YYYY
-        Returns daily cumulative stock level for every master product in the requested month.
-        Formula per (product, day):
-            opening_stock + SUM(in.qty WHERE received_date <= day)
-                          - SUM(out.dispatch_qty WHERE date <= day)
-        If month/year are omitted, defaults to the most recent month with IN data."""
+        """GET /api/ims/stock-history-month?month=MM&year=YYYY&location=all|store|wip
+        Daily cumulative stock. Opening stock applies to Store / Total only.
+        """
         from urllib.parse import parse_qs, urlparse
         from calendar import monthrange
         from decimal import Decimal
         import datetime
+        from collections import OrderedDict
         try:
-            qs    = parse_qs(urlparse(self.path).query)
-            con   = get_supabase_conn()
-            cur   = con.cursor()
+            ims_locations.ensure_location_schema()
+            qs = parse_qs(urlparse(self.path).query)
+            location = (qs.get('location', ['all'])[0] or 'all').strip().lower()
+            con = get_supabase_conn()
+            cur = con.cursor()
 
             if 'month' in qs and 'year' in qs:
                 month = int(qs['month'][0])
-                year  = int(qs['year'][0])
+                year = int(qs['year'][0])
             else:
-                # Default: most recent month that has IN data
                 cur.execute("""
                     SELECT MAX(TO_DATE(received_date, 'DD/MM/YYYY')) AS latest
                     FROM inventory_in
                     WHERE import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_in')
                       AND received_date IS NOT NULL AND received_date <> ''
                 """)
-                row    = cur.fetchone()
+                row = cur.fetchone()
                 latest = (row['latest'] if row and row['latest'] else datetime.date.today())
-                month  = latest.month
-                year   = latest.year
+                month = latest.month
+                year = latest.year
 
-            cur.execute("""
+            loc_in_clause = ""
+            loc_out_clause = ""
+            opening_expr = "COALESCE(o.opening_stock, 0)"
+            if location == ims_locations.LOC_STORE:
+                loc_in_clause = "AND COALESCE(NULLIF(TRIM(location), ''), 'store') = 'store'"
+                loc_out_clause = loc_in_clause
+            elif location == ims_locations.LOC_WIP:
+                loc_in_clause = "AND COALESCE(NULLIF(TRIM(location), ''), 'store') = 'wip'"
+                loc_out_clause = loc_in_clause
+                opening_expr = "0"
+
+            cur.execute(f"""
                 WITH
                 days AS (
                     SELECT generate_series(
@@ -2773,6 +3070,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     FROM inventory_in
                     WHERE import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_in')
                       AND received_date IS NOT NULL AND received_date <> ''
+                      {loc_in_clause}
                     GROUP BY product_name, TO_DATE(received_date, 'DD/MM/YYYY')
                 ),
                 out_agg AS (
@@ -2782,6 +3080,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     FROM inventory_out oo
                     WHERE oo.import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out')
                       AND oo.date IS NOT NULL AND oo.date <> ''
+                      {loc_out_clause}
                     GROUP BY oo.product_name, TO_DATE(oo.date, 'DD/MM/YYYY')
                 ),
                 cum_in AS (
@@ -2803,7 +3102,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 SELECT
                     p.product_name,
                     d.day,
-                    COALESCE(o.opening_stock, 0) + ci.total_in - co.total_out AS stock_level
+                    {opening_expr} + ci.total_in - co.total_out AS stock_level
                 FROM days d
                 CROSS JOIN products p
                 LEFT JOIN opening o ON o.item_name = p.product_name
@@ -2815,27 +3114,24 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             rows = cur.fetchall()
             con.close()
 
-            # Build the date list for this month (DD/MM/YYYY strings)
-            _, days_in_month = monthrange(year, month)
-            dates = [f'{d:02d}/{month:02d}/{year}' for d in range(1, days_in_month + 1)]
+            _, n_days = monthrange(year, month)
+            dates = [f'{d:02d}/{month:02d}/{year}' for d in range(1, n_days + 1)]
 
-            # Pivot flat rows → per-product value map
-            product_map = {}
+            product_map = OrderedDict()
             for r in rows:
                 pname = r['product_name']
-                sl    = r['stock_level']
-                stock = float(sl) if isinstance(sl, Decimal) else (float(sl) if sl is not None else 0.0)
-                date_key = r['day'].strftime('%d/%m/%Y')
-                if pname not in product_map:
-                    product_map[pname] = {}
-                product_map[pname][date_key] = stock
+                day = r['day']
+                if hasattr(day, 'day'):
+                    dmy = f'{day.day:02d}/{day.month:02d}/{day.year}'
+                else:
+                    dmy = str(day)
+                val = float(r['stock_level']) if isinstance(r['stock_level'], Decimal) else (r['stock_level'] or 0)
+                product_map.setdefault(pname, {})[dmy] = val
 
-            data = [
-                {'product_name': pname, 'values': product_map[pname]}
-                for pname in product_map
-            ]
-
-            self.send_json({'month': month, 'year': year, 'dates': dates, 'data': data})
+            data = [{'product_name': pname, 'values': product_map[pname]} for pname in product_map]
+            self.send_json({
+                'month': month, 'year': year, 'dates': dates, 'data': data, 'location': location,
+            })
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 
@@ -2946,46 +3242,32 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'error': str(exc)}, status=500)
 
     def _get_product_stock(self):
-        """GET /api/ims/product-stock?product=...
-        Returns current live stock for a single product:
-            opening_stock + SUM(inventory_in) - SUM(inventory_out)
-        Used by the Out modal for negative-stock pre-submission warning."""
+        """GET /api/ims/product-stock?product=...&location=store|wip|total
+        Returns current live stock for a single product.
+        Default location=store for Out modal compatibility.
+        """
         from urllib.parse import parse_qs, urlparse
         qs      = parse_qs(urlparse(self.path).query)
         product = qs.get('product', [None])[0]
+        location = (qs.get('location', ['store'])[0] or 'store').strip().lower()
         if not product:
             self.send_json({'error': 'product query param required'}, status=400)
             return
         try:
+            ims_locations.ensure_location_schema()
             con = get_supabase_conn()
             cur = con.cursor()
-            # Scalar subquery base — always returns exactly one row even if the
-            # product has no entry in inventory_opening_stock.
-            cur.execute("""
-                SELECT
-                    COALESCE((
-                        SELECT opening_stock
-                        FROM inventory_opening_stock
-                        WHERE item_name = %s
-                        LIMIT 1
-                    ), 0)
-                    + COALESCE((
-                        SELECT SUM(qty)
-                        FROM inventory_in
-                        WHERE import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_in')
-                          AND product_name = %s
-                    ), 0)
-                    - COALESCE((
-                        SELECT SUM(dispatch_qty)
-                        FROM inventory_out
-                        WHERE import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out')
-                          AND product_name = %s
-                    ), 0) AS stock
-            """, (product, product, product))
-            row = cur.fetchone()
+            if location == 'total':
+                store = ims_locations.get_location_stock(cur, product, ims_locations.LOC_STORE)
+                wip = ims_locations.get_location_stock(cur, product, ims_locations.LOC_WIP)
+                stock = store + wip
+                con.close()
+                self.send_json({'stock': stock, 'store_qty': store, 'wip_qty': wip, 'location': 'total'})
+                return
+            loc = ims_locations.normalize_location(location)
+            stock = ims_locations.get_location_stock(cur, product, loc)
             con.close()
-            stock = float(row['stock']) if row and row['stock'] is not None else 0.0
-            self.send_json({'stock': stock})
+            self.send_json({'stock': stock, 'location': loc})
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 
@@ -5080,6 +5362,7 @@ po_db.ensure_po_tables()
 invoice_db.ensure_invoice_tables()
 invoice_in_suggestions.ensure_invoice_in_suggestions_table()
 zone_placement.ensure_zone_tables()
+ims_locations.ensure_location_schema()
 _seed_category_values()
 _seed_party_name_values()
 _seed_out_custom_values()

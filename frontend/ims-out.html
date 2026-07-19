@@ -283,6 +283,15 @@
     .au-2 { animation-delay: 0.14s; }
     .au-3 { animation-delay: 0.21s; }
     .au-4 { animation-delay: 0.28s; }
+  
+    .loc-tabs { display:flex; gap:6px; margin:0 0 14px; flex-wrap:wrap; }
+    .loc-tab {
+      border:1px solid var(--border); background:#fff; color:var(--muted);
+      padding:7px 14px; border-radius:8px; font-size:0.8rem; font-weight:700;
+      cursor:pointer;
+    }
+    .loc-tab.active { background:rgba(26,101,240,0.08); color:var(--blue); border-color:rgba(26,101,240,0.35); }
+
   </style>
   <link rel="stylesheet" href="css/ims-layout.css" />
 </head>
@@ -433,6 +442,7 @@
         <a class="module-tab tab-active" href="ims-out.html" aria-current="page">
           <span class="tab-dot"></span>Out
         </a>
+        <a class="module-tab" href="ims-transfers.html">Transfers</a>
         <a class="module-tab" href="ims-grade-wise.html">Grade Wise Stock</a>
         <a class="module-tab" href="ims-month-wise-consumption.html">Month Wise Consumption</a>
         <a class="module-tab" href="ims-stock-history.html">Stock History</a>
@@ -443,6 +453,11 @@
     </div>
 
     <div class="page-content">
+      <div class="loc-tabs au au-1" id="locTabs" role="tablist" aria-label="Out location">
+        <button type="button" class="loc-tab active" data-loc="store">Store</button>
+        <button type="button" class="loc-tab" data-loc="wip" id="tabWipOut">WIP</button>
+      </div>
+
 
       <!-- Stat strip -->
       <div class="stat-strip au au-2">
@@ -699,9 +714,10 @@
     }
 
     // ── Fetch ────────────────────────────────────────────────────────────────
+    let LOC_VIEW = 'store';
     async function loadData() {
       try {
-        const res = await authFetch(API_BASE);
+        const res = await authFetch(API_BASE + '?location=' + encodeURIComponent(LOC_VIEW));
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         OUT_DATA = await res.json();
         if (OUT_DATA.error) throw new Error(OUT_DATA.error);
@@ -1178,7 +1194,7 @@
         return;
       }
       try {
-        const res  = await authFetch(`${API_PRODUCT_STOCK}?product=${encodeURIComponent(product)}`);
+        const res  = await authFetch(`${API_PRODUCT_STOCK}?location=${encodeURIComponent(LOC_VIEW)}&product=${encodeURIComponent(product)}`);
         if (!res.ok) return;
         const data = await res.json();
         if (data.stock == null) return;
@@ -1206,7 +1222,7 @@
       const qty     = parseFloat(document.getElementById('inp-qty').value);
       if (!product || isNaN(qty) || qty <= 0) { clearStockWarning(); return; }
       try {
-        const res  = await authFetch(`${API_PRODUCT_STOCK}?product=${encodeURIComponent(product)}`);
+        const res  = await authFetch(`${API_PRODUCT_STOCK}?location=${encodeURIComponent(LOC_VIEW)}&product=${encodeURIComponent(product)}`);
         if (!res.ok) return;
         const data = await res.json();
         if (data.stock == null) return;
@@ -1400,6 +1416,7 @@
           product_name:   document.getElementById('inp-product').value.trim(),
           sku_code:       document.getElementById('inp-sku').value.trim()      || null,
           dispatch_qty:   parseFloat(document.getElementById('inp-qty').value) || null,
+          location: LOC_VIEW,
           handover_to:    document.getElementById('inp-handover').value.trim() || null,
           indent_no:      document.getElementById('inp-indent').value.trim()   || null,
           output_product: document.getElementById('inp-output').value.trim()   || null,
@@ -1443,6 +1460,7 @@
           product_name: entry.prodInput.value.trim(),
           sku_code:     entry.skuInput.value.trim() || null,
           dispatch_qty: parseFloat(entry.qtyInput.value) || null,
+          location: LOC_VIEW,
         };
         try {
           const res  = await authFetch(API_BASE, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
@@ -1556,6 +1574,13 @@
       );
     });
 
+    document.getElementById('locTabs')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.loc-tab');
+      if (!btn) return;
+      LOC_VIEW = btn.dataset.loc || 'store';
+      document.querySelectorAll('#locTabs .loc-tab').forEach(b => b.classList.toggle('active', b === btn));
+      loadData();
+    });
     loadData();
     loadFormOptions();
   </script>

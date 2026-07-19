@@ -570,6 +570,118 @@ def _resolve_master_item_name(cur, matched_master_id: Optional[int]) -> Optional
     return row["item_name"] if row else None
 
 
+def _resolve_master_id_by_item_name(cur, item_name: Optional[str]) -> Optional[int]:
+    name = (item_name or "").strip()
+    if not name:
+        return None
+    cur.execute(
+        """
+        SELECT id FROM inventory_master
+        WHERE item_name = %s
+          AND import_run_id = (
+              SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master'
+          )
+        LIMIT 1
+        """,
+        (name,),
+    )
+    row = cur.fetchone()
+    return int(row["id"]) if row else None
+
+
+def _fetch_ims_in_row(cur, ims_in_id: Optional[int]) -> Optional[dict]:
+    if not ims_in_id:
+        return None
+    cur.execute(
+        """
+        SELECT id, product_name, product, qty, party_name,
+               invoice_number, inc_date, received_date, is_valid_master
+        FROM inventory_in WHERE id = %s
+        """,
+        (ims_in_id,),
+    )
+    row = cur.fetchone()
+    return _row_to_dict(row) if row else None
+
+
+def _ims_row_as_review_values(cur, ims_row: Optional[dict]) -> dict:
+    """Map inventory_in columns onto suggestion/review field keys."""
+    if not ims_row:
+        return {}
+    product = (ims_row.get("product_name") or ims_row.get("product") or "").strip() or None
+    party = (ims_row.get("party_name") or "").strip() or None
+    master_id = _resolve_master_id_by_item_name(cur, product)
+    return {
+        "product_name": product,
+        "matched_master_id": master_id,
+        "quantity": ims_row.get("qty"),
+        "party_name": party,
+        "effective_party_name": party,
+        "invoice_party_name": party,
+        "invoice_number": ims_row.get("invoice_number"),
+        "invoice_date": ims_row.get("inc_date"),
+        "received_date": ims_row.get("received_date"),
+        # UOM / batch are not stored on inventory_in.
+        "uom": None,
+        "batch_number": None,
+        "number_of_packs": None,
+        "price_per_uom": None,
+        "matched_po_id": None,
+        "po_ci_name": None,
+    }
+
+
+def _display_review_value(cur, key: str, value):
+    if key == "matched_master_id":
+        if value in (None, ""):
+            return None
+        name = _resolve_master_item_name(cur, value)
+        return name if name else value
+    if value is None:
+        return None
+    if isinstance(value, str) and not value.strip():
+        return None
+    return value
+
+
+def _proposed_invoice_value_usable(cur, key: str, snap: dict) -> bool:
+    """True when the latest invoice snapshot can supply a valid replacement."""
+    snap = snap or {}
+    if key == "matched_master_id":
+        mid = snap.get("matched_master_id")
+        return bool(_resolve_master_item_name(cur, mid) if mid else None)
+    if key == "product_name":
+        # Prefer master match; bare description alone is not a product replacement.
+        return _proposed_invoice_value_usable(cur, "matched_master_id", snap)
+    if key in ("party_name", "effective_party_name", "invoice_party_name"):
+        if snap.get("party_match_status") != invoice_supplier_match.STATUS_MATCHED:
+            return False
+        return bool(
+            snap.get("effective_party_name_id")
+            and (snap.get("effective_party_name") or snap.get("party_name") or "").strip()
+        )
+    if key == "quantity":
+        qty = _to_float(snap.get("quantity"))
+        return qty is not None and qty > 0
+    if key in ("invoice_number", "invoice_date", "received_date", "uom", "batch_number",
+               "po_ci_name", "pack_unit"):
+        val = snap.get(key)
+        return val is not None and str(val).strip() != ""
+    if key in ("number_of_packs", "price_per_uom", "amount", "matched_po_id", "matched_po_line_id"):
+        return snap.get(key) is not None and str(snap.get(key)).strip() != ""
+    val = snap.get(key)
+    return val is not None and str(val).strip() != ""
+
+
+def _party_display_from_snap(snap: dict):
+    snap = snap or {}
+    return (
+        snap.get("effective_party_name")
+        or snap.get("party_name")
+        or snap.get("invoice_party_name")
+    )
+
+
 def _check_master_sku(cur, product_name: Optional[str]) -> int:
     if not product_name:
         return 0
@@ -629,8 +741,9 @@ def _insert_ims_in(cur, data: dict) -> tuple[int, int]:
         """
         INSERT INTO inventory_in
             (product_name, product, qty, party_name, invoice_number,
-             inc_date, received_date, is_valid_master, import_run_id)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+             inc_date, received_date, is_valid_master, import_run_id,
+             location, txn_type)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         RETURNING id
         """,
         (
@@ -643,6 +756,8 @@ def _insert_ims_in(cur, data: dict) -> tuple[int, int]:
             data.get("received_date"),
             is_valid,
             run_id,
+            data.get("location") or "store",
+            data.get("txn_type") or "receipt",
         ),
     )
     new_id = cur.fetchone()["id"]
@@ -1814,7 +1929,7 @@ def _review_snaps(sug: dict) -> tuple[dict, dict]:
 
 
 def get_review_diff(suggestion_id: int) -> dict:
-    """Return field-level diff for a post-approval review suggestion."""
+    """Return 3-way field-level diff for a post-approval review suggestion."""
     ensure_invoice_in_suggestions_table()
     sug = get_suggestion_by_id(suggestion_id)
     if not sug:
@@ -1828,81 +1943,103 @@ def get_review_diff(suggestion_id: int) -> dict:
             f"Suggestion is not in a reviewable state (status={sug['status']})"
         )
 
-    prev, current = _review_snaps(sug)
-    ims_row = None
+    original, new_invoice = _review_snaps(sug)
     con = _get_conn()
     cur = con.cursor()
     try:
         ims_id = sug.get("approved_ims_in_id")
-        if ims_id:
-            cur.execute(
-                """
-                SELECT id, product_name, product, qty, party_name,
-                       invoice_number, inc_date, received_date
-                FROM inventory_in WHERE id = %s
-                """,
-                (ims_id,),
+        ims_row = _fetch_ims_in_row(cur, ims_id)
+        ims_vals = _ims_row_as_review_values(cur, ims_row)
+
+        # Carry party_match_status onto the new-invoice snap for usability checks.
+        new_invoice_with_party = dict(new_invoice or {})
+        if "party_match_status" not in new_invoice_with_party:
+            new_invoice_with_party["party_match_status"] = sug.get("party_match_status")
+            new_invoice_with_party["effective_party_name_id"] = sug.get(
+                "effective_party_name_id"
             )
-            row = cur.fetchone()
-            ims_row = _row_to_dict(row) if row else None
 
         changes = []
         seen_labels = set()
         for key in _REVIEW_FIELD_LABELS:
-            old_val = prev.get(key)
-            new_val = current.get(key)
-            if _values_materially_equal(key, old_val, new_val):
-                continue
             label = _REVIEW_FIELD_LABELS[key]
-            # Collapse duplicate Party Name labels into one row.
             if label in seen_labels and key in (
                 "party_name",
                 "effective_party_name",
                 "invoice_party_name",
             ):
                 continue
+
+            if key in ("party_name", "effective_party_name", "invoice_party_name"):
+                orig_val = _party_display_from_snap(original)
+                new_val = _party_display_from_snap(new_invoice)
+                ims_val = ims_vals.get("party_name")
+                compare_key = "effective_party_name"
+            else:
+                orig_val = (original or {}).get(key)
+                new_val = (new_invoice or {}).get(key)
+                ims_val = ims_vals.get(key)
+                compare_key = key
+
+            same_orig_ims = _values_materially_equal(compare_key, orig_val, ims_val)
+            same_ims_new = _values_materially_equal(compare_key, ims_val, new_val)
+            same_orig_new = _values_materially_equal(compare_key, orig_val, new_val)
+            if same_orig_ims and same_ims_new and same_orig_new:
+                continue
+
             seen_labels.add(label)
-            ims_val = None
-            if ims_row:
-                if key in ("party_name", "effective_party_name", "invoice_party_name"):
-                    ims_val = ims_row.get("party_name")
-                elif key == "quantity":
-                    ims_val = ims_row.get("qty")
-                elif key == "invoice_number":
-                    ims_val = ims_row.get("invoice_number")
-                elif key == "invoice_date":
-                    ims_val = ims_row.get("inc_date")
-                elif key == "received_date":
-                    ims_val = ims_row.get("received_date")
-                elif key == "matched_master_id":
-                    ims_val = ims_row.get("product_name")
-            display_old = old_val
-            display_new = new_val
-            if key == "matched_master_id":
-                display_old = (
-                    _resolve_master_item_name(cur, old_val) if old_val else old_val
-                )
-                display_new = (
-                    _resolve_master_item_name(cur, new_val) if new_val else new_val
-                )
+
+            invoice_changed = not same_orig_new
+            usable = True
+            note = None
+            if invoice_changed and not _proposed_invoice_value_usable(
+                cur, compare_key, new_invoice_with_party
+            ):
+                usable = False
+                if ims_val not in (None, ""):
+                    note = (
+                        "Invoice could not provide a valid replacement; "
+                        "current IMS In value will be kept"
+                    )
+
+            display_orig = _display_review_value(cur, key, orig_val)
+            display_ims = _display_review_value(cur, key, ims_val)
+            display_new = _display_review_value(cur, key, new_val)
+
             changes.append(
                 {
                     "field": key,
                     "label": label,
-                    "approved_value": display_old,
+                    "original_invoice_value": display_orig,
+                    "current_ims_in_value": display_ims,
+                    "new_invoice_value": display_new,
+                    # Backward-compatible aliases for older UI clients.
+                    "approved_value": display_orig,
                     "current_value": display_new,
-                    "ims_in_value": ims_val,
+                    "ims_in_value": display_ims,
+                    "invoice_changed": invoice_changed,
+                    "proposed_usable": usable,
+                    "note": note,
                 }
             )
 
-        product_changed = not _values_materially_equal(
+        master_invoice_changed = not _values_materially_equal(
             "matched_master_id",
-            prev.get("matched_master_id"),
-            current.get("matched_master_id"),
+            (original or {}).get("matched_master_id"),
+            (new_invoice or {}).get("matched_master_id"),
         )
-        qty_changed = not _values_materially_equal(
-            "quantity", prev.get("quantity"), current.get("quantity")
+        master_proposed_usable = _proposed_invoice_value_usable(
+            cur, "matched_master_id", new_invoice_with_party
         )
+        qty_invoice_changed = not _values_materially_equal(
+            "quantity",
+            (original or {}).get("quantity"),
+            (new_invoice or {}).get("quantity"),
+        )
+        qty_will_apply = qty_invoice_changed and _proposed_invoice_value_usable(
+            cur, "quantity", new_invoice_with_party
+        )
+
         return {
             "suggestion_id": suggestion_id,
             "invoice_id": sug.get("invoice_id"),
@@ -1911,13 +2048,16 @@ def get_review_diff(suggestion_id: int) -> dict:
             "ims_in_row": ims_row,
             "status": sug.get("status"),
             "changes": changes,
-            "product_change_blocked": product_changed
-            and sug.get("status") == STATUS_NEEDS_REVIEW,
-            "quantity_changed": qty_changed,
+            # No longer hard-block approve on product changes; merge preserves valid IMS.
+            "product_change_blocked": False,
+            "product_will_keep_current": master_invoice_changed
+            and not master_proposed_usable
+            and bool(ims_vals.get("matched_master_id") or ims_vals.get("product_name")),
+            "quantity_changed": qty_will_apply,
             "party_changed": not _values_materially_equal(
                 "effective_party_name",
-                prev.get("effective_party_name") or prev.get("party_name"),
-                current.get("effective_party_name") or current.get("party_name"),
+                _party_display_from_snap(original),
+                _party_display_from_snap(new_invoice),
             ),
             "needs_review_at": sug.get("needs_review_at"),
             "approved_at": sug.get("approved_at"),
@@ -1967,6 +2107,7 @@ def acknowledge_current(
                 "previous"
             ),
         }
+        # Baseline becomes the latest invoice so the warning does not immediately return.
         merged = dict(current) if current else {}
         merged["_review_audit"] = audit
 
@@ -2007,7 +2148,13 @@ def update_approved_entry(
     resolved_by: Optional[str] = None,
     confirm_quantity: bool = False,
 ) -> dict:
-    """Approve changes: update existing inventory_in from current suggestion values."""
+    """
+    Approve changes: merge latest invoice deltas onto the existing inventory_in row.
+
+    Starts from the current IMS In values and applies only fields that actually
+    changed on the invoice when a valid replacement exists. Never creates a
+    duplicate IMS In row and never replaces a valid master/product with null.
+    """
     ensure_invoice_in_suggestions_table()
     sug = get_suggestion_by_id(suggestion_id)
     if not sug:
@@ -2025,38 +2172,22 @@ def update_approved_entry(
     if not ims_id:
         raise ValueError("No linked IMS In entry to update")
 
-    prev, current = _review_snaps(sug)
-    if not _values_materially_equal(
-        "matched_master_id",
-        prev.get("matched_master_id"),
-        current.get("matched_master_id"),
-    ):
-        raise ValueError(
-            "Product/CI match changed — update the invoice or reject changes. "
-            "Changing IMS product requires a controlled reversal workflow."
-        )
-
-    qty_changed = not _values_materially_equal(
-        "quantity", prev.get("quantity"), current.get("quantity")
+    original, new_invoice = _review_snaps(sug)
+    original = original or {}
+    new_invoice = new_invoice or {}
+    new_invoice_with_party = dict(new_invoice)
+    new_invoice_with_party.setdefault("party_match_status", sug.get("party_match_status"))
+    new_invoice_with_party.setdefault(
+        "effective_party_name_id", sug.get("effective_party_name_id")
     )
-    if qty_changed and not confirm_quantity:
-        raise ValueError(
-            "Quantity changed — set confirm_quantity=true to update stock totals."
-        )
 
-    _validate_supplier_for_approval(sug)
-
-    master_id = sug.get("matched_master_id")
     con = _get_conn()
     cur = con.cursor()
     try:
-        item_name = _resolve_master_item_name(cur, master_id) if master_id else None
-        if not item_name:
-            raise ValueError("Matched master item not found")
-
         cur.execute(
             """
-            SELECT product_name, party_name, received_date, qty
+            SELECT product_name, product, party_name, received_date, qty,
+                   invoice_number, inc_date, is_valid_master
             FROM inventory_in WHERE id = %s FOR UPDATE
             """,
             (ims_id,),
@@ -2065,12 +2196,142 @@ def update_approved_entry(
         if not old:
             raise ValueError(f"IMS In row #{ims_id} not found")
 
-        party = (sug.get("effective_party_name") or sug.get("party_name") or "").strip() or None
-        qty = _to_float(sug.get("quantity"))
-        inc_dmy = to_dmy(sug.get("invoice_date"))
-        rec_dmy = to_dmy(sug.get("received_date")) or inc_dmy
-        inv_no = (sug.get("invoice_number") or "").strip() or None
-        is_valid = _check_master_sku(cur, item_name)
+        # Base = current approved IMS In row (includes prior manual corrections).
+        product_name = (old.get("product_name") or old.get("product") or "").strip() or None
+        party = (old.get("party_name") or "").strip() or None
+        qty = _to_float(old.get("qty"))
+        inv_no = (old.get("invoice_number") or "").strip() or None
+        inc_dmy = to_dmy(old.get("inc_date")) or old.get("inc_date")
+        rec_dmy = to_dmy(old.get("received_date")) or old.get("received_date")
+
+        applied_fields: list[str] = []
+        preserved_fields: list[str] = []
+        notes: list[str] = []
+
+        def _invoice_changed(key: str) -> bool:
+            if key in ("party_name", "effective_party_name", "invoice_party_name"):
+                return not _values_materially_equal(
+                    "effective_party_name",
+                    _party_display_from_snap(original),
+                    _party_display_from_snap(new_invoice),
+                )
+            return not _values_materially_equal(
+                key, original.get(key), new_invoice.get(key)
+            )
+
+        # Product / master — only replace when invoice changed AND has a valid master.
+        if _invoice_changed("matched_master_id") or _invoice_changed("product_name"):
+            if _proposed_invoice_value_usable(cur, "matched_master_id", new_invoice_with_party):
+                resolved = _resolve_master_item_name(
+                    cur, new_invoice.get("matched_master_id")
+                )
+                if resolved and not _values_materially_equal(
+                    "product_name", product_name, resolved
+                ):
+                    product_name = resolved
+                    applied_fields.append("matched_master_id")
+                elif resolved:
+                    preserved_fields.append("matched_master_id")
+            else:
+                preserved_fields.append("matched_master_id")
+                if product_name:
+                    notes.append(
+                        "IMS Product: invoice could not provide a valid replacement; "
+                        "kept current IMS In value"
+                    )
+
+        # Party / supplier
+        if _invoice_changed("effective_party_name") or _invoice_changed("party_name"):
+            if _proposed_invoice_value_usable(
+                cur, "effective_party_name", new_invoice_with_party
+            ):
+                proposed_party = (
+                    _party_display_from_snap(new_invoice) or ""
+                ).strip() or None
+                if proposed_party and not _values_materially_equal(
+                    "party_name", party, proposed_party
+                ):
+                    party = proposed_party
+                    applied_fields.append("party_name")
+                else:
+                    preserved_fields.append("party_name")
+            else:
+                preserved_fields.append("party_name")
+                if party:
+                    notes.append(
+                        "Party Name: invoice could not provide a valid replacement; "
+                        "kept current IMS In value"
+                    )
+
+        # Quantity
+        qty_will_change = False
+        if _invoice_changed("quantity"):
+            if _proposed_invoice_value_usable(cur, "quantity", new_invoice_with_party):
+                proposed_qty = _to_float(new_invoice.get("quantity"))
+                if proposed_qty is not None and proposed_qty != float(qty or 0):
+                    qty_will_change = True
+                    if not confirm_quantity:
+                        raise ValueError(
+                            "Quantity changed — set confirm_quantity=true to update stock totals."
+                        )
+                    qty = proposed_qty
+                    applied_fields.append("quantity")
+                else:
+                    preserved_fields.append("quantity")
+            else:
+                preserved_fields.append("quantity")
+                notes.append(
+                    "Quantity: invoice could not provide a valid replacement; "
+                    "kept current IMS In value"
+                )
+
+        # Invoice number / dates
+        if _invoice_changed("invoice_number"):
+            if _proposed_invoice_value_usable(cur, "invoice_number", new_invoice_with_party):
+                proposed = (new_invoice.get("invoice_number") or "").strip() or None
+                if not _values_materially_equal("invoice_number", inv_no, proposed):
+                    inv_no = proposed
+                    applied_fields.append("invoice_number")
+            else:
+                preserved_fields.append("invoice_number")
+
+        if _invoice_changed("invoice_date"):
+            if _proposed_invoice_value_usable(cur, "invoice_date", new_invoice_with_party):
+                proposed = to_dmy(new_invoice.get("invoice_date")) or new_invoice.get(
+                    "invoice_date"
+                )
+                if not _values_materially_equal("invoice_date", inc_dmy, proposed):
+                    inc_dmy = proposed
+                    applied_fields.append("invoice_date")
+            else:
+                preserved_fields.append("invoice_date")
+
+        if _invoice_changed("received_date"):
+            if _proposed_invoice_value_usable(cur, "received_date", new_invoice_with_party):
+                proposed = to_dmy(new_invoice.get("received_date")) or new_invoice.get(
+                    "received_date"
+                )
+                if not _values_materially_equal("received_date", rec_dmy, proposed):
+                    rec_dmy = proposed
+                    applied_fields.append("received_date")
+            else:
+                preserved_fields.append("received_date")
+
+        if not product_name:
+            raise ValueError(
+                "Matched master item not found — current IMS In has no product "
+                "and the invoice did not provide a valid master"
+            )
+        if qty is None or float(qty) <= 0:
+            raise ValueError("Valid quantity is required on the IMS In entry")
+        if not party:
+            raise ValueError(
+                "Party name is required — current IMS In has no party "
+                "and the invoice did not provide a valid supplier"
+            )
+
+        is_valid = _check_master_sku(cur, product_name)
+        final_master_id = _resolve_master_id_by_item_name(cur, product_name)
 
         cur.execute(
             """
@@ -2086,8 +2347,8 @@ def update_approved_entry(
             WHERE id = %s
             """,
             (
-                item_name,
-                item_name,
+                product_name,
+                product_name,
                 qty,
                 party,
                 inv_no,
@@ -2105,21 +2366,22 @@ def update_approved_entry(
             old["received_date"],
             -(float(old["qty"]) or 0),
         )
-        _sync_breakdown_delta(cur, item_name, party, rec_dmy, float(qty or 0))
+        _sync_breakdown_delta(cur, product_name, party, rec_dmy, float(qty or 0))
 
         now = _now_iso()
         audit = {
             "resolution": REVIEW_RESOLUTION_UPDATED,
             "resolved_at": now,
             "resolved_by": resolved_by,
-            "updated_fields": [
-                k
-                for k in _REVIEW_FIELD_LABELS
-                if not _values_materially_equal(k, prev.get(k), current.get(k))
-            ],
+            "applied_fields": applied_fields,
+            "preserved_fields": preserved_fields,
+            "notes": notes,
+            "quantity_confirmed": bool(qty_will_change and confirm_quantity),
         }
-        merged = dict(current)
-        merged["_review_audit"] = audit
+        # Comparison baseline = latest invoice (not the merged IMS values),
+        # so a preserved master does not immediately re-trigger needs_review.
+        merged_snap = dict(new_invoice)
+        merged_snap["_review_audit"] = audit
 
         cur.execute(
             """
@@ -2128,6 +2390,11 @@ def update_approved_entry(
                 party_name = %s,
                 effective_party_name = %s,
                 quantity = %s,
+                invoice_number = %s,
+                invoice_date = %s,
+                received_date = %s,
+                matched_master_id = COALESCE(%s, matched_master_id),
+                product_name = COALESCE(%s, product_name),
                 source_snapshot = %s::jsonb,
                 review_resolution = %s,
                 review_resolved_at = %s,
@@ -2141,7 +2408,12 @@ def update_approved_entry(
                 party,
                 party,
                 qty,
-                json.dumps(_json_safe(merged)),
+                inv_no,
+                inc_dmy,
+                rec_dmy,
+                final_master_id,
+                product_name,
+                json.dumps(_json_safe(merged_snap)),
                 REVIEW_RESOLUTION_UPDATED,
                 now,
                 resolved_by,
@@ -2154,6 +2426,9 @@ def update_approved_entry(
             "ok": True,
             "suggestion": get_suggestion_by_id(suggestion_id),
             "ims_in_id": ims_id,
+            "applied_fields": applied_fields,
+            "preserved_fields": preserved_fields,
+            "notes": notes,
         }
     except Exception:
         con.rollback()

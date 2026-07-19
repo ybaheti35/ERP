@@ -12,6 +12,7 @@ const STAFF_MATRIX = {
   ims_inventory: ['view'],
   ims_in: ['view', 'add', 'edit'],
   ims_out: ['view', 'add', 'edit'],
+  ims_transfers: [],
   ims_grade_wise: [],
   ims_month_wise_consumption: ['view'],
   ims_stock_history: ['view'],
@@ -52,6 +53,7 @@ const IMS_TAB_HREF_MODULE = {
   'ims-inventory.html': 'ims_inventory',
   'ims-in.html': 'ims_in',
   'ims-out.html': 'ims_out',
+  'ims-transfers.html': 'ims_transfers',
   'ims-grade-wise.html': 'ims_grade_wise',
   'ims-month-wise-consumption.html': 'ims_month_wise_consumption',
   'ims-stock-history.html': 'ims_stock_history',
@@ -66,6 +68,7 @@ const PAGE_GUARD_RULES = [
   { file: 'ims-grade-wise.html', module: 'ims_grade_wise', redirect: 'ims-inventory.html' },
   { file: 'ims-rm.html', module: 'ims_rm', redirect: 'ims-inventory.html' },
   { file: 'ims-dropdown.html', module: 'ims_dropdown', redirect: 'ims-inventory.html' },
+  { file: 'ims-transfers.html', module: 'ims_transfers', redirect: 'ims-inventory.html' },
   { file: 'users.html', module: 'users', redirect: 'index.html' },
 ];
 
