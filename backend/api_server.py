@@ -1450,7 +1450,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 SELECT id, product_name, product, qty, party_name,
                        invoice_number, inc_date, received_date, is_valid_master,
                        location, transfer_id, transfer_line_id, transfer_direction,
-                       bag_count, kg_per_bag, txn_type, notes
+                       bag_count, kg_per_bag, txn_type, notes,
+                       output_product, indent_no
                 FROM inventory_in
                 WHERE import_run_id = (
                     SELECT MAX(id) FROM import_runs WHERE module = 'ims_in'
@@ -1731,15 +1732,17 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 """INSERT INTO inventory_in
                    (product_name, product, qty, party_name, invoice_number,
                     inc_date, received_date, is_valid_master, import_run_id,
-                    location, bag_count, kg_per_bag, txn_type, notes)
+                    location, bag_count, kg_per_bag, txn_type, notes,
+                    output_product, indent_no)
                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s,
-                           %s, %s, %s, %s, %s)
+                           %s, %s, %s, %s, %s, %s, %s)
                    RETURNING id""",
                 (product_name, data.get('product'), qty,
                  data.get('party_name'), data.get('invoice_number'),
                  data.get('inc_date'), data.get('received_date'),
                  is_valid, run_id,
-                 location, bag_count, kg_per_bag, txn_type, data.get('notes'))
+                 location, bag_count, kg_per_bag, txn_type, data.get('notes'),
+                 data.get('output_product'), data.get('indent_no'))
             )
             new_id = cur.fetchone()['id']
             # Keep existing breakdown behaviour for Store receipts only.
@@ -1790,13 +1793,15 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 """UPDATE inventory_in SET
                    product_name=%s, product=%s, qty=%s, party_name=%s,
                    invoice_number=%s, inc_date=%s, received_date=%s, is_valid_master=%s,
-                   location=%s, bag_count=%s, kg_per_bag=%s, txn_type=%s, notes=%s
+                   location=%s, bag_count=%s, kg_per_bag=%s, txn_type=%s, notes=%s,
+                   output_product=%s, indent_no=%s
                    WHERE id=%s""",
                 (product_name, data.get('product'), qty,
                  data.get('party_name'), data.get('invoice_number'),
                  data.get('inc_date'), data.get('received_date'),
                  is_valid, location, bag_count, kg_per_bag,
-                 data.get('txn_type'), data.get('notes'), item_id)
+                 data.get('txn_type'), data.get('notes'),
+                 data.get('output_product'), data.get('indent_no'), item_id)
             )
             if old and not old.get('transfer_id'):
                 old_loc = ims_locations.normalize_location(old.get('location'))

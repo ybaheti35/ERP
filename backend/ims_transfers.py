@@ -665,9 +665,12 @@ def receive_transfer(
                     (product_name, product, qty, party_name, invoice_number,
                      inc_date, received_date, is_valid_master, import_run_id,
                      location, transfer_id, transfer_line_id, transfer_direction,
-                     bag_count, kg_per_bag, txn_type, notes)
+                     bag_count, kg_per_bag, txn_type, notes,
+                     output_product, indent_no,
+                     production_ref_type, production_ref_id)
                 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s,
-                        %s, %s, %s, %s, %s, %s, %s, %s)
+                        %s, %s, %s, %s, %s, %s, %s, %s,
+                        %s, %s, %s, %s)
                 RETURNING id
                 """,
                 (
@@ -688,6 +691,15 @@ def receive_transfer(
                     kpb,
                     loc.TXN_TRANSFER_IN,
                     ln.get("notes"),
+                    (
+                        ln.get("production_ref_id")
+                        if (ln.get("production_ref_type") or "").strip().lower()
+                        in ("output_product", "output_good", "finished_good")
+                        else None
+                    ),
+                    f"TR-{transfer_id}",
+                    ln.get("production_ref_type"),
+                    ln.get("production_ref_id"),
                 ),
             )
             in_id = cur.fetchone()["id"]

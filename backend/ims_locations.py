@@ -89,6 +89,8 @@ def ensure_location_schema(con=None) -> None:
             "ALTER TABLE inventory_in ADD COLUMN IF NOT EXISTS production_ref_type TEXT",
             "ALTER TABLE inventory_in ADD COLUMN IF NOT EXISTS production_ref_id TEXT",
             "ALTER TABLE inventory_in ADD COLUMN IF NOT EXISTS notes TEXT",
+            "ALTER TABLE inventory_in ADD COLUMN IF NOT EXISTS output_product TEXT",
+            "ALTER TABLE inventory_in ADD COLUMN IF NOT EXISTS indent_no TEXT",
         ):
             cur.execute(stmt)
         cur.execute(

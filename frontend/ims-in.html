@@ -142,6 +142,12 @@
     .modal-body { padding: 22px 28px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
     .form-row { display: flex; flex-direction: column; gap: 5px; }
     .form-row.full { grid-column: 1 / -1; }
+    #storeModalBlock, #wipModalBlock {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
     .form-label { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
     .form-label .req { color: var(--blue); margin-left: 2px; }
     .form-inp { width: 100%; padding: 10px 13px; border-radius: 9px; border: 1px solid var(--border-md); font-size: 0.86rem; font-family: var(--font); color: var(--text); background: var(--bg3); outline: none; transition: border-color 0.18s, background 0.18s, box-shadow 0.18s; }
@@ -200,12 +206,15 @@
     .modal-body { max-height: 70vh; overflow-y: auto; }
     .batch-section-label { grid-column: 1 / -1; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 10px 0 2px; border-top: 1px solid var(--border); margin-top: 4px; }
     .batch-section-label:first-child { border-top: none; margin-top: 0; padding-top: 0; }
-    #lineItems { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 10px; }
-    .line-item { display: flex; gap: 12px; align-items: flex-end; padding: 14px 16px; background: var(--bg3); border-radius: 10px; border: 1px solid var(--border); }
+    #lineItems, #wipLineItems { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 10px; }
+    .line-item { display: flex; gap: 12px; align-items: flex-end; padding: 14px 16px; background: var(--bg3); border-radius: 10px; border: 1px solid var(--border); flex-wrap: wrap; }
     .line-item .form-row { display: flex; flex-direction: column; gap: 5px; }
-    .line-item .form-row:nth-child(1) { flex: 2; min-width: 0; }
-    .line-item .form-row:nth-child(2) { flex: 1.5; min-width: 0; }
+    .line-item .form-row:nth-child(1) { flex: 2; min-width: 140px; }
+    .line-item .form-row:nth-child(2) { flex: 1.5; min-width: 100px; }
     .line-item .form-row:nth-child(3) { flex: 1; min-width: 80px; }
+    #wipLineItems .line-item .form-row:nth-child(2),
+    #wipLineItems .line-item .form-row:nth-child(3),
+    #wipLineItems .line-item .form-row:nth-child(4) { flex: 1; min-width: 100px; }
     .line-item .form-label { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
     .line-item .form-inp { width: 100%; padding: 10px 13px; font-size: 0.84rem; border-radius: 9px; border: 1px solid var(--border-md); font-family: var(--font); color: var(--text); background: var(--white); outline: none; transition: border-color 0.18s, box-shadow 0.18s; }
     .line-item .form-inp:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(26,101,240,0.1); }
@@ -292,74 +301,136 @@
       </div>
       <div class="modal-body">
 
-        <!-- ── Shared context fields ── -->
-        <div class="batch-section-label">Shared Context</div>
-        <div class="form-row">
-          <label class="form-label" for="inp-party">Party Name</label>
-          <div class="searchdrop-wrap">
-            <input id="inp-party" class="form-inp" type="text" placeholder="Select or type a party name…" autocomplete="off" />
-            <div class="searchdrop-list" id="pnList" hidden></div>
+        <!-- ══ STORE In fields (unchanged pipeline) ══ -->
+        <div id="storeModalBlock">
+          <div class="batch-section-label">Shared Context</div>
+          <div class="form-row">
+            <label class="form-label" for="inp-party">Party Name</label>
+            <div class="searchdrop-wrap">
+              <input id="inp-party" class="form-inp" type="text" placeholder="Select or type a party name…" autocomplete="off" />
+              <div class="searchdrop-list" id="pnList" hidden></div>
+            </div>
           </div>
-        </div>
-        <div class="form-row">
-          <label class="form-label" for="inp-invoice">Invoice Number</label>
-          <input id="inp-invoice" class="form-inp" type="text" placeholder="e.g. INV-001 or -" autocomplete="off" />
-        </div>
-        <div class="form-row">
-          <label class="form-label" for="inp-incdate">Inc. Date</label>
-          <div class="date-field-wrap">
-            <input id="inp-incdate" class="form-inp" type="text" placeholder="DD/MM/YYYY" autocomplete="off" />
-            <button type="button" class="btn-date-cal" id="btnCalIncdate" title="Pick date" aria-label="Open calendar for Inc. Date">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <rect x="3" y="5" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.5"/>
-                <path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-              </svg>
-            </button>
+          <div class="form-row">
+            <label class="form-label" for="inp-invoice">Invoice Number</label>
+            <input id="inp-invoice" class="form-inp" type="text" placeholder="e.g. INV-001 or -" autocomplete="off" />
           </div>
-          <span class="err-msg" id="err-incdate"></span>
-        </div>
-        <div class="form-row">
-          <label class="form-label" for="inp-recdate">Received Date</label>
-          <div class="date-field-wrap">
-            <input id="inp-recdate" class="form-inp" type="text" placeholder="DD/MM/YYYY" autocomplete="off" />
-            <button type="button" class="btn-date-cal" id="btnCalRecdate" title="Pick date" aria-label="Open calendar for Received Date">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <rect x="3" y="5" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.5"/>
-                <path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-              </svg>
-            </button>
+          <div class="form-row">
+            <label class="form-label" for="inp-incdate">Inc. Date</label>
+            <div class="date-field-wrap">
+              <input id="inp-incdate" class="form-inp" type="text" placeholder="DD/MM/YYYY" autocomplete="off" />
+              <button type="button" class="btn-date-cal" id="btnCalIncdate" title="Pick date" aria-label="Open calendar for Inc. Date">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <rect x="3" y="5" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.5"/>
+                  <path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                </svg>
+              </button>
+            </div>
+            <span class="err-msg" id="err-incdate"></span>
           </div>
-          <span class="err-msg" id="err-recdate"></span>
-        </div>
+          <div class="form-row">
+            <label class="form-label" for="inp-recdate">Received Date</label>
+            <div class="date-field-wrap">
+              <input id="inp-recdate" class="form-inp" type="text" placeholder="DD/MM/YYYY" autocomplete="off" />
+              <button type="button" class="btn-date-cal" id="btnCalRecdate" title="Pick date" aria-label="Open calendar for Received Date">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <rect x="3" y="5" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.5"/>
+                  <path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                </svg>
+              </button>
+            </div>
+            <span class="err-msg" id="err-recdate"></span>
+          </div>
 
-        <!-- ── Single-entry fields (edit mode only) ── -->
-        <div id="singleEntryFields" style="display:none; grid-column:1/-1;">
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:18px;">
-            <div class="form-row full">
-              <label class="form-label">Product Name <span class="req">*</span></label>
-              <div class="searchdrop-wrap">
-                <input id="inp-pname" class="form-inp" type="text" placeholder="Search or select product…" autocomplete="off" />
-                <div class="searchdrop-list" id="sdList" hidden></div>
+          <div id="singleEntryFields" style="display:none; grid-column:1/-1;">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:18px;">
+              <div class="form-row full">
+                <label class="form-label">Product Name <span class="req">*</span></label>
+                <div class="searchdrop-wrap">
+                  <input id="inp-pname" class="form-inp" type="text" placeholder="Search or select product…" autocomplete="off" />
+                  <div class="searchdrop-list" id="sdList" hidden></div>
+                </div>
+                <span class="err-msg" id="err-pname">Product name is required.</span>
               </div>
-              <span class="err-msg" id="err-pname">Product name is required.</span>
+              <div class="form-row">
+                <label class="form-label">Product</label>
+                <input id="inp-product" class="form-inp" type="text" readonly tabindex="-1" placeholder="Auto-filled" />
+              </div>
+              <div class="form-row">
+                <label class="form-label">QTY.</label>
+                <input id="inp-qty" class="form-inp" type="number" placeholder="e.g. 9500" min="0" step="any" />
+              </div>
             </div>
-            <div class="form-row">
-              <label class="form-label">Product</label>
-              <input id="inp-product" class="form-inp" type="text" readonly tabindex="-1" placeholder="Auto-filled" />
-            </div>
-            <div class="form-row">
-              <label class="form-label">QTY.</label>
-              <input id="inp-qty" class="form-inp" type="number" placeholder="e.g. 9500" min="0" step="any" />
-            </div>
+          </div>
+
+          <div class="batch-section-label" id="lblItems">Items</div>
+          <div id="lineItems"></div>
+          <button type="button" class="btn-add-row" id="btnAddRow">+ Add Item</button>
+          <div class="line-qty-summary" id="lineQtySummaryWrap" style="display:none;">
+            <span class="line-qty-summary-text">Total Quantity: <span class="line-qty-summary-num" id="lineQtyTotalValue">0</span></span>
           </div>
         </div>
 
-        <!-- ── Line items (add/batch mode) ── -->
-        <div class="batch-section-label" id="lblItems">Items</div>
-        <div id="lineItems"></div>
-        <button type="button" class="btn-add-row" id="btnAddRow">+ Add Item</button>
-        <div class="line-qty-summary" id="lineQtySummaryWrap" style="display:none;">
-          <span class="line-qty-summary-text">Total Quantity: <span class="line-qty-summary-num" id="lineQtyTotalValue">0</span></span>
+        <!-- ══ WIP In fields ══ -->
+        <div id="wipModalBlock" style="display:none;">
+          <div class="batch-section-label">WIP Context</div>
+          <div class="form-row">
+            <label class="form-label" for="wip-output">Output Good</label>
+            <div class="searchdrop-wrap">
+              <input id="wip-output" class="form-inp" type="text" placeholder="Search finished good…" autocomplete="off" />
+              <div class="searchdrop-list" id="wipSdOutput" hidden></div>
+            </div>
+            <div id="wipRmAutoHint" style="font-size:0.75rem;color:var(--muted);margin-top:4px;" hidden></div>
+          </div>
+          <div class="form-row">
+            <label class="form-label" for="wip-date">Date</label>
+            <div class="date-field-wrap">
+              <input id="wip-date" class="form-inp" type="text" placeholder="DD/MM/YYYY" autocomplete="off" />
+              <button type="button" class="btn-date-cal" id="btnCalWipDate" title="Pick date" aria-label="Open calendar for WIP Date">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <rect x="3" y="5" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.5"/>
+                  <path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                </svg>
+              </button>
+            </div>
+            <span class="err-msg" id="err-wip-date"></span>
+          </div>
+          <div class="form-row">
+            <label class="form-label" for="wip-indent">Reference / Indent No.</label>
+            <input id="wip-indent" class="form-inp" type="text" placeholder="Optional" autocomplete="off" />
+          </div>
+
+          <div id="wipSingleFields" style="display:none; grid-column:1/-1;">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:18px;">
+              <div class="form-row full">
+                <label class="form-label">Product <span class="req">*</span></label>
+                <div class="searchdrop-wrap">
+                  <input id="wip-pname" class="form-inp" type="text" placeholder="Search product…" autocomplete="off" />
+                  <div class="searchdrop-list" id="wipSdPname" hidden></div>
+                </div>
+                <span class="err-msg" id="err-wip-pname">Product is required.</span>
+              </div>
+              <div class="form-row">
+                <label class="form-label">Total Quantity</label>
+                <input id="wip-qty" class="form-inp" type="number" placeholder="0" min="0" step="any" />
+              </div>
+              <div class="form-row">
+                <label class="form-label">Number of Bags</label>
+                <input id="wip-bags" class="form-inp" type="number" placeholder="Optional" min="0" step="any" />
+              </div>
+              <div class="form-row">
+                <label class="form-label">Quantity per Bag</label>
+                <input id="wip-kpb" class="form-inp" type="number" placeholder="Optional" min="0" step="any" />
+              </div>
+            </div>
+          </div>
+
+          <div class="batch-section-label" id="wipLblItems">Material Rows</div>
+          <div id="wipLineItems"></div>
+          <button type="button" class="btn-add-row" id="btnWipAddRow">+ Add Item</button>
+          <div class="line-qty-summary" id="wipQtySummaryWrap" style="display:none;">
+            <span class="line-qty-summary-text">Total Quantity: <span class="line-qty-summary-num" id="wipQtyTotalValue">0</span></span>
+          </div>
         </div>
       </div>
       <div class="modal-foot">
@@ -577,7 +648,7 @@
           <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
             <path d="M6.5 1v11M1 6.5h11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
           </svg>
-          Add Entry
+          <span id="btnAddLabel">Add Entry</span>
         </button>
         <button class="btn-ghost" id="btnExport">
           <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 1v7M4 6l2.5 2.5L9 6M1 11.5h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -656,6 +727,7 @@
     const API_SUGGESTIONS = window.location.origin + '/api/ims/in-suggestions';
     const API_MASTER_OPTS = window.location.origin + '/api/ims/master/options';
     const API_PN          = window.location.origin + '/api/ims/dropdown/party-names';
+    const API_FG_MATERIALS = window.location.origin + '/api/ims/finished-goods-materials';
     let IN_DATA  = [];
     let SUG_DATA = [];
     let editId   = null;
@@ -668,9 +740,15 @@
     let sugMasterSD = null;
     let sugPartySD = null;
     let OPTS_ALL = [];   // [{id, sku_code, item_name}, …]  All Master options
+    let OPTS_FG  = [];   // Finish Goods options (same source as Store Out)
     let FILTERED = [];
     let PN_DATA  = [];   // Party Name managed dropdown values
     let PN_OPTIONS = []; // [{id, value}] official Party Name records
+    let wipLineRows = [];
+    let wipLineRowCounter = 0;
+    let wipMaterialsFetchSeq = 0;
+    let sdWipOutput = null;
+    let sdWipProduct = null;
 
     function canEditSug() {
       return typeof can === 'function' && can('ims_in', 'edit');
@@ -840,6 +918,13 @@
     }
 
     async function loadSuggestions() {
+      const section = document.getElementById('suggestionsSection');
+      if (LOC_VIEW !== 'store') {
+        if (section) section.style.display = 'none';
+        SUG_DATA = [];
+        return;
+      }
+      if (section) section.style.display = '';
       const loading = document.getElementById('sugLoadingState');
       const table = document.getElementById('sugTable');
       const empty = document.getElementById('sugEmpty');
@@ -1390,12 +1475,106 @@
 
     async function loadFormOptions() {
       try {
-        const res  = await authFetch(API_MASTER_OPTS);
-        OPTS_ALL   = await res.json();
+        const [allRes, fgRes] = await Promise.all([
+          authFetch(API_MASTER_OPTS),
+          authFetch(`${API_MASTER_OPTS}?category=Finish+Goods`),
+        ]);
+        OPTS_ALL = await allRes.json();
+        OPTS_FG = await fgRes.json();
         if (!Array.isArray(OPTS_ALL)) OPTS_ALL = [];
+        if (!Array.isArray(OPTS_FG)) OPTS_FG = [];
       } catch (err) {
         console.error('Failed to load master options:', err);
       }
+    }
+
+    function normImsKey(s) {
+      return String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    }
+
+    function outputProductOptions() {
+      const seen = new Set();
+      const out = [];
+      for (const o of OPTS_FG) {
+        const k = String(o.sku_code || '').trim();
+        if (!k || seen.has(k)) continue;
+        seen.add(k);
+        out.push(k);
+      }
+      return out;
+    }
+
+    /** Same lookup key as Store Out / finished-goods expand. */
+    function outputProductParamForMaterialsApi(outputVal) {
+      const v = String(outputVal || '').trim();
+      if (!v) return '';
+      const nv = normImsKey(v);
+      const fg = OPTS_FG.find(o =>
+        normImsKey(o.sku_code || '') === nv || normImsKey(o.item_name || '') === nv
+      );
+      if (fg && (fg.item_name || '').trim()) return (fg.item_name || '').trim();
+      return v;
+    }
+
+    function lineProductPrefillFromMaterialName(materialName) {
+      const t = String(materialName || '').trim();
+      if (!t) return '';
+      const nt = normImsKey(t);
+      for (const o of OPTS_ALL) {
+        if (normImsKey(o.item_name || '') === nt) return ((o.sku_code || o.item_name || '').trim()) || t;
+        if (normImsKey(o.sku_code || '') === nt) return ((o.sku_code || '').trim()) || t;
+      }
+      return t;
+    }
+
+    /** Bag trio: any two values calculate the third. Avoids feedback loops. */
+    function bindBagTrio(totalEl, bagsEl, kpbEl, onAfter) {
+      let lock = false;
+      function parse(el) {
+        const t = String(el.value ?? '').trim();
+        if (t === '') return null;
+        const n = parseFloat(t);
+        return Number.isFinite(n) ? n : null;
+      }
+      function fmt(n) {
+        if (n == null || !Number.isFinite(n)) return '';
+        const r = Math.round(n * 1e6) / 1e6;
+        return String(r);
+      }
+      function recalc(source) {
+        if (lock) return;
+        lock = true;
+        try {
+          let T = parse(totalEl);
+          let B = parse(bagsEl);
+          let K = parse(kpbEl);
+          if (source === 'bags' || source === 'kpb') {
+            B = parse(bagsEl);
+            K = parse(kpbEl);
+            if (B != null && K != null) {
+              totalEl.value = fmt(B * K);
+            } else if (source === 'bags' && B != null && B !== 0 && T != null) {
+              kpbEl.value = fmt(T / B);
+            } else if (source === 'kpb' && K != null && K !== 0 && T != null) {
+              bagsEl.value = fmt(T / K);
+            }
+          } else if (source === 'total') {
+            T = parse(totalEl);
+            B = parse(bagsEl);
+            K = parse(kpbEl);
+            if (T == null) { /* leave others */ }
+            else if (B != null && B !== 0) kpbEl.value = fmt(T / B);
+            else if (K != null && K !== 0) bagsEl.value = fmt(T / K);
+          }
+        } finally {
+          lock = false;
+          if (typeof onAfter === 'function') onAfter();
+        }
+      }
+      totalEl.addEventListener('input', () => recalc('total'));
+      bagsEl.addEventListener('input', () => recalc('bags'));
+      kpbEl.addEventListener('input', () => recalc('kpb'));
+      return { recalc };
     }
 
     async function loadPartyNames() {
@@ -1562,16 +1741,47 @@
     }
 
     // ── Render ────────────────────────────────────────────────────────────────
+    function syncTableHeaders() {
+      const thead = document.querySelector('#inTable thead tr');
+      if (!thead) return;
+      if (LOC_VIEW === 'wip') {
+        thead.innerHTML = `
+          <th>#</th>
+          <th>Product</th>
+          <th>Total Qty</th>
+          <th>Bags</th>
+          <th>Qty / Bag</th>
+          <th>Output Good</th>
+          <th>Indent</th>
+          <th>Date</th>
+          <th></th>`;
+      } else {
+        thead.innerHTML = `
+          <th>#</th>
+          <th>Product Name</th>
+          <th>Product</th>
+          <th>QTY.</th>
+          <th>Party Name</th>
+          <th>Invoice No.</th>
+          <th>Inc. Date</th>
+          <th>Received Date</th>
+          <th></th>`;
+      }
+    }
+
     function render() {
       const q        = document.getElementById('inpSearch').value.trim().toLowerCase();
       const validity = document.getElementById('selValidity').value;
       const dateFrom = document.getElementById('filterDateFrom').value;
       const dateTo   = document.getElementById('filterDateTo').value;
+      const isWip    = LOC_VIEW === 'wip';
 
       const filtered = sortIn(IN_DATA).filter(r => {
         if (validity !== '' && String(r.is_valid_master) !== validity) return false;
         if (q) {
-          const hay = [r.product_name, r.product, r.party_name, r.invoice_number].join(' ').toLowerCase();
+          const hay = isWip
+            ? [r.product_name, r.product, r.output_product, r.indent_no].join(' ').toLowerCase()
+            : [r.product_name, r.product, r.party_name, r.invoice_number].join(' ').toLowerCase();
           if (!hay.includes(q)) return false;
         }
         if (dateFrom || dateTo) {
@@ -1591,6 +1801,32 @@
       const tbody = document.getElementById('inBody');
       if (!filtered.length) {
         tbody.innerHTML = '<tr class="empty-row"><td colspan="9">No entries match the current filters.</td></tr>';
+        return;
+      }
+
+      if (isWip) {
+        tbody.innerHTML = filtered.map((r, i) => {
+          const nameCell = r.is_valid_master
+            ? `<span class="cell-name">${esc(r.product_name)}</span>`
+            : `<span class="unmatched-name" title="SKU not found in Master">${esc(r.product_name)}</span>`;
+          return `
+            <tr data-id="${r.id}">
+              <td>${i + 1}</td>
+              <td>${nameCell}</td>
+              <td class="cell-num">${r.qty != null ? r.qty.toLocaleString() : '—'}</td>
+              <td class="cell-num">${r.bag_count != null ? r.bag_count.toLocaleString() : '—'}</td>
+              <td class="cell-num">${r.kg_per_bag != null ? r.kg_per_bag.toLocaleString() : '—'}</td>
+              <td>${esc(r.output_product || '—')}</td>
+              <td class="cell-mono">${esc(r.indent_no || '—')}</td>
+              <td>${esc(r.received_date || r.inc_date || '—')}</td>
+              <td>
+                <div class="action-btns">
+                  <button class="btn-action btn-edit"   data-id="${r.id}" title="Edit">✏️</button>
+                  <button class="btn-action btn-delete" data-id="${r.id}" title="Delete">🗑️</button>
+                </div>
+              </td>
+            </tr>`;
+        }).join('');
         return;
       }
 
@@ -1747,6 +1983,32 @@
     document.getElementById('inp-recdate').addEventListener('click', e => {
       openImsDatePicker('inp-recdate', e.currentTarget);
     });
+    document.getElementById('btnCalWipDate').addEventListener('click', e => {
+      e.preventDefault();
+      openImsDatePicker('wip-date', e.currentTarget);
+    });
+    document.getElementById('wip-date').addEventListener('click', e => {
+      openImsDatePicker('wip-date', e.currentTarget);
+    });
+
+    sdWipOutput = makeSD(
+      document.getElementById('wip-output'),
+      document.getElementById('wipSdOutput'),
+      () => outputProductOptions()
+    );
+    sdWipProduct = makeSD(
+      document.getElementById('wip-pname'),
+      document.getElementById('wipSdPname'),
+      () => OPTS_ALL.map(o => o.sku_code)
+    );
+    bindBagTrio(
+      document.getElementById('wip-qty'),
+      document.getElementById('wip-bags'),
+      document.getElementById('wip-kpb')
+    );
+    document.getElementById('wip-output').addEventListener('change', () => {
+      if (LOC_VIEW === 'wip' && editId === null) refreshWipLinesFromOutputProduct();
+    });
 
     // ── Line item rows (batch mode) ──────────────────────────────────────────
     let lineRows = [];
@@ -1826,6 +2088,146 @@
       return entry;
     }
 
+    // ── WIP line rows (with bag trio) ─────────────────────────────────────────
+    function setWipRmAutoHint(text, loading) {
+      const el = document.getElementById('wipRmAutoHint');
+      if (!el) return;
+      el.textContent = text || '';
+      el.hidden = !text;
+      el.style.opacity = loading ? '0.7' : '1';
+    }
+
+    function updateWipQtyTotal() {
+      const out = document.getElementById('wipQtyTotalValue');
+      if (!out) return;
+      let sum = 0;
+      for (const entry of wipLineRows) {
+        sum += parseLineQtyForTotal(entry.qtyInput && entry.qtyInput.value);
+      }
+      if (!Number.isFinite(sum)) sum = 0;
+      out.textContent = sum.toLocaleString(undefined, { maximumFractionDigits: 6 });
+    }
+
+    function clearWipLineItems() {
+      document.getElementById('wipLineItems').innerHTML = '';
+      wipLineRows = [];
+      wipLineRowCounter = 0;
+      updateWipQtyTotal();
+    }
+
+    function addWipLineRow(prefill) {
+      const idx = wipLineRowCounter++;
+      const container = document.getElementById('wipLineItems');
+      const row = document.createElement('div');
+      row.className = 'line-item';
+      row.dataset.rowIdx = idx;
+      row.innerHTML = `
+        <div class="form-row">
+          <label class="form-label">Product <span class="req">*</span></label>
+          <div class="searchdrop-wrap">
+            <input class="form-inp line-pname" type="text" placeholder="Search product…" autocomplete="off" data-row="${idx}" />
+            <div class="searchdrop-list" hidden></div>
+          </div>
+          <span class="err-msg">Product is required.</span>
+        </div>
+        <div class="form-row">
+          <label class="form-label">Total Quantity <span class="req">*</span></label>
+          <input class="form-inp line-qty" type="number" placeholder="0" min="0" step="any" data-row="${idx}" />
+        </div>
+        <div class="form-row">
+          <label class="form-label">Number of Bags</label>
+          <input class="form-inp line-bags" type="number" placeholder="Optional" min="0" step="any" data-row="${idx}" />
+        </div>
+        <div class="form-row">
+          <label class="form-label">Quantity per Bag</label>
+          <input class="form-inp line-kpb" type="number" placeholder="Optional" min="0" step="any" data-row="${idx}" />
+        </div>
+        <button type="button" class="btn-remove-row" title="Remove row" data-row="${idx}">✕</button>
+      `;
+      container.appendChild(row);
+
+      const pnameInput = row.querySelector('.line-pname');
+      const sdListEl   = row.querySelector('.searchdrop-list');
+      const qtyInput   = row.querySelector('.line-qty');
+      const bagsInput  = row.querySelector('.line-bags');
+      const kpbInput   = row.querySelector('.line-kpb');
+
+      const sd = makeSD(pnameInput, sdListEl, () => OPTS_ALL.map(o => o.sku_code));
+      bindBagTrio(qtyInput, bagsInput, kpbInput, updateWipQtyTotal);
+      qtyInput.addEventListener('input', updateWipQtyTotal);
+      qtyInput.addEventListener('change', updateWipQtyTotal);
+
+      const removeBtn = row.querySelector('.btn-remove-row');
+      removeBtn.addEventListener('click', () => {
+        if (wipLineRows.length <= 1) return;
+        wipLineRows = wipLineRows.filter(r => r.idx !== idx);
+        row.remove();
+        updateWipQtyTotal();
+      });
+
+      const entry = { idx, row, sd, pnameInput, qtyInput, bagsInput, kpbInput };
+      wipLineRows.push(entry);
+
+      if (prefill) {
+        if (prefill.product_name) {
+          sd.setValue(prefill.product_name);
+        }
+        if (prefill.qty != null && prefill.qty !== '') qtyInput.value = String(prefill.qty);
+        if (prefill.bag_count != null && prefill.bag_count !== '') bagsInput.value = String(prefill.bag_count);
+        if (prefill.kg_per_bag != null && prefill.kg_per_bag !== '') kpbInput.value = String(prefill.kg_per_bag);
+      }
+      updateWipQtyTotal();
+      return entry;
+    }
+
+    /** Reuses Store Out finished-goods-materials endpoint — same mapping source. */
+    async function refreshWipLinesFromOutputProduct() {
+      if (editId !== null || LOC_VIEW !== 'wip') return;
+      const output = document.getElementById('wip-output').value.trim();
+      if (!output) {
+        setWipRmAutoHint('', false);
+        return;
+      }
+      const seq = ++wipMaterialsFetchSeq;
+      const param = outputProductParamForMaterialsApi(output);
+      if (!param) {
+        setWipRmAutoHint('', false);
+        return;
+      }
+      setWipRmAutoHint('Loading linked raw materials…', true);
+      try {
+        const res = await authFetch(`${API_FG_MATERIALS}?product=${encodeURIComponent(param)}`, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (seq !== wipMaterialsFetchSeq) return;
+        if (data && data.error) throw new Error(data.error);
+        if (!Array.isArray(data)) throw new Error('Invalid response');
+        clearWipLineItems();
+        if (data.length === 0) {
+          addWipLineRow();
+          setWipRmAutoHint('No linked raw materials found for this finished good.', false);
+          return;
+        }
+        setWipRmAutoHint('', false);
+        const seen = new Set();
+        for (const m of data) {
+          const rawName = m && m.material_name != null ? String(m.material_name).trim() : '';
+          if (!rawName) continue;
+          const key = normImsKey(rawName);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const disp = lineProductPrefillFromMaterialName(rawName);
+          addWipLineRow({ product_name: disp });
+        }
+        if (!wipLineRows.length) addWipLineRow();
+      } catch (_) {
+        if (seq !== wipMaterialsFetchSeq) return;
+        clearWipLineItems();
+        addWipLineRow();
+        setWipRmAutoHint('Could not load linked raw materials.', false);
+      }
+    }
+
     // ── Modal ─────────────────────────────────────────────────────────────────
     const overlay = document.getElementById('overlay');
 
@@ -1836,24 +2238,67 @@
       updateLineQtyTotal();
     }
 
+    function syncModalLocationBlocks(isEdit) {
+      const isWip = LOC_VIEW === 'wip';
+      document.getElementById('storeModalBlock').style.display = isWip ? 'none' : '';
+      document.getElementById('wipModalBlock').style.display = isWip ? '' : 'none';
+
+      if (isWip) {
+        document.getElementById('wipSingleFields').style.display = isEdit ? '' : 'none';
+        document.getElementById('wipLblItems').style.display = isEdit ? 'none' : '';
+        document.getElementById('wipLineItems').style.display = isEdit ? 'none' : '';
+        document.getElementById('btnWipAddRow').style.display = isEdit ? 'none' : '';
+        document.getElementById('wipQtySummaryWrap').style.display = isEdit ? 'none' : 'flex';
+      } else {
+        document.getElementById('singleEntryFields').style.display = isEdit ? '' : 'none';
+        document.getElementById('lblItems').style.display = isEdit ? 'none' : '';
+        document.getElementById('lineItems').style.display = isEdit ? 'none' : '';
+        document.getElementById('btnAddRow').style.display = isEdit ? 'none' : '';
+        document.getElementById('lineQtySummaryWrap').style.display = isEdit ? 'none' : 'flex';
+      }
+    }
+
     function openModal(item) {
       editId = item ? item.id : null;
       const isEdit = editId !== null;
-      document.getElementById('modalTitle').textContent = isEdit ? 'Edit Inbound Entry' : 'Add Inbound Entries';
-      document.getElementById('btnSubmit').textContent  = isEdit ? 'Save Changes'       : 'Add Entries';
+      const isWip = LOC_VIEW === 'wip';
+      document.getElementById('modalTitle').textContent = isEdit
+        ? (isWip ? 'Edit WIP In Entry' : 'Edit Inbound Entry')
+        : (isWip ? 'Add WIP In Entries' : 'Add Inbound Entries');
+      document.getElementById('btnSubmit').textContent = isEdit ? 'Save Changes' : 'Add Entries';
       clearErrors();
-
-      // Toggle between edit (single-entry) and add (batch) mode
-      document.getElementById('singleEntryFields').style.display = isEdit ? '' : 'none';
-      document.getElementById('lblItems').style.display          = isEdit ? 'none' : '';
-      document.getElementById('lineItems').style.display         = isEdit ? 'none' : '';
-      document.getElementById('btnAddRow').style.display         = isEdit ? 'none' : '';
-      document.getElementById('lineQtySummaryWrap').style.display = isEdit ? 'none' : 'flex';
+      syncModalLocationBlocks(isEdit);
 
       sdProduct.close();
       sdParty.close();
+      if (sdWipOutput) sdWipOutput.close();
+      if (sdWipProduct) sdWipProduct.close();
 
-      if (isEdit) {
+      if (isWip) {
+        if (isEdit) {
+          if (sdWipOutput) sdWipOutput.setValue(item.output_product || '');
+          if (sdWipProduct) sdWipProduct.setValue(item.product_name || '');
+          document.getElementById('wip-date').value = item.received_date || item.inc_date || '';
+          document.getElementById('wip-indent').value = item.indent_no || '';
+          document.getElementById('wip-qty').value = item.qty != null ? item.qty : '';
+          document.getElementById('wip-bags').value = item.bag_count != null ? item.bag_count : '';
+          document.getElementById('wip-kpb').value = item.kg_per_bag != null ? item.kg_per_bag : '';
+          document.getElementById('skuHint').textContent = '';
+          updateSkuHint(item.product_name || '');
+        } else {
+          if (sdWipOutput) sdWipOutput.setValue('');
+          if (sdWipProduct) sdWipProduct.setValue('');
+          document.getElementById('wip-date').value = todayDMY();
+          document.getElementById('wip-indent').value = '';
+          document.getElementById('wip-qty').value = '';
+          document.getElementById('wip-bags').value = '';
+          document.getElementById('wip-kpb').value = '';
+          document.getElementById('skuHint').textContent = '';
+          setWipRmAutoHint('', false);
+          clearWipLineItems();
+          addWipLineRow();
+        }
+      } else if (isEdit) {
         sdProduct.setValue(item.product_name || '');
         document.getElementById('inp-product').value = item.product_name || '';
         document.getElementById('inp-qty').value     = item.qty != null ? item.qty : '';
@@ -1870,7 +2315,6 @@
         document.getElementById('inp-incdate').value = td;
         document.getElementById('inp-recdate').value = td;
         document.getElementById('skuHint').textContent = '';
-
         clearLineItems();
         addLineRow();
       }
@@ -1883,10 +2327,13 @@
       resetImsNativePickerLayout();
       sdProduct.close();
       sdParty.close();
+      if (sdWipOutput) sdWipOutput.close();
+      if (sdWipProduct) sdWipProduct.close();
       editId = null;
       document.getElementById('skuHint').textContent = '';
       pendingReviewEditImsId = null;
       pendingReviewSuggestionId = null;
+      setWipRmAutoHint('', false);
     }
 
     function clearErrors() {
@@ -1898,6 +2345,14 @@
         el.textContent = '';
         el.classList.remove('show');
       });
+      const wipDate = document.getElementById('wip-date');
+      const errWipDate = document.getElementById('err-wip-date');
+      if (wipDate) wipDate.classList.remove('err');
+      if (errWipDate) { errWipDate.textContent = ''; errWipDate.classList.remove('show'); }
+      const wipPname = document.getElementById('wip-pname');
+      const errWipPname = document.getElementById('err-wip-pname');
+      if (wipPname) wipPname.classList.remove('err');
+      if (errWipPname) errWipPname.classList.remove('show');
       document.querySelectorAll('.line-item .err-msg').forEach(el => { el.classList.remove('show'); });
       document.querySelectorAll('.line-item .form-inp').forEach(el => el.classList.remove('err'));
       document.querySelectorAll('.line-err').forEach(el => el.remove());
@@ -1934,8 +2389,41 @@
       return ok;
     }
 
+    function validateWipDate() {
+      let ok = true;
+      const el = document.getElementById('wip-date');
+      const err = document.getElementById('err-wip-date');
+      const str = el.value.trim();
+      const today = new Date(); today.setHours(23, 59, 59, 999);
+      if (str) {
+        const dt = parseDMY(str);
+        if (!dt) {
+          el.classList.add('err');
+          err.textContent = 'Use DD/MM/YYYY format';
+          err.classList.add('show');
+          ok = false;
+        } else if (dt > today) {
+          el.classList.add('err');
+          err.textContent = 'Date cannot be in the future';
+          err.classList.add('show');
+          ok = false;
+        }
+      }
+      return ok;
+    }
+
     function validateEdit() {
       clearErrors();
+      if (LOC_VIEW === 'wip') {
+        let ok = validateWipDate();
+        if (!document.getElementById('wip-pname').value.trim()) {
+          document.getElementById('wip-pname').classList.add('err');
+          document.getElementById('err-wip-pname').classList.add('show');
+          document.getElementById('wip-pname').focus();
+          ok = false;
+        }
+        return ok;
+      }
       let ok = validateDates();
       if (!document.getElementById('inp-pname').value.trim()) {
         document.getElementById('inp-pname').classList.add('err');
@@ -1979,23 +2467,82 @@
       return ok;
     }
 
+    function validateWipBatch() {
+      clearErrors();
+      let ok = validateWipDate();
+      let firstBad = null;
+      for (const entry of wipLineRows) {
+        entry.row.querySelectorAll('.line-err').forEach(el => el.remove());
+        const prod = entry.pnameInput.value.trim();
+        const qty  = entry.qtyInput.value.trim();
+        if (!prod) {
+          entry.pnameInput.classList.add('err');
+          entry.row.querySelector('.err-msg').classList.add('show');
+          if (!firstBad) firstBad = entry.pnameInput;
+          ok = false;
+        } else {
+          entry.pnameInput.classList.remove('err');
+          entry.row.querySelector('.err-msg').classList.remove('show');
+        }
+        if (!qty || isNaN(parseFloat(qty))) {
+          entry.qtyInput.classList.add('err');
+          const errEl = document.createElement('span');
+          errEl.className = 'line-err';
+          errEl.textContent = 'Total quantity is required.';
+          entry.row.appendChild(errEl);
+          if (!firstBad) firstBad = entry.qtyInput;
+          ok = false;
+        } else {
+          entry.qtyInput.classList.remove('err');
+        }
+      }
+      if (firstBad) firstBad.focus();
+      return ok;
+    }
+
+    function parseOptFloat(el) {
+      const t = String(el && el.value != null ? el.value : '').trim();
+      if (t === '') return null;
+      const n = parseFloat(t);
+      return Number.isFinite(n) ? n : null;
+    }
+
     // ── Submit ────────────────────────────────────────────────────────────────
     document.getElementById('btnSubmit').addEventListener('click', async () => {
       const btn = document.getElementById('btnSubmit');
 
       if (editId !== null) {
-        // ── Edit mode (single entry) ─────────────────────────────────────
         if (!validateEdit()) return;
-        const payload = {
-          product_name:   document.getElementById('inp-pname').value.trim(),
-          product:        document.getElementById('inp-product').value.trim() || null,
-          qty:            parseFloat(document.getElementById('inp-qty').value) || null,
-          party_name:     document.getElementById('inp-party').value.trim()   || null,
-          invoice_number: document.getElementById('inp-invoice').value.trim() || null,
-          inc_date:       document.getElementById('inp-incdate').value.trim() || null,
-          received_date:  document.getElementById('inp-recdate').value.trim() || null,
-          location:       LOC_VIEW,
-        };
+        let payload;
+        if (LOC_VIEW === 'wip') {
+          const pname = document.getElementById('wip-pname').value.trim();
+          const wipDate = document.getElementById('wip-date').value.trim() || null;
+          payload = {
+            product_name:   pname,
+            product:        pname || null,
+            qty:            parseOptFloat(document.getElementById('wip-qty')),
+            bag_count:      parseOptFloat(document.getElementById('wip-bags')),
+            kg_per_bag:     parseOptFloat(document.getElementById('wip-kpb')),
+            party_name:     null,
+            invoice_number: null,
+            inc_date:       wipDate,
+            received_date:  wipDate,
+            location:       'wip',
+            output_product: document.getElementById('wip-output').value.trim() || null,
+            indent_no:      document.getElementById('wip-indent').value.trim() || null,
+          };
+        } else {
+          payload = {
+            product_name:   document.getElementById('inp-pname').value.trim(),
+            product:        document.getElementById('inp-product').value.trim() || null,
+            qty:            parseFloat(document.getElementById('inp-qty').value) || null,
+            party_name:     document.getElementById('inp-party').value.trim()   || null,
+            invoice_number: document.getElementById('inp-invoice').value.trim() || null,
+            inc_date:       document.getElementById('inp-incdate').value.trim() || null,
+            received_date:  document.getElementById('inp-recdate').value.trim() || null,
+            location:       LOC_VIEW,
+          };
+        }
         btn.disabled = true;
         try {
           const res  = await authFetch(`${API_BASE}/${editId}`, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
@@ -2007,7 +2554,7 @@
           const reviewSugId = pendingReviewSuggestionId;
           toast('Entry updated', 'success');
           closeModal();
-          if (reviewSugId) {
+          if (reviewSugId && LOC_VIEW === 'store') {
             try {
               const ackRes = await authFetch(`${API_SUGGESTIONS}/${reviewSugId}/acknowledge-current`, { method: 'POST' });
               const ackData = await ackRes.json();
@@ -2019,7 +2566,10 @@
               toast(ackErr.message, 'error');
             }
           }
-          await Promise.all([loadSuggestions(), loadData()]);
+          await Promise.all([
+            LOC_VIEW === 'store' ? loadSuggestions() : Promise.resolve(),
+            loadData(),
+          ]);
         } catch (err) {
           toast(`Error: ${err.message}`, 'error');
         } finally {
@@ -2028,7 +2578,58 @@
         return;
       }
 
-      // ── Batch add mode ─────────────────────────────────────────────────
+      if (LOC_VIEW === 'wip') {
+        if (!validateWipBatch()) return;
+        const wipDate = document.getElementById('wip-date').value.trim() || null;
+        const shared = {
+          party_name:     null,
+          invoice_number: null,
+          inc_date:       wipDate,
+          received_date:  wipDate,
+          location:       'wip',
+          output_product: document.getElementById('wip-output').value.trim() || null,
+          indent_no:      document.getElementById('wip-indent').value.trim() || null,
+        };
+        btn.disabled = true;
+        let added = 0, failed = 0;
+        for (const entry of wipLineRows) {
+          const pname = entry.pnameInput.value.trim();
+          const payload = {
+            ...shared,
+            product_name: pname,
+            product:      pname || null,
+            qty:          parseOptFloat(entry.qtyInput),
+            bag_count:    parseOptFloat(entry.bagsInput),
+            kg_per_bag:   parseOptFloat(entry.kpbInput),
+          };
+          try {
+            const res  = await authFetch(API_BASE, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+            const json = await res.json();
+            if (!json.ok) throw new Error(json.error || 'Create failed');
+            IN_DATA.push({ ...payload, id: json.id, is_valid_master: json.is_valid_master });
+            if (json.is_valid_master) knownValidNames.add(payload.product_name);
+            added++;
+          } catch (err) {
+            failed++;
+            const errEl = document.createElement('span');
+            errEl.className = 'line-err';
+            errEl.textContent = `Failed: ${err.message}`;
+            entry.row.appendChild(errEl);
+          }
+        }
+        if (failed === 0) {
+          toast(`${added} ${added === 1 ? 'entry' : 'entries'} added`, 'success');
+          closeModal();
+          updateStats();
+          render();
+        } else {
+          toast(`${added} added, ${failed} failed — check rows marked in red`, 'error');
+        }
+        btn.disabled = false;
+        return;
+      }
+
+      // ── Store batch add (unchanged) ────────────────────────────────────────
       if (!validateBatch()) return;
 
       const shared = {
@@ -2065,7 +2666,6 @@
         }
       }
 
-      // Auto-save new party name after at least one row succeeds
       if (added > 0 && shared.party_name) {
         const partyVal = shared.party_name;
         const alreadyExists = PN_DATA.some(v => v.toLowerCase() === partyVal.toLowerCase());
@@ -2096,6 +2696,7 @@
 
     // ── Add Row button ────────────────────────────────────────────────────────
     document.getElementById('btnAddRow').addEventListener('click', () => addLineRow());
+    document.getElementById('btnWipAddRow').addEventListener('click', () => addWipLineRow());
 
     // ── Event delegation: edit / delete / review ──────────────────────────────
     document.getElementById('inBody').addEventListener('click', async e => {
@@ -2129,7 +2730,7 @@
           IN_DATA = IN_DATA.filter(r => r.id !== id);
           updateStats();
           render();
-          await loadSuggestions();
+          if (LOC_VIEW === 'store') await loadSuggestions();
           toast('Entry deleted', 'success');
         } catch (err) {
           toast(`Error: ${err.message}`, 'error');
@@ -2172,6 +2773,7 @@
     function init() {
       buildValidSet();
       updateStats();
+      syncTableHeaders();
       document.getElementById('loadingState').style.display = 'none';
       document.getElementById('inTable').style.display      = '';
       render();
@@ -2179,10 +2781,17 @@
 
     // ── Export CSV ────────────────────────────────────────────────────────────
     document.getElementById('btnExport').addEventListener('click', () => {
-      exportToCSV('ims-in',
-        ['Product Name', 'Product', 'QTY', 'Party Name', 'Invoice No.', 'Inc. Date', 'Received Date'],
-        FILTERED.map(r => [r.product_name, r.product, r.qty, r.party_name, r.invoice_number, r.inc_date, r.received_date])
-      );
+      if (LOC_VIEW === 'wip') {
+        exportToCSV('ims-wip-in',
+          ['Product', 'Total Qty', 'Bags', 'Qty per Bag', 'Output Good', 'Indent', 'Date'],
+          FILTERED.map(r => [r.product_name, r.qty, r.bag_count, r.kg_per_bag, r.output_product, r.indent_no, r.received_date || r.inc_date])
+        );
+      } else {
+        exportToCSV('ims-in',
+          ['Product Name', 'Product', 'QTY', 'Party Name', 'Invoice No.', 'Inc. Date', 'Received Date'],
+          FILTERED.map(r => [r.product_name, r.product, r.qty, r.party_name, r.invoice_number, r.inc_date, r.received_date])
+        );
+      }
     });
 
     document.getElementById('locTabs')?.addEventListener('click', (e) => {
@@ -2190,12 +2799,23 @@
       if (!btn) return;
       LOC_VIEW = btn.dataset.loc || 'store';
       document.querySelectorAll('#locTabs .loc-tab').forEach(b => b.classList.toggle('active', b === btn));
-      // Invoice suggestions remain Store-only
-      const sugSec = document.getElementById('sugSection') || document.querySelector('.sug-section');
+      const addLabel = document.getElementById('btnAddLabel');
+      if (addLabel) addLabel.textContent = LOC_VIEW === 'wip' ? 'Add WIP Entry' : 'Add Entry';
+      const search = document.getElementById('inpSearch');
+      if (search) {
+        search.placeholder = LOC_VIEW === 'wip'
+          ? 'Search product, output good, indent…'
+          : 'Search product name, party, invoice…';
+      }
+      const sugSec = document.getElementById('suggestionsSection');
       if (sugSec) sugSec.style.display = LOC_VIEW === 'store' ? '' : 'none';
       const pending = document.getElementById('wipPendingTransfers');
       if (pending) pending.style.display = LOC_VIEW === 'wip' ? '' : 'none';
-      if (LOC_VIEW === 'wip') loadWipPendingTransfers();
+      if (LOC_VIEW === 'wip') {
+        loadWipPendingTransfers();
+      } else {
+        loadSuggestions();
+      }
       loadData();
     });
 
