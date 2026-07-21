@@ -219,8 +219,23 @@ def ensure_location_schema(con=None) -> None:
             "ALTER TABLE ims_transfers ADD COLUMN IF NOT EXISTS requested_date TEXT",
             "ALTER TABLE ims_transfers ADD COLUMN IF NOT EXISTS shift TEXT",
             "ALTER TABLE ims_transfers ADD COLUMN IF NOT EXISTS source TEXT",
+            "ALTER TABLE ims_transfers ADD COLUMN IF NOT EXISTS reject_reason TEXT",
+            "ALTER TABLE ims_transfers ADD COLUMN IF NOT EXISTS rejected_by TEXT",
+            "ALTER TABLE ims_transfers ADD COLUMN IF NOT EXISTS rejected_at TIMESTAMPTZ",
         ):
             cur.execute(stmt)
+        cur.execute(
+            "ALTER TABLE ims_transfers DROP CONSTRAINT IF EXISTS ims_transfers_status_chk"
+        )
+        cur.execute(
+            """
+            ALTER TABLE ims_transfers ADD CONSTRAINT ims_transfers_status_chk
+                CHECK (status IN (
+                    'requested', 'dispatched', 'received',
+                    'cancelled', 'discrepancy', 'rejected'
+                ))
+            """
+        )
         cur.execute(
             "CREATE INDEX IF NOT EXISTS inventory_in_location_idx "
             "ON inventory_in (location)"

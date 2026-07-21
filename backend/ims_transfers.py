@@ -43,6 +43,7 @@ STATUS_DISPATCHED = "dispatched"
 STATUS_RECEIVED = "received"
 STATUS_CANCELLED = "cancelled"
 STATUS_DISCREPANCY = "discrepancy"
+STATUS_REJECTED = "rejected"
 VALID_STATUSES = frozenset(
     {
         STATUS_REQUESTED,
@@ -50,6 +51,7 @@ VALID_STATUSES = frozenset(
         STATUS_RECEIVED,
         STATUS_CANCELLED,
         STATUS_DISCREPANCY,
+        STATUS_REJECTED,
     }
 )
 
@@ -289,6 +291,7 @@ def list_transfers(
     *,
     direction: Optional[str] = None,
     status: Optional[str] = None,
+    include_lines: bool = False,
 ) -> list[dict]:
     loc.ensure_location_schema()
     con = _get_conn()
@@ -316,14 +319,33 @@ def list_transfers(
                      AS line_count,
                    (SELECT COALESCE(SUM(requested_qty), 0)
                       FROM ims_transfer_lines l WHERE l.transfer_id = t.id)
-                     AS total_requested_qty
+                     AS total_requested_qty,
+                   (SELECT COALESCE(SUM(dispatched_qty), 0)
+                      FROM ims_transfer_lines l WHERE l.transfer_id = t.id)
+                     AS total_dispatched_qty
             FROM ims_transfers t
             {where}
             ORDER BY t.created_at DESC, t.id DESC
             """,
             params,
         )
-        return [_row(r) for r in cur.fetchall()]
+        rows = [_row(r) for r in cur.fetchall()]
+        if include_lines and rows:
+            ids = [r["id"] for r in rows]
+            cur.execute(
+                """
+                SELECT * FROM ims_transfer_lines
+                WHERE transfer_id = ANY(%s)
+                ORDER BY transfer_id ASC, sort_order ASC, id ASC
+                """,
+                (ids,),
+            )
+            by_tid: dict[int, list] = {}
+            for ln in cur.fetchall():
+                by_tid.setdefault(ln["transfer_id"], []).append(_row(ln))
+            for r in rows:
+                r["lines"] = by_tid.get(r["id"], [])
+        return rows
     finally:
         con.close()
 
@@ -349,6 +371,143 @@ def get_transfer(transfer_id: int) -> dict:
         out = _row(header)
         out["lines"] = lines
         return out
+    finally:
+        con.close()
+
+
+def update_transfer_request(
+    transfer_id: int,
+    *,
+    output_product: Optional[str] = None,
+    indent_no: Optional[str] = None,
+    requested_date: Optional[str] = None,
+    lines: Optional[list] = None,
+) -> dict:
+    """Update a requested transfer before dispatch. Product names on lines are immutable."""
+    loc.ensure_location_schema()
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute(
+            "SELECT * FROM ims_transfers WHERE id = %s FOR UPDATE", (transfer_id,)
+        )
+        t = cur.fetchone()
+        if not t:
+            raise ValueError("Transfer not found")
+        if t["status"] != STATUS_REQUESTED:
+            raise ValueError("Only requested transfers can be edited")
+
+        now = _now()
+        hdr_sets = []
+        hdr_vals: list[Any] = []
+        if output_product is not None:
+            hdr_sets.append("output_product = %s")
+            hdr_vals.append((output_product or "").strip() or None)
+        if indent_no is not None:
+            hdr_sets.append("indent_no = %s")
+            hdr_vals.append((indent_no or "").strip() or None)
+        if requested_date is not None:
+            hdr_sets.append("requested_date = %s")
+            hdr_vals.append((requested_date or "").strip() or None)
+        if hdr_sets:
+            hdr_sets.append("updated_at = %s")
+            hdr_vals.append(now)
+            hdr_vals.append(transfer_id)
+            cur.execute(
+                f"UPDATE ims_transfers SET {', '.join(hdr_sets)} WHERE id = %s",
+                hdr_vals,
+            )
+
+        if lines:
+            cur.execute(
+                """
+                SELECT id, product_name FROM ims_transfer_lines
+                WHERE transfer_id = %s
+                """,
+                (transfer_id,),
+            )
+            existing = {r["id"]: r for r in cur.fetchall()}
+            for ov in lines:
+                lid = ov.get("line_id")
+                if lid is None:
+                    continue
+                lid = int(lid)
+                if lid not in existing:
+                    raise ValueError(f"Transfer line {lid} not found")
+                req = _to_float(ov.get("requested_qty"))
+                bags = _to_float(ov.get("bag_count"))
+                kpb = _to_float(ov.get("kg_per_bag"))
+                if req is None and bags is not None and kpb is not None:
+                    req = _qty_from_bags(bags, kpb)
+                if req is None or req <= 0:
+                    raise ValueError(
+                        f"{existing[lid]['product_name']}: quantity must be > 0"
+                    )
+                cur.execute(
+                    """
+                    UPDATE ims_transfer_lines SET
+                        requested_qty = %s,
+                        bag_count = %s,
+                        kg_per_bag = %s,
+                        updated_at = %s
+                    WHERE id = %s AND transfer_id = %s
+                    """,
+                    (req, bags, kpb, now, lid, transfer_id),
+                )
+
+        con.commit()
+        return get_transfer(transfer_id)
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
+def reject_transfer(
+    transfer_id: int,
+    *,
+    rejected_by: Optional[str] = None,
+    reason: Optional[str] = None,
+) -> dict:
+    """Reject a requested transfer — no stock movement."""
+    loc.ensure_location_schema()
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute(
+            "SELECT * FROM ims_transfers WHERE id = %s FOR UPDATE", (transfer_id,)
+        )
+        t = cur.fetchone()
+        if not t:
+            raise ValueError("Transfer not found")
+        if t["status"] != STATUS_REQUESTED:
+            raise ValueError("Only requested transfers can be rejected")
+        now = _now()
+        cur.execute(
+            """
+            UPDATE ims_transfers SET
+                status = %s,
+                reject_reason = %s,
+                rejected_by = %s,
+                rejected_at = %s,
+                updated_at = %s
+            WHERE id = %s
+            """,
+            (
+                STATUS_REJECTED,
+                (reason or "").strip() or None,
+                rejected_by,
+                now,
+                now,
+                transfer_id,
+            ),
+        )
+        con.commit()
+        return get_transfer(transfer_id)
+    except Exception:
+        con.rollback()
+        raise
     finally:
         con.close()
 

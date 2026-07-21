@@ -301,6 +301,35 @@
     .pending-xfer-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
     .pending-xfer-table th, .pending-xfer-table td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
     .pending-xfer-table th { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 700; }
+    .xfer-pending-list { display: flex; flex-direction: column; gap: 12px; }
+    .xfer-pending-item { border: 1px solid var(--border); border-radius: 12px; background: var(--white); overflow: hidden; }
+    .xfer-pending-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px; padding: 12px 14px; background: var(--bg3); border-bottom: 1px solid var(--border); }
+    .xfer-pending-id { font-family: var(--font2); font-weight: 700; font-size: 0.88rem; color: var(--text); }
+    .xfer-pending-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.76rem; color: var(--muted); }
+    .xfer-pending-meta span strong { color: var(--text-2); font-weight: 600; }
+    .xfer-line-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    .xfer-line-table th, .xfer-line-table td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    .xfer-line-table th { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 700; background: rgba(255,255,255,0.6); }
+    .xfer-line-table tr:last-child td { border-bottom: none; }
+    .xfer-line-table .cell-mat { font-weight: 600; color: var(--text); }
+    .xfer-line-table .cell-num { font-variant-numeric: tabular-nums; text-align: right; }
+    .xfer-pending-foot { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; padding: 10px 14px; border-top: 1px solid var(--border); background: var(--white); }
+    .btn-xfer { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border-md); background: var(--white); font-size: 0.76rem; font-weight: 600; cursor: pointer; transition: all 0.15s; }
+    .btn-xfer:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-lt); }
+    .btn-xfer.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+    .btn-xfer.primary:hover { background: var(--blue-dim); }
+    .btn-xfer.danger:hover { border-color: rgba(185,28,28,0.35); color: var(--red); background: rgba(185,28,28,0.07); }
+    .xfer-diff-warn { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: #fef9c3; border: 1px solid #eab308; color: #854d0e; font-size: 0.68rem; font-weight: 700; }
+    .xfer-diff-neg { color: #b45309; font-weight: 600; }
+    .xfer-diff-pos { color: #047857; font-weight: 600; }
+    .xfer-diff-zero { color: var(--muted); }
+    .xfer-compare-block { font-size: 0.76rem; line-height: 1.5; color: var(--text-2); }
+    .xfer-compare-block .lbl { color: var(--muted); font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    #pendingEditLines .pe-line { padding: 12px 0; border-bottom: 1px solid var(--border); }
+    #pendingEditLines .pe-line:last-child { border-bottom: none; }
+    #pendingEditLines .pe-mat { font-weight: 600; font-size: 0.84rem; margin-bottom: 8px; color: var(--text); }
+    #pendingEditLines .pe-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 640px) { #pendingEditLines .pe-grid { grid-template-columns: 1fr; } }
     #storeModalBlock, #wipOutModalBlock { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
     #wipLineItems { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 10px; max-height: min(340px, 42vh); overflow-y: auto; overflow-x: auto; }
     #wipLineItems .line-item {
@@ -478,6 +507,61 @@
     </div>
   </div>
 
+  <!-- Edit pending WIP request -->
+  <div class="overlay" id="pendingEditOverlay" role="dialog" aria-modal="true">
+    <div class="modal modal-wide">
+      <div class="modal-head">
+        <span class="modal-title" id="pendingEditTitle">Edit WIP Request</span>
+        <button type="button" class="modal-close" id="pendingEditClose" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-row">
+          <label class="form-label" for="pe-output">Output Good</label>
+          <div class="searchdrop-wrap">
+            <input id="pe-output" class="form-inp" type="text" placeholder="Optional" autocomplete="off" />
+            <div class="searchdrop-list" id="peSdOutput" hidden></div>
+          </div>
+        </div>
+        <div class="form-row">
+          <label class="form-label" for="pe-date">Date</label>
+          <input id="pe-date" class="form-inp" type="text" placeholder="DD/MM/YYYY" autocomplete="off" />
+        </div>
+        <div class="form-row">
+          <label class="form-label" for="pe-ref">Reference</label>
+          <input id="pe-ref" class="form-inp" type="text" placeholder="Optional" autocomplete="off" />
+        </div>
+        <div class="batch-section-label" style="grid-column:1/-1;">Material lines</div>
+        <div id="pendingEditLines" style="grid-column:1/-1;"></div>
+        <span class="err-msg" id="peErr" style="display:none; grid-column:1/-1; color:#dc2626; font-size:0.76rem;"></span>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn-cancel" id="pendingEditCancel">Cancel</button>
+        <button type="button" class="btn-submit" id="pendingEditSave">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reject pending WIP request -->
+  <div class="overlay" id="pendingRejectOverlay" role="dialog" aria-modal="true">
+    <div class="modal" style="max-width:480px;">
+      <div class="modal-head">
+        <span class="modal-title" id="pendingRejectTitle">Reject Request</span>
+        <button type="button" class="modal-close" id="pendingRejectClose" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin:0 0 12px; font-size:0.84rem; color:var(--text-2);" id="pendingRejectMsg"></p>
+        <div class="form-row full">
+          <label class="form-label" for="pendingRejectReason">Reason (optional)</label>
+          <textarea id="pendingRejectReason" class="form-inp" rows="3" placeholder="Why is this request being rejected?" style="resize:vertical;"></textarea>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn-cancel" id="pendingRejectCancel">Cancel</button>
+        <button type="button" class="btn-submit" id="pendingRejectConfirm" style="background:var(--red);">Reject Request</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Native date picker (bridges to DD/MM/YYYY text field) -->
   <input type="date" id="imsNativeDatePicker" class="native-date-bridge" tabindex="-1" title="" />
 
@@ -534,7 +618,7 @@
         <div class="pending-xfer-head">
           <div>
             <div class="pending-xfer-title">Pending WIP Material Requests</div>
-            <div class="pending-xfer-sub">Review and dispatch Store → WIP transfer requests from WIP</div>
+            <div class="pending-xfer-sub">Review, edit, confirm, or reject Store → WIP transfer requests from WIP</div>
           </div>
           <a class="btn-ghost" href="ims-transfers.html">Open Transfers</a>
         </div>
@@ -1872,6 +1956,202 @@
       openImsDatePicker('wip-out-date', e.currentTarget);
     });
 
+    // ── Pending WIP request helpers ───────────────────────────────────────────
+    let STORE_PENDING_XFERS = {};
+    let pendingEditTransfer = null;
+    let pendingRejectId = null;
+    let sdPeOutput = null;
+
+    const pendingEditOverlay = document.getElementById('pendingEditOverlay');
+    const pendingRejectOverlay = document.getElementById('pendingRejectOverlay');
+
+    function formatXferQty(n) {
+      if (n == null || n === '') return '—';
+      const v = Number(n);
+      if (!Number.isFinite(v)) return '—';
+      return v.toLocaleString(undefined, { maximumFractionDigits: 3 });
+    }
+
+    function renderPendingMeta(t) {
+      const parts = [];
+      if (t.requested_date) parts.push(`<span>Date: <strong>${esc(t.requested_date)}</strong></span>`);
+      if (t.output_product) parts.push(`<span>Output Good: <strong>${esc(t.output_product)}</strong></span>`);
+      if (t.indent_no) parts.push(`<span>Reference: <strong>${esc(t.indent_no)}</strong></span>`);
+      return parts.join('');
+    }
+
+    function renderPendingRequestLines(lines) {
+      if (!lines || !lines.length) return '<tr><td colspan="4">No material lines</td></tr>';
+      return lines.map(ln => `
+        <tr>
+          <td class="cell-mat">${esc(ln.product_name)}</td>
+          <td class="cell-num">${formatXferQty(ln.requested_qty)}</td>
+          <td class="cell-num">${ln.bag_count != null ? formatXferQty(ln.bag_count) : '—'}</td>
+          <td class="cell-num">${ln.kg_per_bag != null ? formatXferQty(ln.kg_per_bag) + ' kg' : '—'}</td>
+        </tr>`).join('');
+    }
+
+    function renderPendingRequestCard(t) {
+      return `
+        <div class="xfer-pending-item" data-xfer-id="${t.id}">
+          <div class="xfer-pending-head">
+            <div>
+              <div class="xfer-pending-id">Transfer #${t.id}</div>
+              ${renderPendingMeta(t) ? `<div class="xfer-pending-meta">${renderPendingMeta(t)}</div>` : ''}
+            </div>
+          </div>
+          <table class="xfer-line-table">
+            <thead><tr>
+              <th>Raw Material</th>
+              <th style="text-align:right;">Qty (kg)</th>
+              <th style="text-align:right;">Bags</th>
+              <th style="text-align:right;">Per Bag</th>
+            </tr></thead>
+            <tbody>${renderPendingRequestLines(t.lines)}</tbody>
+          </table>
+          <div class="xfer-pending-foot">
+            <button type="button" class="btn-xfer" data-edit-xfer="${t.id}">Edit</button>
+            <button type="button" class="btn-xfer primary" data-dispatch-xfer="${t.id}">Confirm</button>
+            <button type="button" class="btn-xfer danger" data-reject-xfer="${t.id}">Reject</button>
+          </div>
+        </div>`;
+    }
+
+    function ensureSdPeOutput() {
+      if (!sdPeOutput) {
+        sdPeOutput = makeSD(
+          document.getElementById('pe-output'),
+          document.getElementById('peSdOutput'),
+          () => outputProductOptions()
+        );
+      }
+      return sdPeOutput;
+    }
+
+    function openPendingEditModal(transfer) {
+      pendingEditTransfer = transfer;
+      ensureSdPeOutput().setValue(transfer.output_product || '');
+      document.getElementById('pe-date').value = transfer.requested_date || '';
+      document.getElementById('pe-ref').value = transfer.indent_no || '';
+      document.getElementById('pendingEditTitle').textContent = `Edit WIP Request #${transfer.id}`;
+      const linesWrap = document.getElementById('pendingEditLines');
+      linesWrap.innerHTML = (transfer.lines || []).map(ln => `
+        <div class="pe-line" data-line-id="${ln.id}">
+          <div class="pe-mat">${esc(ln.product_name)}</div>
+          <div class="pe-grid">
+            <div class="form-row">
+              <label class="form-label">Qty (kg)</label>
+              <input class="form-inp pe-qty" type="number" min="0" step="any" value="${ln.requested_qty ?? ''}" />
+            </div>
+            <div class="form-row">
+              <label class="form-label">Bags</label>
+              <input class="form-inp pe-bags" type="number" min="0" step="any" value="${ln.bag_count ?? ''}" />
+            </div>
+            <div class="form-row">
+              <label class="form-label">Qty per bag (kg)</label>
+              <input class="form-inp pe-kpb" type="number" min="0" step="any" value="${ln.kg_per_bag ?? ''}" />
+            </div>
+          </div>
+        </div>`).join('');
+      linesWrap.querySelectorAll('.pe-line').forEach(row => {
+        bindBagTrio(row.querySelector('.pe-qty'), row.querySelector('.pe-bags'), row.querySelector('.pe-kpb'));
+      });
+      const peErr = document.getElementById('peErr');
+      peErr.style.display = 'none';
+      peErr.textContent = '';
+      pendingEditOverlay.classList.add('open');
+    }
+
+    function closePendingEditModal() {
+      pendingEditTransfer = null;
+      pendingEditOverlay.classList.remove('open');
+    }
+
+    function openPendingRejectModal(transfer) {
+      pendingRejectId = transfer.id;
+      document.getElementById('pendingRejectTitle').textContent = `Reject Request #${transfer.id}`;
+      document.getElementById('pendingRejectMsg').textContent =
+        `Reject WIP material request #${transfer.id}? No Store Out or WIP In entries will be created.`;
+      document.getElementById('pendingRejectReason').value = '';
+      pendingRejectOverlay.classList.add('open');
+    }
+
+    function closePendingRejectModal() {
+      pendingRejectId = null;
+      pendingRejectOverlay.classList.remove('open');
+    }
+
+    document.getElementById('pendingEditClose').addEventListener('click', closePendingEditModal);
+    document.getElementById('pendingEditCancel').addEventListener('click', closePendingEditModal);
+    pendingEditOverlay.addEventListener('click', e => { if (e.target === pendingEditOverlay) closePendingEditModal(); });
+    document.getElementById('pe-date').addEventListener('click', e => openImsDatePicker('pe-date', e.currentTarget));
+
+    document.getElementById('pendingEditSave').addEventListener('click', async () => {
+      if (!pendingEditTransfer) return;
+      const peErr = document.getElementById('peErr');
+      const lines = [];
+      document.querySelectorAll('#pendingEditLines .pe-line').forEach(row => {
+        const lineId = parseInt(row.getAttribute('data-line-id'), 10);
+        const qty = parseOptFloat(row.querySelector('.pe-qty'));
+        const bags = parseOptFloat(row.querySelector('.pe-bags'));
+        const kpb = parseOptFloat(row.querySelector('.pe-kpb'));
+        if (!lineId) return;
+        lines.push({ line_id: lineId, requested_qty: qty, bag_count: bags, kg_per_bag: kpb });
+      });
+      const body = {
+        output_product: document.getElementById('pe-output').value.trim(),
+        indent_no: document.getElementById('pe-ref').value.trim(),
+        requested_date: document.getElementById('pe-date').value.trim(),
+        lines,
+      };
+      const btn = document.getElementById('pendingEditSave');
+      btn.disabled = true;
+      peErr.style.display = 'none';
+      try {
+        const r = await authFetch(`${API_TRANSFERS}/${pendingEditTransfer.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await r.json();
+        if (!r.ok || !data.ok) throw new Error(data.error || 'Save failed');
+        toast(`Transfer #${pendingEditTransfer.id} updated`, 'success');
+        closePendingEditModal();
+        await Promise.all([loadStorePendingWipRequests(), loadData()]);
+      } catch (err) {
+        peErr.textContent = err.message;
+        peErr.style.display = 'block';
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('pendingRejectClose').addEventListener('click', closePendingRejectModal);
+    document.getElementById('pendingRejectCancel').addEventListener('click', closePendingRejectModal);
+    pendingRejectOverlay.addEventListener('click', e => { if (e.target === pendingRejectOverlay) closePendingRejectModal(); });
+    document.getElementById('pendingRejectConfirm').addEventListener('click', async () => {
+      if (!pendingRejectId) return;
+      const btn = document.getElementById('pendingRejectConfirm');
+      btn.disabled = true;
+      try {
+        const reason = document.getElementById('pendingRejectReason').value.trim();
+        const r = await authFetch(`${API_TRANSFERS}/${pendingRejectId}/reject`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reason }),
+        });
+        const data = await r.json();
+        if (!r.ok || !data.ok) throw new Error(data.error || 'Reject failed');
+        toast(`Transfer #${pendingRejectId} rejected`, 'success');
+        closePendingRejectModal();
+        await Promise.all([loadStorePendingWipRequests(), loadData()]);
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
     async function loadStorePendingWipRequests() {
       const wrap = document.getElementById('storePendingWipBody');
       const card = document.getElementById('storePendingWipRequests');
@@ -1880,32 +2160,27 @@
       card.style.display = '';
       wrap.textContent = 'Loading…';
       try {
-        const res = await authFetch(`${API_TRANSFERS}?direction=store_to_wip&status=requested`);
+        const res = await authFetch(`${API_TRANSFERS}?direction=store_to_wip&status=requested&include_lines=1`);
         const rows = await res.json();
         if (!res.ok) throw new Error(rows.error || 'Failed to load');
+        STORE_PENDING_XFERS = {};
         if (!Array.isArray(rows) || !rows.length) {
           wrap.textContent = 'No pending WIP material requests.';
           return;
         }
-        wrap.innerHTML = `<table class="pending-xfer-table">
-          <thead><tr>
-            <th>Transfer</th><th>Output Good</th><th>Reference</th><th>Date</th><th>Lines</th><th>Qty</th><th></th>
-          </tr></thead>
-          <tbody>${rows.map(t => `
-            <tr>
-              <td>#${t.id}</td>
-              <td>${esc(t.output_product || '—')}</td>
-              <td>${esc(t.indent_no || '—')}</td>
-              <td>${esc(t.requested_date || '—')}</td>
-              <td>${t.line_count ?? '—'}</td>
-              <td>${t.total_requested_qty != null ? Number(t.total_requested_qty).toLocaleString() : '—'}</td>
-              <td><button class="btn-ghost" data-dispatch-xfer="${t.id}">Confirm & Dispatch</button></td>
-            </tr>`).join('')}
-          </tbody></table>`;
+        rows.forEach(t => { STORE_PENDING_XFERS[t.id] = t; });
+        wrap.innerHTML = `<div class="xfer-pending-list">${rows.map(renderPendingRequestCard).join('')}</div>`;
+        wrap.querySelectorAll('[data-edit-xfer]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = parseInt(btn.getAttribute('data-edit-xfer'), 10);
+            const t = STORE_PENDING_XFERS[id];
+            if (t) openPendingEditModal(t);
+          });
+        });
         wrap.querySelectorAll('[data-dispatch-xfer]').forEach(btn => {
           btn.addEventListener('click', async () => {
             const id = btn.getAttribute('data-dispatch-xfer');
-            if (!confirm(`Dispatch transfer request #${id}? Store stock will be reduced.`)) return;
+            if (!confirm(`Confirm and dispatch transfer #${id}? Store stock will be reduced.`)) return;
             btn.disabled = true;
             try {
               const r = await authFetch(`${API_TRANSFERS}/${id}/dispatch`, {
@@ -1919,6 +2194,13 @@
               toast(err.message, 'error');
               btn.disabled = false;
             }
+          });
+        });
+        wrap.querySelectorAll('[data-reject-xfer]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = parseInt(btn.getAttribute('data-reject-xfer'), 10);
+            const t = STORE_PENDING_XFERS[id];
+            if (t) openPendingRejectModal(t);
           });
         });
       } catch (err) {
@@ -1970,7 +2252,12 @@
     document.getElementById('btnClose').addEventListener('click', closeModal);
     document.getElementById('btnCancel').addEventListener('click', closeModal);
     overlay.addEventListener('click', e => { if (e.target === overlay) closeModal(); });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      if (pendingRejectOverlay.classList.contains('open')) { closePendingRejectModal(); return; }
+      if (pendingEditOverlay.classList.contains('open')) { closePendingEditModal(); return; }
+      closeModal();
+    });
     document.getElementById('btnAdd').addEventListener('click', () => openModal(null));
 
     // ── Toast ─────────────────────────────────────────────────────────────────

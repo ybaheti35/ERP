@@ -695,6 +695,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_transfer_receive(int(m.group(1)))
         elif (m := re.match(r'^/api/ims/transfers/(\d+)/cancel$', path)):
             self._post_transfer_cancel(int(m.group(1)))
+        elif (m := re.match(r'^/api/ims/transfers/(\d+)/reject$', path)):
+            self._post_transfer_reject(int(m.group(1)))
         elif (m := re.match(r'^/api/ims/transfers/(\d+)/resolve-discrepancy$', path)):
             self._post_transfer_resolve(int(m.group(1)))
         elif path == '/api/step2/store-pos':
@@ -796,6 +798,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 self._put_out(item_id)
             except (ValueError, IndexError):
                 self._send_error(400)
+        elif (m := re.match(r'^/api/ims/transfers/(\d+)$', path)):
+            self._put_transfer(int(m.group(1)))
         elif path.startswith('/api/step2/po/'):
             try:
                 po_id = int(path.split('/')[-1])
@@ -2495,9 +2499,13 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         try:
             from urllib.parse import parse_qs, urlparse
             qs = parse_qs(urlparse(self.path).query)
+            include_lines = (qs.get('include_lines', [''])[0] or '').lower() in (
+                '1', 'true', 'yes',
+            )
             rows = ims_transfers.list_transfers(
                 direction=(qs.get('direction', [None])[0] or None),
                 status=(qs.get('status', [None])[0] or None),
+                include_lines=include_lines,
             )
             self.send_json(rows)
         except ValueError as exc:
@@ -2570,6 +2578,38 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 role=user.get('role'),
             )
             self.send_json({'ok': True, 'transfer': row, 'warning': row.get('warning')})
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _put_transfer(self, transfer_id: int):
+        try:
+            body = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))))
+            row = ims_transfers.update_transfer_request(
+                transfer_id,
+                output_product=body.get('output_product'),
+                indent_no=body.get('indent_no'),
+                requested_date=body.get('requested_date'),
+                lines=body.get('lines'),
+            )
+            self.send_json({'ok': True, 'transfer': row})
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _post_transfer_reject(self, transfer_id: int):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            body = json.loads(self.rfile.read(length)) if length else {}
+            user = self._get_session_user() or {}
+            row = ims_transfers.reject_transfer(
+                transfer_id,
+                rejected_by=user.get('username'),
+                reason=body.get('reason') or body.get('reject_reason'),
+            )
+            self.send_json({'ok': True, 'transfer': row})
         except ValueError as exc:
             self.send_json({'ok': False, 'error': str(exc)}, status=400)
         except Exception as exc:

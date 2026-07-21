@@ -340,6 +340,28 @@
     .pending-xfer-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
     .pending-xfer-table th, .pending-xfer-table td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
     .pending-xfer-table th { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 700; }
+    .xfer-pending-list { display: flex; flex-direction: column; gap: 12px; }
+    .xfer-pending-item { border: 1px solid var(--border); border-radius: 12px; background: var(--white); overflow: hidden; }
+    .xfer-pending-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px; padding: 12px 14px; background: var(--bg3); border-bottom: 1px solid var(--border); }
+    .xfer-pending-id { font-family: var(--font2); font-weight: 700; font-size: 0.88rem; color: var(--text); }
+    .xfer-pending-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.76rem; color: var(--muted); margin-top: 4px; }
+    .xfer-pending-meta span strong { color: var(--text-2); font-weight: 600; }
+    .xfer-line-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    .xfer-line-table th, .xfer-line-table td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+    .xfer-line-table th { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 700; background: rgba(255,255,255,0.6); }
+    .xfer-line-table tr:last-child td { border-bottom: none; }
+    .xfer-line-table .cell-mat { font-weight: 600; color: var(--text); }
+    .xfer-pending-foot { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; padding: 10px 14px; border-top: 1px solid var(--border); background: var(--white); }
+    .btn-xfer { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border-md); background: var(--white); font-size: 0.76rem; font-weight: 600; cursor: pointer; transition: all 0.15s; }
+    .btn-xfer:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-lt); }
+    .btn-xfer.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+    .btn-xfer.primary:hover { background: var(--blue-dim); }
+    .xfer-diff-warn { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: #fef9c3; border: 1px solid #eab308; color: #854d0e; font-size: 0.68rem; font-weight: 700; margin-left: 6px; white-space: nowrap; }
+    .xfer-diff-neg { color: #b45309; font-weight: 600; }
+    .xfer-diff-pos { color: #047857; font-weight: 600; }
+    .xfer-diff-zero { color: var(--muted); }
+    .xfer-compare-block { font-size: 0.76rem; line-height: 1.55; color: var(--text-2); }
+    .xfer-compare-block .lbl { color: var(--muted); font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.04em; display: block; }
 
   </style>
   <link rel="stylesheet" href="css/ims-layout.css" />
@@ -673,7 +695,7 @@
         <div class="pending-xfer-head">
           <div>
             <div class="pending-xfer-title">Awaiting WIP Receipt</div>
-            <div class="pending-xfer-sub">Store → WIP transfers dispatched and in transit</div>
+            <div class="pending-xfer-sub">Confirm receipt using actual dispatched quantities from Store</div>
           </div>
           <a class="btn-ghost" href="ims-transfers.html">Open Transfers</a>
         </div>
@@ -2977,23 +2999,118 @@
         </tbody></table>`;
     }
 
+    function formatXferQty(n) {
+      if (n == null || n === '') return '—';
+      const v = Number(n);
+      if (!Number.isFinite(v)) return '—';
+      return v.toLocaleString(undefined, { maximumFractionDigits: 3 });
+    }
+
+    function xferQtyDiff(requested, actual) {
+      if (requested == null || actual == null) return null;
+      return Number(actual) - Number(requested);
+    }
+
+    function formatXferDiff(d) {
+      if (d == null) return '<span class="xfer-diff-zero">—</span>';
+      const n = Number(d);
+      if (!Number.isFinite(n)) return '<span class="xfer-diff-zero">—</span>';
+      const sign = n > 0 ? '+' : '';
+      const cls = n === 0 ? 'xfer-diff-zero' : (n < 0 ? 'xfer-diff-neg' : 'xfer-diff-pos');
+      return `<span class="${cls}">${sign}${formatXferQty(n)} kg</span>`;
+    }
+
+    function formatBagPair(bags, kpb) {
+      if (bags == null && kpb == null) return '—';
+      if (bags != null && kpb != null) return `${formatXferQty(bags)} bags × ${formatXferQty(kpb)} kg`;
+      if (bags != null) return `${formatXferQty(bags)} bags`;
+      return `${formatXferQty(kpb)} kg/bag`;
+    }
+
+    function lineHasXferDiscrepancy(ln) {
+      const rq = ln.requested_qty, dq = ln.dispatched_qty;
+      if (rq != null && dq != null && Math.abs(Number(rq) - Number(dq)) > 0.001) return true;
+      if (ln.bag_count != null && ln.dispatched_bag_count != null
+          && Math.abs(Number(ln.bag_count) - Number(ln.dispatched_bag_count)) > 0.001) return true;
+      if (ln.kg_per_bag != null && ln.dispatched_kg_per_bag != null
+          && Math.abs(Number(ln.kg_per_bag) - Number(ln.dispatched_kg_per_bag)) > 0.001) return true;
+      return false;
+    }
+
+    function renderWipReceiptMeta(t) {
+      const parts = [];
+      if (t.requested_date) parts.push(`<span>Date: <strong>${esc(t.requested_date)}</strong></span>`);
+      if (t.output_product) parts.push(`<span>Output Good: <strong>${esc(t.output_product)}</strong></span>`);
+      if (t.indent_no) parts.push(`<span>Reference: <strong>${esc(t.indent_no)}</strong></span>`);
+      return parts.join('');
+    }
+
+    function renderWipReceiptLines(lines) {
+      if (!lines || !lines.length) return '<tr><td colspan="3">No material lines</td></tr>';
+      return lines.map(ln => {
+        const disc = lineHasXferDiscrepancy(ln);
+        const dQty = xferQtyDiff(ln.requested_qty, ln.dispatched_qty);
+        return `
+          <tr>
+            <td class="cell-mat">${esc(ln.product_name)}${disc ? '<span class="xfer-diff-warn">⚠ Discrepancy</span>' : ''}</td>
+            <td>
+              <div class="xfer-compare-block">
+                <div><span class="lbl">Requested</span>${formatXferQty(ln.requested_qty)} kg</div>
+                <div><span class="lbl">Dispatched</span>${formatXferQty(ln.dispatched_qty)} kg</div>
+                <div><span class="lbl">Difference</span>${formatXferDiff(dQty)}</div>
+              </div>
+            </td>
+            <td>
+              <div class="xfer-compare-block">
+                <div><span class="lbl">Requested</span>${formatBagPair(ln.bag_count, ln.kg_per_bag)}</div>
+                <div><span class="lbl">Dispatched</span>${formatBagPair(ln.dispatched_bag_count, ln.dispatched_kg_per_bag)}</div>
+              </div>
+            </td>
+          </tr>`;
+      }).join('');
+    }
+
+    function renderWipReceiptCard(t) {
+      const hasDisc = (t.lines || []).some(lineHasXferDiscrepancy);
+      return `
+        <div class="xfer-pending-item" data-xfer-id="${t.id}">
+          <div class="xfer-pending-head">
+            <div>
+              <div class="xfer-pending-id">Transfer #${t.id}${hasDisc ? '<span class="xfer-diff-warn">⚠ Quantity mismatch</span>' : ''}</div>
+              ${renderWipReceiptMeta(t) ? `<div class="xfer-pending-meta">${renderWipReceiptMeta(t)}</div>` : ''}
+            </div>
+          </div>
+          <table class="xfer-line-table">
+            <thead><tr>
+              <th>Raw Material</th>
+              <th>Quantity</th>
+              <th>Bags / Bag size</th>
+            </tr></thead>
+            <tbody>${renderWipReceiptLines(t.lines)}</tbody>
+          </table>
+          <div class="xfer-pending-foot">
+            <button type="button" class="btn-xfer primary" data-receive-transfer="${t.id}">Confirm Receipt</button>
+          </div>
+        </div>`;
+    }
+
     async function loadWipPendingTransfers() {
       const wrap = document.getElementById('wipPendingBody');
       if (!wrap) return;
       wrap.textContent = 'Loading…';
       try {
-        const res = await authFetch(`${API_TRANSFERS}?direction=store_to_wip&status=dispatched`);
+        const res = await authFetch(`${API_TRANSFERS}?direction=store_to_wip&status=dispatched&include_lines=1`);
         const rows = await res.json();
         if (!res.ok) throw new Error(rows.error || 'Failed to load transfers');
         if (!Array.isArray(rows) || !rows.length) {
           wrap.textContent = 'No dispatched Store → WIP transfers awaiting receipt.';
           return;
         }
-        wrap.innerHTML = renderPendingXferTable(rows, '', 'Receive', 'data-receive-transfer');
+        wrap.innerHTML = `<div class="xfer-pending-list">${rows.map(renderWipReceiptCard).join('')}</div>`;
         wrap.querySelectorAll('[data-receive-transfer]').forEach(btn => {
           btn.addEventListener('click', async () => {
             const id = btn.getAttribute('data-receive-transfer');
-            if (!confirm(`Receive transfer #${id} into WIP?`)) return;
+            if (!confirm(`Receive transfer #${id} into WIP using dispatched quantities?`)) return;
             btn.disabled = true;
             try {
               const r = await authFetch(`${API_TRANSFERS}/${id}/receive`, {
