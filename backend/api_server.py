@@ -2517,13 +2517,25 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         try:
             body = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))))
             user = self._get_session_user() or {}
-            row = ims_transfers.create_transfer(
+            common = dict(
                 direction=body.get('direction'),
                 lines=body.get('lines') or [],
                 notes=body.get('notes'),
                 requested_by=user.get('username'),
                 require_complete_bags=bool(body.get('require_complete_bags')),
+                output_product=body.get('output_product'),
+                indent_no=body.get('indent_no'),
+                requested_date=body.get('requested_date'),
+                shift=body.get('shift'),
+                source=body.get('source'),
             )
+            if body.get('auto_dispatch'):
+                row = ims_transfers.create_and_dispatch_transfer(
+                    **common,
+                    dispatched_by=user.get('username'),
+                )
+            else:
+                row = ims_transfers.create_transfer(**common)
             self.send_json({'ok': True, 'transfer': row})
         except ValueError as exc:
             self.send_json({'ok': False, 'error': str(exc)}, status=400)

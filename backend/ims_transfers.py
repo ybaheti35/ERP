@@ -58,6 +58,13 @@ TRANSFER_PARTY_WIP_TO_STORE = "Transfer WIP → Store"
 TRANSFER_HANDOVER_STORE_TO_WIP = "WIP Transfer"
 TRANSFER_HANDOVER_WIP_TO_STORE = "Store Return"
 
+# Store Out handover values that mean destination = WIP (linked transfer, not external out).
+WIP_SHIFT_HANDOVERS = frozenset({"d&n shift", "day shift"})
+
+
+def is_wip_shift_handover(handover: Optional[str]) -> bool:
+    return (handover or "").strip().lower() in WIP_SHIFT_HANDOVERS
+
 
 def _get_conn():
     return psycopg.connect(os.environ["SUPABASE_DB_URL"], row_factory=dict_row)
@@ -197,6 +204,11 @@ def create_transfer(
     notes: Optional[str] = None,
     requested_by: Optional[str] = None,
     require_complete_bags: bool = False,
+    output_product: Optional[str] = None,
+    indent_no: Optional[str] = None,
+    requested_date: Optional[str] = None,
+    shift: Optional[str] = None,
+    source: Optional[str] = None,
 ) -> dict:
     """Create a transfer in requested status (no stock movement)."""
     loc.ensure_location_schema()
@@ -220,8 +232,9 @@ def create_transfer(
         cur.execute(
             """
             INSERT INTO ims_transfers
-                (direction, status, notes, requested_by, requested_at, created_at, updated_at)
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
+                (direction, status, notes, requested_by, requested_at, created_at, updated_at,
+                 output_product, indent_no, requested_date, shift, source)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
             (
@@ -232,6 +245,11 @@ def create_transfer(
                 now,
                 now,
                 now,
+                (output_product or "").strip() or None,
+                (indent_no or "").strip() or None,
+                (requested_date or "").strip() or None,
+                (shift or "").strip() or None,
+                (source or "").strip() or None,
             ),
         )
         transfer_id = cur.fetchone()["id"]
@@ -463,8 +481,12 @@ def dispatch_transfer(
         if not out_run:
             raise ValueError("No IMS Out import run found")
 
+        hdr_output = (t.get("output_product") or "").strip() or None
+        hdr_indent = (t.get("indent_no") or "").strip() or f"TR-{transfer_id}"
+        hdr_shift = (t.get("shift") or "").strip() or None
+
         now = _now()
-        date_dmy = _today_dmy()
+        date_dmy = (t.get("requested_date") or "").strip() or _today_dmy()
 
         for ln in lines:
             if ln.get("store_out_id") or ln.get("wip_out_id"):
@@ -486,11 +508,10 @@ def dispatch_transfer(
                 )
 
             is_valid = _check_master(cur, ln["product_name"])
-            handover = (
-                TRANSFER_HANDOVER_STORE_TO_WIP
-                if direction == DIR_STORE_TO_WIP
-                else TRANSFER_HANDOVER_WIP_TO_STORE
-            )
+            if direction == DIR_STORE_TO_WIP:
+                handover = hdr_shift or TRANSFER_HANDOVER_STORE_TO_WIP
+            else:
+                handover = TRANSFER_HANDOVER_WIP_TO_STORE
             cur.execute(
                 """
                 INSERT INTO inventory_out
@@ -507,8 +528,8 @@ def dispatch_transfer(
                     None,
                     qty,
                     handover,
-                    f"TR-{transfer_id}",
-                    None,
+                    hdr_indent,
+                    hdr_output,
                     date_dmy,
                     is_valid,
                     out_run,
@@ -634,8 +655,11 @@ def receive_transfer(
         if not in_run:
             raise ValueError("No IMS In import run found")
 
+        hdr_output = (t.get("output_product") or "").strip() or None
+        hdr_indent = (t.get("indent_no") or "").strip() or f"TR-{transfer_id}"
+        date_dmy = (t.get("requested_date") or "").strip() or _today_dmy()
+
         now = _now()
-        date_dmy = _today_dmy()
         has_discrepancy = False
 
         for ln in lines:
@@ -691,13 +715,8 @@ def receive_transfer(
                     kpb,
                     loc.TXN_TRANSFER_IN,
                     ln.get("notes"),
-                    (
-                        ln.get("production_ref_id")
-                        if (ln.get("production_ref_type") or "").strip().lower()
-                        in ("output_product", "output_good", "finished_good")
-                        else None
-                    ),
-                    f"TR-{transfer_id}",
+                    hdr_output,
+                    hdr_indent,
                     ln.get("production_ref_type"),
                     ln.get("production_ref_id"),
                 ),
@@ -768,6 +787,44 @@ def receive_transfer(
         raise
     finally:
         con.close()
+
+
+def create_and_dispatch_transfer(
+    *,
+    direction: str,
+    lines: list,
+    notes: Optional[str] = None,
+    requested_by: Optional[str] = None,
+    dispatched_by: Optional[str] = None,
+    require_complete_bags: bool = False,
+    output_product: Optional[str] = None,
+    indent_no: Optional[str] = None,
+    requested_date: Optional[str] = None,
+    shift: Optional[str] = None,
+    source: Optional[str] = None,
+    line_overrides: Optional[list] = None,
+) -> dict:
+    """Create a transfer and dispatch it in one transaction (Store shift out / WIP return)."""
+    created = create_transfer(
+        direction=direction,
+        lines=lines,
+        notes=notes,
+        requested_by=requested_by,
+        require_complete_bags=require_complete_bags,
+        output_product=output_product,
+        indent_no=indent_no,
+        requested_date=requested_date,
+        shift=shift,
+        source=source,
+    )
+    tid = created.get("id")
+    if tid is None:
+        raise ValueError("Transfer creation did not return an id")
+    return dispatch_transfer(
+        int(tid),
+        line_overrides=line_overrides,
+        dispatched_by=dispatched_by or requested_by,
+    )
 
 
 def resolve_discrepancy(

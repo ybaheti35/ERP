@@ -204,7 +204,13 @@
     .btn-review-row { padding: 4px 8px; border-radius: 6px; border: 1px solid #eab308; background: #fef9c3; color: #854d0e; font-size: 0.72rem; font-weight: 700; cursor: pointer; }
 
     /* ── Batch line items ── */
-    .modal-body { max-height: 70vh; overflow-y: auto; }
+    .modal.modal-wide .modal-body { max-height: 78vh; overflow-y: auto; overflow-x: hidden; }
+    .modal-body { max-height: 70vh; overflow-y: auto; overflow-x: hidden; }
+    .modal.modal-wide #wipLineItems {
+      max-height: min(340px, 42vh);
+      overflow-y: auto;
+      overflow-x: auto;
+    }
     .batch-section-label { grid-column: 1 / -1; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 10px 0 2px; border-top: 1px solid var(--border); margin-top: 4px; }
     .batch-section-label:first-child { border-top: none; margin-top: 0; padding-top: 0; }
     #lineItems, #wipLineItems { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 10px; }
@@ -280,7 +286,15 @@
 
     /* ── Searchable product dropdown ── */
     .searchdrop-wrap { position: relative; }
-    .searchdrop-list { position: absolute; top: calc(100% + 4px); left: 0; right: 0; background: var(--white); border: 1px solid var(--border-md); border-radius: 10px; max-height: 220px; overflow-y: auto; z-index: 300; box-shadow: var(--shadow-md); padding: 4px; }
+    .searchdrop-list { position: absolute; top: calc(100% + 4px); left: 0; right: 0; background: var(--white); border: 1px solid var(--border-md); border-radius: 10px; max-height: 220px; overflow-y: auto; z-index: 9999; box-shadow: var(--shadow-md); padding: 4px; }
+    .searchdrop-list.searchdrop-list--body-portal {
+      position: fixed;
+      left: 0;
+      top: 0;
+      right: auto;
+      min-width: 120px;
+      z-index: 10050;
+    }
     .searchdrop-item { padding: 8px 12px; font-size: 0.84rem; color: var(--text); cursor: pointer; border-radius: 7px; }
     .searchdrop-item:hover, .searchdrop-item.sd-hi { background: var(--blue-lt); color: var(--blue); }
     .searchdrop-empty { padding: 10px 14px; font-size: 0.82rem; color: var(--muted); font-style: italic; text-align: center; }
@@ -317,6 +331,15 @@
       cursor:pointer;
     }
     .loc-tab.active { background:rgba(26,101,240,0.08); color:var(--blue); border-color:rgba(26,101,240,0.35); }
+
+    .pending-xfer-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow-sm); margin-bottom: 4px; }
+    .pending-xfer-head { padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--bg3); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .pending-xfer-title { font-family: var(--font2); font-size: 0.92rem; font-weight: 700; color: var(--text); }
+    .pending-xfer-sub { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+    .pending-xfer-body { padding: 12px 16px; font-size: 0.84rem; color: var(--muted); }
+    .pending-xfer-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    .pending-xfer-table th, .pending-xfer-table td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    .pending-xfer-table th { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 700; }
 
   </style>
   <link rel="stylesheet" href="css/ims-layout.css" />
@@ -646,15 +669,26 @@
         <button type="button" class="loc-tab" data-loc="wip" id="tabWipIn">WIP</button>
       </div>
 
-      <div id="wipPendingTransfers" class="table-card" style="display:none;">
-        <div style="padding:12px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:12px;">
+      <div id="wipPendingTransfers" class="pending-xfer-card" style="display:none;">
+        <div class="pending-xfer-head">
           <div>
-            <div style="font-weight:700;font-size:0.9rem;">Awaiting WIP Receipt</div>
-            <div style="font-size:0.75rem;color:var(--muted);">Store → WIP transfers that have been dispatched</div>
+            <div class="pending-xfer-title">Awaiting WIP Receipt</div>
+            <div class="pending-xfer-sub">Store → WIP transfers dispatched and in transit</div>
           </div>
           <a class="btn-ghost" href="ims-transfers.html">Open Transfers</a>
         </div>
-        <div id="wipPendingBody" style="padding:12px 16px;font-size:0.84rem;color:var(--muted);">Loading…</div>
+        <div id="wipPendingBody" class="pending-xfer-body">Loading…</div>
+      </div>
+
+      <div id="storePendingReturns" class="pending-xfer-card" style="display:none;">
+        <div class="pending-xfer-head">
+          <div>
+            <div class="pending-xfer-title">Awaiting Store Receipt</div>
+            <div class="pending-xfer-sub">WIP → Store returns dispatched and in transit</div>
+          </div>
+          <a class="btn-ghost" href="ims-transfers.html">Open Transfers</a>
+        </div>
+        <div id="storePendingBody" class="pending-xfer-body">Loading…</div>
       </div>
 
       <!-- Stat strip -->
@@ -774,6 +808,7 @@
   <script>
     const API_BASE        = window.location.origin + '/api/ims/in';
     const API_SUGGESTIONS = window.location.origin + '/api/ims/in-suggestions';
+    const API_TRANSFERS   = window.location.origin + '/api/ims/transfers';
     const API_MASTER_OPTS = window.location.origin + '/api/ims/master/options';
     const API_PN          = window.location.origin + '/api/ims/dropdown/party-names';
     const API_FG_MATERIALS = window.location.origin + '/api/ims/finished-goods-materials';
@@ -1937,8 +1972,49 @@
     // ── Searchable dropdown factory ────────────────────────────────────────────
     function makeSD(input, list, getOpts, opts) {
       const cfg = opts || {};
+      const portal = !!cfg.portal;
       let hiIdx     = -1;
       let committed = '';
+      let portalParent = null;
+      let portalReposition = null;
+      let portalListenersOn = false;
+
+      function positionPortalList() {
+        if (!portal || list.hidden) return;
+        const r = input.getBoundingClientRect();
+        list.style.width = Math.max(r.width, 120) + 'px';
+        list.style.left = r.left + 'px';
+        list.style.top = (r.bottom + 4) + 'px';
+      }
+
+      function startPortal() {
+        if (!portal) return;
+        if (!portalParent) portalParent = list.parentNode;
+        document.body.appendChild(list);
+        list.classList.add('searchdrop-list--body-portal');
+        if (!portalListenersOn) {
+          portalReposition = () => { if (!list.hidden) positionPortalList(); };
+          window.addEventListener('resize', portalReposition);
+          document.addEventListener('scroll', portalReposition, true);
+          portalListenersOn = true;
+        }
+        positionPortalList();
+      }
+
+      function stopPortal() {
+        if (!portal) return;
+        if (portalListenersOn && portalReposition) {
+          window.removeEventListener('resize', portalReposition);
+          document.removeEventListener('scroll', portalReposition, true);
+          portalListenersOn = false;
+          portalReposition = null;
+        }
+        list.classList.remove('searchdrop-list--body-portal');
+        if (portalParent && list.parentNode === document.body) {
+          try { portalParent.appendChild(list); } catch (_) {}
+        }
+        list.removeAttribute('style');
+      }
 
       function build(q) {
         const query = (q || '').toLowerCase().trim();
@@ -1958,8 +2034,21 @@
         hiIdx = -1;
       }
 
-      function open(q)  { build(q); list.hidden = false; }
-      function close()  { list.hidden = true; hiIdx = -1; }
+      function open(q) {
+        build(q);
+        list.hidden = false;
+        if (portal) {
+          requestAnimationFrame(() => {
+            startPortal();
+            positionPortalList();
+          });
+        }
+      }
+      function close() {
+        if (portal) stopPortal();
+        list.hidden = true;
+        hiIdx = -1;
+      }
 
       function highlight(idx) {
         const items = list.querySelectorAll('.searchdrop-item');
@@ -2043,12 +2132,14 @@
     sdWipOutput = makeSD(
       document.getElementById('wip-output'),
       document.getElementById('wipSdOutput'),
-      () => outputProductOptions()
+      () => outputProductOptions(),
+      { portal: true }
     );
     sdWipProduct = makeSD(
       document.getElementById('wip-pname'),
       document.getElementById('wipSdPname'),
-      () => OPTS_ALL.map(o => o.sku_code)
+      () => OPTS_ALL.map(o => o.sku_code),
+      { portal: true }
     );
     bindBagTrio(
       document.getElementById('wip-qty'),
@@ -2114,7 +2205,7 @@
       const productInput = row.querySelector('.line-product');
       const qtyInput     = row.querySelector('.line-qty');
 
-      const sd = makeSD(pnameInput, sdListEl, () => OPTS_ALL.map(o => o.sku_code));
+      const sd = makeSD(pnameInput, sdListEl, () => OPTS_ALL.map(o => o.sku_code), { portal: true });
 
       pnameInput.addEventListener('change', () => {
         productInput.value = pnameInput.value;
@@ -2201,7 +2292,7 @@
       const bagsInput  = row.querySelector('.line-bags');
       const kpbInput   = row.querySelector('.line-kpb');
 
-      const sd = makeSD(pnameInput, sdListEl, () => OPTS_ALL.map(o => o.sku_code));
+      const sd = makeSD(pnameInput, sdListEl, () => OPTS_ALL.map(o => o.sku_code), { portal: true });
       bindBagTrio(qtyInput, bagsInput, kpbInput, updateWipQtyTotal);
       qtyInput.addEventListener('input', updateWipQtyTotal);
       qtyInput.addEventListener('change', updateWipQtyTotal);
@@ -2315,8 +2406,8 @@
       const isWip = LOC_VIEW === 'wip';
       document.getElementById('modalTitle').textContent = isEdit
         ? (isWip ? 'Edit WIP In Entry' : 'Edit Inbound Entry')
-        : (isWip ? 'Add WIP In Entries' : 'Add Inbound Entries');
-      document.getElementById('btnSubmit').textContent = isEdit ? 'Save Changes' : 'Add Entries';
+        : (isWip ? 'Submit WIP Material Request' : 'Add Inbound Entries');
+      document.getElementById('btnSubmit').textContent = isEdit ? 'Save Changes' : (isWip ? 'Submit Request' : 'Add Entries');
       clearErrors();
       syncModalLocationBlocks(isEdit);
 
@@ -2634,51 +2725,44 @@
       if (LOC_VIEW === 'wip') {
         if (!validateWipBatch()) return;
         const wipDate = document.getElementById('wip-date').value.trim() || null;
-        const shared = {
-          party_name:     null,
-          invoice_number: null,
-          inc_date:       wipDate,
-          received_date:  wipDate,
-          location:       'wip',
-          output_product: document.getElementById('wip-output').value.trim() || null,
-          indent_no:      document.getElementById('wip-indent').value.trim() || null,
-        };
-        btn.disabled = true;
-        let added = 0, failed = 0;
+        const lines = [];
         for (const entry of wipLineRows) {
           const pname = entry.pnameInput.value.trim();
-          const payload = {
-            ...shared,
+          if (!pname) continue;
+          lines.push({
             product_name: pname,
-            product:      pname || null,
-            qty:          parseOptFloat(entry.qtyInput),
-            bag_count:    parseOptFloat(entry.bagsInput),
-            kg_per_bag:   parseOptFloat(entry.kpbInput),
-          };
-          try {
-            const res  = await authFetch(API_BASE, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
-            const json = await res.json();
-            if (!json.ok) throw new Error(json.error || 'Create failed');
-            IN_DATA.push({ ...payload, id: json.id, is_valid_master: json.is_valid_master });
-            if (json.is_valid_master) knownValidNames.add(payload.product_name);
-            added++;
-          } catch (err) {
-            failed++;
-            const errEl = document.createElement('span');
-            errEl.className = 'line-err';
-            errEl.textContent = `Failed: ${err.message}`;
-            entry.row.appendChild(errEl);
-          }
+            requested_qty: parseOptFloat(entry.qtyInput),
+            bag_count: parseOptFloat(entry.bagsInput),
+            kg_per_bag: parseOptFloat(entry.kpbInput),
+          });
         }
-        if (failed === 0) {
-          toast(`${added} ${added === 1 ? 'entry' : 'entries'} added`, 'success');
+        if (!lines.length) {
+          toast('Add at least one material line', 'error');
+          return;
+        }
+        btn.disabled = true;
+        try {
+          const res = await authFetch(API_TRANSFERS, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              direction: 'store_to_wip',
+              source: 'wip_request',
+              output_product: document.getElementById('wip-output').value.trim() || null,
+              indent_no: document.getElementById('wip-indent').value.trim() || null,
+              requested_date: wipDate,
+              lines,
+            }),
+          });
+          const json = await res.json();
+          if (!res.ok || !json.ok) throw new Error(json.error || 'Request failed');
+          toast(`Transfer request #${json.transfer?.id || ''} submitted to Store`.trim(), 'success');
           closeModal();
-          updateStats();
-          render();
-        } else {
-          toast(`${added} added, ${failed} failed — check rows marked in red`, 'error');
+        } catch (err) {
+          toast(`Error: ${err.message}`, 'error');
+        } finally {
+          btn.disabled = false;
         }
-        btn.disabled = false;
         return;
       }
 
@@ -2853,7 +2937,7 @@
       LOC_VIEW = btn.dataset.loc || 'store';
       document.querySelectorAll('#locTabs .loc-tab').forEach(b => b.classList.toggle('active', b === btn));
       const addLabel = document.getElementById('btnAddLabel');
-      if (addLabel) addLabel.textContent = LOC_VIEW === 'wip' ? 'Add WIP Entry' : 'Add Entry';
+      if (addLabel) addLabel.textContent = LOC_VIEW === 'wip' ? 'Submit WIP Request' : 'Add Entry';
       const search = document.getElementById('inpSearch');
       if (search) {
         search.placeholder = LOC_VIEW === 'wip'
@@ -2864,50 +2948,55 @@
       if (sugSec) sugSec.style.display = LOC_VIEW === 'store' ? '' : 'none';
       const pending = document.getElementById('wipPendingTransfers');
       if (pending) pending.style.display = LOC_VIEW === 'wip' ? '' : 'none';
+      const storePending = document.getElementById('storePendingReturns');
+      if (storePending) storePending.style.display = LOC_VIEW === 'store' ? '' : 'none';
       if (LOC_VIEW === 'wip') {
         loadWipPendingTransfers();
       } else {
         loadSuggestions();
+        loadStorePendingReturns();
       }
       loadData();
     });
+
+    function renderPendingXferTable(rows, emptyMsg, actionLabel, actionAttr) {
+      if (!rows.length) return `<p style="margin:0;">${emptyMsg}</p>`;
+      return `<table class="pending-xfer-table">
+        <thead><tr>
+          <th>Transfer</th><th>Output Good</th><th>Reference</th><th>Lines</th><th>Qty</th><th></th>
+        </tr></thead>
+        <tbody>${rows.map(t => `
+          <tr>
+            <td>#${t.id}</td>
+            <td>${esc(t.output_product || '—')}</td>
+            <td>${esc(t.indent_no || '—')}</td>
+            <td>${t.line_count ?? '—'}</td>
+            <td>${t.total_requested_qty != null ? Number(t.total_requested_qty).toLocaleString() : '—'}</td>
+            <td><button class="btn-ghost" ${actionAttr}="${t.id}">${actionLabel}</button></td>
+          </tr>`).join('')}
+        </tbody></table>`;
+    }
 
     async function loadWipPendingTransfers() {
       const wrap = document.getElementById('wipPendingBody');
       if (!wrap) return;
       wrap.textContent = 'Loading…';
       try {
-        const res = await authFetch(window.location.origin + '/api/ims/transfers?direction=store_to_wip&status=dispatched');
+        const res = await authFetch(`${API_TRANSFERS}?direction=store_to_wip&status=dispatched`);
         const rows = await res.json();
         if (!res.ok) throw new Error(rows.error || 'Failed to load transfers');
         if (!Array.isArray(rows) || !rows.length) {
           wrap.textContent = 'No dispatched Store → WIP transfers awaiting receipt.';
           return;
         }
-        wrap.innerHTML = `<table style="width:100%;border-collapse:collapse;">
-          <thead><tr>
-            <th style="text-align:left;padding:6px;">Transfer</th>
-            <th style="text-align:left;padding:6px;">Lines</th>
-            <th style="text-align:left;padding:6px;">Requested Qty</th>
-            <th style="text-align:left;padding:6px;"></th>
-          </tr></thead>
-          <tbody>${rows.map(t => `
-            <tr>
-              <td style="padding:6px;">#${t.id}</td>
-              <td style="padding:6px;">${t.line_count ?? '—'}</td>
-              <td style="padding:6px;">${t.total_requested_qty ?? '—'}</td>
-              <td style="padding:6px;">
-                <button class="btn-ghost" data-receive-transfer="${t.id}">Receive</button>
-              </td>
-            </tr>`).join('')}
-          </tbody></table>`;
+        wrap.innerHTML = renderPendingXferTable(rows, '', 'Receive', 'data-receive-transfer');
         wrap.querySelectorAll('[data-receive-transfer]').forEach(btn => {
           btn.addEventListener('click', async () => {
             const id = btn.getAttribute('data-receive-transfer');
             if (!confirm(`Receive transfer #${id} into WIP?`)) return;
             btn.disabled = true;
             try {
-              const r = await authFetch(`${window.location.origin}/api/ims/transfers/${id}/receive`, {
+              const r = await authFetch(`${API_TRANSFERS}/${id}/receive`, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
               });
               const data = await r.json();
@@ -2925,8 +3014,46 @@
       }
     }
 
+    async function loadStorePendingReturns() {
+      const wrap = document.getElementById('storePendingBody');
+      if (!wrap) return;
+      wrap.textContent = 'Loading…';
+      try {
+        const res = await authFetch(`${API_TRANSFERS}?direction=wip_to_store&status=dispatched`);
+        const rows = await res.json();
+        if (!res.ok) throw new Error(rows.error || 'Failed to load transfers');
+        if (!Array.isArray(rows) || !rows.length) {
+          wrap.textContent = 'No WIP → Store returns awaiting Store receipt.';
+          return;
+        }
+        wrap.innerHTML = renderPendingXferTable(rows, '', 'Receive', 'data-receive-return');
+        wrap.querySelectorAll('[data-receive-return]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const id = btn.getAttribute('data-receive-return');
+            if (!confirm(`Receive return transfer #${id} into Store?`)) return;
+            btn.disabled = true;
+            try {
+              const r = await authFetch(`${API_TRANSFERS}/${id}/receive`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+              });
+              const data = await r.json();
+              if (!r.ok || !data.ok) throw new Error(data.error || 'Receive failed');
+              toast(data.warning || `Transfer #${id} received into Store`, data.warning ? 'error' : 'success');
+              await Promise.all([loadStorePendingReturns(), loadData()]);
+            } catch (err) {
+              toast(err.message, 'error');
+              btn.disabled = false;
+            }
+          });
+        });
+      } catch (err) {
+        wrap.textContent = err.message || 'Could not load pending returns';
+      }
+    }
+
     loadData();
     loadSuggestions();
+    loadStorePendingReturns();
     loadFormOptions();
     loadPartyNames();
   </script>

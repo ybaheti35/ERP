@@ -292,6 +292,25 @@
     }
     .loc-tab.active { background:rgba(26,101,240,0.08); color:var(--blue); border-color:rgba(26,101,240,0.35); }
 
+    .modal.modal-wide { max-width: 960px; }
+    .pending-xfer-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow-sm); margin-bottom: 4px; }
+    .pending-xfer-head { padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--bg3); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .pending-xfer-title { font-family: var(--font2); font-size: 0.92rem; font-weight: 700; color: var(--text); }
+    .pending-xfer-sub { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+    .pending-xfer-body { padding: 12px 16px; font-size: 0.84rem; color: var(--muted); }
+    .pending-xfer-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    .pending-xfer-table th, .pending-xfer-table td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    .pending-xfer-table th { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 700; }
+    #storeModalBlock, #wipOutModalBlock { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    #wipLineItems { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 10px; max-height: min(340px, 42vh); overflow-y: auto; overflow-x: auto; }
+    #wipLineItems .line-item {
+      display: grid;
+      grid-template-columns: minmax(180px, 2fr) minmax(110px, 1fr) minmax(110px, 1fr) minmax(120px, 1fr) 40px;
+      gap: 12px 14px; align-items: end; min-width: 640px;
+    }
+    #wipLineItems .line-item .form-row { min-width: 0; }
+    #wipLineItems .line-item .line-err { grid-column: 1 / -1; }
+
   </style>
   <link rel="stylesheet" href="css/ims-layout.css" />
 </head>
@@ -323,6 +342,8 @@
         <button class="modal-close" id="btnClose" aria-label="Close">✕</button>
       </div>
       <div class="modal-body">
+        <!-- ══ STORE Out (unchanged fields + batch lines) ══ -->
+        <div id="storeModalBlock">
         <!-- Prefill banner -->
         <div class="form-row full" id="prefillBanner" hidden>
           <div class="prefill-notice">
@@ -397,6 +418,57 @@
         <div class="line-dispatch-qty-summary" id="lineDispatchQtySummaryWrap" style="display:none;">
           <span class="line-dispatch-qty-summary-text">Total Dispatch Qty: <span class="line-dispatch-qty-summary-num" id="lineDispatchTotalValue">0</span></span>
         </div>
+        </div><!-- /storeModalBlock -->
+
+        <!-- ══ WIP Out — return to Store only ══ -->
+        <div id="wipOutModalBlock" style="display:none;">
+          <div class="batch-section-label">Return to Store</div>
+          <div class="form-row">
+            <label class="form-label" for="wip-out-date">Date</label>
+            <div class="date-field-wrap">
+              <input id="wip-out-date" class="form-inp" type="text" placeholder="DD/MM/YYYY" autocomplete="off" />
+              <button type="button" class="btn-date-cal" id="btnCalWipOutDate" title="Pick date" aria-label="Open calendar">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <rect x="3" y="5" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.5"/>
+                  <path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                </svg>
+              </button>
+            </div>
+            <span class="err-msg" id="err-wip-out-date"></span>
+          </div>
+          <div class="form-row">
+            <label class="form-label" for="wip-out-ref">Reference (optional)</label>
+            <input id="wip-out-ref" class="form-inp" type="text" placeholder="Optional" autocomplete="off" />
+          </div>
+
+          <div id="wipOutSingleFields" style="display:none; grid-column:1/-1;">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:18px;">
+              <div class="form-row full">
+                <label class="form-label">Product <span class="req">*</span></label>
+                <div class="searchdrop-wrap">
+                  <input id="wip-out-product" class="form-inp" type="text" placeholder="Search product…" autocomplete="off" />
+                  <div class="searchdrop-list" id="wipOutSdProduct" hidden></div>
+                </div>
+              </div>
+              <div class="form-row">
+                <label class="form-label">Dispatch Quantity</label>
+                <input id="wip-out-qty" class="form-inp" type="number" min="0" step="any" />
+              </div>
+              <div class="form-row">
+                <label class="form-label">Number of Bags</label>
+                <input id="wip-out-bags" class="form-inp" type="number" min="0" step="any" />
+              </div>
+              <div class="form-row">
+                <label class="form-label">Quantity per Bag</label>
+                <input id="wip-out-kpb" class="form-inp" type="number" min="0" step="any" />
+              </div>
+            </div>
+          </div>
+
+          <div class="batch-section-label" id="wipOutLblItems">Material Rows</div>
+          <div id="wipLineItems"></div>
+          <button type="button" class="btn-add-row" id="btnWipOutAddRow">+ Add Item</button>
+        </div>
       </div>
       <div class="modal-foot">
         <span class="master-hint" id="masterHint"></span>
@@ -458,6 +530,16 @@
         <button type="button" class="loc-tab" data-loc="wip" id="tabWipOut">WIP</button>
       </div>
 
+      <div id="storePendingWipRequests" class="pending-xfer-card au au-1" style="display:none;">
+        <div class="pending-xfer-head">
+          <div>
+            <div class="pending-xfer-title">Pending WIP Material Requests</div>
+            <div class="pending-xfer-sub">Review and dispatch Store → WIP transfer requests from WIP</div>
+          </div>
+          <a class="btn-ghost" href="ims-transfers.html">Open Transfers</a>
+        </div>
+        <div id="storePendingWipBody" class="pending-xfer-body">Loading…</div>
+      </div>
 
       <!-- Stat strip -->
       <div class="stat-strip au au-2">
@@ -499,7 +581,7 @@
           <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
             <path d="M6.5 1v11M1 6.5h11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
           </svg>
-          Add Entry
+          <span id="btnAddLabel">Add Entry</span>
         </button>
         <button class="btn-ghost" id="btnExport">
           <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 1v7M4 6l2.5 2.5L9 6M1 11.5h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -537,6 +619,7 @@
 
   <script>
     const API_BASE        = window.location.origin + '/api/ims/out';
+    const API_TRANSFERS   = window.location.origin + '/api/ims/transfers';
     const API_MASTER_OPTS = window.location.origin + '/api/ims/master/options';
     const API_HD_OPTS     = window.location.origin + '/api/ims/dropdown/handover-details';
     const API_OC_OPTS     = window.location.origin + '/api/ims/dropdown/out-custom';
@@ -552,7 +635,59 @@
     const allSDs = [];   // all searchable dropdown instances (for bulk close)
     let lineRows = [];
     let lineRowCounter = 0;
+    let wipOutLineRows = [];
+    let wipOutLineRowCounter = 0;
     let materialsFetchSeq = 0;
+    let sdWipOutProduct = null;
+
+    const WIP_SHIFT_HANDOVERS = ['d&n shift', 'day shift'];
+    function isWipShiftHandover(h) {
+      return WIP_SHIFT_HANDOVERS.includes(String(h || '').trim().toLowerCase());
+    }
+
+    function bindBagTrio(totalEl, bagsEl, kpbEl, onAfter) {
+      let lock = false;
+      function parse(el) {
+        const t = String(el.value ?? '').trim();
+        if (t === '') return null;
+        const n = parseFloat(t);
+        return Number.isFinite(n) ? n : null;
+      }
+      function fmt(n) {
+        if (n == null || !Number.isFinite(n)) return '';
+        return String(Math.round(n * 1e6) / 1e6);
+      }
+      function recalc(source) {
+        if (lock) return;
+        lock = true;
+        try {
+          let T = parse(totalEl), B = parse(bagsEl), K = parse(kpbEl);
+          if (source === 'bags' || source === 'kpb') {
+            B = parse(bagsEl); K = parse(kpbEl);
+            if (B != null && K != null) totalEl.value = fmt(B * K);
+            else if (source === 'bags' && B != null && B !== 0 && T != null) kpbEl.value = fmt(T / B);
+            else if (source === 'kpb' && K != null && K !== 0 && T != null) bagsEl.value = fmt(T / K);
+          } else if (source === 'total') {
+            T = parse(totalEl); B = parse(bagsEl); K = parse(kpbEl);
+            if (T != null && B != null && B !== 0) kpbEl.value = fmt(T / B);
+            else if (T != null && K != null && K !== 0) bagsEl.value = fmt(T / K);
+          }
+        } finally {
+          lock = false;
+          if (typeof onAfter === 'function') onAfter();
+        }
+      }
+      totalEl.addEventListener('input', () => recalc('total'));
+      bagsEl.addEventListener('input', () => recalc('bags'));
+      kpbEl.addEventListener('input', () => recalc('kpb'));
+    }
+
+    function parseOptFloat(el) {
+      const t = String(el && el.value != null ? el.value : '').trim();
+      if (t === '') return null;
+      const n = parseFloat(t);
+      return Number.isFinite(n) ? n : null;
+    }
 
     // ── Option helpers ────────────────────────────────────────────────────────
     function escAttr(s) {
@@ -1241,6 +1376,88 @@
       _stockCheckTimer = setTimeout(checkStockWarning, 400);
     }
 
+    function clearWipOutLineItems() {
+      wipOutLineRows.forEach(r => { try { r.sd.close(); } catch (_) {} });
+      document.getElementById('wipLineItems').innerHTML = '';
+      wipOutLineRows = [];
+      wipOutLineRowCounter = 0;
+    }
+
+    function addWipOutLineRow(prefill) {
+      const idx = wipOutLineRowCounter++;
+      const container = document.getElementById('wipLineItems');
+      const row = document.createElement('div');
+      row.className = 'line-item';
+      row.innerHTML = `
+        <div class="form-row">
+          <label class="form-label">Product <span class="req">*</span></label>
+          <div class="searchdrop-wrap">
+            <input class="form-inp line-product" type="text" placeholder="Search product…" autocomplete="off" />
+            <div class="searchdrop-list" hidden></div>
+          </div>
+          <span class="err-msg">Product is required.</span>
+        </div>
+        <div class="form-row">
+          <label class="form-label">Dispatch Qty <span class="req">*</span></label>
+          <input class="form-inp line-qty" type="number" min="0" step="any" />
+        </div>
+        <div class="form-row">
+          <label class="form-label">Number of Bags</label>
+          <input class="form-inp line-bags" type="number" min="0" step="any" />
+        </div>
+        <div class="form-row">
+          <label class="form-label">Quantity per Bag</label>
+          <input class="form-inp line-kpb" type="number" min="0" step="any" />
+        </div>
+        <button type="button" class="btn-remove-row" title="Remove">✕</button>
+      `;
+      container.appendChild(row);
+      const prodInput = row.querySelector('.line-product');
+      const sdList = row.querySelector('.searchdrop-list');
+      const qtyInput = row.querySelector('.line-qty');
+      const bagsInput = row.querySelector('.line-bags');
+      const kpbInput = row.querySelector('.line-kpb');
+      const sd = makeSD(prodInput, sdList, () => OPTS_RAW.map(o => o.sku_code), { portal: true });
+      bindBagTrio(qtyInput, bagsInput, kpbInput);
+      row.querySelector('.btn-remove-row').addEventListener('click', () => {
+        if (wipOutLineRows.length <= 1) return;
+        sd.close();
+        wipOutLineRows = wipOutLineRows.filter(r => r.idx !== idx);
+        row.remove();
+      });
+      const entry = { idx, row, sd, prodInput, qtyInput, bagsInput, kpbInput };
+      wipOutLineRows.push(entry);
+      if (prefill) {
+        if (prefill.product_name) sd.setValue(prefill.product_name);
+        if (prefill.qty != null) qtyInput.value = String(prefill.qty);
+        if (prefill.bag_count != null) bagsInput.value = String(prefill.bag_count);
+        if (prefill.kg_per_bag != null) kpbInput.value = String(prefill.kg_per_bag);
+      }
+      return entry;
+    }
+
+    function syncModalLocationBlocks(isEdit) {
+      const isWip = LOC_VIEW === 'wip';
+      const modalEl = document.querySelector('#overlay .modal');
+      if (modalEl) modalEl.classList.toggle('modal-wide', isWip);
+      document.getElementById('storeModalBlock').style.display = isWip ? 'none' : '';
+      document.getElementById('wipOutModalBlock').style.display = isWip ? '' : 'none';
+      if (isWip) {
+        document.getElementById('wipOutSingleFields').style.display = isEdit ? '' : 'none';
+        document.getElementById('wipOutLblItems').style.display = isEdit ? 'none' : '';
+        document.getElementById('wipLineItems').style.display = isEdit ? 'none' : '';
+        document.getElementById('btnWipOutAddRow').style.display = isEdit ? 'none' : '';
+      } else {
+        document.getElementById('singleEntryFields').style.display = isEdit ? '' : 'none';
+        document.getElementById('lblItems').style.display = isEdit ? 'none' : '';
+        document.getElementById('lineItems').style.display = isEdit ? 'none' : '';
+        document.getElementById('btnAddRow').style.display = isEdit ? 'none' : '';
+        document.getElementById('lineDispatchQtySummaryWrap').style.display = isEdit ? 'none' : 'flex';
+        const rmHint = document.getElementById('outRmAutoHint');
+        if (rmHint) rmHint.style.display = isEdit ? 'none' : '';
+      }
+    }
+
     // ── Modal ─────────────────────────────────────────────────────────────────
     const overlay = document.getElementById('overlay');
 
@@ -1256,27 +1473,39 @@
     function openModal(item) {
       editId = item ? item.id : null;
       const isEdit = editId !== null;
-      document.getElementById('modalTitle').textContent = isEdit ? 'Edit Outbound Entry' : 'Add Outbound Entries';
-      document.getElementById('btnSubmit').textContent  = isEdit ? 'Save Changes'        : 'Add Entries';
+      const isWip = LOC_VIEW === 'wip';
+      document.getElementById('modalTitle').textContent = isEdit
+        ? (isWip ? 'Edit WIP Out Entry' : 'Edit Outbound Entry')
+        : (isWip ? 'Return Material to Store' : 'Add Outbound Entries');
+      document.getElementById('btnSubmit').textContent = isEdit ? 'Save Changes' : (isWip ? 'Dispatch Return' : 'Add Entries');
       clearErrors();
+      syncModalLocationBlocks(isEdit);
 
-      // Toggle between edit (single-entry) and add (batch) mode
-      document.getElementById('singleEntryFields').style.display = isEdit ? '' : 'none';
-      document.getElementById('lblItems').style.display          = isEdit ? 'none' : '';
-      document.getElementById('lineItems').style.display         = isEdit ? 'none' : '';
-      document.getElementById('btnAddRow').style.display         = isEdit ? 'none' : '';
-      document.getElementById('lineDispatchQtySummaryWrap').style.display = isEdit ? 'none' : 'flex';
       const rmHint = document.getElementById('outRmAutoHint');
-      rmHint.style.display = isEdit ? 'none' : '';
       rmHint.textContent = '';
       rmHint.hidden = true;
       rmHint.classList.remove('rm-auto-hint-loading');
 
       allSDs.forEach(sd => sd.close());
+      if (sdWipOutProduct) sdWipOutProduct.close();
 
-      if (isEdit) {
+      if (isWip) {
+        if (isEdit) {
+          clearWipOutLineItems();
+          if (sdWipOutProduct) sdWipOutProduct.setValue(item.product_name || '');
+          document.getElementById('wip-out-qty').value = item.dispatch_qty != null ? item.dispatch_qty : '';
+          document.getElementById('wip-out-bags').value = item.bag_count != null ? item.bag_count : '';
+          document.getElementById('wip-out-kpb').value = item.kg_per_bag != null ? item.kg_per_bag : '';
+          document.getElementById('wip-out-date').value = item.date || '';
+          document.getElementById('wip-out-ref').value = item.indent_no || '';
+        } else {
+          document.getElementById('wip-out-date').value = todayDMY();
+          document.getElementById('wip-out-ref').value = '';
+          clearWipOutLineItems();
+          addWipOutLineRow();
+        }
+      } else if (isEdit) {
         clearLineItems();
-        // Single-entry edit mode (unchanged behavior)
         sdProduct.setValue(item.product_name || '');
         document.getElementById('inp-sku').value = item.sku_code || item.product_name || '';
         document.getElementById('inp-qty').value = item.dispatch_qty != null ? item.dispatch_qty : '';
@@ -1287,15 +1516,12 @@
         document.getElementById('prefillBanner').hidden = true;
         updateMasterHint(item.product_name || '');
       } else {
-        // Batch add mode
         sdHandover.setValue('');
         sdOutput.setValue('');
         document.getElementById('inp-date').value   = todayDMY();
         document.getElementById('inp-indent').value = '';
-
         clearLineItems();
         addLineRow();
-
         const banner = document.getElementById('prefillBanner');
         const ctx = loadOutContext();
         if (ctx) {
@@ -1322,9 +1548,12 @@
       overlay.classList.remove('open');
       resetImsNativePickerLayout();
       allSDs.forEach(sd => sd.close());
+      if (sdWipOutProduct) sdWipOutProduct.close();
       editId = null;
       document.getElementById('masterHint').textContent = '';
       clearStockWarning();
+      const modalEl = document.querySelector('#overlay .modal');
+      if (modalEl) modalEl.classList.remove('modal-wide');
     }
 
     function clearErrors() {
@@ -1410,7 +1639,39 @@
       const btn = document.getElementById('btnSubmit');
 
       if (editId !== null) {
-        // ── Edit mode (single entry) ─────────────────────────────────────
+        if (LOC_VIEW === 'wip') {
+          if (!document.getElementById('wip-out-product').value.trim()) {
+            toast('Product is required', 'error');
+            return;
+          }
+          const payload = {
+            product_name: document.getElementById('wip-out-product').value.trim(),
+            sku_code: document.getElementById('wip-out-product').value.trim() || null,
+            dispatch_qty: parseOptFloat(document.getElementById('wip-out-qty')),
+            bag_count: parseOptFloat(document.getElementById('wip-out-bags')),
+            kg_per_bag: parseOptFloat(document.getElementById('wip-out-kpb')),
+            location: 'wip',
+            indent_no: document.getElementById('wip-out-ref').value.trim() || null,
+            date: document.getElementById('wip-out-date').value.trim() || null,
+          };
+          btn.disabled = true;
+          try {
+            const res = await authFetch(`${API_BASE}/${editId}`, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+            const json = await res.json();
+            if (!json.ok) throw new Error(json.error || 'Update failed');
+            const idx = OUT_DATA.findIndex(r => r.id === editId);
+            if (idx !== -1) Object.assign(OUT_DATA[idx], payload, { is_valid_master: json.is_valid_master });
+            toast('Entry updated', 'success');
+            closeModal();
+            updateStats();
+            render();
+          } catch (err) {
+            toast(`Error: ${err.message}`, 'error');
+          } finally {
+            btn.disabled = false;
+          }
+          return;
+        }
         if (!validateEdit()) return;
         const payload = {
           product_name:   document.getElementById('inp-product').value.trim(),
@@ -1441,18 +1702,114 @@
         return;
       }
 
-      // ── Batch add mode ─────────────────────────────────────────────────
+      if (LOC_VIEW === 'wip') {
+        const lines = [];
+        for (const entry of wipOutLineRows) {
+          const pname = entry.prodInput.value.trim();
+          if (!pname) continue;
+          const qty = parseOptFloat(entry.qtyInput);
+          const bags = parseOptFloat(entry.bagsInput);
+          const kpb = parseOptFloat(entry.kpbInput);
+          if (qty == null || qty <= 0) {
+            toast(`Invalid quantity for ${pname}`, 'error');
+            return;
+          }
+          if (bags != null && kpb != null && Math.abs(bags * kpb - qty) > 0.001) {
+            toast(`${pname}: bags × qty/bag must equal dispatch qty`, 'error');
+            return;
+          }
+          lines.push({
+            product_name: pname,
+            requested_qty: qty,
+            bag_count: bags,
+            kg_per_bag: kpb,
+          });
+        }
+        if (!lines.length) {
+          toast('Add at least one product line', 'error');
+          return;
+        }
+        btn.disabled = true;
+        try {
+          const res = await authFetch(API_TRANSFERS, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              direction: 'wip_to_store',
+              source: 'wip_return',
+              auto_dispatch: true,
+              require_complete_bags: true,
+              indent_no: document.getElementById('wip-out-ref').value.trim() || null,
+              requested_date: document.getElementById('wip-out-date').value.trim() || null,
+              lines,
+            }),
+          });
+          const json = await res.json();
+          if (!res.ok || !json.ok) throw new Error(json.error || 'Return dispatch failed');
+          toast(`Return transfer #${json.transfer?.id || ''} dispatched to Store`.trim(), 'success');
+          closeModal();
+          await loadData();
+        } catch (err) {
+          toast(`Error: ${err.message}`, 'error');
+        } finally {
+          btn.disabled = false;
+        }
+        return;
+      }
+
+      // ── Store batch add mode ─────────────────────────────────────────────
       if (!validateBatch()) return;
 
+      const handover = document.getElementById('inp-handover').value.trim();
       const shared = {
-        handover_to:    document.getElementById('inp-handover').value.trim() || null,
+        handover_to:    handover || null,
         indent_no:      document.getElementById('inp-indent').value.trim()  || null,
         output_product: document.getElementById('inp-output').value.trim()  || null,
         date:           document.getElementById('inp-date').value.trim()    || null,
       };
 
+      const shiftTransfer = isWipShiftHandover(handover);
+
       btn.disabled = true;
       let added = 0, failed = 0;
+
+      if (shiftTransfer) {
+        const lines = lineRows.map(entry => ({
+          product_name: entry.prodInput.value.trim(),
+          requested_qty: parseFloat(entry.qtyInput.value) || null,
+        })).filter(l => l.product_name && l.requested_qty > 0);
+        if (!lines.length) {
+          toast('Add at least one valid line', 'error');
+          btn.disabled = false;
+          return;
+        }
+        try {
+          const res = await authFetch(API_TRANSFERS, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              direction: 'store_to_wip',
+              source: 'store_shift',
+              auto_dispatch: true,
+              shift: handover,
+              output_product: shared.output_product,
+              indent_no: shared.indent_no,
+              requested_date: shared.date,
+              lines,
+            }),
+          });
+          const json = await res.json();
+          if (!res.ok || !json.ok) throw new Error(json.error || 'Transfer dispatch failed');
+          toast(`Store → WIP transfer #${json.transfer?.id || ''} dispatched (${handover})`.trim(), 'success');
+          closeModal();
+          await Promise.all([loadData(), loadStorePendingWipRequests()]);
+        } catch (err) {
+          toast(`Error: ${err.message}`, 'error');
+        } finally {
+          btn.disabled = false;
+        }
+        return;
+      }
 
       for (const entry of lineRows) {
         const payload = {
@@ -1494,6 +1851,80 @@
 
     // ── Add Row button ────────────────────────────────────────────────────────
     document.getElementById('btnAddRow').addEventListener('click', () => addLineRow());
+    document.getElementById('btnWipOutAddRow').addEventListener('click', () => addWipOutLineRow());
+
+    sdWipOutProduct = makeSD(
+      document.getElementById('wip-out-product'),
+      document.getElementById('wipOutSdProduct'),
+      () => OPTS_RAW.map(o => o.sku_code),
+      { portal: true }
+    );
+    bindBagTrio(
+      document.getElementById('wip-out-qty'),
+      document.getElementById('wip-out-bags'),
+      document.getElementById('wip-out-kpb')
+    );
+    document.getElementById('btnCalWipOutDate').addEventListener('click', e => {
+      e.preventDefault();
+      openImsDatePicker('wip-out-date', e.currentTarget);
+    });
+    document.getElementById('wip-out-date').addEventListener('click', e => {
+      openImsDatePicker('wip-out-date', e.currentTarget);
+    });
+
+    async function loadStorePendingWipRequests() {
+      const wrap = document.getElementById('storePendingWipBody');
+      const card = document.getElementById('storePendingWipRequests');
+      if (!wrap || !card) return;
+      if (LOC_VIEW !== 'store') { card.style.display = 'none'; return; }
+      card.style.display = '';
+      wrap.textContent = 'Loading…';
+      try {
+        const res = await authFetch(`${API_TRANSFERS}?direction=store_to_wip&status=requested`);
+        const rows = await res.json();
+        if (!res.ok) throw new Error(rows.error || 'Failed to load');
+        if (!Array.isArray(rows) || !rows.length) {
+          wrap.textContent = 'No pending WIP material requests.';
+          return;
+        }
+        wrap.innerHTML = `<table class="pending-xfer-table">
+          <thead><tr>
+            <th>Transfer</th><th>Output Good</th><th>Reference</th><th>Date</th><th>Lines</th><th>Qty</th><th></th>
+          </tr></thead>
+          <tbody>${rows.map(t => `
+            <tr>
+              <td>#${t.id}</td>
+              <td>${esc(t.output_product || '—')}</td>
+              <td>${esc(t.indent_no || '—')}</td>
+              <td>${esc(t.requested_date || '—')}</td>
+              <td>${t.line_count ?? '—'}</td>
+              <td>${t.total_requested_qty != null ? Number(t.total_requested_qty).toLocaleString() : '—'}</td>
+              <td><button class="btn-ghost" data-dispatch-xfer="${t.id}">Confirm & Dispatch</button></td>
+            </tr>`).join('')}
+          </tbody></table>`;
+        wrap.querySelectorAll('[data-dispatch-xfer]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const id = btn.getAttribute('data-dispatch-xfer');
+            if (!confirm(`Dispatch transfer request #${id}? Store stock will be reduced.`)) return;
+            btn.disabled = true;
+            try {
+              const r = await authFetch(`${API_TRANSFERS}/${id}/dispatch`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+              });
+              const data = await r.json();
+              if (!r.ok || !data.ok) throw new Error(data.error || 'Dispatch failed');
+              toast(`Transfer #${id} dispatched — in transit to WIP`, 'success');
+              await Promise.all([loadStorePendingWipRequests(), loadData()]);
+            } catch (err) {
+              toast(err.message, 'error');
+              btn.disabled = false;
+            }
+          });
+        });
+      } catch (err) {
+        wrap.textContent = err.message || 'Could not load pending requests';
+      }
+    }
 
     // ── Event delegation: edit / delete ───────────────────────────────────────
     document.getElementById('outBody').addEventListener('click', async e => {
@@ -1579,10 +2010,16 @@
       if (!btn) return;
       LOC_VIEW = btn.dataset.loc || 'store';
       document.querySelectorAll('#locTabs .loc-tab').forEach(b => b.classList.toggle('active', b === btn));
+      const pendingCard = document.getElementById('storePendingWipRequests');
+      if (pendingCard) pendingCard.style.display = LOC_VIEW === 'store' ? '' : 'none';
+      const addLabel = document.getElementById('btnAddLabel');
+      if (addLabel) addLabel.textContent = LOC_VIEW === 'wip' ? 'Return to Store' : 'Add Entry';
+      if (LOC_VIEW === 'store') loadStorePendingWipRequests();
       loadData();
     });
     loadData();
     loadFormOptions();
+    loadStorePendingWipRequests();
   </script>
   <script src="js/ims-export.js"></script>
 </body>

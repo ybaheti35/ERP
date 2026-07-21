@@ -213,6 +213,14 @@ def ensure_location_schema(con=None) -> None:
             "CREATE INDEX IF NOT EXISTS ims_transfer_lines_transfer_id_idx "
             "ON ims_transfer_lines (transfer_id)"
         )
+        for stmt in (
+            "ALTER TABLE ims_transfers ADD COLUMN IF NOT EXISTS output_product TEXT",
+            "ALTER TABLE ims_transfers ADD COLUMN IF NOT EXISTS indent_no TEXT",
+            "ALTER TABLE ims_transfers ADD COLUMN IF NOT EXISTS requested_date TEXT",
+            "ALTER TABLE ims_transfers ADD COLUMN IF NOT EXISTS shift TEXT",
+            "ALTER TABLE ims_transfers ADD COLUMN IF NOT EXISTS source TEXT",
+        ):
+            cur.execute(stmt)
         cur.execute(
             "CREATE INDEX IF NOT EXISTS inventory_in_location_idx "
             "ON inventory_in (location)"
