@@ -27,6 +27,7 @@ from openpyxl import load_workbook
 from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.page import PageMargins
+from openpyxl.worksheet.properties import PageSetupProperties
 
 from po_company_config import get_buyer_details, get_consignee_details
 
@@ -39,7 +40,7 @@ ITEM_END_ROW = 33
 MAX_LINE_ITEMS = ITEM_END_ROW - ITEM_START_ROW + 1
 # Description spans template columns C+D (HSN column removed from the PDF).
 DESC_COL_WIDTH_CHARS = 17.63 + 13.0
-LINE_HEIGHT_PT = 12.0         # approx. one wrapped line at 10pt Arial
+LINE_HEIGHT_PT = 13.5         # more breathing room for wrapped 10pt Arial text
 DESC_SINGLE_LINE_MAX_CHARS = 50
 DESC_TWO_LINE_MAX_CHARS = 100
 
@@ -304,8 +305,9 @@ def _item_row_height(description: str, *, default_height: float) -> float:
     if lines <= 1 and n <= DESC_SINGLE_LINE_MAX_CHARS:
         return default_height
     if lines <= 2 and n <= DESC_TWO_LINE_MAX_CHARS:
-        return max(default_height, default_height * 1.6)
-    return max(default_height, 4.0 + lines * LINE_HEIGHT_PT)
+        return max(default_height * 1.95, default_height + 12.0)
+    # Consistent scaling for every populated item row.
+    return max(default_height * 2.2, 6.0 + lines * LINE_HEIGHT_PT)
 
 
 def _desc_alignment() -> Alignment:
@@ -392,9 +394,11 @@ def _apply_a4_print_layout(ws, last_row: int) -> None:
     ws.page_setup.horizontalCentered = True
     ws.page_setup.fitToWidth = 1
     ws.page_setup.fitToHeight = 1
+    ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True, autoPageBreaks=False)
+    ws.page_setup.scale = None
 
     try:
-        ws.page_margins = PageMargins(left=0.45, right=0.45, top=0.40, bottom=0.40)
+        ws.page_margins = PageMargins(left=0.30, right=0.30, top=0.32, bottom=0.32, header=0.18, footer=0.18)
     except Exception:
         pass
 
@@ -415,6 +419,30 @@ def _apply_a4_print_layout(ws, last_row: int) -> None:
         last_col = 12
 
     ws.print_area = f"A1:{get_column_letter(last_col)}{last_row}"
+
+
+def _apply_item_table_widths(ws) -> None:
+    """
+    Rebalance the item table:
+    - much narrower SR No.
+    - more room for Description and Net Amount
+    - keep Qty / Unit / Rate readable
+    """
+    widths = {
+        'B': 4.6,   # SR. No.
+        'C': 20.5,  # Description left
+        'D': 15.0,  # Description right span
+        'E': 9.0,   # Qty
+        'F': 7.4,   # Unit
+        'G': 11.5,  # Rate/Unit
+        'H': 9.5,   # GST label
+        'I': 8.6,   # CGST
+        'J': 8.6,   # SGST
+        'K': 8.6,   # IGST
+        'L': 13.6,  # Net Amount
+    }
+    for col, width in widths.items():
+        ws.column_dimensions[col].width = width
 
 
 def _ship_address_text(ship: dict) -> str:
@@ -450,6 +478,7 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
     # Merge populated and blank item rows alike so no internal divider remains.
     _merge_description_cells(ws)
     _remove_signature_images(ws)
+    _apply_item_table_widths(ws)
 
     lines = list(po.get('lines') or [])
     if len(lines) > MAX_LINE_ITEMS:

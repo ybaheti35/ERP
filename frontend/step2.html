@@ -924,13 +924,6 @@
       renderPOs(window._lastPOData || []);
     }
 
-    function poBadgeText(sourceFile) {
-      const s = String(sourceFile || '').trim().toLowerCase();
-      if (!s || s === 'manual') return 'manual';
-      if (s.endsWith('.pdf')) return 'uploaded PDF';
-      return String(sourceFile || '—');
-    }
-
     /* ── Build a collapsible PO card ── */
     function buildPoCard(po, idx) {
       if (po.error) {
@@ -965,11 +958,9 @@
         : '';
 
       const isOpen = window._poUiState.openPoIds.has(po.id);
-      const badge = poBadgeText(po.source_file);
       return `
         <div class="po-section au ${isOpen ? 'open' : ''}" style="animation-delay:${idx * 0.04}s">
           <div class="po-header ${isOpen ? '' : 'collapsed'}">
-            <span class="po-badge">${esc(badge)}</span>
             <div class="po-summary">
               <div class="po-topline">
                 <span class="po-voucher">${esc(po.voucher_no || '—')}</span>
@@ -978,8 +969,6 @@
               </div>
               <div class="po-subline">
                 <span><b style="color:var(--muted);font-weight:700;">Date</b> ${esc(po.po_date || '—')}</span>
-                <span><b style="color:var(--muted);font-weight:700;">Payment</b> ${esc(displayOrDash(po.terms_of_payment))}</span>
-                <span><b style="color:var(--muted);font-weight:700;">Delivery</b> ${esc(displayOrDash(po.terms_of_delivery))}</span>
                 ${po.ship_to_detail_id ? `<span><b style="color:var(--muted);font-weight:700;">Ship To</b> ${esc(shipToLabel(po.ship_to_detail_id))}</span>` : ``}
               </div>
             </div>
