@@ -1291,6 +1291,39 @@
       return row ? unitPrefixFromShipToName(row.name) : null;
     }
 
+    function historicalVoucherStem(prefix) {
+      if (!prefix) return '';
+      return `${prefix}/PO/${HISTORICAL_PO_VOUCHER_FY}/`;
+    }
+
+    function applyHistoricalVoucherPrefix({ force = false } = {}) {
+      const voucherEl = document.getElementById('f_voucher');
+      if (!voucherEl) return;
+      const prefix = selectedShipToPrefix();
+      if (!prefix) {
+        if (force) voucherEl.value = '';
+        return;
+      }
+      const stem = historicalVoucherStem(prefix);
+      const cur = String(voucherEl.value || '').trim().replace(/\s+/g, '').toUpperCase();
+      const stemOnly = /^(SB|SS|SD)\/PO\/\d{2}-\d{2}\/?$/.test(cur);
+      const m = cur.match(/^(SB|SS|SD)\/PO\/(\d{2}-\d{2})\/(.*)$/);
+      if (force || !cur || stemOnly) {
+        voucherEl.value = stem;
+      } else if (m && (m[1] !== prefix || m[2] !== HISTORICAL_PO_VOUCHER_FY)) {
+        // Unit/FY changed — keep any digits the user already typed.
+        voucherEl.value = stem + (m[3] || '');
+      }
+    }
+
+    function focusVoucherAfterPrefix() {
+      const voucherEl = document.getElementById('f_voucher');
+      if (!voucherEl) return;
+      voucherEl.focus();
+      const len = voucherEl.value.length;
+      try { voucherEl.setSelectionRange(len, len); } catch (_) { /* ignore */ }
+    }
+
     function isHistoricalVoucherMode() {
       return ALLOW_HISTORICAL_PO_VOUCHER_ENTRY
         && _mode === 'create'
@@ -1300,7 +1333,9 @@
     function validateHistoricalVoucherClient(raw, prefix) {
       const v = String(raw || '').trim().replace(/\s+/g, '').toUpperCase();
       if (!prefix) return 'Select Ship To unit before entering a voucher number.';
-      if (!v) return 'Enter a historical PO Voucher No.';
+      if (!v || v === historicalVoucherStem(prefix)) {
+        return 'Enter the sequence number after the prefilled prefix.';
+      }
       const re = /^(SB|SS|SD)\/PO\/(\d{2}-\d{2})\/(\d+)$/;
       const m = v.match(re);
       if (!m) {
@@ -1343,23 +1378,20 @@
       if (manual) {
         const prefix = selectedShipToPrefix();
         const maxSeq = prefix ? HISTORICAL_PO_VOUCHER_MAX[prefix] : null;
+        if (prefix && !String(voucherEl.value || '').trim()) {
+          voucherEl.value = historicalVoucherStem(prefix);
+        }
         voucherEl.placeholder = prefix
-          ? `${prefix}/PO/${HISTORICAL_PO_VOUCHER_FY}/0001–${String(maxSeq).padStart(4, '0')}`
+          ? `${historicalVoucherStem(prefix)}NNNN`
           : 'Select Ship To unit first';
         const err = validateHistoricalVoucherClient(voucherEl.value, prefix);
         if (err) {
           hint.hidden = false;
           hint.textContent = err;
           hint.classList.add('field-hint-err');
-        } else if (voucherEl.value.trim()) {
-          hint.hidden = false;
-          hint.textContent = 'Historical voucher looks valid.';
-          hint.classList.remove('field-hint-err');
         } else {
           hint.hidden = false;
-          hint.textContent = prefix
-            ? `Allowed: ${prefix}/PO/${HISTORICAL_PO_VOUCHER_FY}/0001–${String(maxSeq).padStart(4, '0')}`
-            : 'Select Ship To unit first.';
+          hint.textContent = 'Historical voucher looks valid.';
           hint.classList.remove('field-hint-err');
         }
       } else {
@@ -1397,6 +1429,7 @@
     async function refreshVoucherPreview() {
       if (_mode === 'edit') return;
       if (isHistoricalVoucherMode()) {
+        applyHistoricalVoucherPrefix({ force: false });
         updateHistoricalVoucherUI();
         return;
       }
@@ -1843,11 +1876,10 @@
     document.getElementById('f_currency').addEventListener('change', e => updateCurrencyLabels(e.target.value));
     document.getElementById('f_historical_voucher').addEventListener('change', async () => {
       const manual = isHistoricalVoucherMode();
-      const voucherEl = document.getElementById('f_voucher');
       if (manual) {
-        voucherEl.value = '';
+        applyHistoricalVoucherPrefix({ force: true });
         updateHistoricalVoucherUI();
-        voucherEl.focus();
+        focusVoucherAfterPrefix();
       } else {
         await refreshVoucherPreview();
       }
