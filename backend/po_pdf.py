@@ -248,7 +248,13 @@ def currency_number_format(currency: str) -> str:
     cur = normalize_currency(currency)
     if cur == 'USD':
         return '$#,##0.00'
-    return '₹#,##,##0.00'
+    # Indian grouping needs explicit literal commas: plain '#,##,##0.00' is
+    # rendered with Western grouping by LibreOffice.
+    return (
+        '[>=10000000]"₹"##\\,##\\,##\\,##0.00;'
+        '[>=100000]"₹"##\\,##\\,##0.00;'
+        '"₹"#,##0.00'
+    )
 
 
 def amount_to_words(amount: float, currency: str) -> str:
@@ -390,45 +396,34 @@ def _apply_a4_print_layout(ws, last_row: int) -> None:
     except Exception:
         ws.page_setup.orientation = 'portrait'
 
-    ws.page_setup.horizontalCentered = True
+    ws.print_options.horizontalCentered = True
+    ws.print_options.verticalCentered = True
     ws.page_setup.fitToWidth = 1
     ws.page_setup.fitToHeight = 1
     ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True, autoPageBreaks=False)
     ws.page_setup.scale = None
 
     try:
-        ws.page_margins = PageMargins(left=0.35, right=0.35, top=0.35, bottom=0.35, header=0.18, footer=0.18)
+        ws.page_margins = PageMargins(left=0.4, right=0.4, top=0.4, bottom=0.4, header=0.2, footer=0.2)
     except Exception:
         pass
 
-    # The visible PO content is the full A:L template block through row 58.
-    # Keep the print area exact so left/right centering uses the real layout.
-    ws.print_area = f"A1:L{last_row}"
+    # Column A is completely blank in the template (no values, no borders).
+    # Including it pushed the real content right of center, so print B:L only;
+    # horizontal centering then balances the actual PO block on the page.
+    ws.print_area = f"B1:L{last_row}"
 
 
 def _apply_item_table_widths(ws) -> None:
     """
-    Rebalance the item table:
-    - much narrower SR No.
-    - more room for Description and Net Amount
-    - keep Qty / Unit / Rate readable
+    Only widen amount columns so crore-scale values fit without '###'.
+    All other columns keep the template's own widths: they also host the
+    header labels (ADDRESS, Contact No., Name/Address) and the Terms &
+    Conditions text, and narrowing them clips that content.
     """
-    widths = {
-        # Keep label/supplier sections intact while only making controlled changes.
-        'B': 7.4,   # SR. No. / left labels, enough for "SR. No."
-        'C': 17.2,  # Description left (slightly reduced vs prior aggressive change)
-        'D': 11.8,  # Description right span
-        'E': 8.8,   # Qty
-        'F': 7.0,   # Unit
-        'G': 10.8,  # Rate/Unit
-        'H': 8.8,   # GST label
-        'I': 8.0,   # CGST / ship-to label area remains readable
-        'J': 8.8,   # SGST / totals label area
-        'K': 8.8,   # IGST
-        'L': 16.5,  # Net Amount / totals values, enough for crore values
-    }
-    for col, width in widths.items():
-        ws.column_dimensions[col].width = width
+    for col in ('I', 'J', 'K'):   # CGST / SGST / IGST
+        ws.column_dimensions[col].width = 15.0
+    ws.column_dimensions['L'].width = 16.5
 
 
 def _text_row_height(text: str, width_chars: float, default_height: float, *, min_lines: int = 1) -> float:
@@ -438,12 +433,19 @@ def _text_row_height(text: str, width_chars: float, default_height: float, *, mi
     return max(default_height, 4.0 + lines * LINE_HEIGHT_PT)
 
 
+# Real merged widths in the template (character units):
+# supplier name/address C:G ≈ 17.6 + 4×12.6 ≈ 68; ship name/address I:L ≈ 4×12.6 ≈ 50.
+SUPPLIER_BLOCK_CHARS = 62
+SHIP_BLOCK_CHARS = 46
+
+
 def _apply_supplier_ship_layout(ws, supplier_name: str, supplier_address: str, ship_name: str, ship_address: str) -> None:
     """
-    Preserve the original supplier/ship section geometry while allowing long values
-    to wrap and grow vertically without clipping.
+    Keep the template's supplier/ship geometry; only enable wrapping and grow
+    row heights when a value genuinely needs more than the merged block offers.
     """
-    name_align = Alignment(horizontal='left', vertical='center', wrap_text=True)
+    # Bottom-align names so they sit on the same baseline as the "Name" labels.
+    name_align = Alignment(horizontal='left', vertical='bottom', wrap_text=True)
     addr_align = Alignment(horizontal='left', vertical='top', wrap_text=True)
 
     for coord in ('C10', 'I10'):
@@ -452,20 +454,22 @@ def _apply_supplier_ship_layout(ws, supplier_name: str, supplier_address: str, s
         ws[coord].alignment = addr_align
 
     default_height = float(ws.sheet_format.defaultRowHeight or 15.75)
-    ws.row_dimensions[10].height = max(
-        default_height,
-        _text_row_height(supplier_name, 30, default_height),
-        _text_row_height(ship_name, 22, default_height),
+    name_height = max(
+        _text_row_height(supplier_name, SUPPLIER_BLOCK_CHARS, default_height),
+        _text_row_height(ship_name, SHIP_BLOCK_CHARS, default_height),
     )
+    if name_height > default_height:
+        ws.row_dimensions[10].height = name_height
+
     addr_height = max(
-        default_height * 3,
-        _text_row_height(supplier_address, 44, default_height, min_lines=3),
-        _text_row_height(ship_address, 26, default_height, min_lines=3),
+        _text_row_height(supplier_address, SUPPLIER_BLOCK_CHARS, default_height, min_lines=3),
+        _text_row_height(ship_address, SHIP_BLOCK_CHARS, default_height, min_lines=3),
     )
-    # Rows 11-13 are the merged address block.
-    per_row = max(default_height, addr_height / 3.0)
-    for row in (11, 12, 13):
-        ws.row_dimensions[row].height = per_row
+    # Rows 11-13 form the merged address block; grow only past the default 3 rows.
+    if addr_height > default_height * 3:
+        per_row = addr_height / 3.0
+        for row in (11, 12, 13):
+            ws.row_dimensions[row].height = per_row
 
 
 def _run_layout_regression_checks(ws) -> None:
@@ -479,19 +483,21 @@ def _run_layout_regression_checks(ws) -> None:
     if missing:
         raise ValueError(f'PO template regression: missing merged ranges {", ".join(missing)}')
 
+    default_col_width = float(ws.sheet_format.defaultColWidth or 8.43)
     min_widths = {
         'B': 7.0,   # Name / Address labels and SR. No.
         'L': 15.0,  # Net Amount and totals
     }
     for col, minimum in min_widths.items():
         width = ws.column_dimensions[col].width
-        if width is None or width < minimum:
-            raise ValueError(f'PO template regression: column {col} width too small ({width})')
+        effective = default_col_width if width is None else width
+        if effective < minimum:
+            raise ValueError(f'PO template regression: column {col} width too small ({effective})')
 
     area = str(ws.print_area or '')
     if area:
         # Accept any structurally valid print area that:
-        # - starts at A1
+        # - starts at row 1 in column A or B (column A is blank filler)
         # - reaches at least through column L
         # - reaches at least through row 58 (terms/totals section)
         m = re.search(r'\$?([A-Z]+)\$?(\d+):\$?([A-Z]+)\$?(\d+)', area)
@@ -500,7 +506,7 @@ def _run_layout_regression_checks(ws) -> None:
         else:
             start_col, start_row, end_col, end_row = m.groups()
             suspicious = (
-                start_col != 'A'
+                start_col not in ('A', 'B')
                 or int(start_row) != 1
                 or end_col < 'L'
                 or int(end_row) < 58
@@ -694,7 +700,26 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
 
     if lines:
         _set_cell(ws, PO_CELL_MAP['total_qty'], total_qty, number_format='#,##0.###')
-        _set_cell(ws, PO_CELL_MAP['amount_in_words'], amount_to_words(net_inr, currency))
+        words = amount_to_words(net_inr, currency)
+        # Merge E35:I35 so long amounts wrap instead of being clipped by the
+        # "Gross Amount" label in column J.
+        words_range = 'E35:I35'
+        if words_range not in {str(r) for r in ws.merged_cells.ranges}:
+            ws.merge_cells(words_range)
+        _set_cell(
+            ws,
+            PO_CELL_MAP['amount_in_words'],
+            words,
+            alignment=Alignment(horizontal='left', vertical='center', wrap_text=True),
+        )
+        label_align = ws['B35'].alignment
+        ws['B35'].alignment = Alignment(
+            horizontal=label_align.horizontal, vertical='center', wrap_text=label_align.wrap_text,
+        )
+        default_h = float(ws.sheet_format.defaultRowHeight or 15.75)
+        words_h = _text_row_height(words, 60, default_h)
+        if words_h > default_h:
+            ws.row_dimensions[35].height = words_h
         _set_cell(ws, PO_CELL_MAP['payment_terms'], _blank(po.get('terms_of_payment')))
         _set_cell(ws, PO_CELL_MAP['net_amount_label'], net_label)
         for key, val in (
