@@ -40,8 +40,9 @@ MAX_LINE_ITEMS = ITEM_END_ROW - ITEM_START_ROW + 1
 # Description spans template columns C+D (HSN column removed from the PDF).
 DESC_COL_WIDTH_CHARS = 17.63 + 13.0
 LINE_HEIGHT_PT = 12.5         # wrapped 10pt Arial description line height
-DESC_SINGLE_LINE_MAX_CHARS = 50
-DESC_TWO_LINE_MAX_CHARS = 100
+# Excel column width units are calibrated to the default-font digit width;
+# uppercase Arial 10pt text fits only ~72% of that nominal character count.
+TEXT_WIDTH_SAFETY = 0.72
 
 # Labels stay in the workbook. Only these value cells are written.
 PO_CELL_MAP = {
@@ -298,21 +299,27 @@ def _estimate_desc_lines(text: str, chars_per_line: float = DESC_COL_WIDTH_CHARS
     return max(1, total)
 
 
-def _item_row_height(description: str, *, default_height: float) -> float:
+def _desc_width_chars(ws) -> float:
+    """Effective characters per line for the merged C:D description cell,
+    derived from the workbook's actual column widths."""
+    default_w = float(ws.sheet_format.defaultColWidth or 12.63)
+    total = 0.0
+    for col in ('C', 'D'):
+        w = ws.column_dimensions[col].width
+        total += float(w) if w else default_w
+    return total * TEXT_WIDTH_SAFETY
+
+
+def _item_row_height(description: str, *, default_height: float, width_chars: float) -> float:
     """
     Increase a single item row height when the description wraps.
     Does not insert rows — only scales the existing Excel row.
     """
     text = (description or '').strip()
-    n = len(text)
-    lines = _estimate_desc_lines(text)
-
-    if lines <= 1 and n <= DESC_SINGLE_LINE_MAX_CHARS:
+    lines = _estimate_desc_lines(text, chars_per_line=width_chars)
+    if lines <= 1:
         return default_height
-    if lines <= 2 and n <= DESC_TWO_LINE_MAX_CHARS:
-        return max(default_height * 1.55, default_height + 8.0)
-    # Consistent scaling for every populated item row.
-    return max(default_height * 1.8, 5.0 + lines * LINE_HEIGHT_PT)
+    return max(default_height, 6.0 + lines * LINE_HEIGHT_PT)
 
 
 def _desc_alignment() -> Alignment:
@@ -404,7 +411,7 @@ def _apply_a4_print_layout(ws, last_row: int) -> None:
     ws.page_setup.scale = None
 
     try:
-        ws.page_margins = PageMargins(left=0.4, right=0.4, top=0.4, bottom=0.4, header=0.2, footer=0.2)
+        ws.page_margins = PageMargins(left=0.3, right=0.3, top=0.3, bottom=0.3, header=0.15, footer=0.15)
     except Exception:
         pass
 
@@ -424,6 +431,12 @@ def _apply_item_table_widths(ws) -> None:
     for col in ('I', 'J', 'K'):   # CGST / SGST / IGST
         ws.column_dimensions[col].width = 15.0
     ws.column_dimensions['L'].width = 16.5
+    # Trim slack from Qty/Unit/Rate so the fit-to-width scale can rise,
+    # enlarging the whole PO uniformly on A4. These stay wide enough for
+    # their headers and typical values ("10,000", "Kgs", "₹1,170.40").
+    ws.column_dimensions['E'].width = 10.5  # Qty
+    ws.column_dimensions['F'].width = 9.0   # Unit
+    ws.column_dimensions['G'].width = 11.5  # Rate/Unit
 
 
 def _text_row_height(text: str, width_chars: float, default_height: float, *, min_lines: int = 1) -> float:
@@ -649,7 +662,11 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
 
         cols = ITEM_COLUMNS
         description = _line_description(row)
-        row_height = _item_row_height(description, default_height=default_item_row_height)
+        row_height = _item_row_height(
+            description,
+            default_height=default_item_row_height,
+            width_chars=_desc_width_chars(ws),
+        )
         ws.row_dimensions[r].height = row_height
         item_row_heights.append(row_height)
 
@@ -717,7 +734,7 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
             horizontal=label_align.horizontal, vertical='center', wrap_text=label_align.wrap_text,
         )
         default_h = float(ws.sheet_format.defaultRowHeight or 15.75)
-        words_h = _text_row_height(words, 60, default_h)
+        words_h = _text_row_height(words, 42, default_h)
         if words_h > default_h:
             ws.row_dimensions[35].height = words_h
         _set_cell(ws, PO_CELL_MAP['payment_terms'], _blank(po.get('terms_of_payment')))
