@@ -25,7 +25,6 @@ from copy import copy
 
 from openpyxl import load_workbook
 from openpyxl.styles import Alignment, Font
-from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.page import PageMargins
 from openpyxl.worksheet.properties import PageSetupProperties
 
@@ -40,7 +39,7 @@ ITEM_END_ROW = 33
 MAX_LINE_ITEMS = ITEM_END_ROW - ITEM_START_ROW + 1
 # Description spans template columns C+D (HSN column removed from the PDF).
 DESC_COL_WIDTH_CHARS = 17.63 + 13.0
-LINE_HEIGHT_PT = 13.5         # more breathing room for wrapped 10pt Arial text
+LINE_HEIGHT_PT = 12.5         # wrapped 10pt Arial description line height
 DESC_SINGLE_LINE_MAX_CHARS = 50
 DESC_TWO_LINE_MAX_CHARS = 100
 
@@ -305,9 +304,9 @@ def _item_row_height(description: str, *, default_height: float) -> float:
     if lines <= 1 and n <= DESC_SINGLE_LINE_MAX_CHARS:
         return default_height
     if lines <= 2 and n <= DESC_TWO_LINE_MAX_CHARS:
-        return max(default_height * 1.95, default_height + 12.0)
+        return max(default_height * 1.55, default_height + 8.0)
     # Consistent scaling for every populated item row.
-    return max(default_height * 2.2, 6.0 + lines * LINE_HEIGHT_PT)
+    return max(default_height * 1.8, 5.0 + lines * LINE_HEIGHT_PT)
 
 
 def _desc_alignment() -> Alignment:
@@ -398,27 +397,13 @@ def _apply_a4_print_layout(ws, last_row: int) -> None:
     ws.page_setup.scale = None
 
     try:
-        ws.page_margins = PageMargins(left=0.30, right=0.30, top=0.32, bottom=0.32, header=0.18, footer=0.18)
+        ws.page_margins = PageMargins(left=0.35, right=0.35, top=0.35, bottom=0.35, header=0.18, footer=0.18)
     except Exception:
         pass
 
-    # Trim empty columns on the right so centering/fit uses more of A4 width.
-    max_col = ws.max_column or 12
-    last_col = 0
-    for c in range(max_col, 0, -1):
-        has_value = False
-        for r in range(1, min(last_row, 80) + 1):
-            v = ws.cell(row=r, column=c).value
-            if v not in (None, ''):
-                has_value = True
-                break
-        if has_value:
-            last_col = c
-            break
-    if last_col <= 0:
-        last_col = 12
-
-    ws.print_area = f"A1:{get_column_letter(last_col)}{last_row}"
+    # The visible PO content is the full A:L template block through row 58.
+    # Keep the print area exact so left/right centering uses the real layout.
+    ws.print_area = f"A1:L{last_row}"
 
 
 def _apply_item_table_widths(ws) -> None:
@@ -429,20 +414,85 @@ def _apply_item_table_widths(ws) -> None:
     - keep Qty / Unit / Rate readable
     """
     widths = {
-        'B': 4.6,   # SR. No.
-        'C': 20.5,  # Description left
-        'D': 15.0,  # Description right span
-        'E': 9.0,   # Qty
-        'F': 7.4,   # Unit
-        'G': 11.5,  # Rate/Unit
-        'H': 9.5,   # GST label
-        'I': 8.6,   # CGST
-        'J': 8.6,   # SGST
-        'K': 8.6,   # IGST
-        'L': 13.6,  # Net Amount
+        # Keep label/supplier sections intact while only making controlled changes.
+        'B': 7.4,   # SR. No. / left labels, enough for "SR. No."
+        'C': 17.2,  # Description left (slightly reduced vs prior aggressive change)
+        'D': 11.8,  # Description right span
+        'E': 8.8,   # Qty
+        'F': 7.0,   # Unit
+        'G': 10.8,  # Rate/Unit
+        'H': 8.8,   # GST label
+        'I': 8.0,   # CGST / ship-to label area remains readable
+        'J': 8.8,   # SGST / totals label area
+        'K': 8.8,   # IGST
+        'L': 16.5,  # Net Amount / totals values, enough for crore values
     }
     for col, width in widths.items():
         ws.column_dimensions[col].width = width
+
+
+def _text_row_height(text: str, width_chars: float, default_height: float, *, min_lines: int = 1) -> float:
+    lines = max(min_lines, _estimate_desc_lines(text, chars_per_line=width_chars))
+    if lines <= 1:
+        return default_height
+    return max(default_height, 4.0 + lines * LINE_HEIGHT_PT)
+
+
+def _apply_supplier_ship_layout(ws, supplier_name: str, supplier_address: str, ship_name: str, ship_address: str) -> None:
+    """
+    Preserve the original supplier/ship section geometry while allowing long values
+    to wrap and grow vertically without clipping.
+    """
+    name_align = Alignment(horizontal='left', vertical='center', wrap_text=True)
+    addr_align = Alignment(horizontal='left', vertical='top', wrap_text=True)
+
+    for coord in ('C10', 'I10'):
+        ws[coord].alignment = name_align
+    for coord in ('C11', 'I11'):
+        ws[coord].alignment = addr_align
+
+    default_height = float(ws.sheet_format.defaultRowHeight or 15.75)
+    ws.row_dimensions[10].height = max(
+        default_height,
+        _text_row_height(supplier_name, 30, default_height),
+        _text_row_height(ship_name, 22, default_height),
+    )
+    addr_height = max(
+        default_height * 3,
+        _text_row_height(supplier_address, 44, default_height, min_lines=3),
+        _text_row_height(ship_address, 26, default_height, min_lines=3),
+    )
+    # Rows 11-13 are the merged address block.
+    per_row = max(default_height, addr_height / 3.0)
+    for row in (11, 12, 13):
+        ws.row_dimensions[row].height = per_row
+
+
+def _run_layout_regression_checks(ws) -> None:
+    """
+    Guardrails for the specific regressions reported by the user.
+    These are conservative checks on layout-critical cells/widths.
+    """
+    merged = {str(rng) for rng in ws.merged_cells.ranges}
+    required_merges = {'C11:G13', 'I11:L13', 'I14:L14'}
+    missing = sorted(required_merges - merged)
+    if missing:
+        raise ValueError(f'PO template regression: missing merged ranges {", ".join(missing)}')
+
+    min_widths = {
+        'B': 7.0,   # Name / Address labels and SR. No.
+        'L': 15.0,  # Net Amount and totals
+    }
+    for col, minimum in min_widths.items():
+        width = ws.column_dimensions[col].width
+        if width is None or width < minimum:
+            raise ValueError(f'PO template regression: column {col} width too small ({width})')
+
+    if str(ws.print_area) not in ('A1:L58', "'Sheet'!$A$1:$L$58"):
+        # openpyxl may stringify with/without sheet prefix; normalize exact geometry.
+        area = str(ws.print_area)
+        if 'A1:L58' not in area:
+            raise ValueError(f'PO template regression: unexpected print area {area}')
 
 
 def _ship_address_text(ship: dict) -> str:
@@ -530,6 +580,13 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
     ws[PO_CELL_MAP['ship_gstn']].font = copy(ship_font)
     _set_cell(ws, PO_CELL_MAP['ship_contact'], unit_contact)
     ws[PO_CELL_MAP['ship_contact']].font = copy(ship_font)
+    _apply_supplier_ship_layout(
+        ws,
+        _blank(po.get('supplier_name')),
+        _blank(po.get('supplier_address')),
+        unit_name,
+        unit_address,
+    )
 
     total_qty = 0.0
     gross = 0.0
@@ -665,8 +722,9 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
 
     # Do not write Terms and Conditions (rows 46+) or label cells.
 
-    last_row = max(ws.max_row or 58, 58)
+    last_row = 58
     _apply_a4_print_layout(ws, last_row)
+    _run_layout_regression_checks(ws)
 
     # Hide worksheet gridlines so PDF shows only real borders.
     ws.sheet_view.showGridLines = False
