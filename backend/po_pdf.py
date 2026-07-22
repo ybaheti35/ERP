@@ -25,6 +25,8 @@ from copy import copy
 
 from openpyxl import load_workbook
 from openpyxl.styles import Alignment, Font
+from openpyxl.utils import get_column_letter
+from openpyxl.worksheet.page import PageMargins
 
 from po_company_config import get_buyer_details, get_consignee_details
 
@@ -339,6 +341,82 @@ def _apply_item_table_center_alignment(ws) -> None:
                 ws[f'{cols[col_key]}{r}'].alignment = cell_center
 
 
+def _remove_signature_images(ws) -> None:
+    """
+    Remove the handwritten signature image(s) from the template.
+    Keeps the surrounding blank spacing; signature text labels remain unchanged.
+    """
+    imgs = list(getattr(ws, '_images', []) or [])
+    if not imgs:
+        return
+
+    # Heuristic: signature imagery is near the bottom of the template.
+    # Remove images whose anchor top-left row is at/after ~40.
+    kept = []
+    for img in imgs:
+        anchor = getattr(img, 'anchor', None)
+        row1 = None
+        try:
+            if hasattr(anchor, '_from'):
+                # openpyxl anchor row is 0-based
+                r0 = getattr(anchor._from, 'row', None)
+                row1 = int(r0) + 1 if r0 is not None else None
+        except Exception:
+            row1 = None
+
+        if row1 is not None and row1 >= 40:
+            continue
+        kept.append(img)
+
+    try:
+        ws._images[:] = kept
+    except Exception:
+        ws._images = kept
+
+
+def _apply_a4_print_layout(ws, last_row: int) -> None:
+    """
+    Force A4 portrait, horizontally centered, fit to one page.
+    Also compute a tighter print area to avoid excessive whitespace and clipping.
+    """
+    try:
+        ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    except Exception:
+        ws.page_setup.paperSize = 9  # Excel A4 fallback
+
+    try:
+        ws.page_setup.orientation = ws.ORIENTATION_PORTRAIT
+    except Exception:
+        ws.page_setup.orientation = 'portrait'
+
+    ws.page_setup.horizontalCentered = True
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 1
+
+    try:
+        ws.page_margins = PageMargins(left=0.45, right=0.45, top=0.40, bottom=0.40)
+    except Exception:
+        pass
+
+    # Trim empty columns on the right so centering/fit uses more of A4 width.
+    max_col = ws.max_column or 12
+    last_col = 0
+    for c in range(max_col, 0, -1):
+        has_value = False
+        for r in range(1, min(last_row, 80) + 1):
+            v = ws.cell(row=r, column=c).value
+            if v not in (None, ''):
+                has_value = True
+                break
+        if has_value:
+            last_col = c
+            break
+    if last_col <= 0:
+        last_col = 12
+
+    ws.print_area = f"A1:{get_column_letter(last_col)}{last_row}"
+
+
 def _ship_address_text(ship: dict) -> str:
     """Address lines only; GSTN goes in its own mapped cell (I14)."""
     return '\n'.join(ln for ln in (ship.get('address_lines') or []) if ln)
@@ -371,6 +449,7 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
     ws = wb.active
     # Merge populated and blank item rows alike so no internal divider remains.
     _merge_description_cells(ws)
+    _remove_signature_images(ws)
 
     lines = list(po.get('lines') or [])
     if len(lines) > MAX_LINE_ITEMS:
@@ -532,6 +611,22 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
         _set_cell(ws, PO_CELL_MAP['net_amount_label'], net_label)
 
     _set_cell(ws, PO_CELL_MAP['terms_of_delivery'], _blank(po.get('terms_of_delivery')))
+
+    # Center-align numerical totals for readability.
+    totals_align = Alignment(horizontal='center', vertical='center', wrap_text=False)
+    for key in (
+        'total_qty',
+        'gross_amount',
+        'total_gst',
+        'freight',
+        'advance',
+        'round_off',
+        'net_amount',
+    ):
+        coord = PO_CELL_MAP.get(key)
+        if coord:
+            ws[coord].alignment = totals_align
+
     _set_cell(
         ws,
         PO_CELL_MAP['remarks'],
@@ -541,14 +636,13 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
 
     # Do not write Terms and Conditions (rows 46+) or label cells.
 
+    last_row = max(ws.max_row or 58, 58)
+    _apply_a4_print_layout(ws, last_row)
+
     # Hide worksheet gridlines so PDF shows only real borders.
     ws.sheet_view.showGridLines = False
     ws.print_options.gridLines = False
     ws.print_options.gridLinesSet = True
-    # Ensure print area covers updated Terms block (template extends through row 58).
-    if not ws.print_area:
-        last_row = max(ws.max_row or 58, 58)
-        ws.print_area = f'A1:L{last_row}'
 
     wb.save(dest_xlsx)
     wb.close()
