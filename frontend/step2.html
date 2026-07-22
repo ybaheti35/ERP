@@ -235,6 +235,10 @@
     .btn-save:hover:not(:disabled) { background: var(--blue-dim); }
     .btn-save:disabled { opacity: 0.55; cursor: not-allowed; }
     .modal-err { font-size: 0.82rem; color: var(--red); background: var(--red-lt); border: 1px solid var(--red-border); border-radius: 8px; padding: 9px 14px; display: none; }
+    .field-hint { margin-top: 6px; font-size: 0.78rem; color: var(--muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .field-hint-err { color: var(--red); }
+    .btn-ship-retry { padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border-md); background: var(--white); color: var(--blue); font-size: 0.76rem; font-weight: 600; cursor: pointer; }
+    .btn-ship-retry:hover { background: var(--blue-lt); border-color: var(--blue); }
   </style>
 </head>
 <body>
@@ -341,6 +345,7 @@
           <div class="field-group">
             <label class="field-label" for="f_ship_to">Ship To Detail <span style="color:var(--red)">*</span></label>
             <select class="field-input" id="f_ship_to"></select>
+            <div class="field-hint" id="f_ship_to_hint" hidden></div>
           </div>
           <div class="field-group">
             <label class="field-label" for="f_voucher">Voucher No</label>
@@ -426,6 +431,8 @@
     let OPTS_ALL = [];   // [{sku_code, item_name}, …] from Inventory Master
     let SHIP_TO = [];    // [{id,name,address,gstn,contact_no,email}, ...]
     let SUPPLIERS = [];  // [{id,name,address,gstn,contact_no,email}, ...]
+    let _shipToLoadError = null;
+    let _shipToLoading = false;
 
     function escAttr(s) {
       return String(s ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -457,25 +464,107 @@
       }
     }
 
-    async function loadShipToDetails() {
+    function parseShipToResponse(data) {
+      if (Array.isArray(data)) return data;
+      if (data && Array.isArray(data.items)) return data.items;
+      if (data && Array.isArray(data.data)) return data.data;
+      if (data && data.error) throw new Error(data.error);
+      return [];
+    }
+
+    async function waitForAuthToken(maxMs = 1500) {
+      const start = Date.now();
+      while (Date.now() - start < maxMs) {
+        if (localStorage.getItem('erp_token')) return true;
+        await new Promise(r => setTimeout(r, 50));
+      }
+      return !!localStorage.getItem('erp_token');
+    }
+
+    async function fetchShipToDetailsOnce() {
+      if (!await waitForAuthToken()) {
+        throw new Error('Not signed in');
+      }
+      const res = await authFetch(API_SHIP_TO);
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      let data = null;
+      if (ct.includes('application/json')) {
+        data = await res.json();
+      } else {
+        const text = (await res.text()).trim();
+        if (!res.ok) throw new Error(text.slice(0, 160) || `HTTP ${res.status}`);
+        throw new Error('Unexpected response from server');
+      }
+      if (res.status === 401) {
+        throw new Error('Session expired — please sign in again');
+      }
+      if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+      return parseShipToResponse(data);
+    }
+
+    function renderShipToField() {
       const sel = document.getElementById('f_ship_to');
-      sel.innerHTML = `<option value="" disabled selected>Loading…</option>`;
+      const hint = document.getElementById('f_ship_to_hint');
+      const previous = sel.value;
+
+      if (_shipToLoading) {
+        sel.disabled = true;
+        sel.innerHTML = '<option value="" disabled selected>Loading…</option>';
+        hint.hidden = true;
+        hint.innerHTML = '';
+        return;
+      }
+
+      if (_shipToLoadError) {
+        sel.disabled = true;
+        sel.innerHTML = '<option value="" disabled selected>Select unit…</option>';
+        hint.hidden = false;
+        hint.innerHTML = `<span class="field-hint-err">${esc(_shipToLoadError)}</span><button type="button" class="btn-ship-retry" onclick="retryShipToDetails()">Retry</button>`;
+        return;
+      }
+
+      if (!SHIP_TO.length) {
+        sel.disabled = true;
+        sel.innerHTML = '<option value="" disabled selected>No units configured</option>';
+        hint.hidden = false;
+        hint.innerHTML = '<span class="field-hint-err">No active ship-to units found.</span><button type="button" class="btn-ship-retry" onclick="retryShipToDetails()">Retry</button>';
+        return;
+      }
+
+      hint.hidden = true;
+      hint.innerHTML = '';
+      sel.innerHTML = '<option value="" disabled selected>Select unit…</option>' + SHIP_TO
+        .map(r => `<option value="${escAttr(String(r.id))}">${esc(r.name || '')}</option>`)
+        .join('');
+      sel.disabled = _mode === 'edit';
+      if (previous) sel.value = previous;
+    }
+
+    async function loadShipToDetails() {
+      _shipToLoading = true;
+      _shipToLoadError = null;
+      renderShipToField();
       try {
-        const res  = await authFetch(API_SHIP_TO);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (data.error) throw new Error(data.error);
-        SHIP_TO = Array.isArray(data) ? data : [];
+        const rows = await fetchShipToDetailsOnce();
+        SHIP_TO = rows.filter(r => r && r.id != null && r.is_active !== false);
         if (!SHIP_TO.length) {
-          sel.innerHTML = `<option value="" disabled selected>No options</option>`;
-          return;
+          _shipToLoadError = 'No active ship-to units found';
         }
-        sel.innerHTML = `<option value="" disabled selected>Select unit…</option>` + SHIP_TO
-          .map(r => `<option value="${r.id}">${esc(r.name || '')}</option>`)
-          .join('');
       } catch (err) {
         console.error('[step2] Failed to load ship-to options:', err);
-        sel.innerHTML = `<option value="" disabled selected>Failed to load</option>`;
+        SHIP_TO = [];
+        _shipToLoadError = err.message || 'Could not load ship-to units';
+      } finally {
+        _shipToLoading = false;
+        renderShipToField();
+      }
+      return !_shipToLoadError && SHIP_TO.length > 0;
+    }
+
+    async function retryShipToDetails() {
+      const ok = await loadShipToDetails();
+      if (ok && _mode === 'create') {
+        await refreshVoucherPreview();
       }
     }
 
@@ -1219,13 +1308,13 @@
     function setPoFormLocked(isEdit) {
       const shipSel = document.getElementById('f_ship_to');
       const voucherEl = document.getElementById('f_voucher');
-      shipSel.disabled = !!isEdit;
       voucherEl.readOnly = true;
       if (isEdit) {
         shipSel.title = 'Ship To unit cannot be changed — voucher number is tied to the unit.';
       } else {
         shipSel.title = '';
       }
+      renderShipToField();
     }
 
     async function openCreate() {
@@ -1240,8 +1329,11 @@
       updateCurrencyLabels('INR');
       document.getElementById('f_terms').value    = '';
       document.getElementById('f_delivery').value = '';
-      document.getElementById('f_ship_to').value  = '';
       document.getElementById('f_remarks').value  = '';
+      if (_shipToLoadError || !SHIP_TO.length) {
+        await loadShipToDetails();
+      }
+      document.getElementById('f_ship_to').value  = '';
       setPoFormLocked(false);
       closeLineDropdowns();
       document.getElementById('lineRows').innerHTML = '';

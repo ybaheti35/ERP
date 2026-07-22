@@ -182,6 +182,7 @@ def ensure_po_tables(con=None):
 
 def get_ship_to_details(active_only: bool = True) -> list[dict]:
     """Return available Ship To / unit options."""
+    ensure_po_tables()
     con = _get_conn()
     cur = con.cursor()
     try:
@@ -192,7 +193,19 @@ def get_ship_to_details(active_only: bool = True) -> list[dict]:
             {where}
             ORDER BY id ASC
         """)
-        return cur.fetchall()
+        rows = cur.fetchall() or []
+        return [
+            {
+                'id': int(row['id']),
+                'name': (row.get('name') or '').strip(),
+                'address': (row.get('address') or '').strip(),
+                'gstn': (row.get('gstn') or '').strip(),
+                'contact_no': (row.get('contact_no') or '').strip(),
+                'email': (row.get('email') or '').strip(),
+                'is_active': bool(row.get('is_active', True)),
+            }
+            for row in rows
+        ]
     finally:
         con.close()
 

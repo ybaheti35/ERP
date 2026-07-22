@@ -2049,8 +2049,11 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
     def _get_ship_to_details(self):
         try:
-            self.send_json(po_db.get_ship_to_details(active_only=True))
+            rows = po_db.get_ship_to_details(active_only=True)
+            self.send_json(rows)
         except Exception as exc:
+            print(f'[_get_ship_to_details] ERROR: {exc}', flush=True)
+            traceback.print_exc()
             self.send_json({'error': str(exc)}, status=500)
 
     def _get_supplier_details(self):
