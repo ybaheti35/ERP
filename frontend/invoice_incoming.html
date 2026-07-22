@@ -137,21 +137,13 @@
     .line-detail-label { font-size: 0.66rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
     .line-detail-value { font-weight: 500; color: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; }
 
-    .inv-attach { display: inline-flex; align-items: center; gap: 8px; }
+    .inv-attach { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .inv-attach-btn { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 7px; border: 1px solid var(--border-md); background: var(--white); font-size: 0.72rem; font-weight: 700; color: var(--steel); cursor: pointer; transition: all 0.15s; letter-spacing: 0.04em; }
     .inv-attach-btn:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-lt); }
     .inv-attach-btn.has-file { border-color: rgba(5,150,105,0.35); color: var(--green); background: var(--green-lt); }
     .inv-attach-btn.has-file:hover { border-color: var(--green); }
-
-    .attach-preview-overlay { display: none; position: fixed; inset: 0; z-index: 300; background: rgba(14,23,38,0.55); backdrop-filter: blur(4px); align-items: center; justify-content: center; padding: 24px; }
-    .attach-preview-overlay.open { display: flex; }
-    .attach-preview-box { background: var(--white); border-radius: 14px; box-shadow: var(--shadow-md); width: min(860px, 96vw); max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
-    .attach-preview-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--border); }
-    .attach-preview-title { font-weight: 700; font-size: 0.92rem; flex: 1; }
-    .attach-preview-body { padding: 16px; overflow: auto; min-height: 200px; display: flex; align-items: center; justify-content: center; background: var(--bg3); }
-    .attach-preview-body img { max-width: 100%; max-height: 70vh; border-radius: 8px; box-shadow: var(--shadow-sm); }
-    .attach-preview-body iframe { width: 100%; height: 70vh; border: none; border-radius: 8px; background: #fff; }
-    .attach-preview-foot { display: flex; gap: 10px; justify-content: flex-end; padding: 12px 18px; border-top: 1px solid var(--border); }
+    .inv-attach-replace { padding: 4px 8px; border: none; background: transparent; color: var(--muted); font-size: 0.7rem; font-weight: 600; cursor: pointer; text-decoration: underline; }
+    .inv-attach-replace:hover { color: var(--blue); }
 
     /* ── Table Card ── */
     .table-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 0 0 14px 14px; overflow: hidden; position: relative; box-shadow: var(--shadow-sm); }
@@ -307,14 +299,6 @@
           Upload Invoice
         </button>
         <input type="file" id="invFileInput" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" style="display:none" onchange="uploadInvoice(this)">
-        <label class="btn-outline" style="cursor:pointer;margin:0" title="Optional COA with invoice upload">
-          COA
-          <input type="file" id="uploadCoaInput" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*" style="display:none">
-        </label>
-        <label class="btn-outline" style="cursor:pointer;margin:0" title="Optional TDS with invoice upload">
-          TDS
-          <input type="file" id="uploadTdsInput" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*" style="display:none">
-        </label>
         <input type="file" id="invAttachFileInput" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" style="display:none" onchange="onInvAttachFileChosen(this)">
 
         <div class="ai-badge">
@@ -454,25 +438,6 @@
     </div>
   </div>
 
-  <!-- Attachment preview -->
-  <div class="attach-preview-overlay" id="attachPreviewOverlay" onclick="attachPreviewBgClick(event)">
-    <div class="attach-preview-box">
-      <div class="attach-preview-head">
-        <span class="attach-preview-title" id="attachPreviewTitle">Attachment</span>
-        <button class="btn-ghost" type="button" onclick="replaceAttachmentFromPreview()">Replace</button>
-        <button class="modal-close" onclick="closeAttachPreview()" title="Close">
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-            <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-          </svg>
-        </button>
-      </div>
-      <div class="attach-preview-body" id="attachPreviewBody"></div>
-      <div class="attach-preview-foot">
-        <button class="btn-ghost" onclick="closeAttachPreview()">Close</button>
-      </div>
-    </div>
-  </div>
-
   <!-- ══════════════════════════════════════════════
        Delete Confirm Dialog
   ══════════════════════════════════════════════ -->
@@ -505,7 +470,7 @@
     let _editingId  = null; // null = create mode, number = edit mode
     let _openLineKeys = new Set(); // `${invId}:${lineIdx}` expanded detail rows
     let _attachCtx = null; // { invId, kind } for replace/upload picker
-    let _attachPreviewUrl = null;
+    let _attachObjectUrls = []; // revoke later to avoid leaks
 
     window._lastInvoiceData = [];
     window._invUiState = {
@@ -932,28 +897,26 @@
     }
 
     function attachFileName(inv, kind) {
-      return kind === 'coa' ? (inv && inv.coa_file_name) : (inv && inv.tds_file_name);
+      const name = kind === 'coa' ? (inv && inv.coa_file_name) : (inv && inv.tds_file_name);
+      return (name && String(name).trim()) || '';
     }
 
     function attachBtnHtml(inv, kind) {
       const label = kind.toUpperCase();
       const has = !!attachFileName(inv, kind);
-      const cls = has ? 'inv-attach-btn has-file' : 'inv-attach-btn';
-      const tip = has ? `Preview ${label}` : `Upload ${label}`;
-      const icon = has
-        ? `<svg width="11" height="11" viewBox="0 0 12 12" fill="none"><path d="M2 2.5h5l3 3V10a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1v-6.5A1 1 0 0 1 2 2.5z" stroke="currentColor" stroke-width="1.2"/><path d="M7 2.5V5.5h3" stroke="currentColor" stroke-width="1.2"/></svg>`
-        : `<svg width="11" height="11" viewBox="0 0 12 12" fill="none"><path d="M6 2v8M2 6h8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
-      return `<button type="button" class="${cls}" title="${tip}" onclick="onAttachClick(${inv.id}, '${kind}')">${icon}${label}</button>`;
-    }
-
-    async function onAttachClick(invId, kind) {
-      const inv = _invoiceMap[invId];
-      if (!inv) return;
-      if (attachFileName(inv, kind)) {
-        await openAttachPreview(invId, kind);
-      } else {
-        pickAttachment(invId, kind);
+      if (!has) {
+        return `<button type="button" class="inv-attach-btn" title="Upload ${label}" onclick="pickAttachment(${inv.id}, '${kind}')">
+          <svg width="11" height="11" viewBox="0 0 12 12" fill="none"><path d="M6 2v8M2 6h8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          + ${label}
+        </button>`;
       }
+      return `<span style="display:inline-flex;align-items:center;gap:2px;">
+        <button type="button" class="inv-attach-btn has-file" title="Open ${label}" onclick="openAttachment(${inv.id}, '${kind}')">
+          <svg width="11" height="11" viewBox="0 0 12 12" fill="none"><path d="M2 2.5h5l3 3V10a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1v-6.5A1 1 0 0 1 2 2.5z" stroke="currentColor" stroke-width="1.2"/><path d="M7 2.5V5.5h3" stroke="currentColor" stroke-width="1.2"/></svg>
+          ${label}
+        </button>
+        <button type="button" class="inv-attach-replace" title="Replace ${label}" onclick="pickAttachment(${inv.id}, '${kind}')">Replace</button>
+      </span>`;
     }
 
     function pickAttachment(invId, kind) {
@@ -961,6 +924,32 @@
       const input = document.getElementById('invAttachFileInput');
       input.value = '';
       input.click();
+    }
+
+    async function openAttachment(invId, kind) {
+      // Authenticated fetch → blob URL → new tab (same pattern as PO PDF download).
+      const win = window.open('about:blank', '_blank');
+      try {
+        const res = await authFetch(`${BASE}/api/step2/invoice/${invId}/attachment/${kind}`);
+        if (!res.ok) {
+          let err = `HTTP ${res.status}`;
+          try {
+            const data = await res.json();
+            if (data && data.error) err = data.error;
+          } catch (_) { /* binary/empty body */ }
+          if (win) win.close();
+          showMsg(`${kind.toUpperCase()} unavailable: ${err}`, 'error');
+          return;
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        _attachObjectUrls.push(url);
+        if (win) win.location.href = url;
+        else window.open(url, '_blank', 'noopener');
+      } catch (err) {
+        if (win) win.close();
+        showMsg(`${kind.toUpperCase()} open failed: ${err.message}`, 'error');
+      }
     }
 
     async function onInvAttachFileChosen(input) {
@@ -980,6 +969,7 @@
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        if (!data.file_name) throw new Error('Server did not return attachment reference');
         const inv = _invoiceMap[ctx.invId];
         if (inv) {
           if (ctx.kind === 'coa') inv.coa_file_name = data.file_name;
@@ -992,59 +982,11 @@
         }
         showMsg(`${ctx.kind.toUpperCase()} uploaded.`, 'success');
         renderInvoices(window._lastInvoiceData || []);
-        if (document.getElementById('attachPreviewOverlay').classList.contains('open')) {
-          await openAttachPreview(ctx.invId, ctx.kind);
-        }
       } catch (err) {
         showMsg(`Attachment upload failed: ${err.message}`, 'error');
       } finally {
         _attachCtx = null;
       }
-    }
-
-    async function openAttachPreview(invId, kind) {
-      _attachCtx = { invId, kind };
-      const title = document.getElementById('attachPreviewTitle');
-      const body = document.getElementById('attachPreviewBody');
-      title.textContent = `${kind.toUpperCase()} — Invoice #${invId}`;
-      body.innerHTML = '<div class="spinner"></div>';
-      document.getElementById('attachPreviewOverlay').classList.add('open');
-      try {
-        const res = await authFetch(`${BASE}/api/step2/invoice/${invId}/attachment/${kind}`);
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          throw new Error(data.error || `HTTP ${res.status}`);
-        }
-        const blob = await res.blob();
-        if (_attachPreviewUrl) URL.revokeObjectURL(_attachPreviewUrl);
-        _attachPreviewUrl = URL.createObjectURL(blob);
-        const ct = (res.headers.get('content-type') || blob.type || '').toLowerCase();
-        if (ct.startsWith('image/')) {
-          body.innerHTML = `<img src="${_attachPreviewUrl}" alt="${kind.toUpperCase()}">`;
-        } else {
-          body.innerHTML = `<iframe src="${_attachPreviewUrl}" title="${kind.toUpperCase()} preview"></iframe>`;
-        }
-      } catch (err) {
-        body.innerHTML = `<div style="color:var(--red);font-size:0.86rem">${esc(err.message)}</div>`;
-      }
-    }
-
-    function closeAttachPreview() {
-      document.getElementById('attachPreviewOverlay').classList.remove('open');
-      if (_attachPreviewUrl) {
-        URL.revokeObjectURL(_attachPreviewUrl);
-        _attachPreviewUrl = null;
-      }
-      document.getElementById('attachPreviewBody').innerHTML = '';
-    }
-
-    function attachPreviewBgClick(e) {
-      if (e.target === document.getElementById('attachPreviewOverlay')) closeAttachPreview();
-    }
-
-    function replaceAttachmentFromPreview() {
-      if (!_attachCtx) return;
-      pickAttachment(_attachCtx.invId, _attachCtx.kind);
     }
 
     function renderInvoices(data) {
@@ -1227,11 +1169,6 @@
       try {
         const fd = new FormData();
         fd.append('file', file, file.name);
-        // Optional supporting docs — never extracted; stored only.
-        const coaExtra = document.getElementById('uploadCoaInput')?.files?.[0];
-        const tdsExtra = document.getElementById('uploadTdsInput')?.files?.[0];
-        if (coaExtra) fd.append('coa', coaExtra, coaExtra.name);
-        if (tdsExtra) fd.append('tds', tdsExtra, tdsExtra.name);
         const res  = await authFetch(BASE + '/api/step2/upload-invoice', { method: 'POST', body: fd });
         const data = await res.json();
 
@@ -1244,8 +1181,6 @@
         } else {
           const inv = data.supplier_invoice_number || '(no invoice number)';
           showMsg(`Stored: ${inv} — ${data.line_items} line item(s).`, 'success');
-          if (document.getElementById('uploadCoaInput')) document.getElementById('uploadCoaInput').value = '';
-          if (document.getElementById('uploadTdsInput')) document.getElementById('uploadTdsInput').value = '';
           load();
         }
       } catch (err) {

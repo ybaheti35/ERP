@@ -2175,21 +2175,34 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
     def _get_invoice_attachment(self, inv_id: int, kind: str):
         try:
+            kind = (kind or '').strip().lower()
+            if kind not in ('coa', 'tds'):
+                self.send_json({'error': 'kind must be "coa" or "tds"'}, status=400)
+                return
             file_name = invoice_db.get_invoice_attachment_name(inv_id, kind)
             if not file_name:
                 self.send_json({'error': f'No {kind.upper()} attached'}, status=404)
                 return
-            path = os.path.join(UPLOADS_DIR, os.path.basename(file_name))
+            # Never expose absolute paths — resolve only by basename under uploads/.
+            safe_name = os.path.basename(file_name)
+            path = os.path.join(UPLOADS_DIR, safe_name)
             if not os.path.isfile(path):
-                self.send_json({'error': f'{kind.upper()} file missing on server'}, status=404)
+                print(
+                    f'[get-invoice-attachment] missing file inv={inv_id} kind={kind} name={safe_name!r}',
+                    flush=True,
+                )
+                self.send_json({'error': f'{kind.upper()} file not found'}, status=404)
                 return
             with open(path, 'rb') as fh:
                 payload = fh.read()
-            self.send_bytes(
+            ctype = self._invoice_attachment_content_type(safe_name)
+            # Always send binary with correct Content-Type — never JSON for success.
+            if not self.send_bytes(
                 payload,
-                content_type=self._invoice_attachment_content_type(file_name),
-                disposition=f'inline; filename="{os.path.basename(file_name)}"',
-            )
+                content_type=ctype,
+                disposition=f'inline; filename="{safe_name}"',
+            ):
+                return
         except LookupError as exc:
             self.send_json({'error': str(exc)}, status=404)
         except ValueError as exc:
