@@ -2068,6 +2068,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             ship_to_detail_id = int(ship_raw)
             self.send_json({
                 'voucher_no': po_db.peek_next_voucher_no(ship_to_detail_id, po_date),
+                'historical_voucher': po_db.historical_po_voucher_limits(),
             })
         except ValueError as exc:
             self.send_json({'error': str(exc)}, status=400)

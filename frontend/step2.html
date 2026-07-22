@@ -237,6 +237,10 @@
     .modal-err { font-size: 0.82rem; color: var(--red); background: var(--red-lt); border: 1px solid var(--red-border); border-radius: 8px; padding: 9px 14px; display: none; }
     .field-hint { margin-top: 6px; font-size: 0.78rem; color: var(--muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .field-hint-err { color: var(--red); }
+    .field-check { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 0.82rem; font-weight: 600; color: var(--text-2); cursor: pointer; user-select: none; }
+    .field-check input { width: 15px; height: 15px; accent-color: var(--blue); cursor: pointer; }
+    #f_voucher_hint.field-hint-err { color: var(--red); font-weight: 600; }
+    #f_voucher:not([readonly]) { border-color: rgba(0, 90, 210, 0.45); background: #f8fbff; }
     .btn-ship-retry { padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border-md); background: var(--white); color: var(--blue); font-size: 0.76rem; font-weight: 600; cursor: pointer; }
     .btn-ship-retry:hover { background: var(--blue-lt); border-color: var(--blue); }
   </style>
@@ -350,6 +354,11 @@
           <div class="field-group">
             <label class="field-label" for="f_voucher">Voucher No</label>
             <input class="field-input" id="f_voucher" placeholder="Select Ship To unit first" autocomplete="off" readonly>
+            <label id="historicalVoucherLabel" class="field-check" hidden>
+              <input type="checkbox" id="f_historical_voucher">
+              Enter old voucher number manually
+            </label>
+            <div class="field-hint" id="f_voucher_hint" hidden></div>
           </div>
           <div class="field-group">
             <label class="field-label" for="f_supplier">Supplier Name</label>
@@ -1262,6 +1271,104 @@
     let _mode   = 'create'; // 'create' | 'edit'
     let _editId = null;
 
+    // TEMPORARY: must match backend po_db.ALLOW_HISTORICAL_PO_VOUCHER_ENTRY
+    const ALLOW_HISTORICAL_PO_VOUCHER_ENTRY = true;
+    const HISTORICAL_PO_VOUCHER_FY = '26-27';
+    const HISTORICAL_PO_VOUCHER_MAX = { SB: 31, SS: 165, SD: 58 };
+
+    function unitPrefixFromShipToName(name) {
+      const n = String(name || '').toUpperCase();
+      if (n.includes('UNIT III') || /\bUNIT\s*3\b/.test(n)) return 'SD';
+      if (n.includes('UNIT II') || /\bUNIT\s*2\b/.test(n)) return 'SS';
+      if (n.includes('UNIT I') || /\bUNIT\s*1\b/.test(n)) return 'SB';
+      return null;
+    }
+
+    function selectedShipToPrefix() {
+      const shipId = parseInt(document.getElementById('f_ship_to').value, 10);
+      if (!shipId) return null;
+      const row = (SHIP_TO || []).find(r => Number(r.id) === shipId);
+      return row ? unitPrefixFromShipToName(row.name) : null;
+    }
+
+    function isHistoricalVoucherMode() {
+      return ALLOW_HISTORICAL_PO_VOUCHER_ENTRY
+        && _mode === 'create'
+        && !!document.getElementById('f_historical_voucher')?.checked;
+    }
+
+    function validateHistoricalVoucherClient(raw, prefix) {
+      const v = String(raw || '').trim().replace(/\s+/g, '').toUpperCase();
+      if (!prefix) return 'Select Ship To unit before entering a voucher number.';
+      if (!v) return 'Enter a historical PO Voucher No.';
+      const re = /^(SB|SS|SD)\/PO\/(\d{2}-\d{2})\/(\d+)$/;
+      const m = v.match(re);
+      if (!m) {
+        return `Invalid format. Use ${prefix}/PO/${HISTORICAL_PO_VOUCHER_FY}/NNNN.`;
+      }
+      if (m[1] !== prefix) {
+        return `Prefix must be ${prefix}/PO/${HISTORICAL_PO_VOUCHER_FY}/ for the selected unit.`;
+      }
+      if (m[2] !== HISTORICAL_PO_VOUCHER_FY) {
+        return `Financial year must be ${HISTORICAL_PO_VOUCHER_FY}.`;
+      }
+      const seq = parseInt(m[3], 10);
+      const maxSeq = HISTORICAL_PO_VOUCHER_MAX[prefix];
+      if (!Number.isFinite(seq) || seq < 1 || seq > maxSeq) {
+        return `${prefix} historical vouchers must be 0001–${String(maxSeq).padStart(4, '0')}.`;
+      }
+      return '';
+    }
+
+    function updateHistoricalVoucherUI() {
+      const label = document.getElementById('historicalVoucherLabel');
+      const hint = document.getElementById('f_voucher_hint');
+      const voucherEl = document.getElementById('f_voucher');
+      const cb = document.getElementById('f_historical_voucher');
+      if (!label || !hint || !voucherEl || !cb) return;
+
+      const showToggle = ALLOW_HISTORICAL_PO_VOUCHER_ENTRY && _mode === 'create';
+      label.hidden = !showToggle;
+      if (!showToggle) {
+        cb.checked = false;
+        voucherEl.readOnly = true;
+        hint.hidden = true;
+        hint.textContent = '';
+        hint.classList.remove('field-hint-err');
+        return;
+      }
+
+      const manual = cb.checked;
+      voucherEl.readOnly = !manual;
+      if (manual) {
+        const prefix = selectedShipToPrefix();
+        const maxSeq = prefix ? HISTORICAL_PO_VOUCHER_MAX[prefix] : null;
+        voucherEl.placeholder = prefix
+          ? `${prefix}/PO/${HISTORICAL_PO_VOUCHER_FY}/0001–${String(maxSeq).padStart(4, '0')}`
+          : 'Select Ship To unit first';
+        const err = validateHistoricalVoucherClient(voucherEl.value, prefix);
+        if (err) {
+          hint.hidden = false;
+          hint.textContent = err;
+          hint.classList.add('field-hint-err');
+        } else if (voucherEl.value.trim()) {
+          hint.hidden = false;
+          hint.textContent = 'Historical voucher looks valid.';
+          hint.classList.remove('field-hint-err');
+        } else {
+          hint.hidden = false;
+          hint.textContent = prefix
+            ? `Allowed: ${prefix}/PO/${HISTORICAL_PO_VOUCHER_FY}/0001–${String(maxSeq).padStart(4, '0')}`
+            : 'Select Ship To unit first.';
+          hint.classList.remove('field-hint-err');
+        }
+      } else {
+        hint.hidden = true;
+        hint.textContent = '';
+        hint.classList.remove('field-hint-err');
+      }
+    }
+
     async function fetchNextVoucherPreview() {
       const shipId = document.getElementById('f_ship_to').value;
       if (!shipId) return '';
@@ -1289,11 +1396,16 @@
 
     async function refreshVoucherPreview() {
       if (_mode === 'edit') return;
+      if (isHistoricalVoucherMode()) {
+        updateHistoricalVoucherUI();
+        return;
+      }
       const voucherEl = document.getElementById('f_voucher');
       const shipId = document.getElementById('f_ship_to').value;
       if (!shipId) {
         voucherEl.value = '';
         voucherEl.placeholder = 'Select Ship To unit first';
+        updateHistoricalVoucherUI();
         return;
       }
       voucherEl.placeholder = 'Generating…';
@@ -1303,11 +1415,14 @@
         voucherEl.value = '';
         voucherEl.placeholder = 'Could not preview voucher';
       }
+      updateHistoricalVoucherUI();
     }
 
     function setPoFormLocked(isEdit) {
       const shipSel = document.getElementById('f_ship_to');
       const voucherEl = document.getElementById('f_voucher');
+      const cb = document.getElementById('f_historical_voucher');
+      if (cb) cb.checked = false;
       voucherEl.readOnly = true;
       if (isEdit) {
         shipSel.title = 'Ship To unit cannot be changed — voucher number is tied to the unit.';
@@ -1315,6 +1430,7 @@
         shipSel.title = '';
       }
       renderShipToField();
+      updateHistoricalVoucherUI();
     }
 
     async function openCreate() {
@@ -1581,9 +1697,20 @@
       if (!shipToId) { showModalErr('Ship To Detail is required.'); return; }
 
       const voucherPreview = document.getElementById('f_voucher').value.trim();
+      const historicalMode = isHistoricalVoucherMode();
       if (_mode === 'create' && !voucherPreview) {
-        showModalErr('Select Ship To unit and PO date to generate a voucher number.');
+        showModalErr(historicalMode
+          ? 'Enter a historical PO Voucher No. before saving.'
+          : 'Select Ship To unit and PO date to generate a voucher number.');
         return;
+      }
+      if (historicalMode) {
+        const histErr = validateHistoricalVoucherClient(voucherPreview, selectedShipToPrefix());
+        if (histErr) {
+          showModalErr(histErr);
+          updateHistoricalVoucherUI();
+          return;
+        }
       }
 
       const supplierName = document.getElementById('f_supplier').value.trim();
@@ -1606,6 +1733,9 @@
         lines:                  collectLines(),
       };
       if (_mode === 'edit') {
+        payload.voucher_no = voucherPreview;
+      } else if (historicalMode) {
+        payload.use_historical_voucher = true;
         payload.voucher_no = voucherPreview;
       }
       console.log('CREATE PO PAYLOAD:', payload);
@@ -1711,6 +1841,20 @@
     document.getElementById('f_ship_to').addEventListener('change', () => refreshVoucherPreview());
     document.getElementById('f_date').addEventListener('change', () => refreshVoucherPreview());
     document.getElementById('f_currency').addEventListener('change', e => updateCurrencyLabels(e.target.value));
+    document.getElementById('f_historical_voucher').addEventListener('change', async () => {
+      const manual = isHistoricalVoucherMode();
+      const voucherEl = document.getElementById('f_voucher');
+      if (manual) {
+        voucherEl.value = '';
+        updateHistoricalVoucherUI();
+        voucherEl.focus();
+      } else {
+        await refreshVoucherPreview();
+      }
+    });
+    document.getElementById('f_voucher').addEventListener('input', () => {
+      if (isHistoricalVoucherMode()) updateHistoricalVoucherUI();
+    });
 
     /* ── Keyboard: Escape closes modal ── */
     document.addEventListener('keydown', e => {

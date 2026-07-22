@@ -40,11 +40,26 @@ VALID_CURRENCIES = frozenset({'INR', 'USD'})
 DEFAULT_CURRENCY = 'INR'
 
 # Latest already-used sequence floors when no higher number exists in DB for FY 26-27.
+# Auto next = max(db_seq_above_floor, floor) + 1. Keep floors equal to the historical
+# import ceiling so manual historical vouchers cannot collide with auto allocation.
 VOUCHER_SEQ_FLOOR = {
-    'SB': {'26-27': 31},   # Unit I
-    'SS': {'26-27': 164},  # Unit II
-    'SD': {'26-27': 58},   # Unit III
+    'SB': {'26-27': 31},   # Unit I — auto starts at 0032
+    'SS': {'26-27': 165},  # Unit II — auto starts at 0166
+    'SD': {'26-27': 58},   # Unit III — auto starts at 0059
 }
+
+# ---------------------------------------------------------------------------
+# TEMPORARY: historical PO voucher import (remove later)
+# ---------------------------------------------------------------------------
+ALLOW_HISTORICAL_PO_VOUCHER_ENTRY = True
+HISTORICAL_PO_VOUCHER_FY = '26-27'
+# Inclusive max sequence allowed for manual historical entry per unit prefix.
+HISTORICAL_PO_VOUCHER_MAX = {
+    'SB': 31,   # Unit I: SB/PO/26-27/0001 .. 0031
+    'SS': 165,  # Unit II: SS/PO/26-27/0001 .. 0165
+    'SD': 58,   # Unit III: SD/PO/26-27/0001 .. 0058
+}
+# ---------------------------------------------------------------------------
 
 
 def _get_conn():
@@ -157,6 +172,29 @@ def migrate_po_schema(con=None):
         cur.execute(
             'CREATE UNIQUE INDEX IF NOT EXISTS po_headers_voucher_no_uq ON po_headers(voucher_no)'
         )
+        # Report (do not auto-fix) any duplicate voucher numbers that would
+        # block a unique index if it were missing.
+        try:
+            cur.execute(
+                """
+                SELECT TRIM(voucher_no) AS voucher_no, COUNT(*) AS cnt
+                FROM po_headers
+                WHERE voucher_no IS NOT NULL AND TRIM(voucher_no) <> ''
+                GROUP BY TRIM(voucher_no)
+                HAVING COUNT(*) > 1
+                ORDER BY voucher_no
+                """
+            )
+            dups = cur.fetchall()
+            if dups:
+                print(
+                    '[po_db] WARNING: duplicate po_headers.voucher_no rows found '
+                    '(unique index may already exist; not modifying data): '
+                    + ', '.join(f"{d['voucher_no']}×{d['cnt']}" for d in dups),
+                    flush=True,
+                )
+        except Exception as dup_exc:
+            print(f'[po_db] duplicate voucher check skipped: {dup_exc}', flush=True)
         if own:
             con.commit()
     except Exception:
@@ -549,8 +587,16 @@ def _unit_prefix_for_ship_to(cur, ship_to_detail_id: int) -> str:
     return _unit_prefix_for_name(row['name'])
 
 
-def _max_unit_fy_voucher_seq(cur, prefix: str, fy: str) -> tuple[int, int]:
-    """Return (max_sequence, max_width) for prefix/FY vouchers in DB."""
+def _max_unit_fy_voucher_seq(
+    cur, prefix: str, fy: str, *, for_auto: bool = False
+) -> tuple[int, int]:
+    """
+    Return (max_sequence, max_width) for prefix/FY vouchers in DB.
+
+    When for_auto=True, sequences at or below VOUCHER_SEQ_FLOOR (historical
+    import band) are ignored so manual historical POs do not drive the next
+    automatic voucher number.
+    """
     regex = f'^{re.escape(prefix)}/PO/{re.escape(fy)}/([0-9]+)$'
     cur.execute(
         """
@@ -560,6 +606,7 @@ def _max_unit_fy_voucher_seq(cur, prefix: str, fy: str) -> tuple[int, int]:
         """,
         (regex,),
     )
+    floor = VOUCHER_SEQ_FLOOR.get(prefix, {}).get(fy, 0) if for_auto else 0
     max_seq = 0
     max_width = 0
     for row in cur.fetchall():
@@ -567,8 +614,11 @@ def _max_unit_fy_voucher_seq(cur, prefix: str, fy: str) -> tuple[int, int]:
         if not m:
             continue
         seq_s = m.group(1)
-        max_seq = max(max_seq, int(seq_s))
+        seq = int(seq_s)
         max_width = max(max_width, len(seq_s))
+        if for_auto and seq <= floor:
+            continue
+        max_seq = max(max_seq, seq)
     return max_seq, max_width
 
 
@@ -586,11 +636,14 @@ def _allocate_voucher_no(cur, ship_to_detail_id: int, po_date, max_attempts: int
     """Allocate next unit/FY voucher inside an open transaction."""
     prefix = _unit_prefix_for_ship_to(cur, int(ship_to_detail_id))
     fy = indian_fy_label(po_date)
-    max_seq, seq_width = _max_unit_fy_voucher_seq(cur, prefix, fy)
+    max_seq, seq_width = _max_unit_fy_voucher_seq(cur, prefix, fy, for_auto=True)
     seq = _next_voucher_seq(prefix, fy, max_seq)
     for _ in range(max_attempts):
         voucher_no = _format_unit_voucher(prefix, fy, seq, seq_width=seq_width)
-        cur.execute('SELECT id FROM po_headers WHERE voucher_no = %s', (voucher_no,))
+        cur.execute(
+            'SELECT id FROM po_headers WHERE UPPER(TRIM(voucher_no)) = %s',
+            (normalize_voucher_no(voucher_no),),
+        )
         if not cur.fetchone():
             return voucher_no
         seq += 1
@@ -606,11 +659,97 @@ def peek_next_voucher_no(ship_to_detail_id: int, po_date=None) -> str:
     try:
         prefix = _unit_prefix_for_ship_to(cur, int(ship_to_detail_id))
         fy = indian_fy_label(po_date)
-        max_seq, seq_width = _max_unit_fy_voucher_seq(cur, prefix, fy)
+        max_seq, seq_width = _max_unit_fy_voucher_seq(cur, prefix, fy, for_auto=True)
         seq = _next_voucher_seq(prefix, fy, max_seq)
         return _format_unit_voucher(prefix, fy, seq, seq_width=seq_width)
     finally:
         con.close()
+
+
+def normalize_voucher_no(voucher_no: str | None) -> str:
+    """Canonical voucher comparison key (trim + uppercase, no internal spaces)."""
+    if not voucher_no:
+        return ''
+    return re.sub(r'\s+', '', str(voucher_no).strip()).upper()
+
+
+def historical_po_voucher_limits() -> dict:
+    """Public shape for UI / API consumers of the temporary historical entry feature."""
+    return {
+        'enabled': bool(ALLOW_HISTORICAL_PO_VOUCHER_ENTRY),
+        'fy': HISTORICAL_PO_VOUCHER_FY,
+        'max_by_prefix': dict(HISTORICAL_PO_VOUCHER_MAX),
+        'prefixes': {
+            'SB': f'SB/PO/{HISTORICAL_PO_VOUCHER_FY}/',
+            'SS': f'SS/PO/{HISTORICAL_PO_VOUCHER_FY}/',
+            'SD': f'SD/PO/{HISTORICAL_PO_VOUCHER_FY}/',
+        },
+    }
+
+
+def validate_historical_po_voucher(
+    cur, voucher_no: str, ship_to_detail_id: int
+) -> str:
+    """
+    Validate a manually entered historical voucher for the selected unit.
+
+    Returns the canonical formatted voucher (PREFIX/PO/26-27/NNNN).
+    Raises ValueError with a clear message on any failure.
+    """
+    if not ALLOW_HISTORICAL_PO_VOUCHER_ENTRY:
+        raise ValueError('Historical PO voucher entry is disabled')
+
+    raw = (voucher_no or '').strip()
+    if not raw:
+        raise ValueError('PO Voucher No. is required for historical entry')
+
+    normalized = normalize_voucher_no(raw)
+    m = VOUCHER_UNIT_FY_RE.match(normalized)
+    if not m:
+        raise ValueError(
+            f'Invalid voucher format. Expected PREFIX/PO/{HISTORICAL_PO_VOUCHER_FY}/NNNN '
+            f'(e.g. SB/PO/{HISTORICAL_PO_VOUCHER_FY}/0001).'
+        )
+
+    prefix = m.group(1).upper()
+    fy = m.group(2)
+    seq_s = m.group(3)
+    seq = int(seq_s)
+
+    if fy != HISTORICAL_PO_VOUCHER_FY:
+        raise ValueError(
+            f'Historical vouchers must use financial year {HISTORICAL_PO_VOUCHER_FY} '
+            f'(got {fy}).'
+        )
+
+    expected_prefix = _unit_prefix_for_ship_to(cur, int(ship_to_detail_id))
+    if prefix != expected_prefix:
+        raise ValueError(
+            f'Voucher prefix {prefix} does not match the selected unit '
+            f'(expected {expected_prefix}/PO/{HISTORICAL_PO_VOUCHER_FY}/…).'
+        )
+
+    max_seq = HISTORICAL_PO_VOUCHER_MAX.get(prefix)
+    if max_seq is None:
+        raise ValueError(f'Historical entry is not allowed for prefix {prefix}')
+    if seq < 1 or seq > max_seq:
+        raise ValueError(
+            f'Historical {prefix} vouchers must be between '
+            f'{_format_unit_voucher(prefix, HISTORICAL_PO_VOUCHER_FY, 1)} and '
+            f'{_format_unit_voucher(prefix, HISTORICAL_PO_VOUCHER_FY, max_seq)} '
+            f'(got sequence {seq:04d}).'
+        )
+
+    canonical = _format_unit_voucher(prefix, HISTORICAL_PO_VOUCHER_FY, seq, seq_width=4)
+
+    cur.execute(
+        'SELECT id FROM po_headers WHERE UPPER(TRIM(voucher_no)) = %s',
+        (normalize_voucher_no(canonical),),
+    )
+    if cur.fetchone():
+        raise ValueError(f'PO Voucher No. {canonical} already exists.')
+
+    return canonical
 
 
 def _max_manual_voucher_seq(cur):
@@ -1022,7 +1161,8 @@ def _resolve_party_name_id(data: dict) -> int:
 def create_po(data: dict) -> dict:
     """
     Manually create a new PO.
-    Voucher number is allocated server-side from Ship To unit + PO date.
+    Voucher number is allocated server-side from Ship To unit + PO date,
+    unless temporary historical voucher entry is enabled and requested.
     Returns {id, voucher_no}.
     """
     raw_lines = list(data.get('lines') or [])
@@ -1038,6 +1178,7 @@ def create_po(data: dict) -> dict:
 
     con = _get_conn()
     cur = con.cursor()
+    voucher_no = None
     try:
         now = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
@@ -1054,7 +1195,16 @@ def create_po(data: dict) -> dict:
             raise ValueError('Invalid Ship To Detail selection')
 
         po_date = data.get('po_date')
-        voucher_no = _allocate_voucher_no(cur, ship_to_detail_id, po_date)
+        use_historical = bool(
+            ALLOW_HISTORICAL_PO_VOUCHER_ENTRY
+            and data.get('use_historical_voucher')
+        )
+        if use_historical:
+            voucher_no = validate_historical_po_voucher(
+                cur, data.get('voucher_no') or '', ship_to_detail_id
+            )
+        else:
+            voucher_no = _allocate_voucher_no(cur, ship_to_detail_id, po_date)
 
         supplier_party_name_id = _resolve_party_name_id(data)
         supplier_snapshot = get_supplier_detail_by_party_id(supplier_party_name_id)
@@ -1062,7 +1212,8 @@ def create_po(data: dict) -> dict:
             raise ValueError('Invalid Supplier selection')
         print(
             f'[po_db] CREATE PO {voucher_no}: party_name_id={supplier_party_name_id} '
-            f'supplier={supplier_snapshot.get("name")!r}',
+            f'supplier={supplier_snapshot.get("name")!r}'
+            f'{" [historical]" if use_historical else ""}',
             flush=True,
         )
 
@@ -1116,6 +1267,8 @@ def create_po(data: dict) -> dict:
         return {'id': po_id, 'voucher_no': voucher_no, 'line_items': inserted, 'currency': currency}
     except pg_errors.UniqueViolation as exc:
         con.rollback()
+        if voucher_no:
+            raise ValueError(f'PO Voucher No. {voucher_no} already exists.') from exc
         raise ValueError('Voucher number conflict — please try saving again') from exc
     except Exception as exc:
         print(f'[CREATE PO ERROR]: {exc!r}', flush=True)
