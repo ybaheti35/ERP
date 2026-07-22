@@ -128,6 +128,31 @@
     .btn-icon:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-lt); }
     .btn-icon.danger:hover { border-color: var(--red); color: var(--red); background: var(--red-lt); }
 
+    .line-expand-btn { width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--border-md); background: transparent; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font-size: 0.65rem; transition: all 0.15s; }
+    .line-expand-btn:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-lt); }
+    .line-expand-btn.open { transform: rotate(90deg); color: var(--blue); border-color: var(--blue); }
+    tr.line-detail-row td { background: var(--bg3); padding: 8px 14px 10px 42px !important; border-top: none !important; font-size: 0.78rem; color: var(--text-2); }
+    .line-detail-grid { display: flex; flex-wrap: wrap; gap: 16px 28px; }
+    .line-detail-item { display: flex; flex-direction: column; gap: 2px; min-width: 120px; }
+    .line-detail-label { font-size: 0.66rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+    .line-detail-value { font-weight: 500; color: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; }
+
+    .inv-attach { display: inline-flex; align-items: center; gap: 8px; }
+    .inv-attach-btn { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 7px; border: 1px solid var(--border-md); background: var(--white); font-size: 0.72rem; font-weight: 700; color: var(--steel); cursor: pointer; transition: all 0.15s; letter-spacing: 0.04em; }
+    .inv-attach-btn:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-lt); }
+    .inv-attach-btn.has-file { border-color: rgba(5,150,105,0.35); color: var(--green); background: var(--green-lt); }
+    .inv-attach-btn.has-file:hover { border-color: var(--green); }
+
+    .attach-preview-overlay { display: none; position: fixed; inset: 0; z-index: 300; background: rgba(14,23,38,0.55); backdrop-filter: blur(4px); align-items: center; justify-content: center; padding: 24px; }
+    .attach-preview-overlay.open { display: flex; }
+    .attach-preview-box { background: var(--white); border-radius: 14px; box-shadow: var(--shadow-md); width: min(860px, 96vw); max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
+    .attach-preview-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+    .attach-preview-title { font-weight: 700; font-size: 0.92rem; flex: 1; }
+    .attach-preview-body { padding: 16px; overflow: auto; min-height: 200px; display: flex; align-items: center; justify-content: center; background: var(--bg3); }
+    .attach-preview-body img { max-width: 100%; max-height: 70vh; border-radius: 8px; box-shadow: var(--shadow-sm); }
+    .attach-preview-body iframe { width: 100%; height: 70vh; border: none; border-radius: 8px; background: #fff; }
+    .attach-preview-foot { display: flex; gap: 10px; justify-content: flex-end; padding: 12px 18px; border-top: 1px solid var(--border); }
+
     /* ── Table Card ── */
     .table-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 0 0 14px 14px; overflow: hidden; position: relative; box-shadow: var(--shadow-sm); }
     .table-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; z-index: 1; background: linear-gradient(90deg, transparent 5%, var(--cyan) 30%, var(--blue) 65%, transparent 95%); }
@@ -282,6 +307,15 @@
           Upload Invoice
         </button>
         <input type="file" id="invFileInput" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" style="display:none" onchange="uploadInvoice(this)">
+        <label class="btn-outline" style="cursor:pointer;margin:0" title="Optional COA with invoice upload">
+          COA
+          <input type="file" id="uploadCoaInput" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*" style="display:none">
+        </label>
+        <label class="btn-outline" style="cursor:pointer;margin:0" title="Optional TDS with invoice upload">
+          TDS
+          <input type="file" id="uploadTdsInput" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*" style="display:none">
+        </label>
+        <input type="file" id="invAttachFileInput" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" style="display:none" onchange="onInvAttachFileChosen(this)">
 
         <div class="ai-badge">
           <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
@@ -356,6 +390,16 @@
               <label class="form-label" for="fTotal">Total Amount <span style="font-weight:400;color:var(--muted)">(₹)</span></label>
               <input class="form-input num" id="fTotal" type="number" step="0.01" placeholder="0.00">
             </div>
+            <div class="form-field">
+              <label class="form-label" for="fCoa">COA <span style="font-weight:400;color:var(--muted)">(optional)</span></label>
+              <input class="form-input" id="fCoa" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*">
+              <div id="fCoaHint" style="font-size:0.74rem;color:var(--muted);margin-top:4px;"></div>
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="fTds">TDS <span style="font-weight:400;color:var(--muted)">(optional)</span></label>
+              <input class="form-input" id="fTds" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*">
+              <div id="fTdsHint" style="font-size:0.74rem;color:var(--muted);margin-top:4px;"></div>
+            </div>
           </div>
         </div>
 
@@ -379,8 +423,6 @@
                     <th style="width:7%">Product No</th>
                     <th style="min-width:130px">Description of Goods</th>
                     <th style="min-width:90px">CI Name</th>
-                    <th style="width:7%">HSN/SAC</th>
-                    <th style="width:7%">Batch No</th>
                     <th style="width:7%">No. of Packs</th>
                     <th style="width:7%">Pack Unit</th>
                     <th style="width:7%">Total Qty</th>
@@ -409,6 +451,25 @@
         </button>
       </div>
 
+    </div>
+  </div>
+
+  <!-- Attachment preview -->
+  <div class="attach-preview-overlay" id="attachPreviewOverlay" onclick="attachPreviewBgClick(event)">
+    <div class="attach-preview-box">
+      <div class="attach-preview-head">
+        <span class="attach-preview-title" id="attachPreviewTitle">Attachment</span>
+        <button class="btn-ghost" type="button" onclick="replaceAttachmentFromPreview()">Replace</button>
+        <button class="modal-close" onclick="closeAttachPreview()" title="Close">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="attach-preview-body" id="attachPreviewBody"></div>
+      <div class="attach-preview-foot">
+        <button class="btn-ghost" onclick="closeAttachPreview()">Close</button>
+      </div>
     </div>
   </div>
 
@@ -442,6 +503,9 @@
     ───────────────────────────────────────────── */
     let _invoiceMap = {};  // id → invoice object (for edit pre-population)
     let _editingId  = null; // null = create mode, number = edit mode
+    let _openLineKeys = new Set(); // `${invId}:${lineIdx}` expanded detail rows
+    let _attachCtx = null; // { invId, kind } for replace/upload picker
+    let _attachPreviewUrl = null;
 
     window._lastInvoiceData = [];
     window._invUiState = {
@@ -736,24 +800,45 @@
     function buildInvSection(inv, idx) {
       _invoiceMap[inv.id] = inv;
 
-      const rows = (inv.lines || []).map((r, i) => `
+      const rows = (inv.lines || []).flatMap((r, i) => {
+        const key = `${inv.id}:${i}`;
+        const open = _openLineKeys.has(key);
+        const main = `
         <tr>
-          <td class="cell-idx">${i + 1}</td>
+          <td class="cell-idx">
+            <button type="button" class="line-expand-btn ${open ? 'open' : ''}" onclick="toggleInvLineDetail(${inv.id}, ${i})" title="Show HSN / Batch">▶</button>
+            <span style="margin-left:4px">${i + 1}</span>
+          </td>
           <td class="cell-code">${esc(d(r.product_no))}</td>
           <td class="cell-desc">${esc(d(r.description_of_goods))}</td>
           <td>${esc(d(r.ci_name))}</td>
-          <td class="cell-code">${esc(d(r.hsn_sac_code))}</td>
-          <td class="cell-code">${esc(d(r.batch_no))}</td>
           <td class="cell-num">${fmtQty(r.no_of_packs)}</td>
           <td>${r.pack_unit ? `<span class="cell-unit">${esc(r.pack_unit)}</span>` : '—'}</td>
           <td class="cell-num">${fmtQty(r.total_qty)}</td>
           <td>${r.uom ? `<span class="cell-unit">${esc(r.uom)}</span>` : '—'}</td>
           <td class="cell-num">₹&thinsp;${fmt(r.price_per_uom)}</td>
           <td class="cell-amt">₹&thinsp;${fmt(r.amount)}</td>
-        </tr>`).join('');
+        </tr>`;
+        if (!open) return [main];
+        return [main, `
+        <tr class="line-detail-row">
+          <td colspan="10">
+            <div class="line-detail-grid">
+              <div class="line-detail-item">
+                <span class="line-detail-label">HSN/SAC</span>
+                <span class="line-detail-value">${esc(d(r.hsn_sac_code))}</span>
+              </div>
+              <div class="line-detail-item">
+                <span class="line-detail-label">Batch No</span>
+                <span class="line-detail-value">${esc(d(r.batch_no))}</span>
+              </div>
+            </div>
+          </td>
+        </tr>`];
+      }).join('');
 
       const noRows = !inv.lines || inv.lines.length === 0
-        ? `<tr><td colspan="12" style="padding:32px 20px;text-align:center;color:var(--muted);font-size:0.82rem;">No line items.</td></tr>`
+        ? `<tr><td colspan="10" style="padding:32px 20px;text-align:center;color:var(--muted);font-size:0.82rem;">No line items.</td></tr>`
         : '';
 
       const poTag = inv.our_po_number
@@ -795,6 +880,10 @@
               </div>
             </div>
             ${poTag}
+            <div class="inv-attach">
+              ${attachBtnHtml(inv, 'coa')}
+              ${attachBtnHtml(inv, 'tds')}
+            </div>
             <div class="inv-spacer"></div>
             <div class="inv-actions">
               <button class="btn-icon" onclick="openEdit(${inv.id})">
@@ -820,8 +909,6 @@
                     <th>Product No</th>
                     <th>Description of Goods</th>
                     <th>CI Name</th>
-                    <th>HSN/SAC</th>
-                    <th>Batch No</th>
                     <th class="right">No. of Packs</th>
                     <th>Unit</th>
                     <th class="right">Total Qty</th>
@@ -835,6 +922,129 @@
             </div>
           </div>
         </div>`;
+    }
+
+    function toggleInvLineDetail(invId, lineIdx) {
+      const key = `${invId}:${lineIdx}`;
+      if (_openLineKeys.has(key)) _openLineKeys.delete(key);
+      else _openLineKeys.add(key);
+      renderInvoices(window._lastInvoiceData || []);
+    }
+
+    function attachFileName(inv, kind) {
+      return kind === 'coa' ? (inv && inv.coa_file_name) : (inv && inv.tds_file_name);
+    }
+
+    function attachBtnHtml(inv, kind) {
+      const label = kind.toUpperCase();
+      const has = !!attachFileName(inv, kind);
+      const cls = has ? 'inv-attach-btn has-file' : 'inv-attach-btn';
+      const tip = has ? `Preview ${label}` : `Upload ${label}`;
+      const icon = has
+        ? `<svg width="11" height="11" viewBox="0 0 12 12" fill="none"><path d="M2 2.5h5l3 3V10a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1v-6.5A1 1 0 0 1 2 2.5z" stroke="currentColor" stroke-width="1.2"/><path d="M7 2.5V5.5h3" stroke="currentColor" stroke-width="1.2"/></svg>`
+        : `<svg width="11" height="11" viewBox="0 0 12 12" fill="none"><path d="M6 2v8M2 6h8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
+      return `<button type="button" class="${cls}" title="${tip}" onclick="onAttachClick(${inv.id}, '${kind}')">${icon}${label}</button>`;
+    }
+
+    async function onAttachClick(invId, kind) {
+      const inv = _invoiceMap[invId];
+      if (!inv) return;
+      if (attachFileName(inv, kind)) {
+        await openAttachPreview(invId, kind);
+      } else {
+        pickAttachment(invId, kind);
+      }
+    }
+
+    function pickAttachment(invId, kind) {
+      _attachCtx = { invId, kind };
+      const input = document.getElementById('invAttachFileInput');
+      input.value = '';
+      input.click();
+    }
+
+    async function onInvAttachFileChosen(input) {
+      const file = input.files && input.files[0];
+      const ctx = _attachCtx;
+      input.value = '';
+      if (!file || !ctx) return;
+      if (!isInvoiceUploadFile(file)) {
+        showMsg('Please choose a PDF or image file (JPEG, PNG, WebP).', 'error');
+        return;
+      }
+      try {
+        const fd = new FormData();
+        fd.append('file', file, file.name);
+        const res = await authFetch(`${BASE}/api/step2/invoice/${ctx.invId}/attachment/${ctx.kind}`, {
+          method: 'POST', body: fd,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        const inv = _invoiceMap[ctx.invId];
+        if (inv) {
+          if (ctx.kind === 'coa') inv.coa_file_name = data.file_name;
+          else inv.tds_file_name = data.file_name;
+        }
+        const cached = (window._lastInvoiceData || []).find(x => x.id === ctx.invId);
+        if (cached) {
+          if (ctx.kind === 'coa') cached.coa_file_name = data.file_name;
+          else cached.tds_file_name = data.file_name;
+        }
+        showMsg(`${ctx.kind.toUpperCase()} uploaded.`, 'success');
+        renderInvoices(window._lastInvoiceData || []);
+        if (document.getElementById('attachPreviewOverlay').classList.contains('open')) {
+          await openAttachPreview(ctx.invId, ctx.kind);
+        }
+      } catch (err) {
+        showMsg(`Attachment upload failed: ${err.message}`, 'error');
+      } finally {
+        _attachCtx = null;
+      }
+    }
+
+    async function openAttachPreview(invId, kind) {
+      _attachCtx = { invId, kind };
+      const title = document.getElementById('attachPreviewTitle');
+      const body = document.getElementById('attachPreviewBody');
+      title.textContent = `${kind.toUpperCase()} — Invoice #${invId}`;
+      body.innerHTML = '<div class="spinner"></div>';
+      document.getElementById('attachPreviewOverlay').classList.add('open');
+      try {
+        const res = await authFetch(`${BASE}/api/step2/invoice/${invId}/attachment/${kind}`);
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.error || `HTTP ${res.status}`);
+        }
+        const blob = await res.blob();
+        if (_attachPreviewUrl) URL.revokeObjectURL(_attachPreviewUrl);
+        _attachPreviewUrl = URL.createObjectURL(blob);
+        const ct = (res.headers.get('content-type') || blob.type || '').toLowerCase();
+        if (ct.startsWith('image/')) {
+          body.innerHTML = `<img src="${_attachPreviewUrl}" alt="${kind.toUpperCase()}">`;
+        } else {
+          body.innerHTML = `<iframe src="${_attachPreviewUrl}" title="${kind.toUpperCase()} preview"></iframe>`;
+        }
+      } catch (err) {
+        body.innerHTML = `<div style="color:var(--red);font-size:0.86rem">${esc(err.message)}</div>`;
+      }
+    }
+
+    function closeAttachPreview() {
+      document.getElementById('attachPreviewOverlay').classList.remove('open');
+      if (_attachPreviewUrl) {
+        URL.revokeObjectURL(_attachPreviewUrl);
+        _attachPreviewUrl = null;
+      }
+      document.getElementById('attachPreviewBody').innerHTML = '';
+    }
+
+    function attachPreviewBgClick(e) {
+      if (e.target === document.getElementById('attachPreviewOverlay')) closeAttachPreview();
+    }
+
+    function replaceAttachmentFromPreview() {
+      if (!_attachCtx) return;
+      pickAttachment(_attachCtx.invId, _attachCtx.kind);
     }
 
     function renderInvoices(data) {
@@ -1017,6 +1227,11 @@
       try {
         const fd = new FormData();
         fd.append('file', file, file.name);
+        // Optional supporting docs — never extracted; stored only.
+        const coaExtra = document.getElementById('uploadCoaInput')?.files?.[0];
+        const tdsExtra = document.getElementById('uploadTdsInput')?.files?.[0];
+        if (coaExtra) fd.append('coa', coaExtra, coaExtra.name);
+        if (tdsExtra) fd.append('tds', tdsExtra, tdsExtra.name);
         const res  = await authFetch(BASE + '/api/step2/upload-invoice', { method: 'POST', body: fd });
         const data = await res.json();
 
@@ -1029,6 +1244,8 @@
         } else {
           const inv = data.supplier_invoice_number || '(no invoice number)';
           showMsg(`Stored: ${inv} — ${data.line_items} line item(s).`, 'success');
+          if (document.getElementById('uploadCoaInput')) document.getElementById('uploadCoaInput').value = '';
+          if (document.getElementById('uploadTdsInput')) document.getElementById('uploadTdsInput').value = '';
           load();
         }
       } catch (err) {
@@ -1084,6 +1301,10 @@
       document.getElementById('fDate').value     = '';
       document.getElementById('fPO').value       = '';
       document.getElementById('fTotal').value    = '';
+      document.getElementById('fCoa').value      = '';
+      document.getElementById('fTds').value      = '';
+      document.getElementById('fCoaHint').textContent = '';
+      document.getElementById('fTdsHint').textContent = '';
       document.getElementById('lineItemsBody').innerHTML = '';
     }
 
@@ -1094,6 +1315,12 @@
       document.getElementById('fDate').value     = inv.invoice_date || '';
       document.getElementById('fPO').value       = inv.our_po_number || '';
       document.getElementById('fTotal').value    = inv.total_amount != null ? inv.total_amount : '';
+      document.getElementById('fCoaHint').textContent = inv.coa_file_name
+        ? `Current: ${inv.coa_file_name} (choose a file to replace)`
+        : 'No COA attached yet';
+      document.getElementById('fTdsHint').textContent = inv.tds_file_name
+        ? `Current: ${inv.tds_file_name} (choose a file to replace)`
+        : 'No TDS attached yet';
 
       const lines = inv.lines || [];
       if (lines.length === 0) {
@@ -1121,20 +1348,22 @@
     function addLineRow(data = {}) {
       const id  = ++_rowSeq;
       const tb  = document.getElementById('lineItemsBody');
-      const idx = tb.rows.length + 1;
+      const idx = tb.querySelectorAll('tr.line-main-row').length + 1;
       const tr  = document.createElement('tr');
       tr.id = 'lr-' + id;
+      tr.className = 'line-main-row';
       const unit = normalizeUomOption(data.uom);
       const amount = data.amount != null && data.amount !== ''
         ? Number(data.amount).toFixed(2)
         : calcLineAmount(data.total_qty, data.price_per_uom);
       tr.innerHTML = `
-        <td>${idx}</td>
+        <td>
+          <button type="button" class="line-expand-btn" onclick="toggleFormLineDetail(this)" title="HSN / Batch">▶</button>
+          <span class="line-idx">${idx}</span>
+        </td>
         <td><input class="line-input" data-field="product_no" value="${escVal(data.product_no)}" placeholder="-"></td>
         <td><input class="line-input" data-field="description_of_goods" value="${escVal(data.description_of_goods)}" placeholder="Description" style="min-width:120px"></td>
         <td><input class="line-input" data-field="ci_name" value="${escVal(data.ci_name)}" placeholder="CI name" style="min-width:80px"></td>
-        <td><input class="line-input" data-field="hsn_sac_code" value="${escVal(data.hsn_sac_code)}" placeholder="-"></td>
-        <td><input class="line-input" data-field="batch_no" value="${escVal(data.batch_no)}" placeholder="-"></td>
         <td><input class="line-input num" data-field="no_of_packs" type="number" step="any" value="${numVal(data.no_of_packs)}" placeholder="-"></td>
         <td><input class="line-input" data-field="pack_unit" value="${escVal(data.pack_unit)}" placeholder="-"></td>
         <td><input class="line-input num" data-field="total_qty" type="number" step="any" value="${numVal(data.total_qty)}" placeholder="-"></td>
@@ -1145,19 +1374,51 @@
           <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
             <path d="M1 1l8 8M9 1L1 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
           </svg></button></td>`;
+      const detail = document.createElement('tr');
+      detail.className = 'line-detail-row';
+      detail.hidden = true;
+      detail.innerHTML = `
+        <td colspan="11">
+          <div class="line-detail-grid">
+            <div class="line-detail-item">
+              <span class="line-detail-label">HSN/SAC</span>
+              <input class="line-input" data-field="hsn_sac_code" value="${escVal(data.hsn_sac_code)}" placeholder="—">
+            </div>
+            <div class="line-detail-item">
+              <span class="line-detail-label">Batch No</span>
+              <input class="line-input" data-field="batch_no" value="${escVal(data.batch_no)}" placeholder="—">
+            </div>
+          </div>
+        </td>`;
       tb.appendChild(tr);
+      tb.appendChild(detail);
       bindLineCalc(tr);
       renumberRows();
     }
 
+    function toggleFormLineDetail(btn) {
+      const main = btn.closest('tr');
+      const detail = main && main.nextElementSibling;
+      if (!detail || !detail.classList.contains('line-detail-row')) return;
+      const open = detail.hidden;
+      detail.hidden = !open;
+      btn.classList.toggle('open', open);
+    }
+
     function removeLineRow(btn) {
-      btn.closest('tr').remove();
+      const main = btn.closest('tr');
+      const detail = main && main.nextElementSibling;
+      if (detail && detail.classList.contains('line-detail-row')) detail.remove();
+      main.remove();
       renumberRows();
     }
 
     function renumberRows() {
-      const rows = document.getElementById('lineItemsBody').rows;
-      for (let i = 0; i < rows.length; i++) rows[i].cells[0].textContent = i + 1;
+      const rows = document.querySelectorAll('#lineItemsBody tr.line-main-row');
+      rows.forEach((tr, i) => {
+        const idx = tr.querySelector('.line-idx');
+        if (idx) idx.textContent = i + 1;
+      });
     }
 
     function escVal(v) {
@@ -1183,15 +1444,22 @@
 
     function collectLines() {
       const lines = [];
-      for (const tr of document.getElementById('lineItemsBody').rows) {
+      for (const tr of document.querySelectorAll('#lineItemsBody tr.line-main-row')) {
+        const detail = tr.nextElementSibling;
+        const scope = detail && detail.classList.contains('line-detail-row')
+          ? [tr, detail]
+          : [tr];
         const get = f => {
-          const inp = tr.querySelector(`[data-field="${f}"]`);
-          return inp ? inp.value.trim() || null : null;
+          for (const el of scope) {
+            const inp = el.querySelector(`[data-field="${f}"]`);
+            if (inp) return inp.value.trim() || null;
+          }
+          return null;
         };
         const getNum = f => {
-          const inp = tr.querySelector(`[data-field="${f}"]`);
-          if (!inp || inp.value.trim() === '') return null;
-          const n = parseFloat(inp.value);
+          const raw = get(f);
+          if (raw == null || raw === '') return null;
+          const n = parseFloat(raw);
           return isNaN(n) ? null : n;
         };
         const getSelect = f => {
@@ -1265,6 +1533,10 @@
           } catch (_) { /* sync on next load */ }
         }
 
+        if (savedId) {
+          await uploadModalAttachments(savedId);
+        }
+
         closeModal();
         showMsg(_editingId ? 'Invoice updated.' : 'Invoice created.', 'success');
         load();
@@ -1273,6 +1545,27 @@
       } finally {
         btn.disabled    = false;
         btn.innerHTML   = `<svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2 7l3.5 3.5L11 3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg> Save Invoice`;
+      }
+    }
+
+    async function uploadModalAttachments(invId) {
+      for (const kind of ['coa', 'tds']) {
+        const input = document.getElementById(kind === 'coa' ? 'fCoa' : 'fTds');
+        const file = input && input.files && input.files[0];
+        if (!file) continue;
+        if (!isInvoiceUploadFile(file)) {
+          showMsg(`${kind.toUpperCase()} skipped — use PDF or image.`, 'error');
+          continue;
+        }
+        const fd = new FormData();
+        fd.append('file', file, file.name);
+        const res = await authFetch(`${BASE}/api/step2/invoice/${invId}/attachment/${kind}`, {
+          method: 'POST', body: fd,
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || `${kind.toUpperCase()} upload failed`);
+        }
       }
     }
 

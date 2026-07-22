@@ -600,6 +600,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_all_invoices()
         elif path == '/api/step2/invoice-list':
             self._get_invoice_list()
+        elif (m := re.match(r'^/api/step2/invoice/(\d+)/attachment/(coa|tds)$', path)):
+            self._get_invoice_attachment(int(m.group(1)), m.group(2))
         elif path.startswith('/api/step2/invoice/'):
             try:
                 inv_id = int(path.split('/')[-1])
@@ -711,6 +713,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_ship_to_details()
         elif path == '/api/step2/upload-invoice':
             self._post_upload_invoice()
+        elif (m := re.match(r'^/api/step2/invoice/(\d+)/attachment/(coa|tds)$', path)):
+            self._post_invoice_attachment(int(m.group(1)), m.group(2))
         elif path == '/api/step2/invoice':
             self._post_create_invoice()
         elif path == '/api/step2/zone/confirm':
@@ -2140,6 +2144,94 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             print(traceback.format_exc())
             self.send_json({'error': str(exc)}, status=500)
 
+    def _invoice_attachment_content_type(self, file_name: str) -> str:
+        ext = os.path.splitext(file_name or '')[1].lower()
+        return {
+            '.pdf': 'application/pdf',
+            '.jpg': 'image/jpeg',
+            '.jpeg': 'image/jpeg',
+            '.png': 'image/png',
+            '.webp': 'image/webp',
+        }.get(ext, 'application/octet-stream')
+
+    def _save_invoice_attachment_bytes(self, inv_id: int, kind: str, original_name: str, file_bytes: bytes) -> dict:
+        """Save COA/TDS bytes under uploads/ and link on the invoice header. No parsing."""
+        if not original_name:
+            original_name = f'{kind}.bin'
+        safe_name = os.path.basename(original_name)
+        ext = os.path.splitext(safe_name)[1].lower()
+        allowed = {'.pdf', '.jpg', '.jpeg', '.png', '.webp'}
+        if ext not in allowed:
+            raise ValueError(
+                f'Unsupported {kind.upper()} file type "{ext or "(none)"}". '
+                'Upload a PDF or image (JPEG, PNG, WebP).'
+            )
+        stamp = datetime.now().strftime('%Y%m%d%H%M%S')
+        save_name = f'{stamp}_inv{inv_id}_{kind}_{safe_name}'
+        save_path = os.path.join(UPLOADS_DIR, save_name)
+        with open(save_path, 'wb') as fh:
+            fh.write(file_bytes)
+        return invoice_db.set_invoice_attachment(inv_id, kind, save_name)
+
+    def _get_invoice_attachment(self, inv_id: int, kind: str):
+        try:
+            file_name = invoice_db.get_invoice_attachment_name(inv_id, kind)
+            if not file_name:
+                self.send_json({'error': f'No {kind.upper()} attached'}, status=404)
+                return
+            path = os.path.join(UPLOADS_DIR, os.path.basename(file_name))
+            if not os.path.isfile(path):
+                self.send_json({'error': f'{kind.upper()} file missing on server'}, status=404)
+                return
+            with open(path, 'rb') as fh:
+                payload = fh.read()
+            self.send_bytes(
+                payload,
+                content_type=self._invoice_attachment_content_type(file_name),
+                disposition=f'inline; filename="{os.path.basename(file_name)}"',
+            )
+        except LookupError as exc:
+            self.send_json({'error': str(exc)}, status=404)
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=400)
+        except Exception as exc:
+            print(f'[get-invoice-attachment] FAILED invoice_id={inv_id} kind={kind}: {exc}')
+            print(traceback.format_exc())
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_invoice_attachment(self, inv_id: int, kind: str):
+        try:
+            ct = self.headers.get('Content-Type', '')
+            if 'multipart/form-data' not in ct:
+                self.send_json({'error': 'Expected multipart/form-data'}, status=400)
+                return
+            boundary = None
+            for part in ct.split(';'):
+                part = part.strip()
+                if part.lower().startswith('boundary='):
+                    boundary = part[9:].strip('"')
+                    break
+            if not boundary:
+                self.send_json({'error': 'Missing boundary in Content-Type'}, status=400)
+                return
+            length = int(self.headers.get('Content-Length', 0))
+            body = self.rfile.read(length)
+            parts = _parse_multipart(body, boundary)
+            if 'file' not in parts:
+                self.send_json({'error': 'No "file" field in upload'}, status=400)
+                return
+            original_name, file_bytes = parts['file']
+            result = self._save_invoice_attachment_bytes(inv_id, kind, original_name, file_bytes)
+            self.send_json({'status': 'success', **result})
+        except LookupError as exc:
+            self.send_json({'error': str(exc)}, status=404)
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=400)
+        except Exception as exc:
+            print(f'[post-invoice-attachment] FAILED invoice_id={inv_id} kind={kind}: {exc}')
+            print(traceback.format_exc())
+            self.send_json({'error': str(exc)}, status=500)
+
     # ------------------------------------------------------------------
     # Step 2 — PO fulfillment (PO vs invoice matching)
     # ------------------------------------------------------------------
@@ -2373,6 +2465,21 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
             # Store in DB — invoice/PO number may still be null, that is fine
             result = invoice_db.store_invoice(parsed, save_name, save_path)
+
+            # Optional COA / TDS supporting docs — stored only, never extracted.
+            for kind in ('coa', 'tds'):
+                if kind not in parts:
+                    continue
+                att_name, att_bytes = parts[kind]
+                if not att_bytes:
+                    continue
+                try:
+                    self._save_invoice_attachment_bytes(
+                        result['id'], kind, att_name or f'{kind}.bin', att_bytes,
+                    )
+                except Exception as att_exc:
+                    print(f'[upload-invoice] {kind.upper()} save failed (invoice kept): {att_exc}')
+
             try:
                 invoice_in_suggestions.sync_invoice_pipeline(result['id'])
             except Exception as sync_exc:

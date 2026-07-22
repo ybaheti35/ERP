@@ -63,6 +63,9 @@ def migrate_invoice_schema(con=None):
             "ALTER TABLE invoice_headers ADD COLUMN IF NOT EXISTS supplier_match_status TEXT",
             "ALTER TABLE invoice_headers ADD COLUMN IF NOT EXISTS supplier_match_reason TEXT",
             "ALTER TABLE invoice_headers ADD COLUMN IF NOT EXISTS supplier_match_updated_at TIMESTAMPTZ",
+            # Optional invoice-level supporting attachments (no extraction/processing).
+            "ALTER TABLE invoice_headers ADD COLUMN IF NOT EXISTS coa_file_name TEXT",
+            "ALTER TABLE invoice_headers ADD COLUMN IF NOT EXISTS tds_file_name TEXT",
         ):
             cur.execute(col_ddl)
         con.commit()
@@ -359,6 +362,8 @@ def _serialize_invoice_header(inv: dict) -> dict:
         'created_at',
         'received_at',
         'source_file',
+        'coa_file_name',
+        'tds_file_name',
         'supplier_party_name_id',
         'supplier_party_name',
         'supplier_match_status',
@@ -403,6 +408,8 @@ def _fetch_all_invoices_rows(cur):
                 h.our_po_number,
                 h.total_amount,
                 h.created_at,
+                h.coa_file_name,
+                h.tds_file_name,
                 d.file_name               AS source_file,
 """
     line_select = """
@@ -493,6 +500,8 @@ def _build_invoices_from_rows(rows: list, *, has_supplier_cols: bool) -> list:
                 'total_amount':             row.get('total_amount'),
                 'created_at':               row.get('created_at'),
                 'source_file':              row.get('source_file'),
+                'coa_file_name':            row.get('coa_file_name'),
+                'tds_file_name':            row.get('tds_file_name'),
                 'lines':                    [],
             }
             if has_supplier_cols:
@@ -611,6 +620,8 @@ def get_invoice_by_id(inv_id: int) -> dict | None:
                 h.our_po_number,
                 h.total_amount,
                 h.created_at,
+                h.coa_file_name,
+                h.tds_file_name,
                 d.file_name               AS source_file,
 """ + _SUPPLIER_HEADER_COLS + """
                 l.id                      AS line_id,
@@ -650,6 +661,8 @@ def get_invoice_by_id(inv_id: int) -> dict | None:
                 h.our_po_number,
                 h.total_amount,
                 h.created_at,
+                h.coa_file_name,
+                h.tds_file_name,
                 d.file_name               AS source_file,
                 l.id                      AS line_id,
                 l.product_no,
@@ -697,5 +710,62 @@ def get_invoice_by_id(inv_id: int) -> dict | None:
         except Exception as exc:
             print(f'[invoice_db] PO supplier enrich failed: {exc}')
         return _serialize_invoice_header(inv)
+    finally:
+        con.close()
+
+
+_ATTACHMENT_KINDS = frozenset({'coa', 'tds'})
+
+
+def set_invoice_attachment(inv_id: int, kind: str, file_name: str) -> dict:
+    """
+    Store or replace an invoice-level COA/TDS attachment file name.
+    Does not parse or process the file — storage reference only.
+    """
+    kind = (kind or '').strip().lower()
+    if kind not in _ATTACHMENT_KINDS:
+        raise ValueError('kind must be "coa" or "tds"')
+    if not file_name or not str(file_name).strip():
+        raise ValueError('file_name is required')
+    col = 'coa_file_name' if kind == 'coa' else 'tds_file_name'
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        migrate_invoice_schema(con)
+        cur.execute('SELECT id FROM invoice_headers WHERE id = %s', (inv_id,))
+        if not cur.fetchone():
+            raise LookupError(f'Invoice {inv_id} not found')
+        cur.execute(
+            f'UPDATE invoice_headers SET {col} = %s WHERE id = %s',
+            (str(file_name).strip(), inv_id),
+        )
+        con.commit()
+        return {'id': inv_id, 'kind': kind, 'file_name': str(file_name).strip()}
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
+def get_invoice_attachment_name(inv_id: int, kind: str) -> str | None:
+    """Return stored file name for COA/TDS, or None."""
+    kind = (kind or '').strip().lower()
+    if kind not in _ATTACHMENT_KINDS:
+        raise ValueError('kind must be "coa" or "tds"')
+    col = 'coa_file_name' if kind == 'coa' else 'tds_file_name'
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        migrate_invoice_schema(con)
+        cur.execute(
+            f'SELECT {col} AS file_name FROM invoice_headers WHERE id = %s',
+            (inv_id,),
+        )
+        row = cur.fetchone()
+        if not row:
+            raise LookupError(f'Invoice {inv_id} not found')
+        name = row.get('file_name')
+        return str(name).strip() if name else None
     finally:
         con.close()
