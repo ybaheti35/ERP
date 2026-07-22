@@ -39,11 +39,11 @@ VALID_UNITS = {'Kgs', 'MT', 'Pcs'}
 VALID_CURRENCIES = frozenset({'INR', 'USD'})
 DEFAULT_CURRENCY = 'INR'
 
-# Starting sequence floors when no higher number exists in DB for FY 26-27.
+# Latest already-used sequence floors when no higher number exists in DB for FY 26-27.
 VOUCHER_SEQ_FLOOR = {
-    'SS': {'26-27': 165},
-    'SB': {'26-27': 32},
-    'SD': {'26-27': 59},
+    'SB': {'26-27': 31},   # Unit I
+    'SS': {'26-27': 164},  # Unit II
+    'SD': {'26-27': 58},   # Unit III
 }
 
 
@@ -514,14 +514,14 @@ def indian_fy_label(po_date) -> str:
 
 
 def _unit_prefix_for_name(name: str) -> str:
-    """Map ship-to unit name to voucher prefix (SS / SB / SD)."""
+    """Map ship-to unit name to voucher prefix (Unit I→SB, Unit II→SS, Unit III→SD)."""
     n = (name or '').upper()
     if 'UNIT III' in n or re.search(r'\bUNIT\s*3\b', n):
         return 'SD'
     if 'UNIT II' in n or re.search(r'\bUNIT\s*2\b', n):
-        return 'SB'
-    if 'UNIT I' in n or re.search(r'\bUNIT\s*1\b', n):
         return 'SS'
+    if 'UNIT I' in n or re.search(r'\bUNIT\s*1\b', n):
+        return 'SB'
     raise ValueError('Unknown Ship To unit — cannot determine voucher prefix')
 
 
@@ -559,12 +559,9 @@ def _max_unit_fy_voucher_seq(cur, prefix: str, fy: str) -> tuple[int, int]:
     return max_seq, max_width
 
 
-def _format_unit_voucher(prefix: str, fy: str, seq: int, *, sd_width: int = 0) -> str:
-    if prefix == 'SD':
-        if sd_width >= 4:
-            return f'{prefix}/PO/{fy}/{int(seq):0{sd_width}d}'
-        return f'{prefix}/PO/{fy}/{int(seq)}'
-    return f'{prefix}/PO/{fy}/{int(seq):04d}'
+def _format_unit_voucher(prefix: str, fy: str, seq: int, *, seq_width: int = 0) -> str:
+    width = max(seq_width, 4)
+    return f'{prefix}/PO/{fy}/{int(seq):0{width}d}'
 
 
 def _next_voucher_seq(prefix: str, fy: str, max_seq: int) -> int:
@@ -576,10 +573,10 @@ def _allocate_voucher_no(cur, ship_to_detail_id: int, po_date, max_attempts: int
     """Allocate next unit/FY voucher inside an open transaction."""
     prefix = _unit_prefix_for_ship_to(cur, int(ship_to_detail_id))
     fy = indian_fy_label(po_date)
-    max_seq, sd_width = _max_unit_fy_voucher_seq(cur, prefix, fy)
+    max_seq, seq_width = _max_unit_fy_voucher_seq(cur, prefix, fy)
     seq = _next_voucher_seq(prefix, fy, max_seq)
     for _ in range(max_attempts):
-        voucher_no = _format_unit_voucher(prefix, fy, seq, sd_width=sd_width)
+        voucher_no = _format_unit_voucher(prefix, fy, seq, seq_width=seq_width)
         cur.execute('SELECT id FROM po_headers WHERE voucher_no = %s', (voucher_no,))
         if not cur.fetchone():
             return voucher_no
@@ -596,9 +593,9 @@ def peek_next_voucher_no(ship_to_detail_id: int, po_date=None) -> str:
     try:
         prefix = _unit_prefix_for_ship_to(cur, int(ship_to_detail_id))
         fy = indian_fy_label(po_date)
-        max_seq, sd_width = _max_unit_fy_voucher_seq(cur, prefix, fy)
+        max_seq, seq_width = _max_unit_fy_voucher_seq(cur, prefix, fy)
         seq = _next_voucher_seq(prefix, fy, max_seq)
-        return _format_unit_voucher(prefix, fy, seq, sd_width=sd_width)
+        return _format_unit_voucher(prefix, fy, seq, seq_width=seq_width)
     finally:
         con.close()
 

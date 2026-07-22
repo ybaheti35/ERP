@@ -32,6 +32,7 @@ _BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE_PATH = os.path.join(_BACKEND_DIR, 'templates', 'po_template.xlsx')
 
 ITEM_START_ROW = 19
+ITEM_HEADER_ROW = 18
 ITEM_END_ROW = 33
 MAX_LINE_ITEMS = ITEM_END_ROW - ITEM_START_ROW + 1
 # Description spans template columns C+D (HSN column removed from the PDF).
@@ -306,17 +307,36 @@ def _item_row_height(description: str, *, default_height: float) -> float:
 
 
 def _desc_alignment() -> Alignment:
-    return Alignment(horizontal='left', vertical='top', wrap_text=True)
+    return Alignment(horizontal='center', vertical='center', wrap_text=True)
 
 
 def _item_cell_alignment(col_key: str) -> Alignment:
-    if col_key == 'description':
-        return _desc_alignment()
-    if col_key in ('qty', 'unit'):
-        return Alignment(horizontal='right', vertical='center', wrap_text=False)
-    if col_key == 'gst':
-        return Alignment(horizontal='center', vertical='center', wrap_text=False)
-    return Alignment(horizontal='general', vertical='center', wrap_text=False)
+    wrap = col_key == 'description'
+    return Alignment(horizontal='center', vertical='center', wrap_text=wrap)
+
+
+def _apply_item_table_center_alignment(ws) -> None:
+    """Center-align item table headers and all item rows (populated and blank)."""
+    cols = ITEM_COLUMNS
+    header_center = Alignment(horizontal='center', vertical='center', wrap_text=True)
+    cell_center = Alignment(horizontal='center', vertical='center', wrap_text=False)
+    header_keys = (
+        'sr_no', 'description', 'qty', 'unit', 'rate',
+        'gst', 'cgst', 'sgst', 'igst', 'net_amount',
+    )
+    for col_key in header_keys:
+        if col_key == 'description':
+            for col in (cols['description'], cols['desc_span']):
+                ws[f'{col}{ITEM_HEADER_ROW}'].alignment = header_center
+        else:
+            ws[f'{cols[col_key]}{ITEM_HEADER_ROW}'].alignment = header_center
+
+    for r in range(ITEM_START_ROW, ITEM_END_ROW + 1):
+        for col_key in header_keys:
+            if col_key == 'description':
+                ws[f"{cols['description']}{r}"].alignment = _desc_alignment()
+            else:
+                ws[f'{cols[col_key]}{r}'].alignment = cell_center
 
 
 def _ship_address_text(ship: dict) -> str:
@@ -480,6 +500,8 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
         ws[f"{cols['sgst']}{r}"].number_format = money_fmt
         ws[f"{cols['igst']}{r}"].number_format = money_fmt
         ws[f"{cols['net_amount']}{r}"].number_format = money_fmt
+
+    _apply_item_table_center_alignment(ws)
 
     if item_row_heights and sum(item_row_heights) > max_item_block_height:
         raise ValueError('PO item descriptions are too long for the one-page template')

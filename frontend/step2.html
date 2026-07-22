@@ -818,6 +818,52 @@
       return v.toLocaleString('en-IN', { maximumFractionDigits: 0 });
     }
 
+    function normalizePoCurrency(po) {
+      return String(po && po.currency || 'INR').trim().toUpperCase() === 'USD' ? 'USD' : 'INR';
+    }
+
+    function poLineTotal(po) {
+      return (po.lines || []).reduce((s, r) => s + (Number(r.amount) || 0), 0);
+    }
+
+    function formatWesternAmount(n, decimals = 2) {
+      const v = Number(n || 0);
+      return v.toLocaleString('en-US', {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals,
+      });
+    }
+
+    function formatIndianAmount(n, decimals = 2) {
+      const v = Number(n || 0);
+      return v.toLocaleString('en-IN', {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals,
+      });
+    }
+
+    function formatPoMoney(amount, currency, decimals = 2) {
+      const cur = (currency || 'INR').toUpperCase() === 'USD' ? 'USD' : 'INR';
+      if (cur === 'USD') return `$&thinsp;${formatWesternAmount(amount, decimals)}`;
+      return `₹&thinsp;${formatIndianAmount(amount, decimals)}`;
+    }
+
+    function formatPoMoney0(amount, currency) {
+      return formatPoMoney(amount, currency, 0);
+    }
+
+    function dateGroupTotalsLabel(items) {
+      const totals = { INR: 0, USD: 0 };
+      for (const po of items) {
+        totals[normalizePoCurrency(po)] += poLineTotal(po);
+      }
+      const parts = [];
+      if (totals.INR > 0) parts.push(formatPoMoney0(totals.INR, 'INR'));
+      if (totals.USD > 0) parts.push(formatPoMoney0(totals.USD, 'USD'));
+      if (!parts.length) return formatPoMoney0(0, 'INR');
+      return parts.join('<span style="opacity:.45;margin:0 6px">|</span>');
+    }
+
     function poSortKey(po) {
       // Prefer numeric suffix in voucher_no (SS/PO/003012 etc), else fallback stable.
       const vn = String(po && po.voucher_no || '');
@@ -895,7 +941,8 @@
       }
 
       window._poCache[po.id] = po;
-      const totalAmt = (po.lines || []).reduce((s, r) => s + (r.amount || 0), 0);
+      const poCurrency = normalizePoCurrency(po);
+      const totalAmt = poLineTotal(po);
 
       const displayDesc = (r) => {
         const d = String(r && r.description_of_goods || '').trim();
@@ -909,8 +956,8 @@
           <td>${esc(displayOrDash(r.ci_name))}</td>
           <td class="cell-num">${fmtQty(r.quantity)}</td>
           <td><span class="cell-unit">${esc(r.unit || '—')}</span></td>
-          <td class="cell-num">₹&thinsp;${fmt(r.rate)}</td>
-          <td class="cell-amt">₹&thinsp;${fmt(r.amount)}</td>
+          <td class="cell-num">${formatPoMoney(r.rate, poCurrency)}</td>
+          <td class="cell-amt">${formatPoMoney(r.amount, poCurrency)}</td>
         </tr>`).join('');
 
       const noRows = !po.lines || po.lines.length === 0
@@ -927,7 +974,7 @@
               <div class="po-topline">
                 <span class="po-voucher">${esc(po.voucher_no || '—')}</span>
                 <span class="po-supplier">${esc(po.supplier_name || '—')}</span>
-                <span class="po-total">₹&thinsp;${fmt(totalAmt)}</span>
+                <span class="po-total">${formatPoMoney(totalAmt, poCurrency)}</span>
               </div>
               <div class="po-subline">
                 <span><b style="color:var(--muted);font-weight:700;">Date</b> ${esc(po.po_date || '—')}</span>
@@ -998,13 +1045,11 @@
       }
 
       // group by date key
-      const groups = new Map(); // key -> { key, items: [], total }
+      const groups = new Map(); // key -> { key, items: [] }
       for (const po of filtered) {
         const key = dateKeyFromPo(po);
-        if (!groups.has(key)) groups.set(key, { key, items: [], total: 0 });
-        const g = groups.get(key);
-        g.items.push(po);
-        g.total += (po.lines || []).reduce((s, r) => s + (r.amount || 0), 0);
+        if (!groups.has(key)) groups.set(key, { key, items: [] });
+        groups.get(key).items.push(po);
       }
 
       // sort date groups newest first (unknown last)
@@ -1050,7 +1095,7 @@
                 <div class="dg-sub">${g.items.length} ${g.items.length === 1 ? 'PO' : 'POs'}</div>
               </div>
               <div class="dg-right">
-                <span class="dg-amt">₹&thinsp;${esc(fmtINR0(g.total))}</span>
+                <span class="dg-amt">${dateGroupTotalsLabel(g.items)}</span>
               </div>
             </div>
             <div class="date-group-body">
