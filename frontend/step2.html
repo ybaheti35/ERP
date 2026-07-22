@@ -118,6 +118,7 @@
     .btn-del:hover { background: var(--red-lt); border-color: rgba(185,28,28,0.35); }
     .btn-pdf { background: transparent; border: 1px solid var(--border-md); color: var(--blue); }
     .btn-pdf:hover { border-color: var(--blue); background: var(--blue-lt); }
+    .btn-pdf:disabled { opacity: 0.55; cursor: not-allowed; pointer-events: none; }
     .btn-toggle { background: transparent; border: 1px solid var(--border-md); color: var(--steel); }
     .btn-toggle:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-lt); }
     .po-error { background: #fef2f2; border: 1px solid var(--red-border); border-radius: 14px; padding: 20px 24px; color: var(--red); font-size: 0.88rem; }
@@ -974,7 +975,7 @@
             </div>
             <div class="po-spacer"></div>
             <div class="po-actions">
-              <button class="btn-sm btn-pdf" onclick="downloadPOPdf(${po.id})" title="Download PDF">
+              <button class="btn-sm btn-pdf" data-po-id="${po.id}" onclick="downloadPOPdf(event, ${po.id})" title="Download PDF">
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
                   <path d="M6 1v7M3.5 5.5 6 8l2.5-2.5M2 10h8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
@@ -1552,9 +1553,17 @@
     }
 
     /* ── Delete ── */
-    async function downloadPOPdf(poId) {
+    const _pdfDownloads = new Set();
+
+    async function downloadPOPdf(ev, poId) {
+      if (_pdfDownloads.has(poId)) return;
+      const btn = ev?.currentTarget || document.querySelector(`button.btn-pdf[data-po-id="${poId}"]`);
+      if (btn?.disabled) return;
+
       const po = window._poCache[poId];
       const label = po ? po.voucher_no : `PO #${poId}`;
+      _pdfDownloads.add(poId);
+      if (btn) btn.disabled = true;
       try {
         const res = await authFetch(`${BASE}/api/step2/po/${poId}/pdf`);
         if (!res.ok) {
@@ -1576,6 +1585,9 @@
         URL.revokeObjectURL(url);
       } catch (err) {
         showMsg(`PDF download failed: ${err.message}`, 'error');
+      } finally {
+        _pdfDownloads.delete(poId);
+        if (btn) btn.disabled = false;
       }
     }
 

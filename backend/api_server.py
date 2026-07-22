@@ -2060,6 +2060,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'error': str(exc)}, status=500)
 
     def _get_po_pdf(self, po_id: int):
+        response_started = False
         try:
             po = po_db.get_po_by_id(po_id)
             if po is None:
@@ -2067,18 +2068,36 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 return
             pdf_bytes = po_pdf.generate_po_pdf(po)
             filename = po_pdf.safe_po_pdf_filename(po.get('voucher_no') or str(po_id))
-            self.send_bytes(
+            response_started = True
+            if not self.send_bytes(
                 pdf_bytes,
                 content_type='application/pdf',
                 disposition=f'attachment; filename="{filename}"',
+            ):
+                return
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError) as exc:
+            when = 'during' if response_started else 'before'
+            print(
+                f'[api] client disconnected {when} PO PDF download (po_id={po_id}): {exc}',
+                flush=True,
             )
+            return
         except FileNotFoundError as exc:
-            self.send_json({'error': str(exc)}, status=500)
+            if not response_started:
+                self.send_json({'error': str(exc)}, status=500)
         except ValueError as exc:
-            self.send_json({'error': str(exc)}, status=400)
+            if not response_started:
+                self.send_json({'error': str(exc)}, status=400)
         except RuntimeError as exc:
-            self.send_json({'error': str(exc)}, status=500)
+            if not response_started:
+                self.send_json({'error': str(exc)}, status=500)
         except Exception as exc:
+            if response_started:
+                print(
+                    f'[api] error after PO PDF response started (po_id={po_id}): {exc}',
+                    flush=True,
+                )
+                return
             self.send_json({'error': str(exc)}, status=500)
 
     # ------------------------------------------------------------------
@@ -5343,16 +5362,25 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(payload)
 
-    def send_bytes(self, payload: bytes, content_type: str, disposition: str | None = None, status: int = 200):
-        self.send_response(status)
-        self.send_header('Content-Type', content_type)
-        self.send_header('Content-Length', str(len(payload)))
-        if disposition:
-            self.send_header('Content-Disposition', disposition)
-        for k, v in CORS_HEADERS.items():
-            self.send_header(k, v)
-        self.end_headers()
-        self.wfile.write(payload)
+    def send_bytes(self, payload: bytes, content_type: str, disposition: str | None = None, status: int = 200) -> bool:
+        """Send a binary response. Returns False if the client disconnected mid-write."""
+        try:
+            self.send_response(status)
+            self.send_header('Content-Type', content_type)
+            self.send_header('Content-Length', str(len(payload)))
+            if disposition:
+                self.send_header('Content-Disposition', disposition)
+            for k, v in CORS_HEADERS.items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(payload)
+            return True
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError) as exc:
+            print(
+                f'[api] client disconnected while sending {content_type} ({len(payload)} bytes): {exc}',
+                flush=True,
+            )
+            return False
 
     def _send_error(self, status):
         """Send a plain error response that still includes CORS headers."""
