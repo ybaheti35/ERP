@@ -114,6 +114,9 @@
     .inv-spacer { flex: 1; }
     .inv-po-tag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 6px; background: var(--green-lt); border: 1px solid var(--green-border); font-size: 0.73rem; font-weight: 600; color: var(--green); white-space: nowrap; }
     .supplier-warn-badge { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 100px; background: var(--red-lt); border: 1px solid var(--red-border); font-size: 0.72rem; font-weight: 700; color: var(--red); letter-spacing: 0.03em; text-transform: uppercase; cursor: help; }
+    .supplier-ok-badge { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 100px; background: var(--green-lt); border: 1px solid var(--green-border); font-size: 0.72rem; font-weight: 700; color: var(--green); letter-spacing: 0.03em; text-transform: uppercase; }
+    .supplier-canonical { font-size: 0.78rem; color: var(--muted); font-weight: 500; }
+    .supplier-canonical b { color: var(--text-2); font-weight: 600; }
     .supplier-resolve-panel { border: 1px solid var(--amber-border); background: var(--amber-lt); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
     .supplier-match-info { font-size: 0.82rem; color: var(--text-2); line-height: 1.55; }
     .supplier-match-info strong { color: var(--text); font-weight: 600; }
@@ -341,7 +344,7 @@
           <div class="form-section-label">Invoice Header</div>
           <div class="form-grid">
             <div class="form-field">
-              <label class="form-label" for="fSupplier">Supplier Name</label>
+              <label class="form-label" for="fSupplier">Supplier Name <span style="font-weight:400;color:var(--muted)">(raw from invoice)</span></label>
               <input class="form-input" id="fSupplier" type="text" placeholder="Supplier company name">
             </div>
             <div class="form-field full-width" id="supplierResolvePanel" style="display:none; grid-column: 1 / -1;">
@@ -481,13 +484,39 @@
     /* ─────────────────────────────────────────────
        Formatters
     ───────────────────────────────────────────── */
+    function supplierIsVerified(inv) {
+      return !!(inv && inv.supplier_party_name_id);
+    }
+
     function supplierNeedsWarning(inv) {
-      const st = inv && inv.supplier_match_status;
-      return st && st !== 'matched';
+      return !supplierIsVerified(inv);
     }
 
     function supplierWarnTip(inv) {
-      return (inv && inv.supplier_match_reason) || 'Supplier mismatch';
+      return (inv && inv.supplier_match_reason) || 'No canonical IMS party linked';
+    }
+
+    function supplierStatusBadgeHtml(inv) {
+      if (supplierIsVerified(inv)) {
+        const tip = inv.supplier_party_name
+          ? `Canonical: ${inv.supplier_party_name}`
+          : 'Canonical IMS party linked';
+        return `<span class="supplier-ok-badge" title="${escAttr(tip)}">Verified supplier</span>`;
+      }
+      return `<span class="supplier-warn-badge" title="${escAttr(supplierWarnTip(inv))}">Supplier not matched</span>`;
+    }
+
+    function applySupplierMatchToInvoice(inv, match) {
+      if (!inv || !match) return inv;
+      inv.supplier_party_name_id = match.supplier_party_name_id;
+      inv.supplier_party_name = match.supplier_party_name;
+      inv.supplier_match_status = match.supplier_match_status;
+      inv.supplier_match_reason = match.supplier_match_reason;
+      if (match.matched_po_id != null) inv.matched_po_id = match.matched_po_id;
+      if (match.po_party_name_id != null) inv.po_party_name_id = match.po_party_name_id;
+      if (match.po_party_name != null) inv.po_party_name = match.po_party_name;
+      // Never overwrite raw extracted supplier_name from match payload.
+      return inv;
     }
 
     function escAttr(s) {
@@ -568,17 +597,37 @@
         return;
       }
       panel.style.display = '';
+      const verified = supplierIsVerified(inv);
+      const resolveBox = panel.querySelector('.supplier-resolve-panel');
+      if (resolveBox) {
+        resolveBox.style.borderColor = verified ? 'var(--green-border)' : 'var(--amber-border)';
+        resolveBox.style.background = verified ? 'var(--green-lt)' : 'var(--amber-lt)';
+      }
       const lines = [
         `<div><strong>Raw invoice supplier:</strong> ${esc(inv.supplier_name || '—')}</div>`,
-        `<div><strong>Canonical Party Name:</strong> ${esc(inv.supplier_party_name || '— not selected —')}</div>`,
       ];
-      if (inv.po_party_name) {
-        lines.push(`<div><strong>Matched PO supplier:</strong> ${esc(inv.po_party_name)}</div>`);
+      if (verified) {
+        lines.push(`<div style="margin-top:6px;">${supplierStatusBadgeHtml(inv)}</div>`);
+        lines.push(`<div style="margin-top:8px;"><strong>Canonical IMS party:</strong> ${esc(inv.supplier_party_name || '—')}</div>`);
+      } else {
+        lines.push(`<div style="margin-top:6px;">${supplierStatusBadgeHtml(inv)}</div>`);
+        if (inv.supplier_match_reason) {
+          lines.push(`<div style="color:var(--red);margin-top:6px;">${esc(inv.supplier_match_reason)}</div>`);
+        }
       }
-      if (inv.supplier_match_reason) {
-        lines.push(`<div style="color:var(--red);margin-top:6px;"><strong>Issue:</strong> ${esc(inv.supplier_match_reason)}</div>`);
+      if (inv.po_party_name) {
+        lines.push(`<div style="margin-top:6px;"><strong>Matched PO supplier:</strong> ${esc(inv.po_party_name)}</div>`);
       }
       info.innerHTML = lines.join('');
+
+      const searchWrap = document.getElementById('fPartyCanonical')?.closest('.form-field');
+      const btn = document.getElementById('btnResolveSupplier');
+      if (searchWrap) searchWrap.style.display = verified ? 'none' : '';
+      if (btn) {
+        btn.style.display = verified ? 'none' : '';
+        btn.textContent = 'Verify Supplier';
+      }
+
       if (!partySd) {
         partySd = makePartySD(
           document.getElementById('fPartyCanonical'),
@@ -587,7 +636,7 @@
       }
       if (inv.supplier_party_name && inv.supplier_party_name_id) {
         partySd.setValue(inv.supplier_party_name, inv.supplier_party_name_id);
-      } else {
+      } else if (!verified) {
         partySd.clear();
       }
     }
@@ -596,24 +645,35 @@
       if (!_editingId) return;
       const partyId = partySd ? partySd.getId() : null;
       if (!partyId) {
-        alert('Select a canonical Party Name from the list.');
+        showMsg('Select a canonical Party Name from the list.', 'error');
         return;
       }
       const btn = document.getElementById('btnResolveSupplier');
       btn.disabled = true;
       try {
+        // Same Bearer auth helper + edit permission as invoice PUT.
         const res = await authFetch(BASE + '/api/step2/invoice/' + _editingId + '/supplier-match', {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
           body: JSON.stringify({ supplier_party_name_id: partyId }),
         });
-        const data = await res.json();
-        if (!res.ok || !data.ok) throw new Error(data.error || 'Verify failed');
+        let data = {};
+        try { data = await res.json(); } catch (_) { data = {}; }
+        if (!res.ok || data.ok === false) {
+          throw new Error(data.error || data.message || `HTTP ${res.status}`);
+        }
+        const match = data.match || {};
+        const inv = _invoiceMap[_editingId];
+        if (inv) applySupplierMatchToInvoice(inv, match);
+        const cached = (window._lastInvoiceData || []).find(x => x.id === _editingId);
+        if (cached) applySupplierMatchToInvoice(cached, match);
         showMsg('Supplier verified.', 'success');
-        await load();
-        openEdit(_editingId);
+        updateSupplierResolvePanel(inv || cached);
+        renderInvoices(window._lastInvoiceData || []);
+        // Keep edit modal open on the same invoice.
+        if (_editingId) openEdit(_editingId);
       } catch (err) {
-        alert('Supplier verify failed: ' + err.message);
+        showMsg('Supplier verify failed: ' + err.message, 'error');
       } finally {
         btn.disabled = false;
       }
@@ -817,8 +877,9 @@
       const receivedTs = inv.received_at || inv.created_at;
       const receivedTip = fmtReceivedTooltip(receivedTs);
 
-      const supWarn = supplierNeedsWarning(inv)
-        ? `<span class="supplier-warn-badge" title="${escAttr(supplierWarnTip(inv))}">Supplier mismatch</span>`
+      const supWarn = supplierStatusBadgeHtml(inv);
+      const canonicalLine = supplierIsVerified(inv) && inv.supplier_party_name
+        ? `<div class="supplier-canonical">IMS party: <b>${esc(inv.supplier_party_name)}</b></div>`
         : '';
 
       return `
@@ -828,8 +889,9 @@
             ${supWarn}
             <div class="inv-meta">
               <div class="inv-meta-item">
-                <span class="inv-meta-label">Supplier</span>
+                <span class="inv-meta-label">Supplier (invoice)</span>
                 <span class="inv-meta-value">${esc(d(inv.supplier_name))}</span>
+                ${canonicalLine}
               </div>
               <div class="inv-meta-item">
                 <span class="inv-meta-label">Invoice Date</span>

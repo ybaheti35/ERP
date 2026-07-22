@@ -168,6 +168,40 @@ def _validate_against_po(
     )
 
 
+def rematch_unlinked_invoices(max_n: int = 300) -> int:
+    """
+    For invoices with no canonical party ID, run exact normalized auto-match.
+    Safe for older rows that never went through sync_invoice_supplier_match.
+    Returns how many invoices were processed.
+    """
+    import invoice_db
+
+    invoice_db.migrate_invoice_schema()
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute(
+            """
+            SELECT id
+            FROM invoice_headers
+            WHERE supplier_party_name_id IS NULL
+            ORDER BY id DESC
+            LIMIT %s
+            """,
+            (max_n,),
+        )
+        ids = [int(r["id"]) for r in cur.fetchall()]
+    finally:
+        con.close()
+
+    for inv_id in ids:
+        try:
+            sync_invoice_supplier_match(inv_id)
+        except Exception as exc:
+            print(f"[invoice_supplier_match] rematch failed id={inv_id}: {exc}", flush=True)
+    return len(ids)
+
+
 def sync_invoice_supplier_match(invoice_id: int, *, manual_party_id: Optional[int] = None) -> dict:
     """
     Recompute invoice supplier match fields and persist on invoice_headers.
@@ -211,19 +245,31 @@ def sync_invoice_supplier_match(invoice_id: int, *, manual_party_id: Optional[in
             auto_id, auto_status, auto_reason = match_supplier_to_party_names(
                 inv["supplier_name"], parties
             )
-            party_id = auto_id
+            # Prefer exact auto-match; otherwise keep an existing canonical link
+            # (manual verify must not be cleared on later pipeline syncs).
+            existing_id = inv.get("supplier_party_name_id")
+            try:
+                existing_id = int(existing_id) if existing_id is not None else None
+            except (TypeError, ValueError):
+                existing_id = None
+            if existing_id and not _party_name_by_id(cur, existing_id):
+                existing_id = None
+
+            party_id = auto_id if auto_id is not None else existing_id
             po_info = po_info or {}
             if party_id:
                 po_info["_invoice_party_name"] = _party_name_by_id(cur, party_id)
             party_id, status, reason = _validate_against_po(
                 inv["supplier_name"], party_id, po_info
             )
-            if status == STATUS_UNMATCHED and auto_status == STATUS_AMBIGUOUS:
+            if status == STATUS_UNMATCHED and auto_status == STATUS_AMBIGUOUS and not party_id:
                 status = STATUS_AMBIGUOUS
                 reason = auto_reason
             elif status == STATUS_UNMATCHED and not party_id:
                 status = auto_status
                 reason = auto_reason or reason
+            elif status == STATUS_MATCHED:
+                reason = None
 
         now = _now_iso()
         cur.execute(

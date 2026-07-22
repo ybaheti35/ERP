@@ -715,6 +715,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_upload_invoice()
         elif (m := re.match(r'^/api/step2/invoice/(\d+)/attachment/(coa|tds)$', path)):
             self._post_invoice_attachment(int(m.group(1)), m.group(2))
+        elif (m := re.match(r'^/api/step2/invoice/(\d+)/supplier-match$', path)):
+            self._put_invoice_supplier_match(int(m.group(1)))
         elif path == '/api/step2/invoice':
             self._post_create_invoice()
         elif path == '/api/step2/zone/confirm':
@@ -1600,7 +1602,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     def _put_invoice_supplier_match(self, inv_id: int):
         try:
             length = int(self.headers.get('Content-Length', 0))
-            body = json.loads(self.rfile.read(length)) if length else {}
+            raw = self.rfile.read(length) if length else b'{}'
+            try:
+                body = json.loads(raw) if raw else {}
+            except json.JSONDecodeError:
+                self.send_json({'ok': False, 'error': 'Invalid JSON body'}, status=400)
+                return
             party_id = body.get('supplier_party_name_id')
             if party_id is None:
                 self.send_json(
@@ -1608,15 +1615,31 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     status=400,
                 )
                 return
+            try:
+                party_id = int(party_id)
+            except (TypeError, ValueError):
+                self.send_json(
+                    {'ok': False, 'error': 'supplier_party_name_id must be a number'},
+                    status=400,
+                )
+                return
             import invoice_supplier_match
             match = invoice_supplier_match.sync_invoice_supplier_match(
-                inv_id, manual_party_id=int(party_id)
+                inv_id, manual_party_id=party_id
             )
-            invoice_in_suggestions.sync_invoice_in_suggestions(inv_id)
+            if not match:
+                self.send_json({'ok': False, 'error': f'Invoice {inv_id} not found'}, status=404)
+                return
+            try:
+                invoice_in_suggestions.sync_invoice_in_suggestions(inv_id)
+            except Exception as sync_exc:
+                print(f'[supplier-match] suggestion sync failed: {sync_exc}', flush=True)
             self.send_json({'ok': True, 'match': match})
         except ValueError as exc:
             self.send_json({'ok': False, 'error': str(exc)}, status=400)
         except Exception as exc:
+            print(f'[supplier-match] FAILED inv={inv_id}: {exc}', flush=True)
+            print(traceback.format_exc())
             self.send_json({'ok': False, 'error': str(exc)}, status=500)
 
     def _put_in_suggestion(self, suggestion_id: int):

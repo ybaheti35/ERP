@@ -529,7 +529,14 @@ def _apply_supplier_header_fields(target: dict, row: dict) -> None:
 def get_all_invoices() -> list:
     """
     Return all stored invoices with their line items (newest first).
+    Auto-links obvious unmatched suppliers via exact normalized party-name match.
     """
+    try:
+        import invoice_supplier_match
+        invoice_supplier_match.rematch_unlinked_invoices()
+    except Exception as exc:
+        print(f'[invoice_db] rematch_unlinked_invoices skipped: {exc}', flush=True)
+
     con = _get_conn()
     cur = con.cursor()
     try:

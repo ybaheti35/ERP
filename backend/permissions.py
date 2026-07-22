@@ -134,6 +134,12 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
             or "/zone/item/delete" in path
         ):
             return ("receiving_processing", "delete")
+        # Manual supplier verify is an invoice edit (POST alias kept for clients).
+        if re.match(r"^/api/step2/invoice/\d+/supplier-match$", path) and m in (
+            "POST",
+            "PUT",
+        ):
+            return ("receiving_processing", "edit")
         if m == "POST":
             return ("receiving_processing", "add")
         if m == "PUT":
@@ -360,6 +366,16 @@ def _resolve_staff(route_module: str, route_action: str, role: str) -> bool:
 
 
 def staff_request_allowed(method: str, path: str, role: str) -> bool:
+    path_clean = path.split("?")[0]
+    m = method.upper()
+    # Anyone who can add or edit incoming invoices may verify a supplier.
+    if re.match(r"^/api/step2/invoice/\d+/supplier-match$", path_clean) and m in (
+        "POST",
+        "PUT",
+    ):
+        return staff_has(role, "receiving_processing", "edit") or staff_has(
+            role, "receiving_processing", "add"
+        )
     mod, act = route_requires_permission(method, path)
     return _resolve_staff(mod, act, role)
 
