@@ -1575,7 +1575,7 @@
         a.remove();
         URL.revokeObjectURL(url);
       } catch (err) {
-        alert(`PDF download failed: ${err.message}`);
+        showMsg(`PDF download failed: ${err.message}`, 'error');
       }
     }
 

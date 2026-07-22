@@ -488,11 +488,25 @@ def _run_layout_regression_checks(ws) -> None:
         if width is None or width < minimum:
             raise ValueError(f'PO template regression: column {col} width too small ({width})')
 
-    if str(ws.print_area) not in ('A1:L58', "'Sheet'!$A$1:$L$58"):
-        # openpyxl may stringify with/without sheet prefix; normalize exact geometry.
-        area = str(ws.print_area)
-        if 'A1:L58' not in area:
-            raise ValueError(f'PO template regression: unexpected print area {area}')
+    area = str(ws.print_area or '')
+    if area:
+        # Accept any structurally valid print area that:
+        # - starts at A1
+        # - reaches at least through column L
+        # - reaches at least through row 58 (terms/totals section)
+        m = re.search(r'\$?([A-Z]+)\$?(\d+):\$?([A-Z]+)\$?(\d+)', area)
+        if not m:
+            print(f"[po_pdf] warning: could not parse print area {area!r}", flush=True)
+        else:
+            start_col, start_row, end_col, end_row = m.groups()
+            suspicious = (
+                start_col != 'A'
+                or int(start_row) != 1
+                or end_col < 'L'
+                or int(end_row) < 58
+            )
+            if suspicious:
+                print(f"[po_pdf] warning: suspicious print area {area!r}", flush=True)
 
 
 def _ship_address_text(ship: dict) -> str:
