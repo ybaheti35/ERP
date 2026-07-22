@@ -69,6 +69,7 @@ PO_CELL_MAP = {
     'advance': 'L38',             # label J38
     'round_off': 'L39',           # label J39
     'net_amount': 'L40',          # label J40
+    'net_amount_label': 'J40',    # "Net Amount in INR/USD"
 }
 
 ITEM_COLUMNS = {
@@ -161,6 +162,94 @@ def inr_amount_to_words(amount: float) -> str:
     if amount < 0:
         text = 'Minus ' + text
     return text
+
+
+def _int_to_words_under_1000(n: int) -> str:
+    if n <= 0:
+        return ''
+    ones = (
+        '', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine',
+        'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen',
+        'Seventeen', 'Eighteen', 'Nineteen',
+    )
+    tens = ('', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety')
+    if n < 20:
+        return ones[n]
+    if n < 100:
+        return (tens[n // 10] + (' ' + ones[n % 10] if n % 10 else '')).strip()
+    return (ones[n // 100] + ' Hundred' + (' ' + _int_to_words_under_1000(n % 100) if n % 100 else '')).strip()
+
+
+def _int_to_words_us(n: int) -> str:
+    if n <= 0:
+        return 'Zero'
+    parts: list[str] = []
+    for scale, label in (
+        (1_000_000_000, 'Billion'),
+        (1_000_000, 'Million'),
+        (1_000, 'Thousand'),
+    ):
+        if n >= scale:
+            parts.append(_int_to_words_under_1000(n // scale) + ' ' + label)
+            n %= scale
+    if n:
+        parts.append(_int_to_words_under_1000(n))
+    return ' '.join(p for p in parts if p)
+
+
+def usd_amount_to_words(amount: float) -> str:
+    dollars = int(round(abs(amount)))
+    if dollars == 0:
+        return 'Zero Dollars Only'
+    text = _int_to_words_us(dollars) + ' Dollars Only'
+    if amount < 0:
+        text = 'Minus ' + text
+    return text
+
+
+def normalize_currency(raw: Any) -> str:
+    cur = str(raw or 'INR').strip().upper()
+    return 'USD' if cur == 'USD' else 'INR'
+
+
+def _indian_group_integer(integer: str) -> str:
+    if len(integer) <= 3:
+        return integer
+    last3 = integer[-3:]
+    rest = integer[:-3]
+    parts: list[str] = []
+    while len(rest) > 2:
+        parts.insert(0, rest[-2:])
+        rest = rest[:-2]
+    if rest:
+        parts.insert(0, rest)
+    return ','.join(parts + [last3])
+
+
+def format_currency_amount(amount: float, currency: str) -> str:
+    """Human-readable amount with symbol and locale grouping."""
+    cur = normalize_currency(currency)
+    neg = amount < 0
+    n = abs(float(amount))
+    integer, _, frac = f'{n:.2f}'.partition('.')
+    if cur == 'USD':
+        grouped = f'{int(integer):,}'
+        text = f'${grouped}.{frac}'
+    else:
+        grouped = _indian_group_integer(integer)
+        text = f'₹{grouped}.{frac}'
+    return f'-{text}' if neg else text
+
+
+def currency_number_format(currency: str) -> str:
+    cur = normalize_currency(currency)
+    if cur == 'USD':
+        return '$#,##0.00'
+    return '₹#,##,##0.00'
+
+
+def amount_to_words(amount: float, currency: str) -> str:
+    return usd_amount_to_words(amount) if normalize_currency(currency) == 'USD' else inr_amount_to_words(amount)
 
 
 def safe_po_pdf_filename(voucher_no: str) -> str:
@@ -266,6 +355,10 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
     lines = list(po.get('lines') or [])
     if len(lines) > MAX_LINE_ITEMS:
         raise ValueError('PO has too many items for the one-page template')
+
+    currency = normalize_currency(po.get('currency'))
+    money_fmt = currency_number_format(currency)
+    net_label = f'Net Amount in {currency}'
 
     # Prefer saved unit snapshot on the PO header. Fall back to configured defaults.
     buyer = get_buyer_details()
@@ -382,11 +475,11 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
         ws[f"{cols['net_amount']}{r}"].alignment = _item_cell_alignment('net_amount')
 
         ws[f"{cols['qty']}{r}"].number_format = '#,##0.###'
-        ws[f"{cols['rate']}{r}"].number_format = '#,##0.00'
-        ws[f"{cols['cgst']}{r}"].number_format = '#,##0.00'
-        ws[f"{cols['sgst']}{r}"].number_format = '#,##0.00'
-        ws[f"{cols['igst']}{r}"].number_format = '#,##0.00'
-        ws[f"{cols['net_amount']}{r}"].number_format = '#,##0.00'
+        ws[f"{cols['rate']}{r}"].number_format = money_fmt
+        ws[f"{cols['cgst']}{r}"].number_format = money_fmt
+        ws[f"{cols['sgst']}{r}"].number_format = money_fmt
+        ws[f"{cols['igst']}{r}"].number_format = money_fmt
+        ws[f"{cols['net_amount']}{r}"].number_format = money_fmt
 
     if item_row_heights and sum(item_row_heights) > max_item_block_height:
         raise ValueError('PO item descriptions are too long for the one-page template')
@@ -400,8 +493,9 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
 
     if lines:
         _set_cell(ws, PO_CELL_MAP['total_qty'], total_qty, number_format='#,##0.###')
-        _set_cell(ws, PO_CELL_MAP['amount_in_words'], inr_amount_to_words(net_inr))
+        _set_cell(ws, PO_CELL_MAP['amount_in_words'], amount_to_words(net_inr, currency))
         _set_cell(ws, PO_CELL_MAP['payment_terms'], _blank(po.get('terms_of_payment')))
+        _set_cell(ws, PO_CELL_MAP['net_amount_label'], net_label)
         for key, val in (
             ('gross_amount', gross),
             ('total_gst', total_gst),
@@ -410,9 +504,10 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
             ('round_off', round_off),
             ('net_amount', net_inr),
         ):
-            _set_cell(ws, PO_CELL_MAP[key], val, number_format='#,##0.00')
+            _set_cell(ws, PO_CELL_MAP[key], val, number_format=money_fmt)
     else:
         _set_cell(ws, PO_CELL_MAP['payment_terms'], _blank(po.get('terms_of_payment')))
+        _set_cell(ws, PO_CELL_MAP['net_amount_label'], net_label)
 
     _set_cell(ws, PO_CELL_MAP['terms_of_delivery'], _blank(po.get('terms_of_delivery')))
     _set_cell(

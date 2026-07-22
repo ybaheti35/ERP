@@ -338,8 +338,12 @@
         <!-- Header fields -->
         <div class="form-grid">
           <div class="field-group">
+            <label class="field-label" for="f_ship_to">Ship To Detail <span style="color:var(--red)">*</span></label>
+            <select class="field-input" id="f_ship_to"></select>
+          </div>
+          <div class="field-group">
             <label class="field-label" for="f_voucher">Voucher No</label>
-            <input class="field-input" id="f_voucher" placeholder="SS/PO/000001" autocomplete="off">
+            <input class="field-input" id="f_voucher" placeholder="Select Ship To unit first" autocomplete="off" readonly>
           </div>
           <div class="field-group">
             <label class="field-label" for="f_supplier">Supplier Name</label>
@@ -353,16 +357,19 @@
             <input class="field-input" id="f_date" type="date">
           </div>
           <div class="field-group">
+            <label class="field-label" for="f_currency">Currency</label>
+            <select class="field-input" id="f_currency">
+              <option value="INR">INR (₹)</option>
+              <option value="USD">USD ($)</option>
+            </select>
+          </div>
+          <div class="field-group">
             <label class="field-label" for="f_terms">Terms of Payment</label>
             <input class="field-input" id="f_terms" placeholder="e.g. 30 Days" autocomplete="off">
           </div>
           <div class="field-group">
             <label class="field-label" for="f_delivery">Terms of Delivery</label>
             <input class="field-input" id="f_delivery" placeholder="e.g. Ex-works" autocomplete="off">
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="f_ship_to">Ship To Detail <span style="color:var(--red)">*</span></label>
-            <select class="field-input" id="f_ship_to"></select>
           </div>
           <div class="field-group" style="grid-column: 1 / -1;">
             <label class="field-label" for="f_remarks">Remarks</label>
@@ -381,8 +388,8 @@
                   <th class="col-desc">Description</th>
                   <th class="r" style="width:11%">Qty</th>
                   <th style="width:9%">Unit</th>
-                  <th class="r" style="width:12%">Rate (₹)</th>
-                  <th class="r" style="width:13%">Amount (₹)</th>
+                  <th class="r" style="width:12%" id="th_rate">Rate (₹)</th>
+                  <th class="r" style="width:13%" id="th_amount">Amount (₹)</th>
                   <th style="width:76px">GST</th>
                   <th style="width:36px"></th>
                 </tr>
@@ -1132,11 +1139,58 @@
     let _editId = null;
 
     async function fetchNextVoucherPreview() {
-      const res = await authFetch(BASE + '/api/step2/po-next-voucher');
+      const shipId = document.getElementById('f_ship_to').value;
+      if (!shipId) return '';
+      const poDate = document.getElementById('f_date').value;
+      const q = new URLSearchParams({ ship_to_detail_id: shipId });
+      if (poDate) q.set('po_date', poDate);
+      const res = await authFetch(`${BASE}/api/step2/po-next-voucher?${q}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       if (data.error) throw new Error(data.error);
       return data.voucher_no || '';
+    }
+
+    function currencySymbol(code) {
+      return (code || 'INR').toUpperCase() === 'USD' ? '$' : '₹';
+    }
+
+    function updateCurrencyLabels(code) {
+      const sym = currencySymbol(code);
+      const thRate = document.getElementById('th_rate');
+      const thAmount = document.getElementById('th_amount');
+      if (thRate) thRate.textContent = `Rate (${sym})`;
+      if (thAmount) thAmount.textContent = `Amount (${sym})`;
+    }
+
+    async function refreshVoucherPreview() {
+      if (_mode === 'edit') return;
+      const voucherEl = document.getElementById('f_voucher');
+      const shipId = document.getElementById('f_ship_to').value;
+      if (!shipId) {
+        voucherEl.value = '';
+        voucherEl.placeholder = 'Select Ship To unit first';
+        return;
+      }
+      voucherEl.placeholder = 'Generating…';
+      try {
+        voucherEl.value = await fetchNextVoucherPreview();
+      } catch (_) {
+        voucherEl.value = '';
+        voucherEl.placeholder = 'Could not preview voucher';
+      }
+    }
+
+    function setPoFormLocked(isEdit) {
+      const shipSel = document.getElementById('f_ship_to');
+      const voucherEl = document.getElementById('f_voucher');
+      shipSel.disabled = !!isEdit;
+      voucherEl.readOnly = true;
+      if (isEdit) {
+        shipSel.title = 'Ship To unit cannot be changed — voucher number is tied to the unit.';
+      } else {
+        shipSel.title = '';
+      }
     }
 
     async function openCreate() {
@@ -1144,23 +1198,22 @@
       _editId = null;
       document.getElementById('modalTitle').textContent = 'Create PO';
       document.getElementById('f_voucher').value  = '';
+      document.getElementById('f_voucher').placeholder = 'Select Ship To unit first';
       sdSupplier.clear();
-      document.getElementById('f_date').value     = '';
+      document.getElementById('f_date').value     = new Date().toISOString().slice(0, 10);
+      document.getElementById('f_currency').value = 'INR';
+      updateCurrencyLabels('INR');
       document.getElementById('f_terms').value    = '';
       document.getElementById('f_delivery').value = '';
       document.getElementById('f_ship_to').value  = '';
       document.getElementById('f_remarks').value  = '';
+      setPoFormLocked(false);
       closeLineDropdowns();
       document.getElementById('lineRows').innerHTML = '';
       addLineRow();
       hideModalErr();
       document.getElementById('poModal').style.display = 'flex';
-      try {
-        document.getElementById('f_voucher').value = await fetchNextVoucherPreview();
-      } catch (_) {
-        document.getElementById('f_voucher').value = 'SS/PO/······';
-      }
-      setTimeout(() => document.getElementById('f_supplier').focus(), 60);
+      setTimeout(() => document.getElementById('f_ship_to').focus(), 60);
     }
 
     function openEdit(poId) {
@@ -1173,10 +1226,13 @@
       sdSupplier.setValue(po.supplier_name || '', po.supplier_party_name_id);
       sdSupplier.close();
       document.getElementById('f_date').value     = po.po_date             || '';
+      document.getElementById('f_currency').value  = (po.currency || 'INR').toUpperCase();
+      updateCurrencyLabels(po.currency || 'INR');
       document.getElementById('f_terms').value    = po.terms_of_payment    || '';
       document.getElementById('f_delivery').value = po.terms_of_delivery  || '';
       document.getElementById('f_ship_to').value  = po.ship_to_detail_id   || '';
       document.getElementById('f_remarks').value  = po.remarks             || '';
+      setPoFormLocked(true);
       closeLineDropdowns();
       document.getElementById('lineRows').innerHTML = '';
       (po.lines && po.lines.length ? po.lines : [{}]).forEach(line => addLineRow(line));
@@ -1394,8 +1450,14 @@
 
     /* ── Save (create or update) ── */
     async function savePO() {
-      const voucher = document.getElementById('f_voucher').value.trim();
-      if (!voucher) { showModalErr('Voucher No is required.'); return; }
+      const shipToId = parseInt(document.getElementById('f_ship_to').value, 10) || null;
+      if (!shipToId) { showModalErr('Ship To Detail is required.'); return; }
+
+      const voucherPreview = document.getElementById('f_voucher').value.trim();
+      if (_mode === 'create' && !voucherPreview) {
+        showModalErr('Select Ship To unit and PO date to generate a voucher number.');
+        return;
+      }
 
       const supplierName = document.getElementById('f_supplier').value.trim();
       let partyNameId  = sdSupplier.getId();
@@ -1405,25 +1467,24 @@
       }
 
       const payload = {
-        voucher_no:             voucher,
         supplier_name:          supplierName,
         party_name_id:          partyNameId,
         supplier_party_name_id: partyNameId,
         po_date:                document.getElementById('f_date').value,
+        currency:               document.getElementById('f_currency').value || 'INR',
         terms_of_payment:       document.getElementById('f_terms').value.trim() || null,
         terms_of_delivery:      document.getElementById('f_delivery').value.trim() || null,
-        ship_to_detail_id:      parseInt(document.getElementById('f_ship_to').value, 10) || null,
+        ship_to_detail_id:      shipToId,
         remarks:                document.getElementById('f_remarks').value.trim() || null,
         lines:                  collectLines(),
       };
+      if (_mode === 'edit') {
+        payload.voucher_no = voucherPreview;
+      }
       console.log('CREATE PO PAYLOAD:', payload);
 
       if (!payload.party_name_id) {
         showModalErr('Select a supplier from the dropdown (typing the name alone is not enough).');
-        return;
-      }
-      if (!payload.ship_to_detail_id) {
-        showModalErr('Ship To Detail is required.');
         return;
       }
       if (payload.lines.length === 0) {
@@ -1445,7 +1506,7 @@
         });
         const data = await parseJsonResponse(res);
         if (data.error) throw new Error(data.error);
-        const savedVoucher = data.voucher_no || voucher;
+        const savedVoucher = data.voucher_no || voucherPreview;
         closeModal();
         showMsg(_mode === 'create' ? `Created ${savedVoucher}.` : `Updated ${savedVoucher}.`, 'success');
         load();
@@ -1508,6 +1569,10 @@
     function hideModalErr() {
       document.getElementById('modalErr').style.display = 'none';
     }
+
+    document.getElementById('f_ship_to').addEventListener('change', () => refreshVoucherPreview());
+    document.getElementById('f_date').addEventListener('change', () => refreshVoucherPreview());
+    document.getElementById('f_currency').addEventListener('change', e => updateCurrencyLabels(e.target.value));
 
     /* ── Keyboard: Escape closes modal ── */
     document.addEventListener('keydown', e => {

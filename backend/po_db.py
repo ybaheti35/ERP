@@ -16,7 +16,7 @@ Public API
   store_pos(pos: list) -> dict                 (parse results → DB; returns summary)
   get_all_pos() -> list
   get_po_by_id(po_id: int) -> dict | None
-  peek_next_voucher_no() -> str
+  peek_next_voucher_no(ship_to_detail_id, po_date=None) -> str
   create_po(data: dict) -> dict
   update_po(po_id: int, data: dict) -> None
   delete_po(po_id: int) -> None
@@ -28,10 +28,23 @@ import traceback
 import psycopg
 from psycopg import errors as pg_errors
 from psycopg.rows import dict_row
-from datetime import datetime, timezone
+from datetime import datetime, timezone, date
 
+# Legacy manual vouchers (SS/PO/######) — kept for reading old rows only.
 VOUCHER_SEQ_RE = re.compile(r'^SS/PO/(\d+)$', re.IGNORECASE)
+# Unit-specific FY vouchers: SS/PO/26-27/0166, SB/PO/26-27/0033, SD/PO/26-27/60
+VOUCHER_UNIT_FY_RE = re.compile(r'^(SS|SB|SD)/PO/(\d{2}-\d{2})/(\d+)$', re.IGNORECASE)
+
 VALID_UNITS = {'Kgs', 'MT', 'Pcs'}
+VALID_CURRENCIES = frozenset({'INR', 'USD'})
+DEFAULT_CURRENCY = 'INR'
+
+# Starting sequence floors when no higher number exists in DB for FY 26-27.
+VOUCHER_SEQ_FLOOR = {
+    'SS': {'26-27': 165},
+    'SB': {'26-27': 32},
+    'SD': {'26-27': 59},
+}
 
 
 def _get_conn():
@@ -135,6 +148,15 @@ def migrate_po_schema(con=None):
         cur.execute('ALTER TABLE po_line_items ADD COLUMN IF NOT EXISTS cgst_amount NUMERIC')
         cur.execute('ALTER TABLE po_line_items ADD COLUMN IF NOT EXISTS sgst_amount NUMERIC')
         cur.execute('ALTER TABLE po_line_items ADD COLUMN IF NOT EXISTS igst_amount NUMERIC')
+        cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS currency TEXT')
+        cur.execute("""
+            UPDATE po_headers
+               SET currency = 'INR'
+             WHERE currency IS NULL OR TRIM(currency) = ''
+        """)
+        cur.execute(
+            'CREATE UNIQUE INDEX IF NOT EXISTS po_headers_voucher_no_uq ON po_headers(voucher_no)'
+        )
         if own:
             con.commit()
     except Exception:
@@ -451,11 +473,134 @@ def _to_float(value, default: float = 0.0) -> float:
     s = str(value).strip()
     if not s:
         return default
-    s = s.replace(',', '').replace('₹', '').strip()
+    s = s.replace(',', '').replace('₹', '').replace('$', '').strip()
     try:
         return float(s)
     except ValueError:
         return default
+
+
+def _normalize_currency(value) -> str:
+    cur = (value or DEFAULT_CURRENCY).strip().upper()
+    if cur not in VALID_CURRENCIES:
+        raise ValueError('currency must be INR or USD')
+    return cur
+
+
+def _parse_po_date(raw) -> date:
+    if isinstance(raw, date):
+        return raw
+    s = str(raw or '').strip()
+    if not s:
+        return date.today()
+    for fmt in ('%Y-%m-%d', '%d/%m/%Y', '%d-%m-%Y'):
+        try:
+            return datetime.strptime(s[:10], fmt).date()
+        except ValueError:
+            continue
+    return date.today()
+
+
+def indian_fy_label(po_date) -> str:
+    """Indian financial year label (Apr–Mar), e.g. July 2026 → 26-27."""
+    dt = _parse_po_date(po_date)
+    if dt.month >= 4:
+        start_yy = dt.year % 100
+        end_yy = (dt.year + 1) % 100
+    else:
+        start_yy = (dt.year - 1) % 100
+        end_yy = dt.year % 100
+    return f'{start_yy:02d}-{end_yy:02d}'
+
+
+def _unit_prefix_for_name(name: str) -> str:
+    """Map ship-to unit name to voucher prefix (SS / SB / SD)."""
+    n = (name or '').upper()
+    if 'UNIT III' in n or re.search(r'\bUNIT\s*3\b', n):
+        return 'SD'
+    if 'UNIT II' in n or re.search(r'\bUNIT\s*2\b', n):
+        return 'SB'
+    if 'UNIT I' in n or re.search(r'\bUNIT\s*1\b', n):
+        return 'SS'
+    raise ValueError('Unknown Ship To unit — cannot determine voucher prefix')
+
+
+def _unit_prefix_for_ship_to(cur, ship_to_detail_id: int) -> str:
+    cur.execute(
+        'SELECT name FROM po_ship_to_details WHERE id = %s',
+        (ship_to_detail_id,),
+    )
+    row = cur.fetchone()
+    if not row:
+        raise ValueError('Invalid Ship To Detail selection')
+    return _unit_prefix_for_name(row['name'])
+
+
+def _max_unit_fy_voucher_seq(cur, prefix: str, fy: str) -> tuple[int, int]:
+    """Return (max_sequence, max_width) for prefix/FY vouchers in DB."""
+    regex = f'^{re.escape(prefix)}/PO/{re.escape(fy)}/([0-9]+)$'
+    cur.execute(
+        """
+        SELECT voucher_no
+        FROM po_headers
+        WHERE voucher_no ~* %s
+        """,
+        (regex,),
+    )
+    max_seq = 0
+    max_width = 0
+    for row in cur.fetchall():
+        m = re.match(regex, (row['voucher_no'] or '').strip(), re.IGNORECASE)
+        if not m:
+            continue
+        seq_s = m.group(1)
+        max_seq = max(max_seq, int(seq_s))
+        max_width = max(max_width, len(seq_s))
+    return max_seq, max_width
+
+
+def _format_unit_voucher(prefix: str, fy: str, seq: int, *, sd_width: int = 0) -> str:
+    if prefix == 'SD':
+        if sd_width >= 4:
+            return f'{prefix}/PO/{fy}/{int(seq):0{sd_width}d}'
+        return f'{prefix}/PO/{fy}/{int(seq)}'
+    return f'{prefix}/PO/{fy}/{int(seq):04d}'
+
+
+def _next_voucher_seq(prefix: str, fy: str, max_seq: int) -> int:
+    floor = VOUCHER_SEQ_FLOOR.get(prefix, {}).get(fy, 0)
+    return max(max_seq, floor) + 1
+
+
+def _allocate_voucher_no(cur, ship_to_detail_id: int, po_date, max_attempts: int = 25) -> str:
+    """Allocate next unit/FY voucher inside an open transaction."""
+    prefix = _unit_prefix_for_ship_to(cur, int(ship_to_detail_id))
+    fy = indian_fy_label(po_date)
+    max_seq, sd_width = _max_unit_fy_voucher_seq(cur, prefix, fy)
+    seq = _next_voucher_seq(prefix, fy, max_seq)
+    for _ in range(max_attempts):
+        voucher_no = _format_unit_voucher(prefix, fy, seq, sd_width=sd_width)
+        cur.execute('SELECT id FROM po_headers WHERE voucher_no = %s', (voucher_no,))
+        if not cur.fetchone():
+            return voucher_no
+        seq += 1
+    raise ValueError('Could not allocate voucher number')
+
+
+def peek_next_voucher_no(ship_to_detail_id: int, po_date=None) -> str:
+    """Return the next voucher number that would be assigned (preview only)."""
+    if ship_to_detail_id is None:
+        raise ValueError('ship_to_detail_id is required')
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        prefix = _unit_prefix_for_ship_to(cur, int(ship_to_detail_id))
+        fy = indian_fy_label(po_date)
+        max_seq, sd_width = _max_unit_fy_voucher_seq(cur, prefix, fy)
+        seq = _next_voucher_seq(prefix, fy, max_seq)
+        return _format_unit_voucher(prefix, fy, seq, sd_width=sd_width)
+    finally:
+        con.close()
 
 
 def _max_manual_voucher_seq(cur):
@@ -471,36 +616,6 @@ def _max_manual_voucher_seq(cur):
         if m:
             max_seq = max(max_seq, int(m.group(1)))
     return max_seq
-
-
-def _format_voucher_seq(n):
-    return f'SS/PO/{int(n):06d}'
-
-
-def _generate_next_voucher_no(cur):
-    return _format_voucher_seq(_max_manual_voucher_seq(cur) + 1)
-
-
-def peek_next_voucher_no():
-    """Return the next voucher number that would be assigned (preview only)."""
-    con = _get_conn()
-    cur = con.cursor()
-    try:
-        return _generate_next_voucher_no(cur)
-    finally:
-        con.close()
-
-
-def _allocate_voucher_no(cur, max_attempts=25):
-    """Allocate next SS/PO/###### voucher inside an open transaction."""
-    seq = _max_manual_voucher_seq(cur) + 1
-    for _ in range(max_attempts):
-        voucher_no = _format_voucher_seq(seq)
-        cur.execute('SELECT id FROM po_headers WHERE voucher_no = %s', (voucher_no,))
-        if not cur.fetchone():
-            return voucher_no
-        seq += 1
-    raise ValueError('Could not allocate voucher number')
 
 
 def _clean_lines(lines):
@@ -709,6 +824,7 @@ def get_all_pos() -> list:
                 h.supplier_gstn,
                 h.supplier_contact_no,
                 h.supplier_email,
+                COALESCE(NULLIF(TRIM(h.currency), ''), 'INR') AS currency,
                 d.file_name     AS source_file,
                 l.description_of_goods,
                 l.ci_name,
@@ -755,6 +871,7 @@ def get_all_pos() -> list:
                     'supplier_gstn':      row.get('supplier_gstn'),
                     'supplier_contact_no':row.get('supplier_contact_no'),
                     'supplier_email':     row.get('supplier_email'),
+                    'currency':           row.get('currency') or DEFAULT_CURRENCY,
                     'source_file':        row['source_file'],
                     'lines':              [],
                 }
@@ -807,6 +924,7 @@ def get_po_by_id(po_id: int) -> dict | None:
                 h.supplier_gstn,
                 h.supplier_contact_no,
                 h.supplier_email,
+                COALESCE(NULLIF(TRIM(h.currency), ''), 'INR') AS currency,
                 d.file_name     AS source_file,
                 l.description_of_goods,
                 l.ci_name,
@@ -850,6 +968,7 @@ def get_po_by_id(po_id: int) -> dict | None:
             'supplier_gstn':      first.get('supplier_gstn'),
             'supplier_contact_no':first.get('supplier_contact_no'),
             'supplier_email':     first.get('supplier_email'),
+            'currency':           first.get('currency') or DEFAULT_CURRENCY,
             'source_file':        first['source_file'],
             'lines':              [],
         }
@@ -893,31 +1012,23 @@ def _resolve_party_name_id(data: dict) -> int:
 def create_po(data: dict) -> dict:
     """
     Manually create a new PO.
-    data: {voucher_no, supplier_name, po_date, terms_of_payment, terms_of_delivery, lines}.
+    Voucher number is allocated server-side from Ship To unit + PO date.
     Returns {id, voucher_no}.
-    Raises ValueError on duplicate or missing voucher_no.
     """
-    voucher_no = (data.get('voucher_no') or '').strip()
-    if not voucher_no:
-        raise ValueError('voucher_no is required')
-
     raw_lines = list(data.get('lines') or [])
     lines = _clean_lines(raw_lines)
-    print(f'[po_db] CREATE PO {voucher_no}: {len(raw_lines)} line(s) received, {len(lines)} valid')
+    print(f'[po_db] CREATE PO: {len(raw_lines)} line(s) received, {len(lines)} valid')
     if raw_lines and not lines:
         raise ValueError('Line items were submitted but none were valid (each needs a description or CI name)')
     if not lines:
         raise ValueError('At least one line item is required')
 
     ensure_po_tables()
+    currency = _normalize_currency(data.get('currency'))
 
     con = _get_conn()
     cur = con.cursor()
     try:
-        cur.execute('SELECT id FROM po_headers WHERE voucher_no = %s', (voucher_no,))
-        if cur.fetchone():
-            raise ValueError(f'Voucher {voucher_no} already exists')
-
         now = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
         ship_to_detail_id = data.get('ship_to_detail_id')
@@ -931,6 +1042,9 @@ def create_po(data: dict) -> dict:
         unit_snapshot = get_ship_to_detail_by_id(ship_to_detail_id)
         if not unit_snapshot or not unit_snapshot.get('is_active'):
             raise ValueError('Invalid Ship To Detail selection')
+
+        po_date = data.get('po_date')
+        voucher_no = _allocate_voucher_no(cur, ship_to_detail_id, po_date)
 
         supplier_party_name_id = _resolve_party_name_id(data)
         supplier_snapshot = get_supplier_detail_by_party_id(supplier_party_name_id)
@@ -953,15 +1067,15 @@ def create_po(data: dict) -> dict:
                    (voucher_no, supplier_name, po_date, terms_of_payment,
                     terms_of_delivery, ship_to_detail_id,
                     unit_name, unit_address, unit_gstn, unit_contact_no, unit_email,
-                    remarks,
+                    remarks, currency,
                     supplier_party_name_id, supplier_address, supplier_gstn, supplier_contact_no, supplier_email,
                     document_id, created_at)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                RETURNING id""",
             (
                 voucher_no,
                 (supplier_snapshot or {}).get('name') or data.get('supplier_name'),
-                data.get('po_date'),
+                po_date,
                 data.get('terms_of_payment'),
                 data.get('terms_of_delivery'),
                 ship_to_detail_id,
@@ -971,6 +1085,7 @@ def create_po(data: dict) -> dict:
                 (unit_snapshot or {}).get('contact_no'),
                 (unit_snapshot or {}).get('email'),
                 data.get('remarks'),
+                currency,
                 supplier_party_name_id,
                 (supplier_snapshot or {}).get('address'),
                 (supplier_snapshot or {}).get('gstn'),
@@ -988,9 +1103,12 @@ def create_po(data: dict) -> dict:
 
         con.commit()
         print(f'[po_db] created {voucher_no} (po_id={po_id}, {inserted} line items)', flush=True)
-        return {'id': po_id, 'voucher_no': voucher_no, 'line_items': inserted}
+        return {'id': po_id, 'voucher_no': voucher_no, 'line_items': inserted, 'currency': currency}
+    except pg_errors.UniqueViolation as exc:
+        con.rollback()
+        raise ValueError('Voucher number conflict — please try saving again') from exc
     except Exception as exc:
-        print(f'[CREATE PO ERROR] {voucher_no}: {exc!r}', flush=True)
+        print(f'[CREATE PO ERROR]: {exc!r}', flush=True)
         traceback.print_exc()
         con.rollback()
         raise
@@ -1001,35 +1119,38 @@ def create_po(data: dict) -> dict:
 def update_po(po_id: int, data: dict) -> None:
     """
     Update PO header and replace all line items.
-    Raises ValueError if PO not found or voucher_no conflicts.
+    Retains the original voucher number; Ship To unit cannot be changed.
     """
-    voucher_no = (data.get('voucher_no') or '').strip()
-    if not voucher_no:
-        raise ValueError('voucher_no is required')
-
     con = _get_conn()
     cur = con.cursor()
     try:
         ensure_po_tables()
-        cur.execute('SELECT id FROM po_headers WHERE id = %s', (po_id,))
-        if not cur.fetchone():
+        cur.execute(
+            'SELECT id, voucher_no, ship_to_detail_id FROM po_headers WHERE id = %s',
+            (po_id,),
+        )
+        existing = cur.fetchone()
+        if not existing:
             raise ValueError(f'PO {po_id} not found')
 
-        cur.execute(
-            'SELECT id FROM po_headers WHERE voucher_no = %s AND id != %s',
-            (voucher_no, po_id)
-        )
-        if cur.fetchone():
-            raise ValueError(f'Voucher {voucher_no} belongs to another PO')
+        voucher_no = (existing['voucher_no'] or '').strip()
+        if not voucher_no:
+            raise ValueError('Existing PO is missing a voucher number')
+
+        currency = _normalize_currency(data.get('currency'))
 
         ship_to_detail_id = data.get('ship_to_detail_id')
-        unit_snapshot = None
         if ship_to_detail_id is None:
             raise ValueError('ship_to_detail_id is required')
         try:
             ship_to_detail_id = int(ship_to_detail_id)
         except (TypeError, ValueError):
             raise ValueError('ship_to_detail_id must be a number')
+        if ship_to_detail_id != int(existing['ship_to_detail_id'] or 0):
+            raise ValueError(
+                'Cannot change Ship To Unit on an existing PO — the voucher number is tied to the unit.'
+            )
+
         unit_snapshot = get_ship_to_detail_by_id(ship_to_detail_id)
         if not unit_snapshot or not unit_snapshot.get('is_active'):
             raise ValueError('Invalid Ship To Detail selection')
@@ -1041,12 +1162,12 @@ def update_po(po_id: int, data: dict) -> None:
 
         cur.execute(
             """UPDATE po_headers
-               SET voucher_no = %s, supplier_name = %s, po_date = %s,
+               SET supplier_name = %s, po_date = %s,
                    terms_of_payment = %s, terms_of_delivery = %s,
                    ship_to_detail_id = %s,
                    unit_name = %s, unit_address = %s, unit_gstn = %s,
                    unit_contact_no = %s, unit_email = %s,
-                   remarks = %s,
+                   remarks = %s, currency = %s,
                    supplier_party_name_id = %s,
                    supplier_address = %s,
                    supplier_gstn = %s,
@@ -1054,7 +1175,6 @@ def update_po(po_id: int, data: dict) -> None:
                    supplier_email = %s
                WHERE id = %s""",
             (
-                voucher_no,
                 (supplier_snapshot or {}).get('name') or data.get('supplier_name'),
                 data.get('po_date'),
                 data.get('terms_of_payment'),
@@ -1066,6 +1186,7 @@ def update_po(po_id: int, data: dict) -> None:
                 (unit_snapshot or {}).get('contact_no'),
                 (unit_snapshot or {}).get('email'),
                 data.get('remarks'),
+                currency,
                 supplier_party_name_id,
                 (supplier_snapshot or {}).get('address'),
                 (supplier_snapshot or {}).get('gstn'),

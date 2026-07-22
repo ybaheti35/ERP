@@ -2031,7 +2031,19 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
     def _get_po_next_voucher(self):
         try:
-            self.send_json({'voucher_no': po_db.peek_next_voucher_no()})
+            from urllib.parse import parse_qs, urlparse
+            qs = parse_qs(urlparse(self.path).query)
+            ship_raw = (qs.get('ship_to_detail_id', [''])[0] or '').strip()
+            po_date = (qs.get('po_date', [''])[0] or '').strip() or None
+            if not ship_raw:
+                self.send_json({'error': 'ship_to_detail_id is required'}, status=400)
+                return
+            ship_to_detail_id = int(ship_raw)
+            self.send_json({
+                'voucher_no': po_db.peek_next_voucher_no(ship_to_detail_id, po_date),
+            })
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=400)
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 
