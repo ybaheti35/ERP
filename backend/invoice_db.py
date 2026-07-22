@@ -748,6 +748,28 @@ def set_invoice_attachment(inv_id: int, kind: str, file_name: str) -> dict:
         con.close()
 
 
+def clear_invoice_attachment(inv_id: int, kind: str) -> None:
+    """Clear a stale COA/TDS attachment reference (file missing on disk)."""
+    kind = (kind or '').strip().lower()
+    if kind not in _ATTACHMENT_KINDS:
+        raise ValueError('kind must be "coa" or "tds"')
+    col = 'coa_file_name' if kind == 'coa' else 'tds_file_name'
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        migrate_invoice_schema(con)
+        cur.execute(
+            f'UPDATE invoice_headers SET {col} = NULL WHERE id = %s',
+            (inv_id,),
+        )
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
 def get_invoice_attachment_name(inv_id: int, kind: str) -> str | None:
     """Return stored file name for COA/TDS, or None."""
     kind = (kind or '').strip().lower()

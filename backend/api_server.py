@@ -2154,24 +2154,69 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             '.webp': 'image/webp',
         }.get(ext, 'application/octet-stream')
 
+    def _sniff_attachment_ext(self, file_bytes: bytes, original_name: str) -> str:
+        """
+        Resolve a safe lowercase extension for COA/TDS uploads.
+        Prefer magic-bytes so PNG/JPEG still work when the browser omits
+        or mangles the filename extension.
+        """
+        data = file_bytes or b''
+        name = (original_name or '').lower()
+        name_ext = os.path.splitext(os.path.basename(name))[1].lower()
+
+        if data.startswith(b'\x89PNG\r\n\x1a\n'):
+            return '.png'
+        if data.startswith(b'\xff\xd8\xff'):
+            return '.jpg'
+        if data.startswith(b'%PDF'):
+            return '.pdf'
+        if len(data) >= 12 and data[:4] == b'RIFF' and data[8:12] == b'WEBP':
+            return '.webp'
+
+        allowed = {'.pdf', '.jpg', '.jpeg', '.png', '.webp'}
+        if name_ext in allowed:
+            return '.jpg' if name_ext == '.jpeg' else name_ext
+        raise ValueError(
+            f'Unsupported attachment type "{name_ext or "(none)"}". '
+            'Upload a PDF or image (JPEG, PNG, WebP).'
+        )
+
     def _save_invoice_attachment_bytes(self, inv_id: int, kind: str, original_name: str, file_bytes: bytes) -> dict:
         """Save COA/TDS bytes under uploads/ and link on the invoice header. No parsing."""
-        if not original_name:
-            original_name = f'{kind}.bin'
-        safe_name = os.path.basename(original_name)
-        ext = os.path.splitext(safe_name)[1].lower()
-        allowed = {'.pdf', '.jpg', '.jpeg', '.png', '.webp'}
-        if ext not in allowed:
-            raise ValueError(
-                f'Unsupported {kind.upper()} file type "{ext or "(none)"}". '
-                'Upload a PDF or image (JPEG, PNG, WebP).'
-            )
+        if not file_bytes:
+            raise ValueError(f'{kind.upper()} file is empty')
+        os.makedirs(UPLOADS_DIR, exist_ok=True)
+        ext = self._sniff_attachment_ext(file_bytes, original_name or '')
+        base = os.path.splitext(os.path.basename(original_name or f'{kind}{ext}'))[0]
+        base = re.sub(r'[^\w.\-]+', '_', base).strip('._') or kind
         stamp = datetime.now().strftime('%Y%m%d%H%M%S')
-        save_name = f'{stamp}_inv{inv_id}_{kind}_{safe_name}'
+        save_name = f'{stamp}_inv{inv_id}_{kind}_{base}{ext}'
         save_path = os.path.join(UPLOADS_DIR, save_name)
         with open(save_path, 'wb') as fh:
             fh.write(file_bytes)
+        if not os.path.isfile(save_path) or os.path.getsize(save_path) <= 0:
+            raise RuntimeError(f'Failed to store {kind.upper()} file on server')
         return invoice_db.set_invoice_attachment(inv_id, kind, save_name)
+
+    def _resolve_upload_path(self, file_name: str) -> str | None:
+        """Resolve an uploads/ file by basename; case-insensitive fallback for PNG/.PNG."""
+        safe_name = os.path.basename(file_name or '')
+        if not safe_name:
+            return None
+        path = os.path.join(UPLOADS_DIR, safe_name)
+        if os.path.isfile(path):
+            return path
+        # Case-insensitive match (Linux FS is case-sensitive; some uploads keep .PNG).
+        try:
+            wanted = safe_name.lower()
+            for entry in os.listdir(UPLOADS_DIR):
+                if entry.lower() == wanted:
+                    found = os.path.join(UPLOADS_DIR, entry)
+                    if os.path.isfile(found):
+                        return found
+        except OSError:
+            pass
+        return None
 
     def _get_invoice_attachment(self, inv_id: int, kind: str):
         try:
@@ -2183,24 +2228,33 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             if not file_name:
                 self.send_json({'error': f'No {kind.upper()} attached'}, status=404)
                 return
-            # Never expose absolute paths — resolve only by basename under uploads/.
-            safe_name = os.path.basename(file_name)
-            path = os.path.join(UPLOADS_DIR, safe_name)
-            if not os.path.isfile(path):
+            path = self._resolve_upload_path(file_name)
+            if not path:
                 print(
-                    f'[get-invoice-attachment] missing file inv={inv_id} kind={kind} name={safe_name!r}',
+                    f'[get-invoice-attachment] missing file inv={inv_id} kind={kind} name={file_name!r}',
                     flush=True,
                 )
-                self.send_json({'error': f'{kind.upper()} file not found'}, status=404)
+                try:
+                    invoice_db.clear_invoice_attachment(inv_id, kind)
+                except Exception as clear_exc:
+                    print(f'[get-invoice-attachment] clear stale ref failed: {clear_exc}', flush=True)
+                self.send_json({
+                    'error': f'{kind.upper()} file not found — please re-upload',
+                    'cleared': True,
+                }, status=404)
                 return
             with open(path, 'rb') as fh:
                 payload = fh.read()
-            ctype = self._invoice_attachment_content_type(safe_name)
-            # Always send binary with correct Content-Type — never JSON for success.
+            # Prefer sniffed type from bytes so PNG always gets image/png.
+            try:
+                sniff_ext = self._sniff_attachment_ext(payload, os.path.basename(path))
+                ctype = self._invoice_attachment_content_type(f'x{sniff_ext}')
+            except ValueError:
+                ctype = self._invoice_attachment_content_type(os.path.basename(path))
             if not self.send_bytes(
                 payload,
                 content_type=ctype,
-                disposition=f'inline; filename="{safe_name}"',
+                disposition=f'inline; filename="{os.path.basename(path)}"',
             ):
                 return
         except LookupError as exc:

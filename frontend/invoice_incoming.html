@@ -933,11 +933,26 @@
         const res = await authFetch(`${BASE}/api/step2/invoice/${invId}/attachment/${kind}`);
         if (!res.ok) {
           let err = `HTTP ${res.status}`;
+          let cleared = false;
           try {
             const data = await res.json();
             if (data && data.error) err = data.error;
+            if (data && data.cleared) cleared = true;
           } catch (_) { /* binary/empty body */ }
           if (win) win.close();
+          if (cleared) {
+            const inv = _invoiceMap[invId];
+            if (inv) {
+              if (kind === 'coa') inv.coa_file_name = null;
+              else inv.tds_file_name = null;
+            }
+            const cached = (window._lastInvoiceData || []).find(x => x.id === invId);
+            if (cached) {
+              if (kind === 'coa') cached.coa_file_name = null;
+              else cached.tds_file_name = null;
+            }
+            renderInvoices(window._lastInvoiceData || []);
+          }
           showMsg(`${kind.toUpperCase()} unavailable: ${err}`, 'error');
           return;
         }
@@ -1142,7 +1157,13 @@
       const ext  = dot >= 0 ? name.slice(dot) : '';
       if (INVOICE_UPLOAD_EXTS.includes(ext)) return true;
       const t = (file && file.type) ? file.type.toLowerCase() : '';
-      return t === 'application/pdf' || t.startsWith('image/');
+      // Explicitly allow PNG/JPEG/WebP even when the filename has no extension.
+      return t === 'application/pdf'
+        || t === 'image/png'
+        || t === 'image/jpeg'
+        || t === 'image/jpg'
+        || t === 'image/webp'
+        || t.startsWith('image/');
     }
 
     async function uploadInvoice(input) {
