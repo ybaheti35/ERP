@@ -35,8 +35,13 @@
     .page-subtitle { font-size: 0.9rem; color: var(--muted); margin-top: 6px; }
     .page-content { max-width: 1320px; margin: 0 auto; padding: 18px 5% 80px; display: flex; flex-direction: column; gap: 18px; }
     .section-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-sm); overflow: hidden; }
-    .section-head { display:flex; align-items:center; justify-content:space-between; padding: 16px 18px; border-bottom: 1px solid var(--border); background: var(--bg3); }
+    .section-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding: 16px 18px; border-bottom: 1px solid var(--border); background: var(--bg3); flex-wrap: wrap; }
     .section-title { font-family: var(--font2); font-weight: 700; letter-spacing: 0.02em; }
+    .section-head-actions { display:flex; align-items:center; gap:10px; margin-left:auto; flex-wrap:wrap; }
+    .search-input { width: min(280px, 70vw); padding: 8px 12px; border-radius: 9px; border: 1px solid var(--border-md); background: #fff; font: inherit; font-size: 0.82rem; color: var(--text); }
+    .search-input:focus { outline: none; border-color: rgba(26,101,240,0.45); box-shadow: 0 0 0 3px rgba(26,101,240,0.12); }
+    .search-input::placeholder { color: var(--muted); }
+    .list-empty { padding:18px; color:var(--muted); font-size:0.86rem; }
     .btn-primary { padding: 9px 16px; border-radius: 9px; border: none; background: var(--blue); color: #fff; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
     .btn-primary:hover { background: var(--blue-dim); }
     .list { display:flex; flex-direction:column; }
@@ -85,7 +90,10 @@
       <div class="section-card">
         <div class="section-head">
           <div class="section-title">Supplier Details</div>
-          <button class="btn-primary" onclick="openModal('supplier')">Create Supplier</button>
+          <div class="section-head-actions">
+            <input class="search-input" id="supplierSearch" type="search" placeholder="Search suppliers…" autocomplete="off" aria-label="Search suppliers">
+            <button class="btn-primary" onclick="openModal('supplier')">Create Supplier</button>
+          </div>
         </div>
         <div id="supplierList" class="list"></div>
       </div>
@@ -178,13 +186,38 @@
       el.classList.toggle('open');
     }
 
+    function supplierMatchesQuery(r, q) {
+      if (!q) return true;
+      const hay = [
+        r.name,
+        r.address,
+        r.gstn,
+        r.contact_no,
+        r.email,
+      ].map(v => String(v ?? '').toLowerCase()).join('\n');
+      return hay.includes(q);
+    }
+
+    function renderSupplierList() {
+      const q = (document.getElementById('supplierSearch')?.value || '').trim().toLowerCase();
+      const filtered = (SUP || []).filter(r => supplierMatchesQuery(r, q));
+      const el = document.getElementById('supplierList');
+      if (!filtered.length) {
+        el.innerHTML = `<div class="list-empty">${q ? 'No suppliers found' : 'No suppliers yet.'}</div>`;
+        return;
+      }
+      el.innerHTML = filtered.map(r => rowHtml('supplier', r)).join('');
+    }
+
     async function loadAll(){
       const [s,u] = await Promise.all([authFetch(API_SUP), authFetch(API_UNIT)]);
       SUP = (await s.json()) || [];
       UNIT = (await u.json()) || [];
-      document.getElementById('supplierList').innerHTML = SUP.map(r=>rowHtml('supplier', r)).join('') || '<div style="padding:18px;color:var(--muted)">No suppliers yet.</div>';
-      document.getElementById('unitList').innerHTML = UNIT.map(r=>rowHtml('unit', r)).join('') || '<div style="padding:18px;color:var(--muted)">No units yet.</div>';
+      renderSupplierList();
+      document.getElementById('unitList').innerHTML = UNIT.map(r=>rowHtml('unit', r)).join('') || '<div class="list-empty">No units yet.</div>';
     }
+
+    document.getElementById('supplierSearch').addEventListener('input', renderSupplierList);
 
     function openModal(kind){
       state = { mode: kind, editId: null };

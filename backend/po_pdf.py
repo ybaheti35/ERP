@@ -497,14 +497,10 @@ def _apply_supplier_ship_layout(
     email_h = _text_row_height(
         supplier_email, SUPPLIER_BLOCK_CHARS, default_height, min_lines=1
     )
-    # Long emails: slightly smaller font in the email cell only.
-    if supplier_email and len(supplier_email) > 36:
-        ws['C13'].font = Font(name='Arial', size=9)
-        email_h = _text_row_height(
-            supplier_email, SUPPLIER_BLOCK_CHARS * 1.15, default_height, min_lines=1
-        )
-    else:
-        ws['C13'].font = Font(name='Arial', size=10)
+    # Match other Order-to values (name/address/contact inherit sheet Arial;
+    # do not force a smaller size — wrap long emails at the same size).
+    ref = ws['C15'].font or ws['C10'].font
+    ws['C13'].font = copy(ref) if ref else Font(name='Arial')
 
     sup_per = max(default_height, sup_addr_h / 2.0)
     ship_per = max(default_height, ship_addr_h / 3.0)
