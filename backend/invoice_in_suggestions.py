@@ -73,9 +73,9 @@ REVIEW_RESOLUTION_DISMISSED = "dismissed"
 
 
 def _get_conn():
-    import os
+    import tenancy
 
-    return psycopg.connect(os.environ["SUPABASE_DB_URL"], row_factory=dict_row)
+    return tenancy.get_conn()
 
 
 def _now_iso() -> str:
@@ -238,7 +238,7 @@ def _match_master_by_ci_name(cur, ci_name: Optional[str]):
         """
         SELECT id, item_name FROM inventory_master
         WHERE import_run_id = (
-            SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master'
+            SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
         )
         """
     )
@@ -560,7 +560,7 @@ def _resolve_master_item_name(cur, matched_master_id: Optional[int]) -> Optional
         SELECT item_name FROM inventory_master
         WHERE id = %s
           AND import_run_id = (
-              SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master'
+              SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
           )
         LIMIT 1
         """,
@@ -579,7 +579,7 @@ def _resolve_master_id_by_item_name(cur, item_name: Optional[str]) -> Optional[i
         SELECT id FROM inventory_master
         WHERE item_name = %s
           AND import_run_id = (
-              SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master'
+              SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
           )
         LIMIT 1
         """,
@@ -690,7 +690,7 @@ def _check_master_sku(cur, product_name: Optional[str]) -> int:
         SELECT 1 FROM inventory_master
         WHERE item_name = %s
           AND import_run_id = (
-              SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master'
+              SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
           )
         LIMIT 1
         """,
@@ -728,7 +728,7 @@ def _sync_breakdown_delta(cur, product_name, party_name, received_date_str, delt
 def _insert_ims_in(cur, data: dict) -> tuple[int, int]:
     """Insert inventory_in row; returns (new_id, is_valid_master)."""
     cur.execute(
-        "SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = 'ims_in'"
+        "SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = 'ims_in' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT"
     )
     run_row = cur.fetchone()
     run_id = run_row["run_id"] if run_row else None
@@ -1512,7 +1512,7 @@ def _get_official_party_name(cur, party_name_id) -> tuple[int, str]:
               OR import_run_id = (
                   SELECT MAX(id)::text
                   FROM import_runs
-                  WHERE module = 'ims_dropdown'
+                  WHERE module = 'ims_dropdown' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
               )
           )
         LIMIT 1

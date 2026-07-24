@@ -64,7 +64,8 @@ HISTORICAL_PO_VOUCHER_MAX = {
 
 def _get_conn():
     """Open a psycopg connection to Supabase. Rows are returned as dicts."""
-    return psycopg.connect(os.environ['SUPABASE_DB_URL'], row_factory=dict_row)
+    import tenancy
+    return tenancy.get_conn()
 
 
 def migrate_po_schema(con=None):
@@ -132,7 +133,7 @@ def migrate_po_schema(con=None):
             'Satyam Plastfab Ltd. Unit II',
             'Satyam Plastfab Ltd. Unit III',
         ):
-            cur.execute('SELECT id FROM po_ship_to_details WHERE name = %s', (unit_name,))
+            cur.execute('SELECT id FROM po_ship_to_details WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND name = %s', (unit_name,))
             if not cur.fetchone():
                 cur.execute(
                     'INSERT INTO po_ship_to_details (name, is_active) VALUES (%s, TRUE)',
@@ -224,10 +225,11 @@ def get_ship_to_details(active_only: bool = True) -> list[dict]:
     con = _get_conn()
     cur = con.cursor()
     try:
-        where = 'WHERE is_active = TRUE' if active_only else ''
+        where = 'AND is_active = TRUE' if active_only else ''
         cur.execute(f"""
             SELECT id, name, address, gstn, contact_no, email, is_active
             FROM po_ship_to_details
+            WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
             {where}
             ORDER BY id ASC
         """)
@@ -254,8 +256,7 @@ def get_ship_to_detail_by_id(ship_to_detail_id: int) -> dict | None:
     try:
         cur.execute("""
             SELECT id, name, address, gstn, contact_no, email, is_active
-            FROM po_ship_to_details
-            WHERE id = %s
+            FROM po_ship_to_details WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND id = %s
         """, (ship_to_detail_id,))
         return cur.fetchone()
     finally:
@@ -263,7 +264,7 @@ def get_ship_to_detail_by_id(ship_to_detail_id: int) -> dict | None:
 
 
 def _current_dropdown_run_id(cur) -> str | None:
-    cur.execute("SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = 'ims_dropdown'")
+    cur.execute("SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = 'ims_dropdown' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT")
     row = cur.fetchone()
     return row.get('run_id') if row else None
 
@@ -587,7 +588,7 @@ def _unit_prefix_for_name(name: str) -> str:
 
 def _unit_prefix_for_ship_to(cur, ship_to_detail_id: int) -> str:
     cur.execute(
-        'SELECT name FROM po_ship_to_details WHERE id = %s',
+        'SELECT name FROM po_ship_to_details WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND id = %s',
         (ship_to_detail_id,),
     )
     row = cur.fetchone()
@@ -612,6 +613,7 @@ def _max_unit_fy_voucher_seq(
         SELECT voucher_no
         FROM po_headers
         WHERE voucher_no ~* %s
+          AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
         """,
         (regex,),
     )
@@ -650,7 +652,7 @@ def _allocate_voucher_no(cur, ship_to_detail_id: int, po_date, max_attempts: int
     for _ in range(max_attempts):
         voucher_no = _format_unit_voucher(prefix, fy, seq, seq_width=seq_width)
         cur.execute(
-            'SELECT id FROM po_headers WHERE UPPER(TRIM(voucher_no)) = %s',
+            'SELECT id FROM po_headers WHERE UPPER(TRIM(voucher_no)) = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT',
             (normalize_voucher_no(voucher_no),),
         )
         if not cur.fetchone():
@@ -752,7 +754,7 @@ def validate_historical_po_voucher(
     canonical = _format_unit_voucher(prefix, HISTORICAL_PO_VOUCHER_FY, seq, seq_width=4)
 
     cur.execute(
-        'SELECT id FROM po_headers WHERE UPPER(TRIM(voucher_no)) = %s',
+        'SELECT id FROM po_headers WHERE UPPER(TRIM(voucher_no)) = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT',
         (normalize_voucher_no(canonical),),
     )
     if cur.fetchone():
@@ -765,8 +767,7 @@ def _max_manual_voucher_seq(cur):
     """Highest SS/PO/###### sequence among vouchers matching SS/PO/<digits> only."""
     cur.execute("""
         SELECT voucher_no
-        FROM po_headers
-        WHERE voucher_no ~ '^SS/PO/[0-9]+$'
+        FROM po_headers WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND voucher_no ~ '^SS/PO/[0-9]+$'
     """)
     max_seq = 0
     for row in cur.fetchall():
@@ -901,7 +902,7 @@ def store_pos(pos: list) -> dict:
                 continue
 
             cur.execute(
-                "SELECT id FROM po_headers WHERE voucher_no = %s", (voucher_no,)
+                "SELECT id FROM po_headers WHERE voucher_no = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT", (voucher_no,)
             )
             if cur.fetchone():
                 duplicates.append(voucher_no)
@@ -1016,7 +1017,7 @@ def get_all_pos() -> list:
                 l.sort_order
             FROM po_headers h
             JOIN      po_documents  d ON d.id    = h.document_id
-            LEFT JOIN po_line_items l ON l.po_id = h.id
+            LEFT JOIN po_line_items l ON l.po_id = h.id WHERE h.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
             ORDER BY h.id ASC, l.sort_order ASC
         """)
         rows = cur.fetchall()
@@ -1117,7 +1118,7 @@ def get_po_by_id(po_id: int) -> dict | None:
             FROM po_headers h
             JOIN      po_documents  d ON d.id    = h.document_id
             LEFT JOIN po_line_items l ON l.po_id = h.id
-            WHERE h.id = %s
+            WHERE h.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND h.id = %s
             ORDER BY l.sort_order ASC
         """, (po_id,))
         rows = cur.fetchall()
@@ -1316,7 +1317,7 @@ def update_po(po_id: int, data: dict) -> None:
     try:
         ensure_po_tables()
         cur.execute(
-            'SELECT id, voucher_no, ship_to_detail_id FROM po_headers WHERE id = %s',
+            'SELECT id, voucher_no, ship_to_detail_id FROM po_headers WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT',
             (po_id,),
         )
         existing = cur.fetchone()
@@ -1409,14 +1410,14 @@ def delete_po(po_id: int) -> None:
     con = _get_conn()
     cur = con.cursor()
     try:
-        cur.execute('SELECT document_id FROM po_headers WHERE id = %s', (po_id,))
+        cur.execute('SELECT document_id FROM po_headers WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT', (po_id,))
         row = cur.fetchone()
         if not row:
             raise ValueError(f'PO {po_id} not found')
         doc_id = row['document_id']
 
         cur.execute('DELETE FROM po_line_items WHERE po_id = %s',  (po_id,))
-        cur.execute('DELETE FROM po_headers    WHERE id = %s',     (po_id,))
+        cur.execute('DELETE FROM po_headers    WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT',     (po_id,))
         if doc_id:
             cur.execute('DELETE FROM po_documents WHERE id = %s', (doc_id,))
 

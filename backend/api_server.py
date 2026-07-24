@@ -496,8 +496,12 @@ API_ROUTES = {
 
 
 def get_supabase_conn():
-    """Return a psycopg connection to Supabase (Postgres). Rows are returned as dicts."""
-    return psycopg.connect(os.environ['SUPABASE_DB_URL'], row_factory=dict_row)
+    """Return a psycopg connection to Supabase (Postgres). Rows are returned as dicts.
+
+    Applies the authenticated request tenant GUC (app.company_id) for RLS isolation.
+    """
+    import tenancy
+    return tenancy.get_conn()
 
 
 class ERP_Handler(http.server.SimpleHTTPRequestHandler):
@@ -999,16 +1003,16 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                      rm_cost, last_stock_update, status, import_run_id)
                 SELECT
                     m.item_name, m.grade, m.qty_unit, 0, 0, 0, NULL, NULL,
-                    (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims')
+                    (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT)
                 FROM inventory_master m
                 WHERE m.import_run_id = (
-                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master'
+                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                 )
                 AND NOT EXISTS (
                     SELECT 1 FROM inventory_stock s
                     WHERE s.product = m.item_name
                       AND s.import_run_id = (
-                          SELECT MAX(id)::text FROM import_runs WHERE module = 'ims'
+                          SELECT MAX(id)::text FROM import_runs WHERE module = 'ims' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                       )
                 )
             """)
@@ -1021,16 +1025,16 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 SELECT
                     m.grade, m.item_name, m.qty_unit, 0, 0, 0,
                     'unmatched', NULL, 0,
-                    (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_rm')
+                    (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_rm' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT)
                 FROM inventory_master m
                 WHERE m.import_run_id = (
-                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master'
+                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                 )
                 AND NOT EXISTS (
                     SELECT 1 FROM inventory_rm r
                     WHERE r.product = m.item_name
                       AND r.import_run_id = (
-                          SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_rm'
+                          SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_rm' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                       )
                 )
             """)
@@ -1059,7 +1063,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     SELECT product_name, SUM(qty) AS total_in
                     FROM inventory_in
                     WHERE import_run_id = (
-                        SELECT MAX(id) FROM import_runs WHERE module = 'ims_in'
+                        SELECT MAX(id) FROM import_runs WHERE module = 'ims_in' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                     )
                     GROUP BY product_name
                 ) in_sum ON in_sum.product_name = m.item_name
@@ -1067,17 +1071,17 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     SELECT product_name, SUM(dispatch_qty) AS total_out
                     FROM inventory_out
                     WHERE import_run_id = (
-                        SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out'
+                        SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                     )
                     GROUP BY product_name
                 ) out_sum ON out_sum.product_name = m.item_name
                 LEFT JOIN inventory_stock s
                     ON s.product = m.item_name
                     AND s.import_run_id = (
-                        SELECT MAX(id)::text FROM import_runs WHERE module = 'ims'
+                        SELECT MAX(id)::text FROM import_runs WHERE module = 'ims' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                     )
                 WHERE m.import_run_id = (
-                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master'
+                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                 )
                 ORDER BY m.grade, m.item_name
             """)
@@ -1111,7 +1115,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     COUNT(CASE WHEN status='dead'   THEN 1 END)          AS dead_count
                 FROM inventory_stock
                 WHERE import_run_id = (
-                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims'
+                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                 )
             """)
             row = cur.fetchone()
@@ -1139,7 +1143,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             con = get_supabase_conn()
             cur = con.cursor()
             cur.execute(
-                "SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = 'ims'"
+                "SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = 'ims' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT"
             )
             run_id = cur.fetchone()['run_id']
 
@@ -1192,7 +1196,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 SELECT id, sku_code, item_name, category, qty_unit, grade
                 FROM inventory_master
                 WHERE import_run_id = (
-                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master'
+                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                 )
                 ORDER BY grade, item_name
             """)
@@ -1207,7 +1211,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         try:
             con = get_supabase_conn()
             cur = con.cursor()
-            cur.execute("DELETE FROM inventory_stock WHERE id=%s", (item_id,))
+            cur.execute("DELETE FROM inventory_stock WHERE id=%s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT", (item_id,))
             con.commit()
             con.close()
             self.send_json({'ok': True})
@@ -1223,7 +1227,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             con = get_supabase_conn()
             cur = con.cursor()
             cur.execute(
-                "SELECT MAX(id) AS run_id FROM import_runs WHERE module = 'ims_master'"
+                "SELECT MAX(id) AS run_id FROM import_runs WHERE module = 'ims_master' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT"
             )
             run_id = cur.fetchone()['run_id']
 
@@ -1269,7 +1273,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         try:
             con = get_supabase_conn()
             cur = con.cursor()
-            cur.execute("DELETE FROM inventory_master WHERE id=%s", (item_id,))
+            cur.execute("DELETE FROM inventory_master WHERE id=%s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT", (item_id,))
             con.commit()
             con.close()
             self.send_json({'ok': True})
@@ -1295,7 +1299,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                        production_ref_id, notes
                 FROM inventory_out
                 WHERE import_run_id = (
-                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out'
+                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                 )
                   AND COALESCE(NULLIF(TRIM(location), ''), 'store') = %s
                 ORDER BY
@@ -1343,7 +1347,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             con = get_supabase_conn()
             cur = con.cursor()
             cur.execute(
-                "SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = 'ims_out'"
+                "SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = 'ims_out' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT"
             )
             run_id = cur.fetchone()['run_id']
 
@@ -1424,7 +1428,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         try:
             con = get_supabase_conn()
             cur = con.cursor()
-            cur.execute("DELETE FROM inventory_out WHERE id=%s", (item_id,))
+            cur.execute("DELETE FROM inventory_out WHERE id=%s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT", (item_id,))
             con.commit()
             con.close()
             self.send_json({'ok': True})
@@ -1442,7 +1446,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         cur.execute(
             """SELECT 1 FROM inventory_master
                WHERE item_name = %s
-                 AND import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master')
+                 AND import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT)
                LIMIT 1""",
             (product_name,)
         )
@@ -1464,7 +1468,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                        output_product, indent_no
                 FROM inventory_in
                 WHERE import_run_id = (
-                    SELECT MAX(id) FROM import_runs WHERE module = 'ims_in'
+                    SELECT MAX(id) FROM import_runs WHERE module = 'ims_in' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                 )
                   AND COALESCE(NULLIF(TRIM(location), ''), 'store') = %s
                 ORDER BY id DESC
@@ -1751,7 +1755,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             con = get_supabase_conn()
             cur = con.cursor()
             cur.execute(
-                "SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = 'ims_in'"
+                "SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = 'ims_in' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT"
             )
             run_id = cur.fetchone()['run_id']
 
@@ -1815,7 +1819,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             cur = con.cursor()
             cur.execute(
                 "SELECT product_name, party_name, received_date, qty, location, transfer_id "
-                "FROM inventory_in WHERE id = %s",
+                "FROM inventory_in WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT",
                 (item_id,)
             )
             old = cur.fetchone()
@@ -1864,11 +1868,11 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             cur = con.cursor()
             # Fetch before delete so we can reverse its breakdown contribution
             cur.execute(
-                "SELECT product_name, party_name, received_date, qty FROM inventory_in WHERE id = %s",
+                "SELECT product_name, party_name, received_date, qty FROM inventory_in WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT",
                 (item_id,)
             )
             old = cur.fetchone()
-            cur.execute("DELETE FROM inventory_in WHERE id=%s", (item_id,))
+            cur.execute("DELETE FROM inventory_in WHERE id=%s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT", (item_id,))
             if old:
                 self._sync_breakdown_delta(
                     cur,
@@ -2918,7 +2922,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                        transfer_direction, bag_count, kg_per_bag, txn_type
                 FROM inventory_in
                 WHERE import_run_id = (
-                    SELECT MAX(id) FROM import_runs WHERE module = 'ims_in'
+                    SELECT MAX(id) FROM import_runs WHERE module = 'ims_in' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                 )
                 {loc_filter_in}
                 {transfer_in}
@@ -2929,7 +2933,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                        transfer_direction, bag_count, kg_per_bag, txn_type
                 FROM inventory_out
                 WHERE import_run_id = (
-                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out'
+                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                 )
                 {loc_filter_out}
                 {transfer_out}
@@ -2981,7 +2985,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 {fr['wip_in']}
                 {fr['wip_out']}
                 WHERE m.import_run_id = (
-                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master'
+                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                 )
                 ORDER BY m.grade, m.item_name
             """)
@@ -3006,7 +3010,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     SELECT id, sku_code, item_name
                     FROM inventory_master
                     WHERE category = %s
-                      AND import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master')
+                      AND import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT)
                       AND sku_code IS NOT NULL AND sku_code != ''
                     ORDER BY sku_code
                 """, (category,))
@@ -3014,7 +3018,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 cur.execute("""
                     SELECT id, sku_code, item_name
                     FROM inventory_master
-                    WHERE import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master')
+                    WHERE import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT)
                       AND sku_code IS NOT NULL AND sku_code != ''
                     ORDER BY sku_code
                 """)
@@ -3030,12 +3034,11 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             cur = con.cursor()
             cur.execute("""
                 SELECT DISTINCT ON (value) id, value
-                FROM inventory_dropdown_values
-                WHERE dropdown_type = %s
+                FROM inventory_dropdown_values WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND dropdown_type = %s
                   AND (
                       import_run_id IS NULL
                       OR import_run_id = (
-                          SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_dropdown'
+                          SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_dropdown' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                       )
                   )
                 ORDER BY value, id
@@ -3057,7 +3060,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             con = get_supabase_conn()
             cur = con.cursor()
             cur.execute(
-                "SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = 'ims_dropdown'"
+                "SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = 'ims_dropdown' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT"
             )
             run_id = cur.fetchone()['run_id']
             cur.execute(
@@ -3095,7 +3098,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         try:
             con = get_supabase_conn()
             cur = con.cursor()
-            cur.execute("DELETE FROM inventory_dropdown_values WHERE id=%s", (item_id,))
+            cur.execute("DELETE FROM inventory_dropdown_values WHERE id=%s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT", (item_id,))
             con.commit()
             con.close()
             self.send_json({'ok': True})
@@ -3119,7 +3122,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             return
         cur = con.cursor()
         cur.execute(
-            "SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = 'ims'"
+            "SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = 'ims' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT"
         )
         run_id = cur.fetchone()['run_id']
         cur.execute(
@@ -3133,7 +3136,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             cur.execute(
                 """SELECT grade, qty_unit FROM inventory_master
                    WHERE item_name = %s
-                     AND import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master')
+                     AND import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT)
                    LIMIT 1""",
                 (product,)
             )
@@ -3158,7 +3161,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             cur = con.cursor()
             cur.execute("""
                 SELECT sku_code FROM inventory_master
-                WHERE import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master')
+                WHERE import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT)
                   AND sku_code IS NOT NULL AND sku_code != ''
             """)
             master_skus = [r['sku_code'] for r in cur.fetchall()]
@@ -3192,7 +3195,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 SELECT id, grade, product, qty_unit, total_available,
                        price_per_kg, match_status, matched_sku, match_score
                 FROM inventory_rm
-                WHERE import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_rm')
+                WHERE import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_rm' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT)
                 ORDER BY grade NULLS LAST, product
             """)
             rows = [{k: _safe(v) for k, v in dict(r).items()} for r in cur.fetchall()]
@@ -3216,7 +3219,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 FROM inventory_out
                 WHERE handover_to = 'D&N Shift'
                   AND (date IS NOT NULL AND date != '')
-                  AND import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out')
+                  AND import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT)
                 GROUP BY date
             """)
             rm_by_date = {r['date']: _f(r['total']) for r in cur.fetchall()}
@@ -3227,7 +3230,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 FROM inventory_in
                 WHERE party_name = 'Production Unit 2 D&N Shift'
                   AND (inc_date IS NOT NULL AND inc_date != '')
-                  AND import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_in')
+                  AND import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_in' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT)
                 GROUP BY inc_date
             """)
             prod_by_date = {r['inc_date']: _f(r['total']) for r in cur.fetchall()}
@@ -3315,7 +3318,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 cur.execute("""
                     SELECT MAX(TO_DATE(received_date, 'DD/MM/YYYY')) AS latest
                     FROM inventory_in
-                    WHERE import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_in')
+                    WHERE import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_in' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT)
                       AND received_date IS NOT NULL AND received_date <> ''
                 """)
                 row = cur.fetchone()
@@ -3346,7 +3349,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 products AS (
                     SELECT item_name AS product_name
                     FROM inventory_master
-                    WHERE import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master')
+                    WHERE import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT)
                 ),
                 opening AS (
                     SELECT item_name, COALESCE(opening_stock, 0) AS opening_stock
@@ -3357,7 +3360,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                            TO_DATE(received_date, 'DD/MM/YYYY') AS txn_date,
                            SUM(qty) AS qty
                     FROM inventory_in
-                    WHERE import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_in')
+                    WHERE import_run_id = (SELECT MAX(id) FROM import_runs WHERE module = 'ims_in' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT)
                       AND received_date IS NOT NULL AND received_date <> ''
                       {loc_in_clause}
                     GROUP BY product_name, TO_DATE(received_date, 'DD/MM/YYYY')
@@ -3367,7 +3370,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                            TO_DATE(oo.date, 'DD/MM/YYYY') AS txn_date,
                            SUM(oo.dispatch_qty) AS qty
                     FROM inventory_out oo
-                    WHERE oo.import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out')
+                    WHERE oo.import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT)
                       AND oo.date IS NOT NULL AND oo.date <> ''
                       {loc_out_clause}
                     GROUP BY oo.product_name, TO_DATE(oo.date, 'DD/MM/YYYY')
@@ -3440,10 +3443,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 FROM inventory_master m
                 LEFT JOIN inventory_out o
                     ON  o.product_name  = m.item_name
-                    AND o.import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out')
+                    AND o.import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT)
                     AND o.date IS NOT NULL AND o.date <> ''
                 WHERE m.category        = 'Finish Goods'
-                  AND m.import_run_id   = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master')
+                  AND m.import_run_id   = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT)
                 GROUP BY m.item_name
                 ORDER BY MAX(TO_DATE(o.date, 'DD/MM/YYYY')) DESC NULLS LAST, m.item_name
             """)
@@ -3478,7 +3481,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 SELECT date, product_name, dispatch_qty, handover_to, indent_no, output_product
                 FROM inventory_out
                 WHERE product_name  = %s
-                  AND import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out')
+                  AND import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT)
                 ORDER BY TO_DATE(NULLIF(date, ''), 'DD/MM/YYYY') DESC NULLS LAST
             """, (product,))
             rows = cur.fetchall()
@@ -3517,7 +3520,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             cur.execute("""
                 SELECT DISTINCT TRIM(product_name) AS material_name
                 FROM inventory_out
-                WHERE import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out')
+                WHERE import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT)
                   AND UPPER(REGEXP_REPLACE(TRIM(output_product), '\s+', ' ', 'g')) = %s
                   AND product_name IS NOT NULL
                   AND TRIM(product_name) <> ''
@@ -3580,7 +3583,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             con = get_supabase_conn()
             cur = con.cursor()
             cur.execute(
-                "SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = 'ims_rm'"
+                "SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = 'ims_rm' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT"
             )
             run_id = cur.fetchone()['run_id']
 
@@ -3654,7 +3657,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         try:
             con = get_supabase_conn()
             cur = con.cursor()
-            cur.execute("DELETE FROM inventory_rm WHERE id=%s", (item_id,))
+            cur.execute("DELETE FROM inventory_rm WHERE id=%s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT", (item_id,))
             con.commit()
             con.close()
             self.send_json({'ok': True})
@@ -3681,7 +3684,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 FROM inventory_in
                 WHERE product_name = %s
                   AND import_run_id = (
-                      SELECT MAX(id) FROM import_runs WHERE module = 'ims_in'
+                      SELECT MAX(id) FROM import_runs WHERE module = 'ims_in' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                   )
             """, (product_name,))
             in_rows = [
@@ -3705,7 +3708,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 FROM inventory_out
                 WHERE product_name = %s
                   AND import_run_id = (
-                      SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out'
+                      SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                   )
             """, (product_name,))
             out_rows = [
@@ -3756,7 +3759,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     SELECT product_name, SUM(qty) AS total_in
                     FROM inventory_in
                     WHERE import_run_id = (
-                        SELECT MAX(id) FROM import_runs WHERE module = 'ims_in'
+                        SELECT MAX(id) FROM import_runs WHERE module = 'ims_in' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                     )
                     GROUP BY product_name
                 ) in_sum ON in_sum.product_name = m.item_name
@@ -3764,12 +3767,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     SELECT product_name, SUM(dispatch_qty) AS total_out
                     FROM inventory_out
                     WHERE import_run_id = (
-                        SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out'
+                        SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                     )
                     GROUP BY product_name
                 ) out_sum ON out_sum.product_name = m.item_name
                 WHERE m.import_run_id = (
-                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master'
+                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                 )
             """)
             row = cur.fetchone()
@@ -3790,7 +3793,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     SELECT product_name, SUM(qty) AS total_in
                     FROM inventory_in
                     WHERE import_run_id = (
-                        SELECT MAX(id) FROM import_runs WHERE module = 'ims_in'
+                        SELECT MAX(id) FROM import_runs WHERE module = 'ims_in' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                     )
                     GROUP BY product_name
                 ) in_sum  ON in_sum.product_name  = s.product
@@ -3798,12 +3801,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     SELECT product_name, SUM(dispatch_qty) AS total_out
                     FROM inventory_out
                     WHERE import_run_id = (
-                        SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out'
+                        SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                     )
                     GROUP BY product_name
                 ) out_sum ON out_sum.product_name = s.product
                 WHERE s.import_run_id = (
-                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims'
+                    SELECT MAX(id)::text FROM import_runs WHERE module = 'ims' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                 )
             """)
             row = cur.fetchone()
@@ -3857,9 +3860,9 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 clauses.append("pi_date <= %s")
                 params.append(to_date)
 
-            where = (' WHERE ' + ' AND '.join(clauses)) if clauses else ''
+            where = (' AND ' + ' AND '.join(clauses)) if clauses else ''
             cur.execute(
-                f"SELECT * FROM production_pi_details{where} ORDER BY pi_date DESC NULLS LAST, id DESC",
+                f"SELECT * FROM production_pi_details WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT{where} ORDER BY pi_date DESC NULLS LAST, id DESC",
                 params
             )
 
@@ -3992,7 +3995,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         try:
             con = get_supabase_conn()
             cur = con.cursor()
-            cur.execute("DELETE FROM production_pi_details WHERE id=%s", (item_id,))
+            cur.execute("DELETE FROM production_pi_details WHERE id=%s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT", (item_id,))
             con.commit()
             con.close()
             self.send_json({'ok': True})
@@ -4164,7 +4167,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             cur = con.cursor()
             cur.execute(
                 """SELECT id, pi_no, product_name, order_qty, unit
-                   FROM production_sheet WHERE id=%s""",
+                   FROM production_sheet WHERE id=%s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT""",
                 (sheet_id,),
             )
             ps = cur.fetchone()
@@ -4349,7 +4352,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         try:
             con = get_supabase_conn()
             cur = con.cursor()
-            cur.execute("DELETE FROM production_sheet WHERE id=%s", (item_id,))
+            cur.execute("DELETE FROM production_sheet WHERE id=%s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT", (item_id,))
             con.commit()
             con.close()
             self.send_json({'ok': True})
@@ -4455,7 +4458,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
     def _job_card_refresh_parent_status(self, cur, jc_id):
         cur.execute(
-            "SELECT COALESCE(production_qty, 0) AS planned FROM production_job_cards WHERE id=%s",
+            "SELECT COALESCE(production_qty, 0) AS planned FROM production_job_cards WHERE id=%s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT",
             (jc_id,),
         )
         row = cur.fetchone()
@@ -4671,7 +4674,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     def _job_card_validate_sheet_assignment(self, cur, ps_id, exclude_jc_id, planned_qty):
         """Ensure sum(planned job cards) <= production_sheet.order_qty."""
         cur.execute(
-            'SELECT COALESCE(order_qty, 0) AS oq FROM production_sheet WHERE id=%s',
+            'SELECT COALESCE(order_qty, 0) AS oq FROM production_sheet WHERE id=%s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT',
             (ps_id,),
         )
         ps_row = cur.fetchone()
@@ -4872,7 +4875,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             _ensure_job_card_tables(con)
             cur = con.cursor()
             cur.execute(
-                'DELETE FROM production_job_cards WHERE id=%s RETURNING id',
+                'DELETE FROM production_job_cards WHERE id=%s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT RETURNING id',
                 (jc_id,),
             )
             deleted = cur.fetchone()
@@ -4893,7 +4896,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             _ensure_job_card_tables(con)
             cur = con.cursor()
             cur.execute(
-                "SELECT id FROM production_job_cards WHERE id=%s",
+                "SELECT id FROM production_job_cards WHERE id=%s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT",
                 (jc_id,),
             )
             if not cur.fetchone():
@@ -4921,7 +4924,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             cur = con.cursor()
             cur.execute(
                 """SELECT id, COALESCE(production_qty, 0) AS production_qty
-                   FROM production_job_cards WHERE id=%s FOR UPDATE""",
+                   FROM production_job_cards WHERE id=%s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT FOR UPDATE""",
                 (jc_id,),
             )
             card = cur.fetchone()
@@ -5260,9 +5263,16 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         return out
 
     def _get_users(self):
-        if permissions.require_manager(self, SESSIONS) is None:
+        mu = permissions.require_manager(self, SESSIONS)
+        if mu is None:
             return
         from urllib.parse import parse_qs, urlparse
+        import tenancy
+
+        company_id = tenancy.session_company_id(mu)
+        if not company_id:
+            self.send_json({'ok': False, 'error': 'Missing tenant'}, status=401)
+            return
 
         qs = parse_qs(urlparse(self.path).query)
         q = (qs.get('q') or [''])[0].strip()
@@ -5272,9 +5282,9 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             con = get_supabase_conn()
             cur = con.cursor()
             _ensure_erp_users_role_constraint(cur)
-            sql = """SELECT id, username, full_name, role, is_active, created_at, updated_at
-                     FROM erp_users WHERE 1=1"""
-            params = []
+            sql = """SELECT id, username, full_name, role, is_active, created_at, updated_at, company_id
+                     FROM erp_users WHERE company_id = %s"""
+            params = [company_id]
             if q:
                 sql += " AND (username ILIKE %s OR COALESCE(full_name, '') ILIKE %s)"
                 wild = '%' + q + '%'
@@ -5297,7 +5307,13 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'ok': False, 'error': str(exc)}, status=500)
 
     def _post_users_create(self):
-        if permissions.require_manager(self, SESSIONS) is None:
+        mu = permissions.require_manager(self, SESSIONS)
+        if mu is None:
+            return
+        import tenancy
+        company_id = tenancy.session_company_id(mu)
+        if not company_id:
+            self.send_json({'ok': False, 'error': 'Missing tenant'}, status=401)
             return
         try:
             length = int(self.headers.get('Content-Length', 0))
@@ -5320,10 +5336,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             cur = con.cursor()
             _ensure_erp_users_role_constraint(cur)
             cur.execute(
-                """INSERT INTO erp_users (username, password_hash, full_name, role, is_active)
-                   VALUES (%s, %s, %s, %s, %s)
-                   RETURNING id, username, full_name, role, is_active, created_at, updated_at""",
-                (username, password, full_name, role, bool(is_active)),
+                """INSERT INTO erp_users (username, password_hash, full_name, role, is_active, company_id)
+                   VALUES (%s, %s, %s, %s, %s, %s)
+                   RETURNING id, username, full_name, role, is_active, created_at, updated_at, company_id""",
+                (username, password, full_name, role, bool(is_active), company_id),
             )
             row = cur.fetchone()
             con.commit()
@@ -5340,6 +5356,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     def _put_users(self, user_id):
         mu = permissions.require_manager(self, SESSIONS)
         if mu is None:
+            return
+        import tenancy
+        if not tenancy.session_company_id(mu):
+            self.send_json({'ok': False, 'error': 'Missing tenant'}, status=401)
             return
         try:
             length = int(self.headers.get('Content-Length', 0))
@@ -5395,15 +5415,20 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 return
 
             vals.append(user_id)
-            sql = 'UPDATE erp_users SET ' + ', '.join(fields) + ', updated_at = NOW() WHERE id=%s'
+            vals.append(tenancy.session_company_id(mu))
+            sql = (
+                'UPDATE erp_users SET ' + ', '.join(fields)
+                + ', updated_at = NOW() WHERE id=%s AND company_id=%s'
+            )
             cur.execute(sql, vals)
             if cur.rowcount == 0:
                 con.close()
                 self.send_json({'ok': False, 'error': 'User not found'}, status=404)
                 return
             cur.execute(
-                'SELECT id, username, full_name, role, is_active, created_at, updated_at FROM erp_users WHERE id=%s',
-                (user_id,),
+                'SELECT id, username, full_name, role, is_active, created_at, updated_at, company_id '
+                'FROM erp_users WHERE id=%s AND company_id=%s',
+                (user_id, tenancy.session_company_id(mu)),
             )
             row = cur.fetchone()
             con.commit()
@@ -5418,7 +5443,13 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'ok': False, 'error': str(exc)}, status=500)
 
     def _post_users_reset_password(self, user_id):
-        if permissions.require_manager(self, SESSIONS) is None:
+        mu = permissions.require_manager(self, SESSIONS)
+        if mu is None:
+            return
+        import tenancy
+        company_id = tenancy.session_company_id(mu)
+        if not company_id:
+            self.send_json({'ok': False, 'error': 'Missing tenant'}, status=401)
             return
         try:
             length = int(self.headers.get('Content-Length', 0))
@@ -5431,8 +5462,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             con = get_supabase_conn()
             cur = con.cursor()
             cur.execute(
-                'UPDATE erp_users SET password_hash=%s, updated_at = NOW() WHERE id=%s',
-                (password, user_id),
+                'UPDATE erp_users SET password_hash=%s, updated_at = NOW() WHERE id=%s AND company_id=%s',
+                (password, user_id, company_id),
             )
             if cur.rowcount == 0:
                 con.close()
@@ -5449,13 +5480,18 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         mu = permissions.require_manager(self, SESSIONS)
         if mu is None:
             return
+        import tenancy
+        company_id = tenancy.session_company_id(mu)
+        if not company_id:
+            self.send_json({'ok': False, 'error': 'Missing tenant'}, status=401)
+            return
         if int(mu['user_id']) == int(user_id):
             self.send_json({'ok': False, 'error': 'You cannot delete your own account'}, status=400)
             return
         try:
             con = get_supabase_conn()
             cur = con.cursor()
-            cur.execute('DELETE FROM erp_users WHERE id=%s', (user_id,))
+            cur.execute('DELETE FROM erp_users WHERE id=%s AND company_id=%s', (user_id, company_id))
             if cur.rowcount == 0:
                 con.close()
                 self.send_json({'ok': False, 'error': 'User not found'}, status=404)
@@ -5490,11 +5526,15 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             if not username or not password:
                 self.send_json({'ok': False, 'error': 'Username and password required'}, status=400)
                 return
-            con = get_supabase_conn()
+            import tenancy
+            con = tenancy._raw_conn()
             try:
                 cur = con.cursor()
                 cur.execute(
-                    "SELECT id, username, password_hash, full_name, role, is_active FROM erp_users WHERE username = %s",
+                    """
+                    SELECT id, username, password_hash, full_name, role, is_active, company_id
+                      FROM erp_users WHERE username = %s
+                    """,
                     (username,)
                 )
                 user = cur.fetchone()
@@ -5509,20 +5549,20 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             if password != user['password_hash']:
                 self.send_json({'ok': False, 'error': 'Invalid username or password'}, status=401)
                 return
+            session_user = tenancy.enrich_session_user(user)
             token = secrets.token_hex(32)
-            SESSIONS[token] = {
-                'user_id': user['id'],
-                'username': user['username'],
-                'full_name': user['full_name'],
-                'role': user['role'],
-            }
+            SESSIONS[token] = session_user
             self.send_json({
                 'ok': True,
                 'token': token,
                 'user': {
-                    'username': user['username'],
-                    'full_name': user['full_name'],
-                    'role': user['role'],
+                    'username': session_user['username'],
+                    'full_name': session_user['full_name'],
+                    'role': session_user['role'],
+                    'company_id': session_user.get('company_id'),
+                    'company_slug': session_user.get('company_slug'),
+                    'company_name': session_user.get('company_name'),
+                    'is_demo': session_user.get('is_demo'),
                 }
             })
         except Exception as exc:
@@ -5598,17 +5638,22 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 # ----------------------------------------------------------------------
 def _seed_party_name_values():
     """Ensure the default Party Name dropdown value exists. Idempotent."""
-    import psycopg as _pg
-    con = _pg.connect(os.environ['SUPABASE_DB_URL'])
+    import tenancy
+    ids = tenancy.ensure_tenant_schema()
+    satyam_id = ids["satyam_id"]
+    con = tenancy._raw_conn()
     try:
+        tenancy.enable_tenant_bypass(con)
         cur = con.cursor()
         cur.execute(
-            "INSERT INTO inventory_dropdown_values (dropdown_type, value, import_run_id) "
-            "SELECT 'party_name', 'Production Unit 2 D&N Shift', NULL "
+            "INSERT INTO inventory_dropdown_values (dropdown_type, value, import_run_id, company_id) "
+            "SELECT 'party_name', 'Production Unit 2 D&N Shift', NULL, %s "
             "WHERE NOT EXISTS ("
             "  SELECT 1 FROM inventory_dropdown_values "
-            "  WHERE dropdown_type = 'party_name' AND value = 'Production Unit 2 D&N Shift'"
-            ")"
+            "  WHERE dropdown_type = 'party_name' AND value = 'Production Unit 2 D&N Shift' "
+            "    AND company_id = %s"
+            ")",
+            (satyam_id, satyam_id),
         )
         con.commit()
     finally:
@@ -5616,20 +5661,23 @@ def _seed_party_name_values():
 
 def _seed_category_values():
     """Ensure the three default Category dropdown values exist. Idempotent."""
-    import psycopg as _pg
+    import tenancy
+    ids = tenancy.ensure_tenant_schema()
+    satyam_id = ids["satyam_id"]
     defaults = ['Finish Goods', 'Raw Material', 'Spare Parts']
-    con = _pg.connect(os.environ['SUPABASE_DB_URL'])
+    con = tenancy._raw_conn()
     try:
+        tenancy.enable_tenant_bypass(con)
         cur = con.cursor()
         for val in defaults:
             cur.execute(
-                "INSERT INTO inventory_dropdown_values (dropdown_type, value, import_run_id) "
-                "SELECT 'category', %s, NULL "
+                "INSERT INTO inventory_dropdown_values (dropdown_type, value, import_run_id, company_id) "
+                "SELECT 'category', %s, NULL, %s "
                 "WHERE NOT EXISTS ("
                 "  SELECT 1 FROM inventory_dropdown_values "
-                "  WHERE dropdown_type = 'category' AND value = %s"
+                "  WHERE dropdown_type = 'category' AND value = %s AND company_id = %s"
                 ")",
-                (val, val)
+                (val, satyam_id, val, satyam_id)
             )
         con.commit()
     finally:
@@ -5637,20 +5685,23 @@ def _seed_category_values():
 
 def _seed_out_custom_values():
     """Ensure default OUT_CUSTOM outbound output types exist. Idempotent."""
-    import psycopg as _pg
+    import tenancy
+    ids = tenancy.ensure_tenant_schema()
+    satyam_id = ids["satyam_id"]
     defaults = ['Export', 'Job Work', 'Stock Updation']
-    con = _pg.connect(os.environ['SUPABASE_DB_URL'])
+    con = tenancy._raw_conn()
     try:
+        tenancy.enable_tenant_bypass(con)
         cur = con.cursor()
         for val in defaults:
             cur.execute(
-                "INSERT INTO inventory_dropdown_values (dropdown_type, value, import_run_id) "
-                "SELECT 'out_custom', %s, NULL "
+                "INSERT INTO inventory_dropdown_values (dropdown_type, value, import_run_id, company_id) "
+                "SELECT 'out_custom', %s, NULL, %s "
                 "WHERE NOT EXISTS ("
                 "  SELECT 1 FROM inventory_dropdown_values "
-                "  WHERE dropdown_type = 'out_custom' AND value = %s"
+                "  WHERE dropdown_type = 'out_custom' AND value = %s AND company_id = %s"
                 ")",
-                (val, val)
+                (val, satyam_id, val, satyam_id)
             )
         con.commit()
     finally:
@@ -5661,6 +5712,11 @@ invoice_db.ensure_invoice_tables()
 invoice_in_suggestions.ensure_invoice_in_suggestions_table()
 zone_placement.ensure_zone_tables()
 ims_locations.ensure_location_schema()
+try:
+    import tenancy as _tenancy
+    _tenancy.ensure_tenant_schema()
+except Exception as _tenancy_exc:
+    print(f'[startup] tenancy schema ERROR: {_tenancy_exc}', flush=True)
 _seed_category_values()
 _seed_party_name_values()
 _seed_out_custom_values()

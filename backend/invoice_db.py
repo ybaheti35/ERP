@@ -37,7 +37,8 @@ from decimal import Decimal
 
 def _get_conn():
     """Open a psycopg connection to Supabase. Rows are returned as dicts."""
-    return psycopg.connect(os.environ['SUPABASE_DB_URL'], row_factory=dict_row)
+    import tenancy
+    return tenancy.get_conn()
 
 
 def _attach_received_at(header: dict) -> dict:
@@ -318,13 +319,13 @@ def delete_invoice(inv_id: int) -> None:
     cur = con.cursor()
     try:
         cur.execute(
-            'SELECT document_id FROM invoice_headers WHERE id = %s', (inv_id,)
+            'SELECT document_id FROM invoice_headers WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT', (inv_id,)
         )
         row = cur.fetchone()
         cur.execute('DELETE FROM invoice_line_items WHERE invoice_id = %s', (inv_id,))
-        cur.execute('DELETE FROM invoice_headers    WHERE id = %s',         (inv_id,))
+        cur.execute('DELETE FROM invoice_headers    WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT',         (inv_id,))
         if row and row['document_id']:
-            cur.execute('DELETE FROM invoice_documents WHERE id = %s', (row['document_id'],))
+            cur.execute('DELETE FROM invoice_documents WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT', (row['document_id'],))
         con.commit()
         print(f'[invoice_db] deleted invoice_id={inv_id}')
     except Exception:
@@ -433,6 +434,9 @@ def _fetch_all_invoices_rows(cur):
             FROM invoice_headers h
             LEFT JOIN invoice_documents  d ON d.id         = h.document_id
 """
+    tenant_where = """
+            WHERE h.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+"""
     order_by = """
             ORDER BY h.id DESC, l.sort_order ASC NULLS LAST, l.id ASC
 """
@@ -444,6 +448,7 @@ def _fetch_all_invoices_rows(cur):
                    ON pn.id = h.supplier_party_name_id AND pn.dropdown_type = 'party_name'
             LEFT JOIN invoice_line_items l ON l.invoice_id = h.id
 """
+            + tenant_where
             + order_by
         )
         return cur.fetchall(), True
@@ -454,6 +459,7 @@ def _fetch_all_invoices_rows(cur):
             + """
             LEFT JOIN invoice_line_items l ON l.invoice_id = h.id
 """
+            + tenant_where
             + order_by
         )
         return cur.fetchall(), False
@@ -597,7 +603,8 @@ def get_invoice_list() -> list:
                 d.file_name              AS source_file
             FROM invoice_headers h
             LEFT JOIN invoice_documents d ON d.id = h.document_id
-            ORDER BY h.id DESC
+             WHERE h.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+             ORDER BY h.id DESC
         """)
         rows = cur.fetchall()
         return [
@@ -653,7 +660,7 @@ def get_invoice_by_id(inv_id: int) -> dict | None:
             LEFT JOIN inventory_dropdown_values pn
                    ON pn.id = h.supplier_party_name_id AND pn.dropdown_type = 'party_name'
             LEFT JOIN invoice_line_items l ON l.invoice_id = h.id
-            WHERE h.id = %s
+            WHERE h.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND h.id = %s
             ORDER BY l.sort_order ASC NULLS LAST, l.id ASC
         """, (inv_id,))
             has_supplier_cols = True
@@ -691,7 +698,7 @@ def get_invoice_by_id(inv_id: int) -> dict | None:
             FROM invoice_headers h
             LEFT JOIN invoice_documents  d ON d.id         = h.document_id
             LEFT JOIN invoice_line_items l ON l.invoice_id = h.id
-            WHERE h.id = %s
+            WHERE h.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND h.id = %s
             ORDER BY l.sort_order ASC NULLS LAST, l.id ASC
         """, (inv_id,))
             has_supplier_cols = False
@@ -739,7 +746,7 @@ def set_invoice_attachment(inv_id: int, kind: str, file_name: str) -> dict:
     cur = con.cursor()
     try:
         migrate_invoice_schema(con)
-        cur.execute('SELECT id FROM invoice_headers WHERE id = %s', (inv_id,))
+        cur.execute('SELECT id FROM invoice_headers WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT', (inv_id,))
         if not cur.fetchone():
             raise LookupError(f'Invoice {inv_id} not found')
         cur.execute(
@@ -788,7 +795,7 @@ def get_invoice_attachment_name(inv_id: int, kind: str) -> str | None:
     try:
         migrate_invoice_schema(con)
         cur.execute(
-            f'SELECT {col} AS file_name FROM invoice_headers WHERE id = %s',
+            f'SELECT {col} AS file_name FROM invoice_headers WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT',
             (inv_id,),
         )
         row = cur.fetchone()

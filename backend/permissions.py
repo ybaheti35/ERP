@@ -380,6 +380,16 @@ def staff_request_allowed(method: str, path: str, role: str) -> bool:
     return _resolve_staff(mod, act, role)
 
 
+def _bind_tenant(user: Optional[dict]) -> None:
+    """Set request tenant from session only (never from client-supplied IDs)."""
+    try:
+        import tenancy
+
+        tenancy.bind_session_tenant(user)
+    except Exception:
+        pass
+
+
 def ensure_api_permission(handler, method: str, path: str, sessions: dict) -> bool:
     """
     Call before executing /api handlers (except POST /api/login).
@@ -389,6 +399,7 @@ def ensure_api_permission(handler, method: str, path: str, sessions: dict) -> bo
     path_clean = path.split("?")[0]
 
     if method.upper() == "POST" and path_clean == "/api/login":
+        _bind_tenant(None)
         return True
 
     user = get_session_user(handler.headers, sessions)
@@ -397,12 +408,24 @@ def ensure_api_permission(handler, method: str, path: str, sessions: dict) -> bo
         method.upper() == "GET" and path_clean == "/api/me"
     ):
         if not user:
+            _bind_tenant(None)
             handler.send_json({"ok": False, "error": "Not authenticated"}, status=401)
             return False
+        _bind_tenant(user)
         return True
 
     if not user:
+        _bind_tenant(None)
         handler.send_json({"ok": False, "error": "Not authenticated"}, status=401)
+        return False
+
+    _bind_tenant(user)
+
+    if not user.get("company_id"):
+        handler.send_json(
+            {"ok": False, "error": "Account missing tenant assignment — please log in again"},
+            status=403,
+        )
         return False
 
     role = normalize_role(user.get("role"))

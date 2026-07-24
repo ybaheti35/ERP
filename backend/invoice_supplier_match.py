@@ -80,9 +80,9 @@ _LEGAL_SUFFIXES = (
 
 
 def _get_conn():
-    import os
+    import tenancy
 
-    return psycopg.connect(os.environ["SUPABASE_DB_URL"], row_factory=dict_row)
+    return tenancy.get_conn()
 
 
 def _now_iso() -> str:

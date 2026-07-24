@@ -316,8 +316,41 @@ window.__erpAuthReady = (async () => {
   if (!u) return null;
   enforcePagePermission();
   applyPermissionVisibility();
+  ensureDemoBanner(u);
   return u;
 })();
+
+function ensureDemoBanner(user) {
+  const existing = document.getElementById('erp-demo-banner');
+  if (!user || !user.is_demo) {
+    if (existing) existing.remove();
+    document.documentElement.classList.remove('erp-demo-mode');
+    return;
+  }
+  document.documentElement.classList.add('erp-demo-mode');
+  if (existing) return;
+  const el = document.createElement('div');
+  el.id = 'erp-demo-banner';
+  el.setAttribute('role', 'status');
+  el.textContent = 'Demo environment — all data is fictional';
+  el.style.cssText = [
+    'position:sticky',
+    'top:0',
+    'z-index:10000',
+    'width:100%',
+    'box-sizing:border-box',
+    'padding:6px 14px',
+    'text-align:center',
+    'font:500 12px/1.4 ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif',
+    'letter-spacing:0.01em',
+    'color:#3f3a32',
+    'background:#f3ead7',
+    'border-bottom:1px solid #e2d3b5',
+  ].join(';');
+  document.body.insertBefore(el, document.body.firstChild);
+}
+
+window.ensureDemoBanner = ensureDemoBanner;
 
 window.getCurrentUser = getCurrentUser;
 window.currentUserRole = currentUserRole;

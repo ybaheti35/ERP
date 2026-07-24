@@ -69,7 +69,8 @@ def is_wip_shift_handover(handover: Optional[str]) -> bool:
 
 
 def _get_conn():
-    return psycopg.connect(os.environ["SUPABASE_DB_URL"], row_factory=dict_row)
+    import tenancy
+    return tenancy.get_conn()
 
 
 def _now():
@@ -127,7 +128,7 @@ def _bags_match_qty(qty, bag_count, kg_per_bag, *, tol: float = 0.001) -> bool:
 
 def _run_id(cur, module: str):
     cur.execute(
-        "SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = %s",
+        "SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT",
         (module,),
     )
     row = cur.fetchone()
@@ -142,7 +143,7 @@ def _check_master(cur, product_name: str) -> int:
         SELECT 1 FROM inventory_master
         WHERE item_name = %s
           AND import_run_id = (
-              SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master'
+              SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
           )
         LIMIT 1
         """,
@@ -157,7 +158,7 @@ def _resolve_master_id(cur, product_name: str) -> Optional[int]:
         SELECT id FROM inventory_master
         WHERE item_name = %s
           AND import_run_id = (
-              SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master'
+              SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
           )
         LIMIT 1
         """,
@@ -355,7 +356,7 @@ def get_transfer(transfer_id: int) -> dict:
     con = _get_conn()
     cur = con.cursor()
     try:
-        cur.execute("SELECT * FROM ims_transfers WHERE id = %s", (transfer_id,))
+        cur.execute("SELECT * FROM ims_transfers WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT", (transfer_id,))
         header = cur.fetchone()
         if not header:
             raise ValueError("Transfer not found")
@@ -389,7 +390,7 @@ def update_transfer_request(
     cur = con.cursor()
     try:
         cur.execute(
-            "SELECT * FROM ims_transfers WHERE id = %s FOR UPDATE", (transfer_id,)
+            "SELECT * FROM ims_transfers WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT FOR UPDATE", (transfer_id,)
         )
         t = cur.fetchone()
         if not t:
@@ -476,7 +477,7 @@ def reject_transfer(
     cur = con.cursor()
     try:
         cur.execute(
-            "SELECT * FROM ims_transfers WHERE id = %s FOR UPDATE", (transfer_id,)
+            "SELECT * FROM ims_transfers WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT FOR UPDATE", (transfer_id,)
         )
         t = cur.fetchone()
         if not t:
@@ -523,7 +524,7 @@ def cancel_transfer(
     cur = con.cursor()
     try:
         cur.execute(
-            "SELECT * FROM ims_transfers WHERE id = %s FOR UPDATE", (transfer_id,)
+            "SELECT * FROM ims_transfers WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT FOR UPDATE", (transfer_id,)
         )
         t = cur.fetchone()
         if not t:
@@ -608,7 +609,7 @@ def dispatch_transfer(
     cur = con.cursor()
     try:
         cur.execute(
-            "SELECT * FROM ims_transfers WHERE id = %s FOR UPDATE", (transfer_id,)
+            "SELECT * FROM ims_transfers WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT FOR UPDATE", (transfer_id,)
         )
         t = cur.fetchone()
         if not t:
@@ -784,7 +785,7 @@ def receive_transfer(
     cur = con.cursor()
     try:
         cur.execute(
-            "SELECT * FROM ims_transfers WHERE id = %s FOR UPDATE", (transfer_id,)
+            "SELECT * FROM ims_transfers WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT FOR UPDATE", (transfer_id,)
         )
         t = cur.fetchone()
         if not t:
@@ -1004,7 +1005,7 @@ def resolve_discrepancy(
     cur = con.cursor()
     try:
         cur.execute(
-            "SELECT * FROM ims_transfers WHERE id = %s FOR UPDATE", (transfer_id,)
+            "SELECT * FROM ims_transfers WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT FOR UPDATE", (transfer_id,)
         )
         t = cur.fetchone()
         if not t:

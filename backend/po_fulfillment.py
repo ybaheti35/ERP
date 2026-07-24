@@ -31,7 +31,8 @@ from difflib import SequenceMatcher
 
 def _get_conn():
     """Open a psycopg connection to Supabase. Rows are returned as dicts."""
-    return psycopg.connect(os.environ['SUPABASE_DB_URL'], row_factory=dict_row)
+    import tenancy
+    return tenancy.get_conn()
 
 # Minimum description similarity (0–1) to count as a product match
 SIMILARITY_THRESHOLD = 0.50

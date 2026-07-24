@@ -54,7 +54,8 @@ FUTURE_LOCATION_PERMISSIONS = frozenset(
 
 
 def _get_conn():
-    return psycopg.connect(os.environ["SUPABASE_DB_URL"], row_factory=dict_row)
+    import tenancy
+    return tenancy.get_conn()
 
 
 def normalize_location(raw: Any, default: str = LOC_STORE) -> str:
@@ -275,7 +276,7 @@ def location_stock_sql_fragments():
             SELECT product_name, SUM(qty) AS total_in
             FROM inventory_in
             WHERE import_run_id = (
-                SELECT MAX(id) FROM import_runs WHERE module = 'ims_in'
+                SELECT MAX(id) FROM import_runs WHERE module = 'ims_in' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
             )
               AND COALESCE(NULLIF(TRIM(location), ''), '{LOC_STORE}') = '{LOC_STORE}'
             GROUP BY product_name
@@ -286,7 +287,7 @@ def location_stock_sql_fragments():
             SELECT product_name, SUM(dispatch_qty) AS total_out
             FROM inventory_out
             WHERE import_run_id = (
-                SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out'
+                SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
             )
               AND COALESCE(NULLIF(TRIM(location), ''), '{LOC_STORE}') = '{LOC_STORE}'
             GROUP BY product_name
@@ -297,7 +298,7 @@ def location_stock_sql_fragments():
             SELECT product_name, SUM(qty) AS total_in
             FROM inventory_in
             WHERE import_run_id = (
-                SELECT MAX(id) FROM import_runs WHERE module = 'ims_in'
+                SELECT MAX(id) FROM import_runs WHERE module = 'ims_in' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
             )
               AND COALESCE(NULLIF(TRIM(location), ''), '{LOC_STORE}') = '{LOC_WIP}'
             GROUP BY product_name
@@ -308,7 +309,7 @@ def location_stock_sql_fragments():
             SELECT product_name, SUM(dispatch_qty) AS total_out
             FROM inventory_out
             WHERE import_run_id = (
-                SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out'
+                SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
             )
               AND COALESCE(NULLIF(TRIM(location), ''), '{LOC_STORE}') = '{LOC_WIP}'
             GROUP BY product_name
@@ -353,7 +354,7 @@ def get_location_stock(cur, product_name: str, location: str = LOC_STORE) -> flo
                 + COALESCE((
                     SELECT SUM(qty) FROM inventory_in
                     WHERE import_run_id = (
-                        SELECT MAX(id) FROM import_runs WHERE module = 'ims_in'
+                        SELECT MAX(id) FROM import_runs WHERE module = 'ims_in' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                     )
                       AND product_name = %s
                       AND COALESCE(NULLIF(TRIM(location), ''), %s) = %s
@@ -361,7 +362,7 @@ def get_location_stock(cur, product_name: str, location: str = LOC_STORE) -> flo
                 - COALESCE((
                     SELECT SUM(dispatch_qty) FROM inventory_out
                     WHERE import_run_id = (
-                        SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out'
+                        SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                     )
                       AND product_name = %s
                       AND COALESCE(NULLIF(TRIM(location), ''), %s) = %s
@@ -376,7 +377,7 @@ def get_location_stock(cur, product_name: str, location: str = LOC_STORE) -> flo
                 COALESCE((
                     SELECT SUM(qty) FROM inventory_in
                     WHERE import_run_id = (
-                        SELECT MAX(id) FROM import_runs WHERE module = 'ims_in'
+                        SELECT MAX(id) FROM import_runs WHERE module = 'ims_in' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                     )
                       AND product_name = %s
                       AND COALESCE(NULLIF(TRIM(location), ''), %s) = %s
@@ -384,7 +385,7 @@ def get_location_stock(cur, product_name: str, location: str = LOC_STORE) -> flo
                 - COALESCE((
                     SELECT SUM(dispatch_qty) FROM inventory_out
                     WHERE import_run_id = (
-                        SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out'
+                        SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                     )
                       AND product_name = %s
                       AND COALESCE(NULLIF(TRIM(location), ''), %s) = %s

@@ -53,7 +53,8 @@ ZONE_INFO: dict = {
 
 def _get_conn():
     """Open a psycopg connection to Supabase. Rows are returned as dicts."""
-    return psycopg.connect(os.environ['SUPABASE_DB_URL'], row_factory=dict_row)
+    import tenancy
+    return tenancy.get_conn()
 
 
 def _norm(s: str) -> str:
@@ -91,7 +92,7 @@ def lookup_grade(product_name: str) -> tuple:
             """SELECT grade FROM inventory_stock
                WHERE UPPER(TRIM(product)) = %s
                  AND import_run_id = (
-                     SELECT MAX(id)::text FROM import_runs WHERE module = 'ims'
+                     SELECT MAX(id)::text FROM import_runs WHERE module = 'ims' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                  )
                LIMIT 1""",
             (product_name.upper().strip(),)
@@ -104,7 +105,7 @@ def lookup_grade(product_name: str) -> tuple:
         cur.execute(
             """SELECT product, grade FROM inventory_stock
                WHERE import_run_id = (
-                   SELECT MAX(id)::text FROM import_runs WHERE module = 'ims'
+                   SELECT MAX(id)::text FROM import_runs WHERE module = 'ims' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                )"""
         )
         rows = cur.fetchall()
@@ -184,7 +185,7 @@ def get_zone_counts() -> dict:
         cur.execute("""
             SELECT confirmed_zone, COUNT(*) AS cnt
             FROM zone_placements
-            WHERE placement_status = 'confirmed'
+            WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND placement_status = 'confirmed'
             GROUP BY confirmed_zone
         """)
         return {r['confirmed_zone']: r['cnt'] for r in cur.fetchall()}
@@ -261,14 +262,14 @@ def save_pallets_for_invoice(invoice_id: int, invoice_number: str,
 
             # Detect if pallets were previously saved (for summary messaging)
             cur.execute(
-                "SELECT COUNT(*) AS cnt FROM pallet_records WHERE invoice_id = %s AND line_id = %s",
+                "SELECT COUNT(*) AS cnt FROM pallet_records WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND invoice_id = %s AND line_id = %s",
                 (invoice_id, line_id)
             )
             prev_count = cur.fetchone()['cnt']
 
             # Carry over confirmed_zone if zone placement already exists for this line
             cur.execute(
-                "SELECT confirmed_zone FROM zone_placements WHERE invoice_id = %s AND line_id = %s",
+                "SELECT confirmed_zone FROM zone_placements WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND invoice_id = %s AND line_id = %s",
                 (invoice_id, line_id)
             )
             zp_row         = cur.fetchone()
@@ -278,7 +279,7 @@ def save_pallets_for_invoice(invoice_id: int, invoice_number: str,
 
             # Replace existing rows for this line
             cur.execute(
-                "DELETE FROM pallet_records WHERE invoice_id = %s AND line_id = %s",
+                "DELETE FROM pallet_records WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND invoice_id = %s AND line_id = %s",
                 (invoice_id, line_id)
             )
 
@@ -359,7 +360,7 @@ def get_saved_pallets_for_invoice(invoice_id: int) -> dict:
                    bags_per_pallet, total_pallets, pallet_status,
                    confirmed_zone, placed_at, created_at
             FROM pallet_records
-            WHERE invoice_id = %s
+            WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND invoice_id = %s
             ORDER BY line_id, pallet_seq
         """, (invoice_id,))
         rows = cur.fetchall()
@@ -413,7 +414,7 @@ def confirm_placement(invoice_id: int, line_id: int, confirmed_zone: str,
         cur.execute("""
             UPDATE pallet_records
                SET confirmed_zone = %s::TEXT, pallet_status = 'placed', placed_at = %s
-             WHERE invoice_id = %s AND line_id = %s
+             WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND invoice_id = %s AND line_id = %s
         """, (confirmed_zone, now, invoice_id, line_id))
 
         con.commit()
@@ -451,7 +452,7 @@ def get_zone_contents(zone: str) -> dict:
                    product_name, invoice_number, po_number,
                    grade, placed_at
             FROM pallet_records
-            WHERE confirmed_zone = %s
+            WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND confirmed_zone = %s
             ORDER BY invoice_id, line_id, pallet_seq
         """, (zone,))
         pallets = cur.fetchall()
@@ -493,7 +494,7 @@ def delete_pallet(pallet_id: str) -> dict:
     cur = con.cursor()
     try:
         cur.execute(
-            "SELECT invoice_id, line_id, confirmed_zone FROM pallet_records WHERE pallet_id = %s",
+            "SELECT invoice_id, line_id, confirmed_zone FROM pallet_records WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND pallet_id = %s",
             (pallet_id,)
         )
         row = cur.fetchone()
@@ -504,16 +505,16 @@ def delete_pallet(pallet_id: str) -> dict:
         line_id    = row['line_id']
         zone       = row['confirmed_zone']
 
-        cur.execute("DELETE FROM pallet_records WHERE pallet_id = %s", (pallet_id,))
+        cur.execute("DELETE FROM pallet_records WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND pallet_id = %s", (pallet_id,))
 
         # If no pallets remain for this line, remove the zone placement row too
         cur.execute(
-            "SELECT COUNT(*) AS cnt FROM pallet_records WHERE invoice_id = %s AND line_id = %s",
+            "SELECT COUNT(*) AS cnt FROM pallet_records WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND invoice_id = %s AND line_id = %s",
             (invoice_id, line_id)
         )
         if cur.fetchone()['cnt'] == 0:
             cur.execute(
-                "DELETE FROM zone_placements WHERE invoice_id = %s AND line_id = %s",
+                "DELETE FROM zone_placements WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND invoice_id = %s AND line_id = %s",
                 (invoice_id, line_id)
             )
 
@@ -533,7 +534,7 @@ def delete_zone_placement(invoice_id: int, line_id: int) -> dict:
     cur = con.cursor()
     try:
         cur.execute(
-            "SELECT confirmed_zone FROM zone_placements WHERE invoice_id = %s AND line_id = %s",
+            "SELECT confirmed_zone FROM zone_placements WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND invoice_id = %s AND line_id = %s",
             (invoice_id, line_id)
         )
         row = cur.fetchone()
@@ -544,14 +545,14 @@ def delete_zone_placement(invoice_id: int, line_id: int) -> dict:
 
         # Safety: only delete if no pallet_records exist for this line
         cur.execute(
-            "SELECT COUNT(*) AS cnt FROM pallet_records WHERE invoice_id = %s AND line_id = %s",
+            "SELECT COUNT(*) AS cnt FROM pallet_records WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND invoice_id = %s AND line_id = %s",
             (invoice_id, line_id)
         )
         if cur.fetchone()['cnt'] > 0:
             return {'ok': False, 'error': 'Line has pallet records — delete individual pallets instead'}
 
         cur.execute(
-            "DELETE FROM zone_placements WHERE invoice_id = %s AND line_id = %s",
+            "DELETE FROM zone_placements WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND invoice_id = %s AND line_id = %s",
             (invoice_id, line_id)
         )
         con.commit()
@@ -572,7 +573,7 @@ def move_pallet(pallet_id: str, new_zone: str) -> dict:
     cur      = con.cursor()
     try:
         cur.execute(
-            "SELECT confirmed_zone FROM pallet_records WHERE pallet_id = %s",
+            "SELECT confirmed_zone FROM pallet_records WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND pallet_id = %s",
             (pallet_id,)
         )
         row = cur.fetchone()
@@ -581,7 +582,7 @@ def move_pallet(pallet_id: str, new_zone: str) -> dict:
 
         old_zone = row['confirmed_zone']
         cur.execute(
-            "UPDATE pallet_records SET confirmed_zone = %s, placed_at = %s, pallet_status = 'placed' WHERE pallet_id = %s",
+            "UPDATE pallet_records SET confirmed_zone = %s, placed_at = %s, pallet_status = 'placed' WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND pallet_id = %s",
             (new_zone, now, pallet_id)
         )
         con.commit()
