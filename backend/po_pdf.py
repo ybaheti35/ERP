@@ -49,7 +49,8 @@ PO_CELL_MAP = {
     'po_number': 'D8',            # label B8 "Purchase Order Number :"
     'po_date': 'I8',              # label H8 "Date: "
     'supplier_name': 'C10',       # label B10
-    'supplier_address': 'C11',    # label B11; merge C11:G13
+    'supplier_address': 'C11',    # label B11; merge C11:G12
+    'supplier_email': 'C13',      # label B13; merge C13:G13
     'supplier_gstn': 'C14',       # label B14
     'supplier_contact': 'C15',    # label B15
     # Top header (company/unit) area
@@ -452,19 +453,31 @@ SUPPLIER_BLOCK_CHARS = 62
 SHIP_BLOCK_CHARS = 46
 
 
-def _apply_supplier_ship_layout(ws, supplier_name: str, supplier_address: str, ship_name: str, ship_address: str) -> None:
+def _apply_supplier_ship_layout(
+    ws,
+    supplier_name: str,
+    supplier_address: str,
+    ship_name: str,
+    ship_address: str,
+    supplier_email: str = '',
+) -> None:
     """
     Keep the template's supplier/ship geometry; only enable wrapping and grow
     row heights when a value genuinely needs more than the merged block offers.
+
+    Order-to address uses rows 11-12; email uses row 13. Ship-to address still
+    uses merged rows 11-13 so GSTN/Contact stay aligned on rows 14-15.
     """
     # Bottom-align names so they sit on the same baseline as the "Name" labels.
     name_align = Alignment(horizontal='left', vertical='bottom', wrap_text=True)
     addr_align = Alignment(horizontal='left', vertical='top', wrap_text=True)
+    email_align = Alignment(horizontal='left', vertical='center', wrap_text=True)
 
     for coord in ('C10', 'I10'):
         ws[coord].alignment = name_align
     for coord in ('C11', 'I11'):
         ws[coord].alignment = addr_align
+    ws['C13'].alignment = email_align
 
     default_height = float(ws.sheet_format.defaultRowHeight or 15.75)
     name_height = max(
@@ -474,15 +487,36 @@ def _apply_supplier_ship_layout(ws, supplier_name: str, supplier_address: str, s
     if name_height > default_height:
         ws.row_dimensions[10].height = name_height
 
-    addr_height = max(
-        _text_row_height(supplier_address, SUPPLIER_BLOCK_CHARS, default_height, min_lines=3),
-        _text_row_height(ship_address, SHIP_BLOCK_CHARS, default_height, min_lines=3),
+    # Supplier address: 2-row block; ship address: 3-row block.
+    sup_addr_h = _text_row_height(
+        supplier_address, SUPPLIER_BLOCK_CHARS, default_height, min_lines=2
     )
-    # Rows 11-13 form the merged address block; grow only past the default 3 rows.
-    if addr_height > default_height * 3:
-        per_row = addr_height / 3.0
-        for row in (11, 12, 13):
-            ws.row_dimensions[row].height = per_row
+    ship_addr_h = _text_row_height(
+        ship_address, SHIP_BLOCK_CHARS, default_height, min_lines=3
+    )
+    email_h = _text_row_height(
+        supplier_email, SUPPLIER_BLOCK_CHARS, default_height, min_lines=1
+    )
+    # Long emails: slightly smaller font in the email cell only.
+    if supplier_email and len(supplier_email) > 36:
+        ws['C13'].font = Font(name='Arial', size=9)
+        email_h = _text_row_height(
+            supplier_email, SUPPLIER_BLOCK_CHARS * 1.15, default_height, min_lines=1
+        )
+    else:
+        ws['C13'].font = Font(name='Arial', size=10)
+
+    sup_per = max(default_height, sup_addr_h / 2.0)
+    ship_per = max(default_height, ship_addr_h / 3.0)
+    row11 = max(sup_per, ship_per)
+    row12 = max(sup_per, ship_per)
+    row13 = max(ship_per, email_h, default_height)
+
+    # Only write heights when something needs more than the template default.
+    if row11 > default_height or row12 > default_height or row13 > default_height:
+        ws.row_dimensions[11].height = row11
+        ws.row_dimensions[12].height = row12
+        ws.row_dimensions[13].height = row13
 
 
 def _run_layout_regression_checks(ws) -> None:
@@ -491,10 +525,13 @@ def _run_layout_regression_checks(ws) -> None:
     These are conservative checks on layout-critical cells/widths.
     """
     merged = {str(rng) for rng in ws.merged_cells.ranges}
-    required_merges = {'C11:G13', 'I11:L13', 'I14:L14'}
+    required_merges = {'C11:G12', 'C13:G13', 'I11:L13', 'I14:L14'}
     missing = sorted(required_merges - merged)
     if missing:
         raise ValueError(f'PO template regression: missing merged ranges {", ".join(missing)}')
+
+    if (ws['B13'].value or '').strip().lower() != 'email':
+        raise ValueError('PO template regression: B13 must be the Email label')
 
     default_col_width = float(ws.sheet_format.defaultColWidth or 8.43)
     min_widths = {
@@ -589,6 +626,13 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
         _blank(po.get('supplier_address')),
         alignment=Alignment(horizontal='left', vertical='top', wrap_text=True),
     )
+    supplier_email = _blank(po.get('supplier_email'))
+    _set_cell(
+        ws,
+        PO_CELL_MAP['supplier_email'],
+        supplier_email,
+        alignment=Alignment(horizontal='left', vertical='center', wrap_text=True),
+    )
     _set_cell(ws, PO_CELL_MAP['supplier_gstn'], _blank(po.get('supplier_gstn')))
     _set_cell(ws, PO_CELL_MAP['supplier_contact'], _blank(po.get('supplier_contact_no')))
 
@@ -619,6 +663,7 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
         _blank(po.get('supplier_address')),
         unit_name,
         unit_address,
+        supplier_email,
     )
 
     total_qty = 0.0
