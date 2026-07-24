@@ -237,7 +237,8 @@ def _match_master_by_ci_name(cur, ci_name: Optional[str]):
     cur.execute(
         """
         SELECT id, item_name FROM inventory_master
-        WHERE import_run_id = (
+        WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+          AND import_run_id = (
             SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
         )
         """
@@ -467,7 +468,7 @@ def _baseline_snapshot(prev_snap) -> dict:
 def _ims_row_exists(cur, ims_in_id: Optional[int]) -> bool:
     if not ims_in_id:
         return False
-    cur.execute("SELECT 1 FROM inventory_in WHERE id = %s LIMIT 1", (ims_in_id,))
+    cur.execute("SELECT 1 FROM inventory_in WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT LIMIT 1", (ims_in_id,))
     return cur.fetchone() is not None
 
 
@@ -596,7 +597,7 @@ def _fetch_ims_in_row(cur, ims_in_id: Optional[int]) -> Optional[dict]:
         """
         SELECT id, product_name, product, qty, party_name,
                invoice_number, inc_date, received_date, is_valid_master
-        FROM inventory_in WHERE id = %s
+        FROM inventory_in WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
         """,
         (ims_in_id,),
     )
@@ -806,7 +807,9 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
             """
             SELECT l.id, l.sort_order
             FROM invoice_line_items l
-            WHERE l.invoice_id = %s
+            JOIN invoice_headers h ON h.id = l.invoice_id
+            WHERE h.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+              AND l.invoice_id = %s
             ORDER BY l.sort_order ASC, l.id ASC
             """,
             (invoice_id,),
@@ -823,7 +826,7 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
         party_fields = _party_fields_for_invoice(inv)
 
         cur.execute(
-            "SELECT * FROM invoice_in_suggestions WHERE invoice_id = %s",
+            "SELECT * FROM invoice_in_suggestions WHERE invoice_id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT",
             (invoice_id,),
         )
         existing = cur.fetchall()
@@ -1032,7 +1035,7 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
                             source_snapshot = %s::jsonb,
                             needs_review_at = NULL,
                             updated_at = %s
-                        WHERE id = %s
+                        WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                         """,
                         (STATUS_APPROVED, json.dumps(snap), now, sug["id"]),
                     )
@@ -1043,7 +1046,7 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
                             invoice_line_id = %s,
                             line_sort_order = %s,
                             updated_at = %s
-                        WHERE id = %s
+                        WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                         """,
                         (line_id, sort_order, now, sug["id"]),
                     )
@@ -1125,7 +1128,7 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
                             invoice_line_id = %s,
                             line_sort_order = %s,
                             updated_at = %s
-                        WHERE id = %s
+                        WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                         """,
                         (line_id, sort_order, now, sug["id"]),
                     )
@@ -1205,7 +1208,7 @@ def sync_invoice_in_suggestions(invoice_id: int) -> None:
             sort_order = sug["line_sort_order"]
             if lid not in current_line_ids and sort_order not in current_sort_orders:
                 cur.execute(
-                    "DELETE FROM invoice_in_suggestions WHERE id = %s",
+                    "DELETE FROM invoice_in_suggestions WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT",
                     (sug["id"],),
                 )
 
@@ -1329,7 +1332,7 @@ def handle_ims_in_deleted(ims_in_id: int) -> None:
                         WHEN %s = %s THEN NOW() ELSE review_resolved_at END,
                     needs_review_at = COALESCE(needs_review_at, %s),
                     updated_at = %s
-                WHERE id = %s
+                WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                 """,
                 (
                     new_status,
@@ -1368,7 +1371,8 @@ def list_row_review_flags() -> list:
                 h.supplier_invoice_number AS invoice_supplier_invoice_number
             FROM invoice_in_suggestions s
             LEFT JOIN invoice_headers h ON h.id = s.invoice_id
-            WHERE s.status = ANY(%s)
+            WHERE s.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+              AND s.status = ANY(%s)
               AND s.approved_ims_in_id IS NOT NULL
             ORDER BY s.updated_at DESC
             """,
@@ -1416,6 +1420,7 @@ def list_suggestions(status_filter: Optional[list[str]] = None) -> list:
                 SELECT s.*, h.supplier_name AS invoice_supplier_name
                 FROM invoice_in_suggestions s
                 LEFT JOIN invoice_headers h ON h.id = s.invoice_id
+                WHERE s.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                 ORDER BY s.created_at DESC, s.id DESC
                 """
             )
@@ -1425,7 +1430,8 @@ def list_suggestions(status_filter: Optional[list[str]] = None) -> list:
                 SELECT s.*, h.supplier_name AS invoice_supplier_name
                 FROM invoice_in_suggestions s
                 LEFT JOIN invoice_headers h ON h.id = s.invoice_id
-                WHERE s.status = ANY(%s)
+                WHERE s.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+                  AND s.status = ANY(%s)
                 ORDER BY s.created_at DESC, s.id DESC
                 """,
                 (status_filter,),
@@ -1457,7 +1463,8 @@ def get_suggestion_by_id(suggestion_id: int) -> Optional[dict]:
             SELECT s.*, h.supplier_name AS invoice_supplier_name
             FROM invoice_in_suggestions s
             LEFT JOIN invoice_headers h ON h.id = s.invoice_id
-            WHERE s.id = %s
+            WHERE s.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+              AND s.id = %s
             """,
             (suggestion_id,),
         )
@@ -1709,7 +1716,7 @@ def reject_suggestion(suggestion_id: int, reason: Optional[str] = None) -> dict:
                 status = %s,
                 rejection_reason = %s,
                 updated_at = %s
-            WHERE id = %s AND status IN (%s, %s)
+            WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND status IN (%s, %s)
             RETURNING id
             """,
             (
@@ -1785,6 +1792,7 @@ def approve_suggestion(suggestion_id: int, approved_by: Optional[str] = None) ->
             """
             SELECT * FROM invoice_in_suggestions
             WHERE id = %s
+              AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
             FOR UPDATE
             """,
             (suggestion_id,),
@@ -1824,7 +1832,7 @@ def approve_suggestion(suggestion_id: int, approved_by: Optional[str] = None) ->
                 approved_at = %s,
                 approved_by = %s,
                 updated_at = %s
-            WHERE id = %s
+            WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
             """,
             (
                 STATUS_APPROVED,
@@ -2080,7 +2088,7 @@ def acknowledge_current(
     try:
         cur.execute(
             """
-            SELECT * FROM invoice_in_suggestions WHERE id = %s FOR UPDATE
+            SELECT * FROM invoice_in_suggestions WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT FOR UPDATE
             """,
             (suggestion_id,),
         )
@@ -2121,7 +2129,7 @@ def acknowledge_current(
                 review_resolved_by = %s,
                 needs_review_at = NULL,
                 updated_at = %s
-            WHERE id = %s
+            WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
             """,
             (
                 STATUS_APPROVED,
@@ -2188,7 +2196,7 @@ def update_approved_entry(
             """
             SELECT product_name, product, party_name, received_date, qty,
                    invoice_number, inc_date, is_valid_master
-            FROM inventory_in WHERE id = %s FOR UPDATE
+            FROM inventory_in WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT FOR UPDATE
             """,
             (ims_id,),
         )
@@ -2446,7 +2454,7 @@ def delete_approved_entry_for_source_deleted(
     cur = con.cursor()
     try:
         cur.execute(
-            "SELECT * FROM invoice_in_suggestions WHERE id = %s FOR UPDATE",
+            "SELECT * FROM invoice_in_suggestions WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT FOR UPDATE",
             (suggestion_id,),
         )
         sug = cur.fetchone()
@@ -2461,13 +2469,13 @@ def delete_approved_entry_for_source_deleted(
         cur.execute(
             """
             SELECT product_name, party_name, received_date, qty
-            FROM inventory_in WHERE id = %s FOR UPDATE
+            FROM inventory_in WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT FOR UPDATE
             """,
             (ims_id,),
         )
         old = cur.fetchone()
         if old:
-            cur.execute("DELETE FROM inventory_in WHERE id = %s", (ims_id,))
+            cur.execute("DELETE FROM inventory_in WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT", (ims_id,))
             _sync_breakdown_delta(
                 cur,
                 old["product_name"],
@@ -2486,7 +2494,7 @@ def delete_approved_entry_for_source_deleted(
                 review_resolved_by = %s,
                 needs_review_at = NULL,
                 updated_at = %s
-            WHERE id = %s
+            WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
             """,
             (
                 STATUS_DISMISSED,
@@ -2515,7 +2523,7 @@ def recreate_approved_entry(
     cur = con.cursor()
     try:
         cur.execute(
-            "SELECT * FROM invoice_in_suggestions WHERE id = %s FOR UPDATE",
+            "SELECT * FROM invoice_in_suggestions WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT FOR UPDATE",
             (suggestion_id,),
         )
         sug = cur.fetchone()
@@ -2572,7 +2580,7 @@ def recreate_approved_entry(
                 review_resolved_by = %s,
                 needs_review_at = NULL,
                 updated_at = %s
-            WHERE id = %s
+            WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
             """,
             (
                 STATUS_APPROVED,
@@ -2610,7 +2618,7 @@ def dismiss_suggestion(
     cur = con.cursor()
     try:
         cur.execute(
-            "SELECT * FROM invoice_in_suggestions WHERE id = %s FOR UPDATE",
+            "SELECT * FROM invoice_in_suggestions WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT FOR UPDATE",
             (suggestion_id,),
         )
         sug = cur.fetchone()
@@ -2631,7 +2639,7 @@ def dismiss_suggestion(
                 review_resolved_by = %s,
                 needs_review_at = NULL,
                 updated_at = %s
-            WHERE id = %s
+            WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
             """,
             (
                 STATUS_DISMISSED,

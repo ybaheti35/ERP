@@ -310,16 +310,6 @@ function applyPermissionVisibility() {
   }
 }
 
-window.__erpAuthReady = (async () => {
-  if (location.pathname.endsWith('login.html')) return null;
-  const u = await checkAuth();
-  if (!u) return null;
-  enforcePagePermission();
-  applyPermissionVisibility();
-  ensureDemoBanner(u);
-  return u;
-})();
-
 function ensureDemoBanner(user) {
   const existing = document.getElementById('erp-demo-banner');
   if (!user || !user.is_demo) {
@@ -350,7 +340,69 @@ function ensureDemoBanner(user) {
   document.body.insertBefore(el, document.body.firstChild);
 }
 
+function applyTenantBranding(user) {
+  if (!user) return;
+  const name = (user.company_name || '').trim();
+  if (!name) return;
+
+  // Homepage hero + footer
+  document.querySelectorAll('.hero-brand').forEach((el) => {
+    el.textContent = name;
+  });
+  document.querySelectorAll('.footer-minimal-inner > span').forEach((el) => {
+    if (/Satyam/i.test(el.textContent || '')) {
+      el.textContent = `© ${new Date().getFullYear()} ${name}. All rights reserved.`;
+    }
+  });
+
+  // Shared nav brand text (keep mark/icon nodes)
+  document.querySelectorAll('a.nav-logo').forEach((a) => {
+    const mark = a.querySelector('.nav-logo-mark');
+    const textNodes = [...a.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE);
+    if (textNodes.length) {
+      textNodes[textNodes.length - 1].textContent = name;
+    } else if (!mark) {
+      a.textContent = name;
+    } else {
+      // mark + text sibling after mark
+      let filled = false;
+      a.childNodes.forEach((n) => {
+        if (n.nodeType === Node.TEXT_NODE && (n.textContent || '').trim()) {
+          n.textContent = ' ' + name;
+          filled = true;
+        }
+      });
+      if (!filled) {
+        a.appendChild(document.createTextNode(name));
+      }
+    }
+    if (mark && user.is_demo) mark.textContent = 'FO';
+  });
+
+  // Document titles that hardcode Satyam
+  if (document.title && /Satyam/i.test(document.title)) {
+    document.title = document.title.replace(/Satyam PlastFab Limited|Satyam PlastFab|Satyam Polyplast/gi, name);
+  }
+
+  // Login page logo name (if present while already authenticated redirect won't hit)
+  document.querySelectorAll('.logo-name').forEach((el) => {
+    if (/Satyam/i.test(el.textContent || '')) el.textContent = name;
+  });
+}
+
+window.__erpAuthReady = (async () => {
+  if (location.pathname.endsWith('login.html')) return null;
+  const u = await checkAuth();
+  if (!u) return null;
+  enforcePagePermission();
+  applyPermissionVisibility();
+  ensureDemoBanner(u);
+  applyTenantBranding(u);
+  return u;
+})();
+
 window.ensureDemoBanner = ensureDemoBanner;
+window.applyTenantBranding = applyTenantBranding;
 
 window.getCurrentUser = getCurrentUser;
 window.currentUserRole = currentUserRole;

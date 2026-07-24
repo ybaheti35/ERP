@@ -1005,12 +1005,14 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     m.item_name, m.grade, m.qty_unit, 0, 0, 0, NULL, NULL,
                     (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT)
                 FROM inventory_master m
-                WHERE m.import_run_id = (
+                WHERE m.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+                AND m.import_run_id = (
                     SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                 )
                 AND NOT EXISTS (
                     SELECT 1 FROM inventory_stock s
                     WHERE s.product = m.item_name
+                      AND s.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                       AND s.import_run_id = (
                           SELECT MAX(id)::text FROM import_runs WHERE module = 'ims' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                       )
@@ -1027,12 +1029,14 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     'unmatched', NULL, 0,
                     (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_rm' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT)
                 FROM inventory_master m
-                WHERE m.import_run_id = (
+                WHERE m.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+                AND m.import_run_id = (
                     SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                 )
                 AND NOT EXISTS (
                     SELECT 1 FROM inventory_rm r
                     WHERE r.product = m.item_name
+                      AND r.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                       AND r.import_run_id = (
                           SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_rm' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                       )
@@ -1061,16 +1065,14 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     ON o.item_name = m.item_name
                 LEFT JOIN (
                     SELECT product_name, SUM(qty) AS total_in
-                    FROM inventory_in
-                    WHERE import_run_id = (
+                    FROM inventory_in WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND import_run_id = (
                         SELECT MAX(id) FROM import_runs WHERE module = 'ims_in' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                     )
                     GROUP BY product_name
                 ) in_sum ON in_sum.product_name = m.item_name
                 LEFT JOIN (
                     SELECT product_name, SUM(dispatch_qty) AS total_out
-                    FROM inventory_out
-                    WHERE import_run_id = (
+                    FROM inventory_out WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND import_run_id = (
                         SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                     )
                     GROUP BY product_name
@@ -1113,8 +1115,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     COUNT(CASE WHEN status='active' THEN 1 END)          AS active_count,
                     COUNT(CASE WHEN status='slow'   THEN 1 END)          AS slow_count,
                     COUNT(CASE WHEN status='dead'   THEN 1 END)          AS dead_count
-                FROM inventory_stock
-                WHERE import_run_id = (
+                FROM inventory_stock WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND import_run_id = (
                     SELECT MAX(id)::text FROM import_runs WHERE module = 'ims' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                 )
             """)
@@ -1194,8 +1195,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             cur = con.cursor()
             cur.execute("""
                 SELECT id, sku_code, item_name, category, qty_unit, grade
-                FROM inventory_master
-                WHERE import_run_id = (
+                FROM inventory_master WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND import_run_id = (
                     SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                 )
                 ORDER BY grade, item_name
@@ -1297,8 +1297,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                        location, transfer_id, transfer_line_id, transfer_direction,
                        bag_count, kg_per_bag, txn_type, production_ref_type,
                        production_ref_id, notes
-                FROM inventory_out
-                WHERE import_run_id = (
+                FROM inventory_out WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND import_run_id = (
                     SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                 )
                   AND COALESCE(NULLIF(TRIM(location), ''), 'store') = %s
@@ -1466,8 +1465,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                        location, transfer_id, transfer_line_id, transfer_direction,
                        bag_count, kg_per_bag, txn_type, notes,
                        output_product, indent_no
-                FROM inventory_in
-                WHERE import_run_id = (
+                FROM inventory_in WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND import_run_id = (
                     SELECT MAX(id) FROM import_runs WHERE module = 'ims_in' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                 )
                   AND COALESCE(NULLIF(TRIM(location), ''), 'store') = %s
@@ -2920,8 +2918,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                        party_name AS counterparty, invoice_number AS reference,
                        received_date AS txn_date, location, transfer_id,
                        transfer_direction, bag_count, kg_per_bag, txn_type
-                FROM inventory_in
-                WHERE import_run_id = (
+                FROM inventory_in WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND import_run_id = (
                     SELECT MAX(id) FROM import_runs WHERE module = 'ims_in' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                 )
                 {loc_filter_in}
@@ -2931,8 +2928,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                        handover_to AS counterparty, indent_no AS reference,
                        date AS txn_date, location, transfer_id,
                        transfer_direction, bag_count, kg_per_bag, txn_type
-                FROM inventory_out
-                WHERE import_run_id = (
+                FROM inventory_out WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND import_run_id = (
                     SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                 )
                 {loc_filter_out}
@@ -3757,16 +3753,14 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     ON o.item_name = m.item_name
                 LEFT JOIN (
                     SELECT product_name, SUM(qty) AS total_in
-                    FROM inventory_in
-                    WHERE import_run_id = (
+                    FROM inventory_in WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND import_run_id = (
                         SELECT MAX(id) FROM import_runs WHERE module = 'ims_in' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                     )
                     GROUP BY product_name
                 ) in_sum ON in_sum.product_name = m.item_name
                 LEFT JOIN (
                     SELECT product_name, SUM(dispatch_qty) AS total_out
-                    FROM inventory_out
-                    WHERE import_run_id = (
+                    FROM inventory_out WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND import_run_id = (
                         SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                     )
                     GROUP BY product_name
@@ -3791,16 +3785,14 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     ON o.item_name = s.product
                 LEFT JOIN (
                     SELECT product_name, SUM(qty) AS total_in
-                    FROM inventory_in
-                    WHERE import_run_id = (
+                    FROM inventory_in WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND import_run_id = (
                         SELECT MAX(id) FROM import_runs WHERE module = 'ims_in' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                     )
                     GROUP BY product_name
                 ) in_sum  ON in_sum.product_name  = s.product
                 LEFT JOIN (
                     SELECT product_name, SUM(dispatch_qty) AS total_out
-                    FROM inventory_out
-                    WHERE import_run_id = (
+                    FROM inventory_out WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND import_run_id = (
                         SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_out' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                     )
                     GROUP BY product_name

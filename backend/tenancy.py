@@ -24,7 +24,7 @@ SATYAM_COMPANY_SLUG = "satyam"
 SATYAM_COMPANY_NAME = "Satyam Plastfab"
 
 DEMO_COMPANY_SLUG = "forgeos-demo"
-DEMO_COMPANY_NAME = "ForgeOS Demo Manufacturing"
+DEMO_COMPANY_NAME = "Forge OS Demo"
 
 # SQL predicate fragment (no leading AND) — defense in depth alongside RLS.
 TENANT_PRED = "company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT"
@@ -232,6 +232,14 @@ def ensure_tenant_schema(con=None) -> dict:
             WHERE NOT EXISTS (SELECT 1 FROM erp_companies WHERE slug = %s)
             """,
             (SATYAM_COMPANY_SLUG, SATYAM_COMPANY_NAME, SATYAM_COMPANY_SLUG),
+        )
+        cur.execute(
+            """
+            UPDATE erp_companies
+               SET name = %s, updated_at = NOW()
+             WHERE slug = %s AND name IS DISTINCT FROM %s
+            """,
+            (DEMO_COMPANY_NAME, DEMO_COMPANY_SLUG, DEMO_COMPANY_NAME),
         )
         cur.execute(
             """

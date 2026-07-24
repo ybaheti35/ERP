@@ -415,8 +415,7 @@ def _load_party_names(cur) -> list[dict]:
     cur.execute(
         """
         SELECT DISTINCT ON (value) id, value
-        FROM inventory_dropdown_values
-        WHERE dropdown_type = 'party_name'
+        FROM inventory_dropdown_values WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND dropdown_type = 'party_name'
           AND (import_run_id IS NULL OR import_run_id = %s)
         ORDER BY value, id
         """,
@@ -504,8 +503,7 @@ def rematch_unlinked_invoices(max_n: int = 300) -> int:
         cur.execute(
             """
             SELECT id
-            FROM invoice_headers
-            WHERE supplier_party_name_id IS NULL
+            FROM invoice_headers WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND supplier_party_name_id IS NULL
             ORDER BY id DESC
             LIMIT %s
             """,
@@ -538,7 +536,7 @@ def sync_invoice_supplier_match(invoice_id: int, *, manual_party_id: Optional[in
         cur.execute(
             """
             SELECT id, supplier_name, supplier_party_name_id, our_po_number
-            FROM invoice_headers WHERE id = %s
+            FROM invoice_headers WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
             """,
             (invoice_id,),
         )
@@ -601,7 +599,7 @@ def sync_invoice_supplier_match(invoice_id: int, *, manual_party_id: Optional[in
                 supplier_match_status = %s,
                 supplier_match_reason = %s,
                 supplier_match_updated_at = %s
-            WHERE id = %s
+            WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
             """,
             (party_id, status, reason, now, invoice_id),
         )

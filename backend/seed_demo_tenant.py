@@ -2,17 +2,15 @@
 """
 seed_demo_tenant.py
 ===================
-Deterministic, idempotent synthetic dataset for ForgeOS Demo Manufacturing.
+Deterministic, connected synthetic dataset for Forge OS Demo.
 
 Usage:
   cd backend
-  python seed_demo_tenant.py              # ensure + seed
-  python seed_demo_tenant.py --reset      # wipe demo data then reseed
+  python seed_demo_tenant.py
+  python seed_demo_tenant.py --reset
 
-Env (optional):
-  DEMO_USERNAME   default: YC
-  DEMO_PASSWORD   default: YC
-  DEMO_FULL_NAME  default: YC Reviewer
+Env:
+  DEMO_USERNAME / DEMO_PASSWORD / DEMO_FULL_NAME  (defaults: YC / YC / YC Reviewer)
 """
 
 from __future__ import annotations
@@ -32,27 +30,27 @@ def _now():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _next_id(cur, table: str) -> int:
+    cur.execute("SELECT set_config('app.tenant_bypass', '1', false)")
+    cur.execute(f"SELECT COALESCE(MAX(id), 0) + 1 AS nid FROM {table}")
+    nid = int(cur.fetchone()["nid"])
+    cur.execute("SELECT set_config('app.tenant_bypass', '', false)")
+    return nid
+
+
 def ensure_demo_user(cur, demo_company_id: int) -> dict:
     username = (os.environ.get("DEMO_USERNAME") or "YC").strip()
     password = os.environ.get("DEMO_PASSWORD") or "YC"
     full_name = (os.environ.get("DEMO_FULL_NAME") or "YC Reviewer").strip()
-
-    cur.execute(
-        "SELECT id, username, company_id FROM erp_users WHERE username = %s",
-        (username,),
-    )
+    cur.execute("SELECT id FROM erp_users WHERE username = %s", (username,))
     row = cur.fetchone()
     if row:
         cur.execute(
             """
             UPDATE erp_users
-               SET password_hash = %s,
-                   full_name = %s,
-                   role = 'manager',
-                   is_active = TRUE,
-                   company_id = %s,
-                   updated_at = NOW()
-             WHERE id = %s
+               SET password_hash=%s, full_name=%s, role='manager',
+                   is_active=TRUE, company_id=%s, updated_at=NOW()
+             WHERE id=%s
             """,
             (password, full_name, demo_company_id, row["id"]),
         )
@@ -62,7 +60,7 @@ def ensure_demo_user(cur, demo_company_id: int) -> dict:
             """
             INSERT INTO erp_users
                 (username, password_hash, full_name, role, is_active, company_id, created_at, updated_at)
-            VALUES (%s, %s, %s, 'manager', TRUE, %s, NOW(), NOW())
+            VALUES (%s,%s,%s,'manager',TRUE,%s,NOW(),NOW())
             RETURNING id
             """,
             (username, password, full_name, demo_company_id),
@@ -77,20 +75,11 @@ def ensure_demo_user(cur, demo_company_id: int) -> dict:
     }
 
 
-def _next_id(cur, table: str) -> int:
-    """Allocate next bigint id for tables without a serial default."""
-    cur.execute("SELECT set_config('app.tenant_bypass', '1', false)")
-    cur.execute(f"SELECT COALESCE(MAX(id), 0) + 1 AS nid FROM {table}")
-    nid = int(cur.fetchone()["nid"])
-    cur.execute("SELECT set_config('app.tenant_bypass', '', false)")
-    return nid
-
-
 def _ensure_import_run(cur, company_id: int, module: str) -> str:
     cur.execute(
         """
         SELECT id FROM import_runs
-         WHERE company_id = %s AND module = %s
+         WHERE company_id=%s AND module=%s
          ORDER BY id DESC LIMIT 1
         """,
         (company_id, module),
@@ -101,15 +90,14 @@ def _ensure_import_run(cur, company_id: int, module: str) -> str:
     nid = _next_id(cur, "import_runs")
     cur.execute(
         "SELECT set_config('app.company_id', %s, false)",
-        (str(int(company_id)),),
+        (str(company_id),),
     )
     cur.execute(
         """
         INSERT INTO import_runs (id, source_file, module, imported_at, row_count, status, company_id)
-        VALUES (%s, %s, %s, %s, %s, %s, %s)
-        RETURNING id
+        VALUES (%s,%s,%s,%s,'0','ok',%s) RETURNING id
         """,
-        (nid, f"demo-seed-{module}.csv", module, _now(), "0", "ok", company_id),
+        (nid, f"demo-seed-{module}.csv", module, _now(), company_id),
     )
     return str(cur.fetchone()["id"])
 
@@ -118,17 +106,17 @@ def seed_demo_dataset(*, reset: bool = False) -> dict:
     rng = random.Random(RNG_SEED)
     ids = tenancy.ensure_tenant_schema()
     demo_id = int(ids["demo_id"])
+    today = date.today()
 
     if reset:
         deleted = tenancy.delete_demo_tenant_data()
         print(f"[seed_demo] reset deleted {deleted} demo rows", flush=True)
 
-    # Seed under demo GUC so RLS + triggers stay consistent.
     tenancy.set_request_company_id(demo_id)
     con = tenancy.get_tenant_conn(demo_id)
     cur = con.cursor()
+
     try:
-        # User create needs bypass (erp_users has no RLS, but keep admin path clear)
         tenancy.enable_tenant_bypass(con)
         user = ensure_demo_user(cur, demo_id)
         tenancy.disable_tenant_bypass(con)
@@ -137,27 +125,33 @@ def seed_demo_dataset(*, reset: bool = False) -> dict:
             (str(demo_id),),
         )
 
-        # --- Ship-to units ---
-        units = []
-        for name in (
-            "Demo Plastics Industries — Unit I",
-            "Demo Plastics Industries — Unit II",
-            "Demo Plastics Industries — Unit III",
+        run_master = _ensure_import_run(cur, demo_id, "ims_master")
+        run_stock = _ensure_import_run(cur, demo_id, "ims")
+        run_in = _ensure_import_run(cur, demo_id, "ims_in")
+        run_out = _ensure_import_run(cur, demo_id, "ims_out")
+        run_dd = _ensure_import_run(cur, demo_id, "ims_dropdown")
+        run_rm = _ensure_import_run(cur, demo_id, "ims_rm")
+
+        # ── Ship-to units ────────────────────────────────────────────
+        units = {}
+        for name, prefix in (
+            ("Demo Plastics Industries — Unit I", "DM"),
+            ("Demo Plastics Industries — Unit II", "DN"),
+            ("Demo Plastics Industries — Unit III", "DO"),
         ):
             cur.execute(
-                "SELECT id FROM po_ship_to_details WHERE company_id = %s AND name = %s",
+                "SELECT id FROM po_ship_to_details WHERE company_id=%s AND name=%s",
                 (demo_id, name),
             )
             row = cur.fetchone()
             if row:
-                units.append(int(row["id"]))
+                units[prefix] = int(row["id"])
                 continue
             cur.execute(
                 """
                 INSERT INTO po_ship_to_details
                     (name, address, gstn, contact_no, email, is_active, company_id)
-                VALUES (%s, %s, %s, %s, %s, TRUE, %s)
-                RETURNING id
+                VALUES (%s,%s,%s,%s,%s,TRUE,%s) RETURNING id
                 """,
                 (
                     name,
@@ -168,29 +162,24 @@ def seed_demo_dataset(*, reset: bool = False) -> dict:
                     demo_id,
                 ),
             )
-            units.append(int(cur.fetchone()["id"]))
+            units[prefix] = int(cur.fetchone()["id"])
 
+        # ── Products (master) ────────────────────────────────────────
         products = [
-            # item_name, sku_code, category, grade, qty_unit
-            ("PP H110MA", "PP-H110MA", "Raw Material", "A", "Kgs"),
-            ("White Masterbatch MB-101", "MB-101", "Raw Material", "A", "Kgs"),
-            ("Blue Pigment Concentrate", "PG-BLUE", "Raw Material", "B", "Kgs"),
-            ("Calcium Carbonate Filler", "FL-CACO3", "Raw Material", "B", "Kgs"),
-            ("LDPE Film Grade", "PE-LDPE", "Raw Material", "A", "Kgs"),
-            ("Demo Woven Sack 50kg", "FG-SACK-50", "Finished Goods", "A", "Pcs"),
-            ("Demo Stretch Wrap Roll", "FG-WRAP", "Finished Goods", "A", "Pcs"),
+            # name, sku, category, grade, unit, rate
+            ("PP H110MA", "PP-H110MA", "Raw Material", "A", "Kgs", 92.0),
+            ("White Masterbatch MB-101", "MB-101", "Raw Material", "A", "Kgs", 145.0),
+            ("Blue Pigment Concentrate", "PG-BLUE", "Raw Material", "B", "Kgs", 210.0),
+            ("Calcium Carbonate Filler", "FL-CACO3", "Raw Material", "B", "Kgs", 28.0),
+            ("LDPE Film Grade", "PE-LDPE", "Raw Material", "A", "Kgs", 118.0),
+            ("Demo Woven Sack 50kg", "FG-SACK-50", "Finished Goods", "A", "Pcs", 1.25),
+            ("Demo Stretch Wrap Roll", "FG-WRAP", "Finished Goods", "A", "Pcs", 3.40),
+            ("UV Stabilizer Concentrate", "UV-20", "Raw Material", "A", "Kgs", 320.0),
         ]
-        run_master = _ensure_import_run(cur, demo_id, "ims_master")
-        run_stock = _ensure_import_run(cur, demo_id, "ims_stock")
-        run_in = _ensure_import_run(cur, demo_id, "ims_in")
-        run_out = _ensure_import_run(cur, demo_id, "ims_out")
-        run_dd = _ensure_import_run(cur, demo_id, "ims_dropdown")
-        run_summary = _ensure_import_run(cur, demo_id, "ims")
-
-        stock_by_product = {}
-        for pname, sku, cat, grade, unit in products:
+        product_by_name = {p[0]: p for p in products}
+        for pname, sku, cat, grade, unit, rate in products:
             cur.execute(
-                "SELECT id FROM inventory_master WHERE company_id = %s AND item_name = %s",
+                "SELECT id FROM inventory_master WHERE company_id=%s AND item_name=%s",
                 (demo_id, pname),
             )
             if not cur.fetchone():
@@ -198,51 +187,24 @@ def seed_demo_dataset(*, reset: bool = False) -> dict:
                     """
                     INSERT INTO inventory_master
                         (sku_code, item_name, category, qty_unit, grade, import_run_id, company_id)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s)
                     """,
                     (sku, pname, cat, unit, grade, run_master, demo_id),
                 )
 
-            opening = round(rng.uniform(200, 800), 2)
-            stock_by_product[pname] = opening
-            cur.execute(
-                "SELECT id FROM inventory_stock WHERE company_id = %s AND product = %s",
-                (demo_id, pname),
-            )
-            if not cur.fetchone():
-                cur.execute(
-                    """
-                    INSERT INTO inventory_stock
-                        (grade, product, qty_unit, total_available, price_per_kg, rm_cost,
-                         last_stock_update, status, import_run_id, company_id)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                    """,
-                    (
-                        grade,
-                        pname,
-                        unit,
-                        str(opening),
-                        str(round(rng.uniform(40, 120), 2)),
-                        str(round(opening * rng.uniform(40, 120), 2)),
-                        date.today().isoformat(),
-                        "Active",
-                        run_stock,
-                        demo_id,
-                    ),
-                )
-
+        # ── Suppliers ────────────────────────────────────────────────
         suppliers = [
             ("Apex Polymer Solutions", "12 Demo Polymer Road, Example Town", "22BBBBB1111B1Z5", "9000001001", "orders@apex-polymer.example.com"),
             ("Northstar Pigments", "45 Pigment Lane, Sample City", "22CCCCC2222C1Z5", "9000001002", "sales@northstar-pigments.example.com"),
             ("Meridian Additives", "7 Additive Ave, Demo District", "22DDDDD3333D1Z5", "9000001003", "hello@meridian-additives.example.com"),
             ("BluePeak Packaging", "88 Pack Way, Fiction Park", "22EEEEE4444E1Z5", "9000001004", "support@bluepeak-packaging.example.com"),
         ]
-        party_ids = []
+        party_ids = {}
         for name, addr, gstn, phone, email in suppliers:
             cur.execute(
                 """
                 SELECT id FROM inventory_dropdown_values
-                 WHERE company_id = %s AND dropdown_type = 'party_name' AND value = %s
+                 WHERE company_id=%s AND dropdown_type='party_name' AND value=%s
                 """,
                 (demo_id, name),
             )
@@ -254,15 +216,14 @@ def seed_demo_dataset(*, reset: bool = False) -> dict:
                     """
                     INSERT INTO inventory_dropdown_values
                         (dropdown_type, value, import_run_id, company_id)
-                    VALUES ('party_name', %s, %s, %s)
-                    RETURNING id
+                    VALUES ('party_name',%s,%s,%s) RETURNING id
                     """,
                     (name, run_dd, demo_id),
                 )
                 pid = int(cur.fetchone()["id"])
-            party_ids.append(pid)
+            party_ids[name] = pid
             cur.execute(
-                "SELECT id FROM po_supplier_details WHERE party_name_id = %s AND company_id = %s",
+                "SELECT id FROM po_supplier_details WHERE party_name_id=%s AND company_id=%s",
                 (pid, demo_id),
             )
             if not cur.fetchone():
@@ -270,7 +231,7 @@ def seed_demo_dataset(*, reset: bool = False) -> dict:
                     """
                     INSERT INTO po_supplier_details
                         (party_name_id, address, gstn, contact_no, email, is_active, company_id)
-                    VALUES (%s, %s, %s, %s, %s, TRUE, %s)
+                    VALUES (%s,%s,%s,%s,%s,TRUE,%s)
                     """,
                     (pid, addr, gstn, phone, email, demo_id),
                 )
@@ -296,35 +257,47 @@ def seed_demo_dataset(*, reset: bool = False) -> dict:
                 """,
                 (g, run_dd, demo_id, demo_id, g),
             )
+        for cat in ("Raw Material", "Finished Goods", "Spare Parts"):
+            cur.execute(
+                """
+                INSERT INTO inventory_dropdown_values (dropdown_type, value, import_run_id, company_id)
+                SELECT 'category', %s, %s, %s
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM inventory_dropdown_values
+                     WHERE company_id=%s AND dropdown_type='category' AND value=%s
+                )
+                """,
+                (cat, run_dd, demo_id, demo_id, cat),
+            )
 
-        today = date.today()
-        po_ids = []
-        inv_ids = []
-        for i, (sup_name, *_) in enumerate(suppliers, start=1):
-            voucher = f"DM/PO/26-27/{i:04d}"
+        def _supplier_snap(name: str):
+            pid = party_ids[name]
+            cur.execute(
+                "SELECT address, gstn, contact_no, email FROM po_supplier_details "
+                "WHERE party_name_id=%s AND company_id=%s",
+                (pid, demo_id),
+            )
+            return pid, cur.fetchone() or {}
+
+        def _unit_snap(unit_id: int):
+            cur.execute(
+                "SELECT name, address, gstn, contact_no, email FROM po_ship_to_details WHERE id=%s",
+                (unit_id,),
+            )
+            return cur.fetchone() or {}
+
+        def _create_po(voucher, supplier, ship_id, po_date, lines, remarks=""):
+            """lines: list of (product_name, qty, rate)"""
             cur.execute(
                 "SELECT id FROM po_headers WHERE company_id=%s AND voucher_no=%s",
                 (demo_id, voucher),
             )
             existing = cur.fetchone()
             if existing:
-                po_ids.append(int(existing["id"]))
-                continue
+                return int(existing["id"])
 
-            party_id = party_ids[i - 1]
-            cur.execute(
-                "SELECT address, gstn, contact_no, email FROM po_supplier_details "
-                "WHERE party_name_id=%s AND company_id=%s",
-                (party_id, demo_id),
-            )
-            srow = cur.fetchone() or {}
-            ship_id = units[(i - 1) % len(units)]
-            cur.execute(
-                "SELECT name, address, gstn, contact_no, email FROM po_ship_to_details WHERE id=%s",
-                (ship_id,),
-            )
-            urow = cur.fetchone() or {}
-
+            party_id, srow = _supplier_snap(supplier)
+            urow = _unit_snap(ship_id)
             cur.execute(
                 """
                 INSERT INTO po_documents (file_name, imported_at, company_id)
@@ -333,8 +306,6 @@ def seed_demo_dataset(*, reset: bool = False) -> dict:
                 (_now(), demo_id),
             )
             doc_id = int(cur.fetchone()["id"])
-
-            po_date = (today - timedelta(days=40 - i * 3)).isoformat()
             cur.execute(
                 """
                 INSERT INTO po_headers
@@ -353,7 +324,7 @@ def seed_demo_dataset(*, reset: bool = False) -> dict:
                 """,
                 (
                     voucher,
-                    sup_name,
+                    supplier,
                     po_date,
                     ship_id,
                     urow.get("name"),
@@ -361,7 +332,7 @@ def seed_demo_dataset(*, reset: bool = False) -> dict:
                     urow.get("gstn"),
                     urow.get("contact_no"),
                     urow.get("email"),
-                    "Synthetic demo PO — fictional data only.",
+                    remarks or "Synthetic demo PO — fictional data only.",
                     party_id,
                     srow.get("address"),
                     srow.get("gstn"),
@@ -373,26 +344,22 @@ def seed_demo_dataset(*, reset: bool = False) -> dict:
                 ),
             )
             po_id = int(cur.fetchone()["id"])
-            po_ids.append(po_id)
-
-            line_qtys = []
-            for li, prod in enumerate(products[:2]):
-                qty = round(50 + i * 10 + li * 5, 2)
-                rate = round(80 + i * 5 + li * 2, 2)
+            for li, (pname, qty, rate) in enumerate(lines):
                 amt = round(qty * rate, 2)
                 half = round(amt * 0.09, 2)
-                line_qtys.append(qty)
                 cur.execute(
                     """
                     INSERT INTO po_line_items
                         (po_id, description_of_goods, ci_name, quantity, unit, rate, amount,
                          gst_percent, gst_label, cgst_amount, sgst_amount, igst_amount, sort_order)
-                    VALUES (%s,%s,%s,%s,'Kgs',%s,%s, 18,'18%% GST',%s,%s,NULL,%s)
+                    VALUES (%s,%s,%s,%s,'Kgs',%s,%s,18,'18%% GST',%s,%s,NULL,%s)
                     """,
-                    (po_id, prod[0], prod[0], qty, rate, amt, half, half, li),
+                    (po_id, pname, pname, qty, rate, amt, half, half, li),
                 )
+            return po_id
 
-            inv_no = f"INV-DEMO-{i:04d}"
+        def _create_invoice(inv_no, supplier, voucher, inv_date, lines, *, matched=True):
+            """lines: list of (product_name, qty, rate). Returns invoice_id."""
             cur.execute(
                 """
                 SELECT id FROM invoice_headers
@@ -400,9 +367,11 @@ def seed_demo_dataset(*, reset: bool = False) -> dict:
                 """,
                 (demo_id, inv_no),
             )
-            if cur.fetchone():
-                continue
+            existing = cur.fetchone()
+            if existing:
+                return int(existing["id"])
 
+            party_id = party_ids[supplier]
             cur.execute(
                 """
                 INSERT INTO invoice_documents (file_name, file_path, imported_at, company_id)
@@ -411,36 +380,32 @@ def seed_demo_dataset(*, reset: bool = False) -> dict:
                 (_now(), demo_id),
             )
             inv_doc = int(cur.fetchone()["id"])
-            inv_date = (today - timedelta(days=30 - i * 2)).isoformat()
-            inv_total = round(sum(line_qtys) * (80 + i * 5), 2)
+            total = round(sum(q * r for _, q, r in lines), 2)
             cur.execute(
                 """
                 INSERT INTO invoice_headers
                     (supplier_name, supplier_invoice_number, invoice_date, our_po_number,
                      total_amount, document_id, created_at, company_id,
-                     supplier_party_name_id, supplier_match_status)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,'matched')
+                     supplier_party_name_id, supplier_match_status, supplier_match_reason)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 RETURNING id
                 """,
                 (
-                    sup_name,
+                    supplier,
                     inv_no,
                     inv_date,
                     voucher,
-                    inv_total,
+                    total,
                     inv_doc,
                     _now(),
                     demo_id,
-                    party_id,
+                    party_id if matched else None,
+                    "matched" if matched else "unmatched",
+                    None if matched else "Demo unmatched example",
                 ),
             )
             inv_id = int(cur.fetchone()["id"])
-            inv_ids.append(inv_id)
-
-            inv_line_ids = []
-            for li, prod in enumerate(products[:2]):
-                qty = line_qtys[li]
-                rate = round(80 + i * 5 + li * 2, 2)
+            for li, (pname, qty, rate) in enumerate(lines):
                 packs = max(1, int(qty // 25))
                 cur.execute(
                     """
@@ -449,14 +414,13 @@ def seed_demo_dataset(*, reset: bool = False) -> dict:
                          no_of_packs, pack_unit, total_qty, quantity, unit, uom,
                          price_per_uom, rate, amount, sort_order)
                     VALUES (%s,%s,%s,%s,%s,%s,'Bags',%s,%s,'Kgs','Kgs',%s,%s,%s,%s)
-                    RETURNING id
                     """,
                     (
                         inv_id,
-                        f"SKU-DEMO-{i}{li}",
-                        prod[0],
-                        prod[0],
-                        prod[0],
+                        product_by_name[pname][1] if pname in product_by_name else f"SKU-X-{li}",
+                        pname,
+                        pname,
+                        pname,
                         packs,
                         qty,
                         qty,
@@ -466,188 +430,292 @@ def seed_demo_dataset(*, reset: bool = False) -> dict:
                         li,
                     ),
                 )
-                inv_line_ids.append(int(cur.fetchone()["id"]))
+            return inv_id
 
-            # Inventory IN linked to invoice quantities
-            for li, prod in enumerate(products[:2]):
-                qty = line_qtys[li]
-                cur.execute(
-                    """
-                    INSERT INTO inventory_in
-                        (product_name, product, qty, party_name, invoice_number,
-                         received_date, import_run_id, company_id, location, txn_type)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'store','purchase')
-                    """,
-                    (
-                        prod[0],
-                        prod[1],
-                        qty,
-                        sup_name,
-                        inv_no,
-                        inv_date,
-                        int(run_in) if str(run_in).isdigit() else None,
-                        demo_id,
-                    ),
-                )
-                stock_by_product[prod[0]] = stock_by_product.get(prod[0], 0) + qty
-
-            # Pallets + zone placements from first invoice line
-            line_id = inv_line_ids[0]
-            prod0 = products[0]
-            qty0 = line_qtys[0]
-            bags_per_pallet = 20.0
-            qty_per_bag = 25.0
-            bags = max(1, int(round(qty0 / qty_per_bag)))
-            full_pallets = max(1, bags // int(bags_per_pallet))
-            zone = f"Zone-{chr(64 + ((i - 1) % 4) + 1)}"
-            for seq in range(1, full_pallets + 1):
-                pid = f"PLT-DEMO-{i:03d}-{seq:03d}"
-                cur.execute(
-                    "SELECT id FROM pallet_records WHERE company_id=%s AND pallet_id=%s",
-                    (demo_id, pid),
-                )
-                if cur.fetchone():
-                    continue
-                cur.execute(
-                    """
-                    INSERT INTO pallet_records
-                        (pallet_id, invoice_id, line_id, pallet_seq, is_leftover,
-                         bags, total_qty, uom, product_name, invoice_number, po_number,
-                         grade, confirmed_zone, placed_at, created_at,
-                         total_pallets, qty_per_bag, bags_per_pallet, pallet_status, company_id)
-                    VALUES (
-                        %s,%s,%s,%s,0,
-                        %s,%s,'Kgs',%s,%s,%s,
-                        'A',%s,%s,%s,
-                        %s,%s,%s,'placed',%s
-                    )
-                    """,
-                    (
-                        pid,
-                        inv_id,
-                        line_id,
-                        seq,
-                        bags_per_pallet,
-                        round(bags_per_pallet * qty_per_bag, 2),
-                        prod0[0],
-                        inv_no,
-                        voucher,
-                        zone,
-                        _now(),
-                        _now(),
-                        full_pallets,
-                        qty_per_bag,
-                        bags_per_pallet,
-                        demo_id,
-                    ),
-                )
-            cur.execute(
-                """
-                SELECT id FROM zone_placements
-                 WHERE company_id=%s AND invoice_id=%s AND line_id=%s
-                """,
-                (demo_id, inv_id, line_id),
-            )
-            if not cur.fetchone():
-                cur.execute(
-                    """
-                    INSERT INTO zone_placements
-                        (invoice_id, line_id, pallet_batch_id, product_name, invoice_number,
-                         po_number, grade, recommended_zone, confirmed_zone, placement_status,
-                         placed_at, bags_per_pallet, company_id)
-                    VALUES (%s,%s,%s,%s,%s,%s,'A',%s,%s,'confirmed',%s,%s,%s)
-                    """,
-                    (
-                        inv_id,
-                        line_id,
-                        f"PLT-DEMO-{i:03d}",
-                        prod0[0],
-                        inv_no,
-                        voucher,
-                        zone,
-                        zone,
-                        _now(),
-                        bags_per_pallet,
-                        demo_id,
-                    ),
-                )
-
-        # Consumption OUT for production
-        for i, prod in enumerate(products[:3], start=1):
-            out_qty = round(10 + i * 5, 2)
-            purpose_note = f"Production Consumption DEMO-{i}"
-            cur.execute(
-                """
-                SELECT id FROM inventory_out
-                 WHERE company_id=%s AND product_name=%s AND notes=%s
-                """,
-                (demo_id, prod[0], purpose_note),
-            )
-            if cur.fetchone():
-                continue
-            cur.execute(
-                """
-                INSERT INTO inventory_out
-                    (product_name, sku_code, dispatch_qty, handover_to, indent_no,
-                     output_product, date, is_valid_master, import_run_id, company_id,
-                     location, txn_type, notes)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,'1',%s,%s,'store','production',%s)
-                """,
-                (
-                    prod[0],
-                    prod[1],
-                    out_qty,
-                    "Demo Plastics Industries",
-                    f"DM-IND-{i:03d}",
-                    products[5][0],
-                    (today - timedelta(days=5)).isoformat(),
-                    run_out,
-                    demo_id,
-                    purpose_note,
-                ),
-            )
-            stock_by_product[prod[0]] = max(0, stock_by_product.get(prod[0], 0) - out_qty)
-
-        # Reconcile stock totals after in/out
-        for pname, total in stock_by_product.items():
-            cur.execute(
-                """
-                UPDATE inventory_stock
-                   SET total_available = %s, last_stock_update = %s
-                 WHERE company_id = %s AND product = %s
-                """,
-                (str(round(total, 2)), today.isoformat(), demo_id, pname),
-            )
-
-        # Grade-wise summary / product breakdown (dashboard)
-        cur.execute(
-            "SELECT id FROM ims_summary WHERE company_id=%s LIMIT 1",
-            (demo_id,),
+        # ── Scenario POs ─────────────────────────────────────────────
+        # PO1 fully fulfilled 1000 kg PP
+        po1 = _create_po(
+            "DM/PO/26-27/0001",
+            "Apex Polymer Solutions",
+            units["DM"],
+            (today - timedelta(days=45)).isoformat(),
+            [("PP H110MA", 1000.0, 92.0)],
+            remarks="Fully fulfilled inbound scenario",
         )
+        # PO2 partial 800 -> 500 received
+        po2 = _create_po(
+            "DM/PO/26-27/0002",
+            "Northstar Pigments",
+            units["DM"],
+            (today - timedelta(days=40)).isoformat(),
+            [("White Masterbatch MB-101", 800.0, 145.0)],
+            remarks="Partial fulfillment scenario",
+        )
+        # PO3 two lines — one fulfilled, one open
+        po3 = _create_po(
+            "DM/PO/26-27/0003",
+            "Meridian Additives",
+            units["DN"],
+            (today - timedelta(days=35)).isoformat(),
+            [
+                ("Blue Pigment Concentrate", 200.0, 210.0),
+                ("Calcium Carbonate Filler", 500.0, 28.0),
+            ],
+            remarks="Mixed line fulfillment",
+        )
+        # PO4 open — no invoice yet
+        po4 = _create_po(
+            "DM/PO/26-27/0004",
+            "BluePeak Packaging",
+            units["DO"],
+            (today - timedelta(days=10)).isoformat(),
+            [("LDPE Film Grade", 600.0, 118.0)],
+            remarks="Open PO — awaiting invoice",
+        )
+        # PO5 UV + partial later
+        po5 = _create_po(
+            "DM/PO/26-27/0005",
+            "Apex Polymer Solutions",
+            units["DM"],
+            (today - timedelta(days=28)).isoformat(),
+            [("UV Stabilizer Concentrate", 100.0, 320.0), ("PP H110MA", 300.0, 92.0)],
+            remarks="Multi-line with later partial receipt",
+        )
+
+        # ── Invoices linked to POs ───────────────────────────────────
+        inv1 = _create_invoice(
+            "INV-DEMO-0001",
+            "Apex Polymer Solutions",
+            "DM/PO/26-27/0001",
+            (today - timedelta(days=40)).isoformat(),
+            [("PP H110MA", 1000.0, 92.0)],
+        )
+        inv2 = _create_invoice(
+            "INV-DEMO-0002",
+            "Northstar Pigments",
+            "DM/PO/26-27/0002",
+            (today - timedelta(days=30)).isoformat(),
+            [("White Masterbatch MB-101", 500.0, 145.0)],  # 300 remaining on PO
+        )
+        inv3 = _create_invoice(
+            "INV-DEMO-0003",
+            "Meridian Additives",
+            "DM/PO/26-27/0003",
+            (today - timedelta(days=25)).isoformat(),
+            [("Blue Pigment Concentrate", 200.0, 210.0)],  # filler line stays open
+        )
+        inv5 = _create_invoice(
+            "INV-DEMO-0005",
+            "Apex Polymer Solutions",
+            "DM/PO/26-27/0005",
+            (today - timedelta(days=18)).isoformat(),
+            [("UV Stabilizer Concentrate", 100.0, 320.0), ("PP H110MA", 150.0, 92.0)],
+        )
+        # Controlled pending unmatched invoice (synthetic odd product)
+        inv_pending = _create_invoice(
+            "INV-DEMO-PENDING",
+            "BluePeak Packaging",
+            "DM/PO/26-27/0004",
+            (today - timedelta(days=3)).isoformat(),
+            [("Unknown Demo Additive X99", 50.0, 55.0)],
+            matched=False,
+        )
+        # Force pending line to use unknown product name (not in master)
+        cur.execute(
+            """
+            UPDATE invoice_line_items
+               SET description_of_goods=%s, product_name=%s, ci_name=%s
+             WHERE invoice_id=%s
+            """,
+            ("Unknown Demo Additive X99", "Unknown Demo Additive X99", "Unknown Demo Additive X99", inv_pending),
+        )
+
+        con.commit()  # persist before sync (separate connections)
+
+        # ── Sync suggestions + approve matched ones (skip existing) ──
+        import invoice_in_suggestions
+
+        approve_invoice_ids = {inv1, inv2, inv3, inv5}
+        pending_keep = {inv_pending}
+
+        for iid in sorted(approve_invoice_ids | pending_keep):
+            tenancy.set_request_company_id(demo_id)
+            chk = tenancy.get_tenant_conn(demo_id)
+            ccur = chk.cursor()
+            ccur.execute(
+                "SELECT count(*) AS c FROM invoice_in_suggestions WHERE company_id=%s AND invoice_id=%s",
+                (demo_id, iid),
+            )
+            already = int((ccur.fetchone() or {}).get("c") or 0)
+            chk.close()
+            if already:
+                continue
+            try:
+                print(f"[seed_demo] syncing invoice {iid}…", flush=True)
+                invoice_in_suggestions.sync_invoice_pipeline(iid)
+            except Exception as exc:
+                print(f"[seed_demo] sync invoice {iid}: {exc}", flush=True)
+
+        tenancy.set_request_company_id(demo_id)
+        all_sugs = invoice_in_suggestions.list_suggestions(["all"])
+        approved_count = 0
+        pending_left = 0
+        for sug in all_sugs:
+            sid = int(sug["id"])
+            inv_id = int(sug.get("invoice_id") or 0)
+            if inv_id in pending_keep:
+                pending_left += 1
+                continue
+            if sug.get("status") == "pending" and inv_id in approve_invoice_ids:
+                try:
+                    invoice_in_suggestions.approve_suggestion(sid, approved_by="demo-seed")
+                    approved_count += 1
+                except Exception as exc:
+                    print(f"[seed_demo] approve {sid}: {exc}", flush=True)
+
+        print(
+            f"[seed_demo] suggestions approved={approved_count} pending_kept≈{pending_left}",
+            flush=True,
+        )
+
+        # Continue stock / pallets / production on fresh connection
+        con = tenancy.get_tenant_conn(demo_id)
+        cur = con.cursor()
+
+        # Rebuild stock from scenario quantities (reconciled)
+        # Opening + inbound - consumption - dispatch
+        inbound = {
+            "PP H110MA": 1000.0 + 150.0,
+            "White Masterbatch MB-101": 500.0,
+            "Blue Pigment Concentrate": 200.0,
+            "UV Stabilizer Concentrate": 100.0,
+        }
+        consumption = {
+            "PP H110MA": 220.0,
+            "White Masterbatch MB-101": 80.0,
+            "Blue Pigment Concentrate": 40.0,
+            "Calcium Carbonate Filler": 0.0,
+            "LDPE Film Grade": 0.0,
+            "UV Stabilizer Concentrate": 25.0,
+        }
+        fg_produced = {"Demo Woven Sack 50kg": 320.0, "Demo Stretch Wrap Roll": 90.0}
+        fg_dispatched = {"Demo Woven Sack 50kg": 180.0, "Demo Stretch Wrap Roll": 30.0}
+
+        stock_qty = {}
+        for pname, *_rest, rate in products:
+            base = 150.0 if "Finished" not in product_by_name[pname][2] else 0.0
+            q = base + inbound.get(pname, 0) - consumption.get(pname, 0)
+            q += fg_produced.get(pname, 0) - fg_dispatched.get(pname, 0)
+            stock_qty[pname] = max(0.0, round(q, 2))
+
+        for pname, sku, cat, grade, unit, rate in products:
+            qty = stock_qty[pname]
+            rm_cost = round(qty * rate, 2)
+            cur.execute(
+                "SELECT id FROM inventory_stock WHERE company_id=%s AND product=%s",
+                (demo_id, pname),
+            )
+            row = cur.fetchone()
+            if row:
+                cur.execute(
+                    """
+                    UPDATE inventory_stock
+                       SET grade=%s, qty_unit=%s, total_available=%s, price_per_kg=%s,
+                           rm_cost=%s, last_stock_update=%s, status='active', import_run_id=%s
+                     WHERE id=%s AND company_id=%s
+                    """,
+                    (
+                        grade,
+                        unit,
+                        str(qty),
+                        str(rate),
+                        str(rm_cost),
+                        today.isoformat(),
+                        run_stock,
+                        row["id"],
+                        demo_id,
+                    ),
+                )
+            else:
+                cur.execute(
+                    """
+                    INSERT INTO inventory_stock
+                        (grade, product, qty_unit, total_available, price_per_kg, rm_cost,
+                         last_stock_update, status, import_run_id, company_id)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,'active',%s,%s)
+                    """,
+                    (
+                        grade,
+                        pname,
+                        unit,
+                        str(qty),
+                        str(rate),
+                        str(rm_cost),
+                        today.isoformat(),
+                        run_stock,
+                        demo_id,
+                    ),
+                )
+            # RM mirror for raw materials
+            if cat == "Raw Material":
+                cur.execute(
+                    "SELECT id FROM inventory_rm WHERE company_id=%s AND product=%s",
+                    (demo_id, pname),
+                )
+                if not cur.fetchone():
+                    cur.execute(
+                        """
+                        INSERT INTO inventory_rm
+                            (grade, product, qty_unit, total_available, price_per_kg, rm_cost,
+                             match_status, matched_sku, match_score, import_run_id, company_id)
+                        VALUES (%s,%s,%s,%s,%s,%s,'matched',%s,100,%s,%s)
+                        """,
+                        (
+                            grade,
+                            pname,
+                            unit,
+                            str(qty),
+                            str(rate),
+                            str(rm_cost),
+                            sku,
+                            run_rm,
+                            demo_id,
+                        ),
+                    )
+
+        # Grade-wise summary
+        active_qty = round(sum(stock_qty.values()), 2)
+        active_val = round(sum(stock_qty[p] * product_by_name[p][5] for p in stock_qty), 2)
+        cur.execute("SELECT id FROM ims_summary WHERE company_id=%s LIMIT 1", (demo_id,))
         if not cur.fetchone():
-            active_qty = round(sum(stock_by_product.values()), 2)
             cur.execute(
                 """
                 INSERT INTO ims_summary
                     (id, total_stock_cost, active_qty, active_value, slow_qty, slow_value,
                      dead_qty, dead_value, stock_date, import_run_id, company_id)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                VALUES (%s,%s,%s,%s,'0','0','0','0',%s,%s,%s)
                 """,
                 (
                     _next_id(cur, "ims_summary"),
-                    str(round(active_qty * 95, 2)),
+                    str(active_val),
                     str(active_qty),
-                    str(round(active_qty * 95, 2)),
-                    "0",
-                    "0",
-                    "0",
-                    "0",
+                    str(active_val),
                     today.isoformat(),
-                    run_summary,
+                    run_stock,
                     demo_id,
                 ),
             )
-        for pname, qty in list(stock_by_product.items())[:5]:
+        else:
+            cur.execute(
+                """
+                UPDATE ims_summary
+                   SET total_stock_cost=%s, active_qty=%s, active_value=%s, stock_date=%s
+                 WHERE company_id=%s
+                """,
+                (str(active_val), str(active_qty), str(active_val), today.isoformat(), demo_id),
+            )
+
+        for pname, qty in list(stock_qty.items())[:6]:
             cur.execute(
                 """
                 SELECT id FROM ims_product_wise_breakdown
@@ -662,150 +730,85 @@ def seed_demo_dataset(*, reset: bool = False) -> dict:
                         (product_name, party_name, breakdown_date, qty, company_id)
                     VALUES (%s,%s,%s,%s,%s)
                     """,
-                    (
-                        pname,
-                        "Demo Plastics Industries",
-                        today.isoformat(),
-                        float(qty),
-                        demo_id,
-                    ),
+                    (pname, "Demo Plastics Industries", today.isoformat(), float(qty), demo_id),
                 )
 
-        # Production PI → sheet → job card → partial dispatch
-        fg = products[5]
-        pi_no = "DM-PI-0001"
-        order_qty = 500.0
-        produced = 320.0
-        remaining = order_qty - produced
-        cur.execute(
-            "SELECT id FROM production_pi_details WHERE company_id=%s AND pi_no=%s",
-            (demo_id, pi_no),
-        )
-        if not cur.fetchone():
+        # Consumption OUT (month-wise / history)
+        for i, (pname, qty) in enumerate(consumption.items(), start=1):
+            if qty <= 0:
+                continue
+            note = f"Production Consumption DEMO-{i}"
+            cur.execute(
+                "SELECT id FROM inventory_out WHERE company_id=%s AND notes=%s",
+                (demo_id, note),
+            )
+            if cur.fetchone():
+                continue
+            prod = product_by_name[pname]
             cur.execute(
                 """
-                INSERT INTO production_pi_details
-                    (pi_date, pi_no, party_name, product_name, qty, unit,
-                     unit_price, total_price, currency, port, order_confirm,
-                     sign_pi_order_by, remark, company_id)
-                VALUES (%s,%s,%s,%s,%s,'Pcs',%s,%s,'USD','Demo Port','Confirm',
-                        'Demo Approver','Synthetic demo PI',%s)
+                INSERT INTO inventory_out
+                    (product_name, sku_code, dispatch_qty, handover_to, indent_no,
+                     output_product, date, is_valid_master, import_run_id, company_id,
+                     location, txn_type, notes)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,'1',%s,%s,'store','production',%s)
                 """,
                 (
-                    today - timedelta(days=14),
-                    pi_no,
-                    "Demo Plastics Industries",
-                    fg[0],
-                    order_qty,
-                    1.25,
-                    order_qty * 1.25,
+                    pname,
+                    prod[1],
+                    qty,
+                    "Day Shift",
+                    f"DM-IND-{i:03d}",
+                    "Demo Woven Sack 50kg",
+                    (today - timedelta(days=8 - i)).isoformat(),
+                    run_out,
                     demo_id,
+                    note,
                 ),
             )
 
-        pi_key = f"{pi_no}||{fg[0]}"
-        cur.execute(
-            "SELECT id FROM production_sheet WHERE company_id=%s AND pi_no=%s",
-            (demo_id, pi_no),
-        )
-        sheet = cur.fetchone()
-        if not sheet:
+        # FG production in + dispatch out
+        for pname, qty in fg_produced.items():
+            inv_no = f"PROD-DM-{pname[:8].upper().replace(' ', '')}"
             cur.execute(
                 """
-                INSERT INTO production_sheet
-                    (pi_date, pi_no, product_name, order_qty, unit, production_qty,
-                     remaining_qty, pi_product_key, plant, confirm_date, dispatch_notes,
-                     export_remark, company_id)
-                VALUES (%s,%s,%s,%s,'Pcs',%s,%s,%s,'Unit I',%s,%s,%s,%s)
-                RETURNING id
+                SELECT id FROM inventory_in
+                 WHERE company_id=%s AND invoice_number=%s AND product_name=%s
                 """,
-                (
-                    (today - timedelta(days=14)).isoformat(),
-                    pi_no,
-                    fg[0],
-                    order_qty,
-                    produced,
-                    remaining,
-                    pi_key,
-                    today - timedelta(days=10),
-                    "Partial dispatch DEMO-EXP-0001",
-                    "Synthetic demo export",
-                    demo_id,
-                ),
+                (demo_id, inv_no, pname),
             )
-            sheet_id = int(cur.fetchone()["id"])
-        else:
-            sheet_id = int(sheet["id"])
-
-        cur.execute(
-            "SELECT id FROM production_job_cards WHERE company_id=%s AND job_card_no=%s",
-            (demo_id, "DM-JC-0001"),
-        )
-        if not cur.fetchone():
+            if not cur.fetchone():
+                prod = product_by_name[pname]
+                cur.execute(
+                    """
+                    INSERT INTO inventory_in
+                        (product_name, product, qty, party_name, invoice_number,
+                         received_date, import_run_id, company_id, location, txn_type,
+                         production_ref_type, production_ref_id, notes)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'store','production','job_card',%s,%s)
+                    """,
+                    (
+                        pname,
+                        prod[1],
+                        qty,
+                        "Demo Plastics Industries",
+                        inv_no,
+                        (today - timedelta(days=6)).isoformat(),
+                        int(run_in) if str(run_in).isdigit() else None,
+                        demo_id,
+                        "DM-JC-0001",
+                        "Finished goods from demo job card",
+                    ),
+                )
+        for i, (pname, qty) in enumerate(fg_dispatched.items(), start=1):
+            indent = f"DEMO-EXP-{i:04d}"
             cur.execute(
-                """
-                INSERT INTO production_job_cards
-                    (job_card_no, production_sheet_id, pi_no, product_name, order_qty,
-                     remaining_qty, unit, confirm_date, machine, operator_name,
-                     shift_supervisor, lot_number, job_date, shift, status,
-                     production_qty, actual_qty, production_status, company_id)
-                VALUES (%s,%s,%s,%s,%s,%s,'Pcs',%s,'M-01','Demo Operator',
-                        'Demo Supervisor','LOT-DEMO-001',%s,'Day','in_progress',
-                        %s,%s,'partial',%s)
-                """,
-                (
-                    "DM-JC-0001",
-                    sheet_id,
-                    pi_no,
-                    fg[0],
-                    order_qty,
-                    remaining,
-                    today - timedelta(days=10),
-                    today - timedelta(days=7),
-                    produced,
-                    produced,
-                    demo_id,
-                ),
+                "SELECT id FROM inventory_out WHERE company_id=%s AND indent_no=%s",
+                (demo_id, indent),
             )
-
-        # FG inventory in from production; partial dispatch out
-        cur.execute(
-            """
-            SELECT id FROM inventory_in
-             WHERE company_id=%s AND invoice_number=%s AND product_name=%s
-            """,
-            (demo_id, "PROD-DM-JC-0001", fg[0]),
-        )
-        if not cur.fetchone():
-            cur.execute(
-                """
-                INSERT INTO inventory_in
-                    (product_name, product, qty, party_name, invoice_number,
-                     received_date, import_run_id, company_id, location, txn_type,
-                     production_ref_type, production_ref_id, notes)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'store','production','job_card','DM-JC-0001',%s)
-                """,
-                (
-                    fg[0],
-                    fg[1],
-                    produced,
-                    "Demo Plastics Industries",
-                    "PROD-DM-JC-0001",
-                    (today - timedelta(days=6)).isoformat(),
-                    int(run_in) if str(run_in).isdigit() else None,
-                    demo_id,
-                    "Finished goods from demo job card",
-                ),
-            )
-        dispatch_qty = 180.0
-        cur.execute(
-            """
-            SELECT id FROM inventory_out
-             WHERE company_id=%s AND indent_no=%s
-            """,
-            (demo_id, "DEMO-EXP-0001"),
-        )
-        if not cur.fetchone():
+            if cur.fetchone():
+                continue
+            prod = product_by_name[pname]
             cur.execute(
                 """
                 INSERT INTO inventory_out
@@ -815,57 +818,256 @@ def seed_demo_dataset(*, reset: bool = False) -> dict:
                 VALUES (%s,%s,%s,%s,%s,%s,%s,'1',%s,%s,'store','export',%s)
                 """,
                 (
-                    fg[0],
-                    fg[1],
-                    dispatch_qty,
+                    pname,
+                    prod[1],
+                    qty,
                     "Export Customer Demo",
-                    "DEMO-EXP-0001",
-                    fg[0],
+                    indent,
+                    pname,
                     (today - timedelta(days=2)).isoformat(),
                     run_out,
                     demo_id,
                     "Partial export dispatch — synthetic",
                 ),
             )
+
+        # ── Pallets / zones from approved invoices ───────────────────
+        # Load invoice lines for inv1 (full palletized+placed), inv2 (palletized awaiting zone), inv3 (awaiting pallet)
+        def _inv_lines(inv_id):
             cur.execute(
                 """
-                UPDATE inventory_stock
-                   SET total_available = %s, last_stock_update = %s
-                 WHERE company_id = %s AND product = %s
+                SELECT id, description_of_goods, total_qty, no_of_packs, uom
+                  FROM invoice_line_items WHERE invoice_id=%s ORDER BY sort_order, id
                 """,
-                (
-                    str(round(produced - dispatch_qty, 2)),
-                    today.isoformat(),
-                    demo_id,
-                    fg[0],
-                ),
+                (inv_id,),
             )
+            return cur.fetchall()
+
+        def _ensure_pallets(inv_id, inv_no, voucher, zone=None, place=True):
+            lines = _inv_lines(inv_id)
+            if not lines:
+                return
+            line = lines[0]
+            line_id = int(line["id"])
+            qty = float(line["total_qty"] or 0)
+            packs = int(line["no_of_packs"] or max(1, int(qty // 25)))
+            bags_per_pallet = 20.0
+            qty_per_bag = (qty / packs) if packs else 25.0
+            full_pallets = max(1, packs // int(bags_per_pallet))
+            # Cap so pallet qty <= inbound
+            full_pallets = min(full_pallets, max(1, int(qty // (bags_per_pallet * qty_per_bag)) or 1))
+            for seq in range(1, full_pallets + 1):
+                pid = f"DM-PALLET-{inv_id:03d}-{seq:03d}"
+                cur.execute(
+                    "SELECT id FROM pallet_records WHERE company_id=%s AND pallet_id=%s",
+                    (demo_id, pid),
+                )
+                if cur.fetchone():
+                    continue
+                bag_qty = bags_per_pallet
+                total_qty = round(bag_qty * qty_per_bag, 2)
+                cur.execute(
+                    """
+                    INSERT INTO pallet_records
+                        (pallet_id, invoice_id, line_id, pallet_seq, is_leftover,
+                         bags, total_qty, uom, product_name, invoice_number, po_number,
+                         grade, confirmed_zone, placed_at, created_at,
+                         total_pallets, qty_per_bag, bags_per_pallet, pallet_status, company_id)
+                    VALUES (%s,%s,%s,%s,0,%s,%s,'Kgs',%s,%s,%s,'A',%s,%s,%s,%s,%s,%s,%s,%s)
+                    """,
+                    (
+                        pid,
+                        inv_id,
+                        line_id,
+                        seq,
+                        bag_qty,
+                        total_qty,
+                        line["description_of_goods"],
+                        inv_no,
+                        voucher,
+                        zone if place else None,
+                        _now() if place else None,
+                        _now(),
+                        full_pallets,
+                        qty_per_bag,
+                        bags_per_pallet,
+                        "placed" if place else "created",
+                        demo_id,
+                    ),
+                )
+            if place and zone:
+                cur.execute(
+                    """
+                    SELECT id FROM zone_placements
+                     WHERE company_id=%s AND invoice_id=%s AND line_id=%s
+                    """,
+                    (demo_id, inv_id, line_id),
+                )
+                if not cur.fetchone():
+                    cur.execute(
+                        """
+                        INSERT INTO zone_placements
+                            (invoice_id, line_id, pallet_batch_id, product_name, invoice_number,
+                             po_number, grade, recommended_zone, confirmed_zone, placement_status,
+                             placed_at, bags_per_pallet, company_id)
+                        VALUES (%s,%s,%s,%s,%s,%s,'A',%s,%s,'confirmed',%s,%s,%s)
+                        """,
+                        (
+                            inv_id,
+                            line_id,
+                            f"DM-PALLET-{inv_id:03d}",
+                            line["description_of_goods"],
+                            inv_no,
+                            voucher,
+                            zone,
+                            zone,
+                            _now(),
+                            bags_per_pallet,
+                            demo_id,
+                        ),
+                    )
+
+        _ensure_pallets(inv1, "INV-DEMO-0001", "DM/PO/26-27/0001", zone="Zone-A", place=True)
+        _ensure_pallets(inv2, "INV-DEMO-0002", "DM/PO/26-27/0002", zone=None, place=False)
+        # inv3 intentionally has no pallets (awaiting palletization)
+
+        # ── Production PI / sheet / job cards ────────────────────────
+        orders = [
+            ("DM-PI-0001", "Demo Woven Sack 50kg", 500.0, 320.0, "partial"),
+            ("DM-PI-0002", "Demo Stretch Wrap Roll", 120.0, 90.0, "partial"),
+            ("DM-PI-0003", "Demo Woven Sack 50kg", 200.0, 200.0, "completed"),
+        ]
+        for pi_no, fg_name, order_qty, produced, status in orders:
+            remaining = max(0.0, order_qty - produced)
+            cur.execute(
+                "SELECT id FROM production_pi_details WHERE company_id=%s AND pi_no=%s",
+                (demo_id, pi_no),
+            )
+            if not cur.fetchone():
+                cur.execute(
+                    """
+                    INSERT INTO production_pi_details
+                        (pi_date, pi_no, party_name, product_name, qty, unit,
+                         unit_price, total_price, currency, port, order_confirm,
+                         sign_pi_order_by, remark, company_id)
+                    VALUES (%s,%s,%s,%s,%s,'Pcs',%s,%s,'USD','Demo Port','Confirm',
+                            'Demo Approver',%s,%s)
+                    """,
+                    (
+                        today - timedelta(days=14),
+                        pi_no,
+                        "Demo Plastics Industries",
+                        fg_name,
+                        order_qty,
+                        product_by_name[fg_name][5],
+                        order_qty * product_by_name[fg_name][5],
+                        f"Synthetic demo PI ({status})",
+                        demo_id,
+                    ),
+                )
+            pi_key = f"{pi_no}||{fg_name}"
+            cur.execute(
+                "SELECT id FROM production_sheet WHERE company_id=%s AND pi_no=%s",
+                (demo_id, pi_no),
+            )
+            sheet = cur.fetchone()
+            if not sheet:
+                cur.execute(
+                    """
+                    INSERT INTO production_sheet
+                        (pi_date, pi_no, product_name, order_qty, unit, production_qty,
+                         remaining_qty, pi_product_key, plant, confirm_date, dispatch_notes,
+                         export_remark, company_id)
+                    VALUES (%s,%s,%s,%s,'Pcs',%s,%s,%s,'Unit I',%s,%s,%s,%s)
+                    RETURNING id
+                    """,
+                    (
+                        (today - timedelta(days=14)).isoformat(),
+                        pi_no,
+                        fg_name,
+                        order_qty,
+                        produced,
+                        remaining,
+                        pi_key,
+                        today - timedelta(days=10),
+                        f"{'Completed' if status=='completed' else 'Partial'} dispatch",
+                        "Synthetic demo export",
+                        demo_id,
+                    ),
+                )
+                sheet_id = int(cur.fetchone()["id"])
+            else:
+                sheet_id = int(sheet["id"])
+                cur.execute(
+                    """
+                    UPDATE production_sheet
+                       SET production_qty=%s, remaining_qty=%s
+                     WHERE id=%s AND company_id=%s
+                    """,
+                    (produced, remaining, sheet_id, demo_id),
+                )
+
+            jc_no = f"DM-JC-{pi_no[-4:]}"
+            cur.execute(
+                "SELECT id FROM production_job_cards WHERE company_id=%s AND job_card_no=%s",
+                (demo_id, jc_no),
+            )
+            if not cur.fetchone():
+                cur.execute(
+                    """
+                    INSERT INTO production_job_cards
+                        (job_card_no, production_sheet_id, pi_no, product_name, order_qty,
+                         remaining_qty, unit, confirm_date, machine, operator_name,
+                         shift_supervisor, lot_number, job_date, shift, status,
+                         production_qty, actual_qty, production_status, company_id)
+                    VALUES (%s,%s,%s,%s,%s,%s,'Pcs',%s,%s,%s,%s,%s,%s,'Day',%s,
+                            %s,%s,%s,%s)
+                    """,
+                    (
+                        jc_no,
+                        sheet_id,
+                        pi_no,
+                        fg_name,
+                        order_qty,
+                        remaining,
+                        today - timedelta(days=10),
+                        "M-01" if status != "completed" else "M-02",
+                        "Demo Operator",
+                        "Demo Supervisor",
+                        f"LOT-DEMO-{pi_no[-4:]}",
+                        today - timedelta(days=7),
+                        "completed" if status == "completed" else "in_progress",
+                        produced,
+                        produced,
+                        status,
+                        demo_id,
+                    ),
+                )
 
         con.commit()
         return {
             "ok": True,
             "demo_company_id": demo_id,
             "user": {k: user[k] for k in ("username", "password", "full_name", "company_id")},
-            "suppliers": len(suppliers),
-            "products": len(products),
-            "pos": len(po_ids),
-            "invoices": len(inv_ids) if inv_ids else len(po_ids),
+            "pos": 5,
+            "invoices": 5,
+            "stock_qty": active_qty,
+            "stock_value": active_val,
         }
     except Exception:
         con.rollback()
         raise
     finally:
         tenancy.clear_request_company_id()
-        con.close()
+        try:
+            con.close()
+        except Exception:
+            pass
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Seed ForgeOS demo tenant")
-    parser.add_argument(
-        "--reset",
-        action="store_true",
-        help="Delete demo-tenant data then reseed (never touches Satyam)",
-    )
+    parser = argparse.ArgumentParser(description="Seed Forge OS Demo tenant")
+    parser.add_argument("--reset", action="store_true", help="Wipe demo data then reseed")
     args = parser.parse_args(argv)
     result = seed_demo_dataset(reset=args.reset)
     u = result["user"]
@@ -873,7 +1075,8 @@ def main(argv=None):
     print(f"  Company: {tenancy.DEMO_COMPANY_NAME}")
     print(f"  Username: {u['username']}")
     print(f"  Password: {u['password']}")
-    print(f"  POs seeded: {result['pos']}")
+    print(f"  POs: {result['pos']}  Invoices: {result['invoices']}")
+    print(f"  Stock qty: {result['stock_qty']}  Stock value: {result['stock_value']}")
     return 0
 
 

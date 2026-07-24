@@ -130,6 +130,7 @@ def _run(con) -> dict:
             l.sort_order
         FROM po_headers h
         LEFT JOIN po_line_items l ON l.po_id = h.id
+        WHERE h.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
         ORDER BY h.id ASC, l.sort_order ASC
     """)
     po_rows = cur.fetchall()
@@ -187,6 +188,7 @@ def _run(con) -> dict:
             COALESCE(l.uom, l.unit)                                 AS uom
         FROM invoice_headers h
         LEFT JOIN invoice_line_items l ON l.invoice_id = h.id
+        WHERE h.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
         ORDER BY h.id ASC, l.sort_order ASC
     """)
     inv_rows = cur.fetchall()
@@ -375,6 +377,7 @@ def _load_po_index(cur):
             l.sort_order
         FROM po_headers h
         LEFT JOIN po_line_items l ON l.po_id = h.id
+        WHERE h.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
         ORDER BY h.id ASC, l.sort_order ASC
     """)
     po_rows = cur.fetchall()
@@ -486,8 +489,9 @@ def get_invoice_po_line_matches(invoice_id: int) -> dict:
                 COALESCE(l.total_qty, l.quantity)                 AS total_qty,
                 COALESCE(l.uom, l.unit)                           AS uom
             FROM invoice_headers h
-            LEFT JOIN invoice_line_items l ON l.invoice_id = h.id
-            WHERE h.id = %s
+        LEFT JOIN invoice_line_items l ON l.invoice_id = h.id
+        WHERE h.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+          AND h.id = %s
             ORDER BY l.sort_order ASC, l.id ASC
         """, (invoice_id,))
         rows = cur.fetchall()
@@ -565,7 +569,7 @@ def get_invoice_matched_po(invoice_id: int) -> dict:
         cur.execute(
             """
             SELECT id, supplier_name, our_po_number
-            FROM invoice_headers WHERE id = %s
+            FROM invoice_headers WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
             """,
             (invoice_id,),
         )
@@ -610,7 +614,7 @@ def get_invoice_matched_po(invoice_id: int) -> dict:
         cur.execute(
             """
             SELECT supplier_party_name_id, supplier_name
-            FROM po_headers WHERE id = %s
+            FROM po_headers WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
             """,
             (matched_po_id,),
         )
@@ -656,7 +660,9 @@ def enrich_invoices_po_supplier(invoices: list) -> None:
                         COALESCE(l.description_of_goods, l.product_name) AS description_of_goods,
                         COALESCE(l.total_qty, l.quantity) AS total_qty
                     FROM invoice_line_items l
-                    WHERE l.invoice_id = %s
+                    JOIN invoice_headers h ON h.id = l.invoice_id
+                    WHERE h.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+                      AND l.invoice_id = %s
                     ORDER BY l.sort_order ASC NULLS LAST, l.id ASC
                     """,
                     (inv_id,),
@@ -680,7 +686,7 @@ def enrich_invoices_po_supplier(invoices: list) -> None:
             cur.execute(
                 """
                 SELECT supplier_party_name_id, supplier_name
-                FROM po_headers WHERE id = %s
+                FROM po_headers WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                 """,
                 (matched_po_id,),
             )
