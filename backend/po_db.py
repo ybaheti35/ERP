@@ -35,7 +35,7 @@ VOUCHER_SEQ_RE = re.compile(r'^SS/PO/(\d+)$', re.IGNORECASE)
 # Unit-specific FY vouchers: SS/PO/26-27/0166, SB/PO/26-27/0033, SD/PO/26-27/60
 VOUCHER_UNIT_FY_RE = re.compile(r'^(SS|SB|SD)/PO/(\d{2}-\d{2})/(\d+)$', re.IGNORECASE)
 
-VALID_UNITS = {'Kgs', 'MT', 'Pcs'}
+VALID_UNITS = {'Kgs', 'MT', 'Pcs', 'Ltr'}
 VALID_CURRENCIES = frozenset({'INR', 'USD'})
 DEFAULT_CURRENCY = 'INR'
 
@@ -498,10 +498,19 @@ def _normalize_unit(unit):
         return 'MT'
     if low in ('pcs', 'pc', 'piece', 'pieces', 'nos', 'no'):
         return 'Pcs'
+    if low in ('ltr', 'lt', 'l', 'liter', 'litre', 'liters', 'litres'):
+        return 'Ltr'
     if raw in VALID_UNITS:
         return raw
     return 'Kgs'
 
+
+def _nonneg_money(value, default: float = 0.0) -> float:
+    """Parse a money field and reject negatives."""
+    v = _to_float(value, default=default)
+    if v < 0:
+        raise ValueError('GST amounts cannot be negative')
+    return round(v, 2)
 
 def _calc_line_amount(quantity, rate):
     try:
@@ -799,19 +808,37 @@ def _insert_line_items(cur, po_id, lines):
         rate = line.get('rate')
         amount = _calc_line_amount(qty, rate)
         gst_percent = _to_float(line.get('gst_percent'), default=0.0)
-        # Server-side canonical GST computation
-        if gst_percent and gst_percent > 0:
+        if gst_percent < 0:
+            raise ValueError('GST percentage cannot be negative')
+
+        # Prefer client-supplied tax amounts / label. Only auto-derive when
+        # no tax amount fields were provided (legacy import / old clients).
+        has_tax_amounts = any(
+            line.get(k) is not None and str(line.get(k)).strip() != ''
+            for k in ('cgst_amount', 'sgst_amount', 'igst_amount')
+        )
+        if has_tax_amounts:
+            cgst = _nonneg_money(line.get('cgst_amount'), default=0.0)
+            sgst = _nonneg_money(line.get('sgst_amount'), default=0.0)
+            igst = _nonneg_money(line.get('igst_amount'), default=0.0)
+        elif gst_percent > 0:
             half = gst_percent / 2.0
             cgst = round(amount * (half / 100.0), 2)
             sgst = round(amount * (half / 100.0), 2)
             igst = 0.0
-            gst_label = f"{gst_percent:g}% GST"
         else:
-            gst_percent = 0.0
             cgst = 0.0
             sgst = 0.0
             igst = 0.0
-            gst_label = ''
+
+        # Blank label is valid; do not regenerate from percentage on save.
+        if 'gst_label' in line:
+            raw_label = line.get('gst_label')
+            gst_label = (str(raw_label).strip() if raw_label is not None else '') or None
+        elif not has_tax_amounts and gst_percent > 0:
+            gst_label = f'{gst_percent:g}% GST'
+        else:
+            gst_label = None
 
         cur.execute(
             """INSERT INTO po_line_items
@@ -827,7 +854,7 @@ def _insert_line_items(cur, po_id, lines):
                 _normalize_unit(line.get('unit')),
                 rate,
                 amount,
-                gst_percent,
+                gst_percent if gst_percent else None,
                 gst_label,
                 cgst,
                 sgst,

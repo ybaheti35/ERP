@@ -642,20 +642,19 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
         sgst = _to_float(row.get('sgst_amount'))
         igst = _to_float(row.get('igst_amount'))
 
-        # Canonical: compute from GST% when present; otherwise use stored values.
-        if gst_percent and gst_percent > 0:
+        # Prefer persisted tax amounts / label. Auto-derive only for legacy
+        # rows that have a GST% but no stored tax amounts.
+        has_stored_tax = any(
+            row.get(k) is not None and str(row.get(k)).strip() != ''
+            for k in ('cgst_amount', 'sgst_amount', 'igst_amount')
+        )
+        if not has_stored_tax and gst_percent and gst_percent > 0:
             half = gst_percent / 2.0
             cgst = round(amount * (half / 100.0), 2)
             sgst = round(amount * (half / 100.0), 2)
             igst = 0.0
-            gst_label = f'{gst_percent:g}% GST'
-        else:
-            # If nothing stored, keep blank/zero (do NOT assume 18%)
-            if not (cgst or sgst or igst):
-                cgst = 0.0
-                sgst = 0.0
-                igst = 0.0
-                gst_label = ''
+            if not gst_label:
+                gst_label = f'{gst_percent:g}% GST'
         total_gst_lines += (cgst + sgst + igst)
         total_qty += qty
         gross += amount

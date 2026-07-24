@@ -1001,6 +1001,9 @@
       const u = String(unit || '').trim().toLowerCase();
       if (u === 'mt') return 'MT';
       if (u === 'pcs' || u === 'pc' || u === 'piece' || u === 'pieces') return 'Pcs';
+      if (u === 'ltr' || u === 'lt' || u === 'l' || u === 'liter' || u === 'litre' || u === 'liters' || u === 'litres') return 'Ltr';
+      if (u === 'kgs' || u === 'kg') return 'Kgs';
+      if (String(unit || '').trim() === 'Ltr') return 'Ltr';
       return 'Kgs';
     }
 
@@ -1543,10 +1546,24 @@
       btn.querySelector('.po-toggle-chev').textContent = open ? '▶' : '▼';
     }
 
-    function _recalcLineGst(tr) {
+    function _formatGstPctLabel(gstPct) {
+      if (!Number.isFinite(gstPct)) return '';
+      return String(gstPct).replace(/\.0+$/, '').replace(/(\.\d*[1-9])0+$/, '$1');
+    }
+
+    function _clampNonNegInput(el) {
+      if (!el) return;
+      const n = _numOrNull(el.value);
+      if (n == null) return;
+      if (n < 0) el.value = '0';
+    }
+
+    function _recalcLineGst(tr, opts) {
+      opts = opts || {};
       if (!tr || !tr._gstRow) return;
-      const qty = _numOrNull(tr.querySelector('[data-f="quantity"]').value) || 0;
-      const rate = _numOrNull(tr.querySelector('[data-f="rate"]').value) || 0;
+      // Preserve manual tax edits unless forced (GST% change).
+      if (tr._gstManualOverride && !opts.force) return;
+
       const amt = _numOrNull(tr.querySelector('[data-f="amount"]').value) || 0;
       const gstPctIn = tr.querySelector('[data-f="gst_percent"]');
       const gstPct = gstPctIn ? (_numOrNull(gstPctIn.value) || 0) : 0;
@@ -1563,14 +1580,20 @@
         if (cgIn) cgIn.value = String(cg.toFixed(2));
         if (sgIn) sgIn.value = String(sg.toFixed(2));
         if (igIn) igIn.value = '0.00';
-        const pctLabel = (Number.isFinite(gstPct) ? String(gstPct).replace(/\.0+$/,'').replace(/(\.\d*[1-9])0+$/,'$1') : String(gstPct));
-        if (labIn) labIn.value = `${pctLabel}% GST`;
+        if (labIn && (opts.syncLabel || !tr._gstLabelManual)) {
+          labIn.value = `${_formatGstPctLabel(gstPct)}% GST`;
+          if (opts.syncLabel) tr._gstLabelManual = false;
+        }
       } else {
         if (cgIn) cgIn.value = '0.00';
         if (sgIn) sgIn.value = '0.00';
         if (igIn) igIn.value = '0.00';
-        if (labIn) labIn.value = '';
+        if (labIn && (opts.syncLabel || !tr._gstLabelManual)) {
+          labIn.value = '';
+          if (opts.syncLabel) tr._gstLabelManual = false;
+        }
       }
+      tr._gstManualOverride = false;
     }
 
     function bindLineCalc(tr) {
@@ -1579,25 +1602,64 @@
       const amtIn  = tr.querySelector('[data-f="amount"]');
       const upd = () => {
         amtIn.value = calcLineAmount(qtyIn.value, rateIn.value);
-        _recalcLineGst(tr);
+        _recalcLineGst(tr); // skipped when manual tax override is set
       };
       qtyIn.addEventListener('input', upd);
       rateIn.addEventListener('input', upd);
-      upd();
+      // Keep existing amount on first bind; only refresh from qty×rate when both present.
+      const computed = calcLineAmount(qtyIn.value, rateIn.value);
+      if (computed !== '') amtIn.value = computed;
+    }
+
+    function bindLineGstEditors(tr) {
+      if (!tr || !tr._gstRow) return;
+      const markTaxManual = () => { tr._gstManualOverride = true; };
+      ['cgst_amount', 'sgst_amount', 'igst_amount'].forEach(field => {
+        const el = tr._gstRow.querySelector(`[data-f="${field}"]`);
+        if (!el) return;
+        el.addEventListener('input', () => {
+          _clampNonNegInput(el);
+          markTaxManual();
+        });
+        el.addEventListener('change', () => {
+          _clampNonNegInput(el);
+          markTaxManual();
+        });
+      });
+      const labIn = tr._gstRow.querySelector('[data-f="gst_label"]');
+      if (labIn) {
+        labIn.addEventListener('input', () => { tr._gstLabelManual = true; });
+      }
+      const gstPctIn = tr.querySelector('[data-f="gst_percent"]');
+      if (gstPctIn) {
+        gstPctIn.addEventListener('input', () => {
+          _clampNonNegInput(gstPctIn);
+          tr._gstManualOverride = false;
+          _recalcLineGst(tr, { force: true, syncLabel: true });
+        });
+      }
     }
 
     function unitSelectHtml(selected) {
       const sel = normalizeUnitOption(selected);
-      const opts = ['Kgs', 'MT', 'Pcs'];
+      const opts = ['Kgs', 'MT', 'Pcs', 'Ltr'];
       return opts.map(u =>
         `<option value="${u}"${u === sel ? ' selected' : ''}>${u}</option>`
       ).join('');
+    }
+
+    function _fmtMoneyField(v) {
+      if (v == null || v === '') return '0.00';
+      const n = Number(v);
+      return Number.isFinite(n) ? n.toFixed(2) : '0.00';
     }
 
     function addLineRow(line) {
       line = line || {};
       const tr = document.createElement('tr');
       tr.dataset.row = 'line';
+      tr._gstManualOverride = false;
+      tr._gstLabelManual = false;
       const unit = normalizeUnitOption(line.unit);
       const amount = line.amount != null && line.amount !== ''
         ? Number(line.amount).toFixed(2)
@@ -1636,22 +1698,22 @@
           <div style="display:grid;grid-template-columns:repeat(4,minmax(150px,1fr));gap:10px;align-items:end;">
             <div>
               <label style="display:block;font-size:0.7rem;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:4px;">CGST Amount</label>
-              <input class="cell-input" data-f="cgst_amount" type="number" step="0.01" min="0" readonly
-                     value="${esc(line.cgst_amount ?? '0.00')}" placeholder="0.00">
+              <input class="cell-input" data-f="cgst_amount" type="number" step="0.01" min="0"
+                     value="${esc(_fmtMoneyField(line.cgst_amount))}" placeholder="0.00">
             </div>
             <div>
               <label style="display:block;font-size:0.7rem;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:4px;">SGST Amount</label>
-              <input class="cell-input" data-f="sgst_amount" type="number" step="0.01" min="0" readonly
-                     value="${esc(line.sgst_amount ?? '0.00')}" placeholder="0.00">
+              <input class="cell-input" data-f="sgst_amount" type="number" step="0.01" min="0"
+                     value="${esc(_fmtMoneyField(line.sgst_amount))}" placeholder="0.00">
             </div>
             <div>
               <label style="display:block;font-size:0.7rem;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:4px;">IGST Amount</label>
-              <input class="cell-input" data-f="igst_amount" type="number" step="0.01" min="0" readonly
-                     value="${esc(line.igst_amount ?? '0.00')}" placeholder="0.00">
+              <input class="cell-input" data-f="igst_amount" type="number" step="0.01" min="0"
+                     value="${esc(_fmtMoneyField(line.igst_amount))}" placeholder="0.00">
             </div>
             <div>
-              <label style="display:block;font-size:0.7rem;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:4px;">GST Label</label>
-              <input class="cell-input" data-f="gst_label" type="text" readonly value="${esc(line.gst_label || '')}" placeholder="">
+              <label style="display:block;font-size:0.7rem;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:4px;">GST Label <span style="text-transform:none;letter-spacing:0;font-weight:500;">(optional)</span></label>
+              <input class="cell-input" data-f="gst_label" type="text" value="${esc(line.gst_label || '')}" placeholder="e.g. 18% GST">
             </div>
           </div>
         </td>`;
@@ -1667,9 +1729,36 @@
       tr._sdCi = makeSD(ciInput, ciList, masterSkuOptions, { portal: true, minDropdownWidth: 240 });
       if (line.ci_name) tr._sdCi.setValue(line.ci_name);
       bindLineCalc(tr);
-      const gstPctIn = tr.querySelector('[data-f="gst_percent"]');
-      if (gstPctIn) gstPctIn.addEventListener('input', () => _recalcLineGst(tr));
-      _recalcLineGst(tr);
+      bindLineGstEditors(tr);
+
+      const pct = _numOrNull(line.gst_percent) || 0;
+      const amtNum = _numOrNull(amount) || 0;
+      const expHalf = pct / 2;
+      const expCg = pct > 0 ? Math.round(amtNum * (expHalf / 100) * 100) / 100 : 0;
+      const expSg = expCg;
+      const expIg = 0;
+      const expLabel = pct > 0 ? `${_formatGstPctLabel(pct)}% GST` : '';
+      const gotCg = _numOrNull(line.cgst_amount) || 0;
+      const gotSg = _numOrNull(line.sgst_amount) || 0;
+      const gotIg = _numOrNull(line.igst_amount) || 0;
+      const gotLabel = line.gst_label == null ? '' : String(line.gst_label);
+      const isExistingLine = !!(
+        line.ci_name || line.description_of_goods || line.quantity != null || line.rate != null
+        || line.gst_percent != null || line.cgst_amount != null || line.sgst_amount != null
+        || line.igst_amount != null || line.gst_label != null
+      );
+
+      if (!isExistingLine) {
+        _recalcLineGst(tr, { force: true, syncLabel: true });
+      } else {
+        const matchesAuto =
+          Math.abs(gotCg - expCg) < 0.005
+          && Math.abs(gotSg - expSg) < 0.005
+          && Math.abs(gotIg - expIg) < 0.005
+          && gotLabel === expLabel;
+        tr._gstManualOverride = !matchesAuto;
+        tr._gstLabelManual = gotLabel !== expLabel;
+      }
     }
 
     function collectLines() {
