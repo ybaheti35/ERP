@@ -69,6 +69,8 @@
     tr.detail-row.open { display:table-row; }
     tr.detail-row td { padding:0 18px 18px 52px; background:var(--bg3); border-bottom:1px solid var(--border); }
     .expand-panel { display:flex; flex-direction:column; gap:14px; padding-top:6px; }
+    .order-details { display:flex; flex-wrap:wrap; gap:8px 18px; font-size:.8rem; color:var(--steel); padding:2px 0 4px; }
+    .order-details strong { color:var(--text); font-weight:600; }
     .expand-empty { padding:20px; text-align:center; color:var(--muted); border:1px dashed var(--border-md); border-radius:12px; font-size:.84rem; }
     .jc-summary { border:1px solid var(--border-md); border-radius:12px; overflow:hidden; background:var(--white); box-shadow:var(--shadow-sm); }
     .jc-summary-head { display:flex; justify-content:space-between; align-items:flex-start; gap:14px; flex-wrap:wrap; padding:14px 16px; background:var(--bg3); border-bottom:1px solid var(--border); }
@@ -191,14 +193,11 @@
                 <th>PI No</th>
                 <th>Party Name</th>
                 <th>Product</th>
-                <th>Packing Type</th>
-                <th>Label</th>
                 <th>Order Qty</th>
                 <th>Unit</th>
                 <th>Produced Qty</th>
                 <th>Remaining Qty</th>
                 <th>Production Status</th>
-                <th>Create Job Card</th>
               </tr>
             </thead>
             <tbody id="orderBody"></tbody>
@@ -527,22 +526,12 @@
         document.getElementById('statRemain').textContent = totalRemain.toLocaleString();
       }
 
-      function createJobCardCell(r) {
-        const cards = cardsBySheetId[r.id] || [];
-        const maxA = r.remaining_to_assign != null ? num(r.remaining_to_assign) : remainingQty(r);
-        const canCreate = can('add') && maxA > 0;
-        let html = '';
-        if (cards.length) {
-          html += '<div style="font-size:.74rem;color:var(--muted);line-height:1.35;margin-bottom:4px;">' +
-            cards.map(c => esc(c.job_card_no || 'Job Card')).join(', ') +
-            '</div>';
-        }
-        if (canCreate) {
-          html += '<button type="button" class="btn-create-jc" data-jc-create="' + r.id + '">Create Job Card</button>';
-        } else if (!html) {
-          html = '—';
-        }
-        return html;
+      function orderDetailsHtml(row) {
+        if (!row) return '';
+        return '<div class="order-details">' +
+          '<span><strong>Packing Type:</strong> ' + esc(row.packing_type || '—') + '</span>' +
+          '<span><strong>Label:</strong> ' + esc(row.label || '—') + '</span>' +
+        '</div>';
       }
 
       function jcSummaryActions(card) {
@@ -559,11 +548,13 @@
       }
 
       function expandedPanelHtml(sheetId) {
+        const row = sheetById[sheetId];
+        const details = orderDetailsHtml(row);
         const cards = cardsBySheetId[sheetId] || [];
         if (!cards.length) {
-          return '<div class="expand-empty">No job cards recorded for this order.</div>';
+          return details + '<div class="expand-empty">No job cards recorded for this order.</div>';
         }
-        return cards.map(card => {
+        return details + cards.map(card => {
           const entries = card.entries || [];
           return '<div class="jc-summary" data-jc-block="' + card.id + '">' +
             '<div class="jc-summary-head">' +
@@ -615,17 +606,14 @@
             '<td class="cell-mono">' + esc(r.pi_no || '—') + '</td>' +
             '<td>' + esc(r.party_name || '—') + '</td>' +
             '<td class="cell-name">' + esc(r.product_name || '—') + '</td>' +
-            '<td>' + esc(r.packing_type || '—') + '</td>' +
-            '<td>' + esc(r.label || '—') + '</td>' +
             '<td class="cell-num">' + fmt(r.order_qty) + '</td>' +
             '<td>' + esc(r.unit || '—') + '</td>' +
             '<td class="cell-num">' + fmt(r.produced_qty) + '</td>' +
             '<td class="cell-num">' + fmt(remainingQty(r)) + '</td>' +
             '<td>' + sheetProdPill(r) + '</td>' +
-            '<td>' + createJobCardCell(r) + '</td>' +
           '</tr>' +
           '<tr class="detail-row' + (isOpen ? ' open' : '') + '" data-detail="' + r.id + '">' +
-            '<td colspan="14"><div class="expand-panel">' + expandedPanelHtml(r.id) + '</div></td>' +
+            '<td colspan="11"><div class="expand-panel">' + expandedPanelHtml(r.id) + '</div></td>' +
           '</tr>';
         }).join('');
       }
@@ -1008,13 +996,6 @@
         if (expandBtn) {
           e.stopPropagation();
           toggleExpand(Number(expandBtn.dataset.expand));
-          return;
-        }
-        const createBtn = e.target.closest('[data-jc-create]');
-        if (createBtn) {
-          e.stopPropagation();
-          const row = sheetById(Number(createBtn.dataset.jcCreate));
-          if (row) openJcCreateModal(row);
           return;
         }
         const edit = e.target.closest('.jc-edit');
