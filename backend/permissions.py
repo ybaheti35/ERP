@@ -194,6 +194,8 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
     if path.startswith("/api/ims/"):
         if path == "/api/ims/master/options":
             return ("lookup_master_options", "view")
+        if path == "/api/ims/master/search":
+            return ("lookup_master_options", "view")
 
         if "/api/ims/dropdown/" in path:
             # Order Sheet party list: GET only, scoped to production_pi viewers.

@@ -448,6 +448,7 @@ API_ROUTES = {
     '/api/ims/fact-check',
     '/api/ims/product-history',
     '/api/ims/master/options',
+    '/api/ims/master/search',
     '/api/ims/dropdown/handover-details',
     '/api/ims/dropdown/grades',
     '/api/ims/dropdown/categories',
@@ -504,6 +505,54 @@ def get_supabase_conn():
     return tenancy.get_conn()
 
 
+def _norm_master_ci_name(s):
+    """Normalize CI / item names for duplicate checks and fuzzy search."""
+    import re
+    if not s:
+        return ""
+    t = str(s).casefold()
+    t = re.sub(r"[\s\-_/.,;:]+", " ", t)
+    t = re.sub(r"[^\w\s]", "", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def _score_master_ci_match(query, item_name, sku_code):
+    """Return a relevance score in [0, 1] for a master row against a search query."""
+    from difflib import SequenceMatcher
+
+    q_norm = _norm_master_ci_name(query)
+    if not q_norm:
+        return 0.0
+
+    name_norm = _norm_master_ci_name(item_name)
+    sku_norm = _norm_master_ci_name(sku_code)
+    best = 0.0
+
+    for candidate in (name_norm, sku_norm):
+        if not candidate:
+            continue
+        if candidate == q_norm:
+            return 1.0
+        if q_norm in candidate or candidate in q_norm:
+            best = max(best, 0.9)
+        best = max(best, SequenceMatcher(None, q_norm, candidate).ratio())
+
+    q_compact = q_norm.replace(" ", "")
+    for candidate in (name_norm, sku_norm):
+        if not candidate:
+            continue
+        c_compact = candidate.replace(" ", "")
+        if not c_compact:
+            continue
+        if q_compact == c_compact:
+            best = max(best, 0.98)
+        elif q_compact in c_compact or c_compact in q_compact:
+            best = max(best, 0.88)
+        best = max(best, SequenceMatcher(None, q_compact, c_compact).ratio())
+
+    return best
+
+
 class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
     def __init__(self, *args, **kwargs):
@@ -550,6 +599,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_fact_check()
         elif path == '/api/ims/master/options':
             self._get_master_options()
+        elif path == '/api/ims/master/search':
+            self._get_master_search()
         elif path == '/api/ims/dropdown/handover-details':
             self._get_dropdown_items('handover_detail')
         elif path == '/api/ims/dropdown/grades':
@@ -1220,9 +1271,27 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
     def _post_master(self):
         try:
+            import tenancy
+
             length = int(self.headers.get('Content-Length', 0))
             body   = self.rfile.read(length)
             data   = json.loads(body)
+
+            item_name = (data.get('item_name') or '').strip()
+            if not item_name:
+                self.send_json({'error': 'Item name is required.'}, status=400)
+                return
+
+            company_id = tenancy.get_request_company_id()
+            if not company_id:
+                self.send_json({'error': 'Missing tenant context'}, status=403)
+                return
+
+            sku_code = (data.get('sku_code') or '').strip() or None
+            category = (data.get('category') or '').strip() or None
+            qty_unit = (data.get('qty_unit') or '').strip() or None
+            grade    = (data.get('grade') or '').strip() or None
+            norm_new = _norm_master_ci_name(item_name)
 
             con = get_supabase_conn()
             cur = con.cursor()
@@ -1232,13 +1301,35 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             run_id = cur.fetchone()['run_id']
 
             cur.execute(
+                """
+                SELECT id, item_name, sku_code
+                FROM inventory_master
+                WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+                  AND import_run_id = %s
+                """,
+                (str(run_id),),
+            )
+            for row in cur.fetchall():
+                existing_name = (row.get('item_name') or '').strip()
+                if _norm_master_ci_name(existing_name) == norm_new:
+                    self.send_json(
+                        {
+                            'error': (
+                                f'A master item with this CI Name already exists: '
+                                f'"{existing_name}".'
+                            ),
+                        },
+                        status=409,
+                    )
+                    con.close()
+                    return
+
+            cur.execute(
                 """INSERT INTO inventory_master
-                   (sku_code, item_name, category, qty_unit, grade, import_run_id)
-                   VALUES (%s, %s, %s, %s, %s, %s)
+                   (sku_code, item_name, category, qty_unit, grade, import_run_id, company_id)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s)
                    RETURNING id""",
-                (data.get('sku_code'), data.get('item_name'),
-                 data.get('category'), data.get('qty_unit'),
-                 data.get('grade'), run_id)
+                (sku_code, item_name, category, qty_unit, grade, run_id, company_id)
             )
             new_id = cur.fetchone()['id']
             con.commit()
@@ -2991,8 +3082,64 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 
+    def _get_master_search(self):
+        """Tenant-scoped fuzzy CI Name search for inline master suggestions."""
+        from urllib.parse import parse_qs, urlparse
+
+        qs = parse_qs(urlparse(self.path).query)
+        query = (qs.get('q', [''])[0] or '').strip()
+        try:
+            limit = int(qs.get('limit', ['12'])[0])
+        except (TypeError, ValueError):
+            limit = 12
+        limit = max(1, min(limit, 25))
+
+        if len(query) < 2:
+            self.send_json([])
+            return
+
+        try:
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute(
+                """
+                SELECT id, sku_code, item_name, category, grade
+                FROM inventory_master
+                WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+                  AND import_run_id = (
+                    SELECT MAX(id)::text FROM import_runs
+                    WHERE module = 'ims_master'
+                      AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+                  )
+                  AND COALESCE(TRIM(item_name), '') <> ''
+                """
+            )
+            rows = []
+            for row in cur.fetchall():
+                item = dict(row)
+                score = _score_master_ci_match(
+                    query,
+                    item.get('item_name'),
+                    item.get('sku_code'),
+                )
+                if score >= 0.55:
+                    item['score'] = round(score, 4)
+                    rows.append(item)
+            con.close()
+
+            rows.sort(
+                key=lambda r: (
+                    -r['score'],
+                    (r.get('item_name') or '').casefold(),
+                    (r.get('sku_code') or '').casefold(),
+                )
+            )
+            self.send_json(rows[:limit])
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
     def _get_master_options(self):
-        """Return sku_code + item_name, ordered by sku_code.
+        """Return sku_code + item_name, ordered by item_name.
         Query param: category (e.g. 'Raw Material', 'Finish Goods'). If omitted, returns all items.
         """
         from urllib.parse import parse_qs, urlparse
@@ -3006,17 +3153,19 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     SELECT id, sku_code, item_name
                     FROM inventory_master
                     WHERE category = %s
+                      AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                       AND import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT)
-                      AND sku_code IS NOT NULL AND sku_code != ''
-                    ORDER BY sku_code
+                      AND COALESCE(TRIM(item_name), '') <> ''
+                    ORDER BY item_name, sku_code
                 """, (category,))
             else:
                 cur.execute("""
                     SELECT id, sku_code, item_name
                     FROM inventory_master
-                    WHERE import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT)
-                      AND sku_code IS NOT NULL AND sku_code != ''
-                    ORDER BY sku_code
+                    WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+                      AND import_run_id = (SELECT MAX(id)::text FROM import_runs WHERE module = 'ims_master' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT)
+                      AND COALESCE(TRIM(item_name), '') <> ''
+                    ORDER BY item_name, sku_code
                 """)
             rows = [dict(r) for r in cur.fetchall()]
             con.close()
