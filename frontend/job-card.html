@@ -27,7 +27,7 @@
     .btn-ghost:hover { border-color:var(--blue); color:var(--blue); background:var(--blue-lt); }
     .btn-ghost.danger:hover { border-color:var(--red); color:var(--red); background:rgba(185,28,28,.06); }
     .page-shell { padding-top:68px; min-height:100vh; background:radial-gradient(ellipse 70% 35% at 50% 0%,rgba(26,101,240,.06),transparent 55%); }
-    .wrap { max-width:1320px; margin:0 auto; padding-left:5%; padding-right:5%; }
+    .wrap { max-width:1400px; margin:0 auto; padding-left:5%; padding-right:5%; }
     .breadcrumb { padding-top:20px; display:flex; gap:8px; color:var(--muted); font-size:.78rem; }
     .page-header { padding-top:28px; padding-bottom:20px; }
     .page-title { font-family:var(--font2); font-size:clamp(2.5rem,6vw,4rem); line-height:1; letter-spacing:-.03em; font-weight:700; background:linear-gradient(135deg,#0e1726,var(--blue) 55%,var(--cyan)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
@@ -38,31 +38,54 @@
     .module-tab.tab-active { background:rgba(26,101,240,.07); color:var(--blue); font-weight:600; border-color:rgba(26,101,240,.2); }
     .content { padding-top:28px; padding-bottom:80px; display:flex; flex-direction:column; gap:18px; }
     .filters { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-    .search { flex:1; min-width:240px; padding:10px 12px; border-radius:9px; border:1px solid var(--border-md); font:.84rem var(--font); }
+    .search { flex:1; min-width:260px; padding:10px 12px; border-radius:9px; border:1px solid var(--border-md); font:.84rem var(--font); }
     .filter-sel, .filter-date { padding:10px 12px; border-radius:9px; border:1px solid var(--border-md); background:var(--white); font:.84rem var(--font); }
     .filter-count { color:var(--muted); font-size:.8rem; }
-    .stats { display:grid; grid-template-columns:repeat(4,minmax(140px,1fr)); gap:12px; }
+    .stats { display:grid; grid-template-columns:repeat(5,minmax(120px,1fr)); gap:12px; }
     .stat { background:var(--white); border:1px solid var(--border); border-radius:12px; padding:14px 18px; box-shadow:var(--shadow-sm); }
     .stat label { display:block; color:var(--muted); font-size:.7rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
     .stat strong { display:block; margin-top:3px; font-family:var(--font2); font-size:1.35rem; }
-    .table-card { background:var(--white); border:1px solid var(--border); border-radius:16px; box-shadow:var(--shadow-sm); overflow:hidden; }
+    .stat strong.warn { color:#d97706; }
+    .table-card { background:var(--white); border:1px solid var(--border); border-radius:16px; box-shadow:var(--shadow-sm); overflow:hidden; position:relative; }
+    .table-card::before { content:''; position:absolute; top:0; left:0; right:0; height:2px; z-index:3; background:linear-gradient(90deg,transparent 5%,var(--blue) 30%,var(--cyan) 65%,transparent 95%); }
     .scroll { overflow:auto; max-height:64vh; }
     table { width:100%; border-collapse:collapse; font-size:.79rem; }
-    th { position:sticky; top:0; z-index:2; background:var(--bg3); color:var(--muted); text-align:left; padding:10px 12px; font-size:.65rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; white-space:nowrap; border-bottom:1px solid var(--border); }
-    td { padding:10px 12px; border-bottom:1px solid var(--border); color:var(--text-2); vertical-align:middle; }
-    tr:hover td { background:var(--bg3); }
+    th { position:sticky; top:0; z-index:2; background:var(--bg3); color:var(--muted); text-align:left; padding:11px 14px; font-size:.65rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; white-space:nowrap; border-bottom:1px solid var(--border); }
+    th.col-expand { width:36px; padding-left:14px; }
+    td { padding:10px 14px; border-bottom:1px solid var(--border); color:var(--text-2); vertical-align:middle; }
+    tr.order-row { cursor:pointer; transition:background .12s; }
+    tr.order-row:hover td { background:var(--bg3); }
+    tr.order-row.expanded td { background:rgba(26,101,240,.04); }
     .cell-mono { font-family:var(--font2); font-size:.76rem; color:var(--steel); }
     .cell-num { font-variant-numeric:tabular-nums; }
+    .cell-name { max-width:220px; white-space:normal; }
     .row-link { color:var(--blue); font-weight:700; border:none; background:transparent; cursor:pointer; font-family:var(--font2); }
     .row-link:hover { text-decoration:underline; }
+    .btn-expand { width:26px; height:26px; border-radius:7px; border:1px solid var(--border-md); background:var(--white); display:inline-flex; align-items:center; justify-content:center; cursor:pointer; color:var(--muted); padding:0; transition:all .15s; }
+    .btn-expand:hover { border-color:var(--blue); color:var(--blue); background:var(--blue-lt); }
+    .btn-expand.open svg { transform:rotate(90deg); }
+    .btn-expand svg { transition:transform .2s; }
+    tr.detail-row { display:none; }
+    tr.detail-row.open { display:table-row; }
+    tr.detail-row td { padding:0 18px 18px 52px; background:var(--bg3); border-bottom:1px solid var(--border); }
+    .expand-panel { display:flex; flex-direction:column; gap:14px; padding-top:6px; }
+    .expand-empty { padding:20px; text-align:center; color:var(--muted); border:1px dashed var(--border-md); border-radius:12px; font-size:.84rem; }
+    .jc-summary { border:1px solid var(--border-md); border-radius:12px; overflow:hidden; background:var(--white); box-shadow:var(--shadow-sm); }
+    .jc-summary-head { display:flex; justify-content:space-between; align-items:flex-start; gap:14px; flex-wrap:wrap; padding:14px 16px; background:var(--bg3); border-bottom:1px solid var(--border); }
+    .jc-summary-meta { display:flex; flex-wrap:wrap; gap:8px 16px; font-size:.8rem; color:var(--steel); align-items:center; }
+    .jc-summary-meta strong { color:var(--text); }
+    .jc-summary-entries { padding:12px 16px 16px; display:flex; flex-direction:column; gap:12px; }
     .actions { display:flex; gap:5px; align-items:center; flex-wrap:nowrap; }
     .icon-btn { width:28px; height:28px; border-radius:7px; border:1px solid var(--border-md); background:var(--white); color:var(--steel); cursor:pointer; display:inline-flex; align-items:center; justify-content:center; font-size:.78rem; }
     .icon-btn:hover { border-color:var(--blue); color:var(--blue); background:var(--blue-lt); }
     .icon-btn.danger:hover { border-color:var(--red); color:var(--red); background:rgba(185,28,28,.06); }
     .btn-add-entry { padding:6px 9px; border-radius:7px; border:1px solid rgba(26,101,240,.3); background:rgba(26,101,240,.06); color:var(--blue); cursor:pointer; font:700 .72rem var(--font); white-space:nowrap; }
+    .btn-create-jc { padding:6px 11px; border-radius:7px; border:none; background:var(--blue); color:#fff; cursor:pointer; font:700 .72rem var(--font); white-space:nowrap; }
+    .btn-create-jc:hover { background:var(--blue-dim); }
+    .btn-create-jc:disabled { opacity:.5; cursor:not-allowed; }
     .pill { display:inline-flex; padding:4px 10px; border-radius:999px; font-size:.68rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; white-space:nowrap; }
-    .pill.pending { background:rgba(100,116,139,.14); color:#475569; }
-    .pill.partial { background:rgba(245,158,11,.16); color:#b45309; }
+    .pill.pending, .pill.not-started { background:rgba(100,116,139,.14); color:#475569; }
+    .pill.partial, .pill.partially-produced { background:rgba(245,158,11,.16); color:#b45309; }
     .pill.completed { background:rgba(22,163,74,.14); color:var(--green); }
     .empty { display:none; margin:20px; padding:42px 18px; text-align:center; border:1px dashed var(--border-md); border-radius:14px; color:var(--muted); }
     .overlay { position:fixed; inset:0; z-index:220; background:rgba(14,23,38,.45); backdrop-filter:blur(4px); display:flex; align-items:flex-start; justify-content:center; padding:42px 16px; overflow:auto; }
@@ -81,8 +104,10 @@
     .field label { color:var(--muted); font-size:.7rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
     .field input, .field select, .field textarea { padding:9px 10px; border-radius:8px; border:1px solid var(--border-md); font:.84rem var(--font); }
     .field textarea { min-height:70px; resize:vertical; }
+    .field input[readonly], .field input:disabled { background:var(--bg3); color:var(--steel); }
     .btn-primary { padding:9px 16px; border-radius:9px; border:none; background:var(--blue); color:white; font:700 .82rem var(--font); cursor:pointer; }
     .btn-primary:hover { background:var(--blue-dim); }
+    .btn-primary:disabled { opacity:.55; cursor:not-allowed; }
     .summary-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:10px; }
     .summary-item { border:1px solid var(--border); background:var(--bg3); border-radius:10px; padding:10px; }
     .summary-item label { display:block; color:var(--muted); font-size:.66rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
@@ -105,7 +130,8 @@
     .machines-editor input, .machines-editor select { width:100%; padding:7px 8px; border-radius:7px; border:1px solid var(--border-md); font:.78rem var(--font); }
     #toast { position:fixed; right:24px; bottom:24px; z-index:400; padding:12px 16px; border-radius:10px; background:var(--text); color:white; font-size:.84rem; box-shadow:var(--shadow-md); opacity:0; pointer-events:none; transition:opacity .2s; max-width:min(440px,92vw); }
     #toast.show { opacity:1; }
-    @media (max-width:760px) { .stats { grid-template-columns:repeat(2,1fr); } }
+    @media (max-width:900px) { .stats { grid-template-columns:repeat(2,1fr); } }
+    @media (max-width:560px) { .stats { grid-template-columns:1fr; } }
   </style>
 </head>
 <body>
@@ -121,69 +147,90 @@
     </div>
     <header class="wrap page-header">
       <h1 class="page-title">Job Card</h1>
-      <p class="page-subtitle">Parent job cards from Production Sheet, with production entries and machine lines.</p>
+      <p class="page-subtitle">Production orders and job card history in one place.</p>
     </header>
     <div class="wrap">
       <nav class="module-tabs" role="tablist" aria-label="Production">
         <a class="module-tab" href="production-pi.html">Order Sheet</a>
-        <a class="module-tab" href="production-sheet.html">Production Sheet</a>
         <a class="module-tab tab-active" href="job-card.html" aria-current="page">Job Card</a>
       </nav>
     </div>
 
     <main class="wrap content">
       <div class="filters">
-        <input id="filterSearch" class="search" type="search" placeholder="Search job card no, PI, product, lot, machine, operator..." autocomplete="off" />
-        <select id="filterStatus" class="filter-sel">
-          <option value="">All workflow statuses</option>
-          <option value="Pending">Pending</option>
-          <option value="In Progress">In Progress</option>
-          <option value="Completed">Completed</option>
-          <option value="Cancelled">Cancelled</option>
-        </select>
+        <input id="filterSearch" class="search" type="search" placeholder="Search PI, party, product, job card no, machine, operator…" autocomplete="off" />
         <select id="filterProdStatus" class="filter-sel">
-          <option value="">All production progress</option>
-          <option value="Pending">Pending</option>
-          <option value="Partially Completed">Partially Completed</option>
-          <option value="Completed">Completed</option>
+          <option value="">All production status</option>
+          <option value="not_started">Not Started</option>
+          <option value="partial">Partially Produced</option>
+          <option value="completed">Completed</option>
         </select>
         <select id="filterMachine" class="filter-sel">
           <option value="">All machines</option>
           <option value="F1">F1</option><option value="A1">A1</option><option value="C1">C1</option>
           <option value="LAB 1">LAB 1</option><option value="LAB 2">LAB 2</option><option value="W 1">W 1</option>
         </select>
-        <input id="filterDate" class="filter-date" type="date" />
+        <input id="filterDate" class="filter-date" type="date" title="Filter by confirm date, finished date, or job entry date" />
         <span id="filterCount" class="filter-count"></span>
       </div>
       <section class="stats">
-        <div class="stat"><label>Total Job Cards</label><strong id="statTotal">0</strong></div>
-        <div class="stat"><label>Pending</label><strong id="statPending">0</strong></div>
-        <div class="stat"><label>Partially Completed</label><strong id="statPartial">0</strong></div>
+        <div class="stat"><label>Total Orders</label><strong id="statTotal">0</strong></div>
+        <div class="stat"><label>Not Started</label><strong id="statNotStarted">0</strong></div>
+        <div class="stat"><label>Partially Produced</label><strong id="statPartial">0</strong></div>
         <div class="stat"><label>Completed</label><strong id="statDone">0</strong></div>
+        <div class="stat"><label>Total Remaining Qty</label><strong id="statRemain" class="warn">0</strong></div>
       </section>
       <section class="table-card">
         <div class="scroll">
-          <table id="jcTable">
+          <table id="orderTable">
             <thead>
               <tr>
-                <th>Actions</th>
-                <th>Job Card No</th>
+                <th class="col-expand"></th>
+                <th>Confirmed Date</th>
+                <th>Finished Date</th>
                 <th>PI No</th>
+                <th>Party Name</th>
                 <th>Product</th>
-                <th>Production Qty</th>
+                <th>Packing Type</th>
+                <th>Label</th>
+                <th>Order Qty</th>
+                <th>Unit</th>
                 <th>Produced Qty</th>
                 <th>Remaining Qty</th>
-                <th>Unit</th>
-                <th>No. of Entries</th>
-                <th>Status</th>
+                <th>Production Status</th>
+                <th>Create Job Card</th>
               </tr>
             </thead>
-            <tbody id="jcBody"></tbody>
+            <tbody id="orderBody"></tbody>
           </table>
-          <div id="jcEmpty" class="empty">No job cards match these filters.</div>
+          <div id="orderEmpty" class="empty">No production orders match these filters.</div>
         </div>
       </section>
     </main>
+  </div>
+
+  <div id="jcCreateOverlay" class="overlay hidden" aria-hidden="true">
+    <div class="modal small" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h2>Create Job Card</h2>
+        <button class="btn-ghost" type="button" id="jcCreateClose">Close</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="jcPsSheetId" />
+        <div class="grid">
+          <div class="field"><label>PI No</label><input id="jcPsPiNo" readonly /></div>
+          <div class="field full"><label>Product Name</label><input id="jcPsProduct" readonly /></div>
+          <div class="field"><label>Remaining Qty</label><input id="jcPsRemainQty" readonly disabled /></div>
+          <div class="field"><label>Production Qty</label><input id="jcPsProdQty" readonly disabled /></div>
+          <div class="field"><label>Unit</label><input id="jcPsUnit" readonly /></div>
+          <div class="field full"><label for="jcPsNotes">Notes</label><input id="jcPsNotes" placeholder="Optional" autocomplete="off" /></div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn-ghost" type="button" id="jcCreateCancel">Cancel</button>
+        <button class="btn-primary" type="button" id="jcCreateSubmit">Create Job Card</button>
+      </div>
+    </div>
   </div>
 
   <div id="parentOverlay" class="overlay hidden" aria-hidden="true">
@@ -263,8 +310,14 @@
     (function () {
       const API_ORIGIN = window.location.origin;
       const MACHINES = ['F1', 'A1', 'C1', 'LAB 1', 'LAB 2', 'W 1'];
+      const CHEVRON = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M4.5 2.5L8 6l-3.5 3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+      let sheetCache = [];
       let cardsCache = [];
       let cardsById = {};
+      let cardsBySheetId = {};
+      let sheetSearchIndex = {};
+      let expandedSheetIds = new Set();
       let editingParentId = null;
       let entryCardId = null;
       let editingEntryId = null;
@@ -277,21 +330,57 @@
       }
       function can(act) { return window.can && window.can('job_card', act); }
       function num(x) { const n = Number(x); return Number.isFinite(n) ? n : 0; }
-      function fmt(v) { if (v == null || v === '') return '-'; const n = Number(v); return Number.isFinite(n) ? n.toLocaleString() : esc(v); }
+      function fmt(v) { if (v == null || v === '') return '—'; const n = Number(v); return Number.isFinite(n) ? n.toLocaleString() : esc(v); }
       function todayISO() {
         const d = new Date();
         return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
       }
-      function statusOf(card) {
+      function dateOnly(v) {
+        if (v == null || v === '') return '';
+        return String(v).slice(0, 10);
+      }
+      function sheetConfirmDisplay(r) {
+        const v = r.confirm_date != null && r.confirm_date !== ''
+          ? r.confirm_date
+          : (r.pi_date != null && r.pi_date !== '' ? r.pi_date : null);
+        return v != null ? esc(v) : '—';
+      }
+      function orderQty(r) { return num(r.order_qty); }
+      function producedQty(r) { return num(r.produced_qty); }
+      function remainingQty(r) {
+        if (r.remaining_to_produce != null) return Math.max(0, num(r.remaining_to_produce));
+        const rem = orderQty(r) - producedQty(r);
+        return rem > 0 ? rem : 0;
+      }
+      function sheetProdStatus(r) {
+        const oq = orderQty(r);
+        const pq = producedQty(r);
+        if (pq <= 0) return 'not_started';
+        if (pq >= oq && oq > 0) return 'completed';
+        return 'partial';
+      }
+      function sheetProdLabel(key) {
+        if (key === 'completed') return 'Completed';
+        if (key === 'partial') return 'Partially Produced';
+        return 'Not Started';
+      }
+      function sheetProdPill(r) {
+        const key = sheetProdStatus(r);
+        let cls = 'not-started';
+        if (key === 'completed') cls = 'completed';
+        else if (key === 'partial') cls = 'partial';
+        return '<span class="pill ' + cls + '">' + esc(sheetProdLabel(key)) + '</span>';
+      }
+      function cardStatusOf(card) {
         const p = num(card.production_qty);
         const produced = num(card.produced_qty);
         if (produced <= 0) return 'Pending';
         if (produced < p) return 'Partially Completed';
         return 'Completed';
       }
-      function remaining(card) { return num(card.production_qty) - num(card.produced_qty); }
-      function pill(card) {
-        const s = statusOf(card);
+      function cardRemaining(card) { return num(card.production_qty) - num(card.produced_qty); }
+      function cardPill(card) {
+        const s = cardStatusOf(card);
         let cls = 'pending';
         if (s === 'Completed') cls = 'completed';
         else if (s === 'Partially Completed') cls = 'partial';
@@ -351,30 +440,161 @@
       function cardByEntry(entryId) {
         return cardsCache.find(c => (c.entries || []).some(e => e.id === entryId));
       }
-
-      function summarize(list) {
-        let pending = 0, partial = 0, done = 0;
-        list.forEach(c => {
-          const s = statusOf(c);
-          if (s === 'Completed') done++;
-          else if (s === 'Partially Completed') partial++;
-          else pending++;
-        });
-        document.getElementById('statTotal').textContent = String(list.length);
-        document.getElementById('statPending').textContent = String(pending);
-        document.getElementById('statPartial').textContent = String(partial);
-        document.getElementById('statDone').textContent = String(done);
+      function sheetById(id) {
+        return sheetCache.find(r => r.id === id);
       }
 
-      function renderTable(list) {
-        cardsById = {};
-        list.forEach(c => { cardsById[c.id] = c; });
-        summarize(list);
-        document.getElementById('filterCount').textContent = list.length ? list.length + ' job card' + (list.length === 1 ? '' : 's') : '';
+      function buildSearchIndex() {
+        sheetSearchIndex = {};
+        sheetCache.forEach(r => {
+          const parts = [
+            r.pi_no, r.party_name, r.product_name, r.packing_type, r.label,
+            r.plant, r.dispatch_notes, r.export_remark, r.pi_product_key,
+          ];
+          const cards = cardsBySheetId[r.id] || [];
+          cards.forEach(c => {
+            parts.push(c.job_card_no, c.notes);
+            (c.entries || []).forEach(e => {
+              parts.push(e.operator_name, e.shift_supervisor, e.lot_number, e.packing_type, e.notes, e.job_date);
+              (e.machine_lines || []).forEach(m => parts.push(m.machine, m.notes));
+            });
+          });
+          sheetSearchIndex[r.id] = parts.filter(Boolean).join(' ').toLowerCase();
+        });
+      }
 
-        const table = document.getElementById('jcTable');
-        const empty = document.getElementById('jcEmpty');
-        const body = document.getElementById('jcBody');
+      function indexCards() {
+        cardsById = {};
+        cardsBySheetId = {};
+        cardsCache.forEach(c => {
+          cardsById[c.id] = c;
+          const sid = c.production_sheet_id;
+          if (sid != null) {
+            if (!cardsBySheetId[sid]) cardsBySheetId[sid] = [];
+            cardsBySheetId[sid].push(c);
+          }
+        });
+        buildSearchIndex();
+      }
+
+      function matchesFilters(r) {
+        const q = document.getElementById('filterSearch').value.trim().toLowerCase();
+        if (q && !(sheetSearchIndex[r.id] || '').includes(q)) return false;
+
+        const st = document.getElementById('filterProdStatus').value;
+        if (st && sheetProdStatus(r) !== st) return false;
+
+        const mc = document.getElementById('filterMachine').value;
+        if (mc) {
+          const cards = cardsBySheetId[r.id] || [];
+          const hasMachine = cards.some(c => (c.entries || []).some(e =>
+            (e.machine_lines || []).some(m => m.machine === mc)
+          ));
+          if (!hasMachine) return false;
+        }
+
+        const fd = document.getElementById('filterDate').value;
+        if (fd) {
+          const dates = [dateOnly(r.confirm_date), dateOnly(r.pi_date), dateOnly(r.production_end_date)];
+          const cards = cardsBySheetId[r.id] || [];
+          cards.forEach(c => (c.entries || []).forEach(e => dates.push(dateOnly(e.job_date))));
+          if (!dates.some(d => d === fd)) return false;
+        }
+        return true;
+      }
+
+      function getFiltered() {
+        return sheetCache.slice().sort((a, b) => {
+          const ca = a.created_at || '', cb = b.created_at || '';
+          if (ca !== cb) return ca < cb ? 1 : -1;
+          return (b.id || 0) - (a.id || 0);
+        }).filter(matchesFilters);
+      }
+
+      function summarize(list) {
+        let notStarted = 0, partial = 0, done = 0, totalRemain = 0;
+        list.forEach(r => {
+          const st = sheetProdStatus(r);
+          if (st === 'completed') done++;
+          else if (st === 'partial') partial++;
+          else notStarted++;
+          totalRemain += remainingQty(r);
+        });
+        document.getElementById('statTotal').textContent = String(list.length);
+        document.getElementById('statNotStarted').textContent = String(notStarted);
+        document.getElementById('statPartial').textContent = String(partial);
+        document.getElementById('statDone').textContent = String(done);
+        document.getElementById('statRemain').textContent = totalRemain.toLocaleString();
+      }
+
+      function createJobCardCell(r) {
+        const cards = cardsBySheetId[r.id] || [];
+        const maxA = r.remaining_to_assign != null ? num(r.remaining_to_assign) : remainingQty(r);
+        const canCreate = can('add') && maxA > 0;
+        let html = '';
+        if (cards.length) {
+          html += '<div style="font-size:.74rem;color:var(--muted);line-height:1.35;margin-bottom:4px;">' +
+            cards.map(c => esc(c.job_card_no || 'Job Card')).join(', ') +
+            '</div>';
+        }
+        if (canCreate) {
+          html += '<button type="button" class="btn-create-jc" data-jc-create="' + r.id + '">Create Job Card</button>';
+        } else if (!html) {
+          html = '—';
+        }
+        return html;
+      }
+
+      function jcSummaryActions(card) {
+        let actions = '<div class="actions">';
+        if (can('edit')) actions += '<button class="icon-btn jc-edit" data-id="' + card.id + '" title="Edit parent">&#9998;</button>';
+        if (can('delete')) actions += '<button class="icon-btn danger jc-del" data-id="' + card.id + '" title="Delete parent">&#128465;</button>';
+        if (can('add')) actions += '<button class="btn-add-entry jc-add-entry" data-id="' + card.id + '">+ Add Entry</button>';
+        actions += '<button class="btn-add-entry jc-open" data-id="' + card.id + '">View Details</button>';
+        actions += '</div>';
+        if (!can('edit') && !can('delete') && !can('add')) {
+          actions = '<div class="actions"><button class="btn-add-entry jc-open" data-id="' + card.id + '">View Details</button></div>';
+        }
+        return actions;
+      }
+
+      function expandedPanelHtml(sheetId) {
+        const cards = cardsBySheetId[sheetId] || [];
+        if (!cards.length) {
+          return '<div class="expand-empty">No job cards recorded for this order.</div>';
+        }
+        return cards.map(card => {
+          const entries = card.entries || [];
+          return '<div class="jc-summary" data-jc-block="' + card.id + '">' +
+            '<div class="jc-summary-head">' +
+              '<div class="jc-summary-meta">' +
+                '<strong><button class="row-link jc-open" data-id="' + card.id + '">' + esc(card.job_card_no || '') + '</button></strong>' +
+                '<span>Planned: ' + fmt(card.production_qty) + '</span>' +
+                '<span>Produced: ' + fmt(card.produced_qty) + '</span>' +
+                '<span>Remaining: ' + fmt(cardRemaining(card)) + '</span>' +
+                '<span>Unit: ' + esc(card.unit || '—') + '</span>' +
+                '<span>Entries: ' + fmt(card.entries_count) + '</span>' +
+                cardPill(card) +
+              '</div>' +
+              jcSummaryActions(card) +
+            '</div>' +
+            '<div class="jc-summary-entries">' +
+              (entries.length ? entries.map(entryHtml).join('') : '<div class="expand-empty" style="margin:0;">No production entries yet.</div>') +
+            '</div>' +
+          '</div>';
+        }).join('');
+      }
+
+      function renderTable() {
+        const list = getFiltered();
+        summarize(list);
+        document.getElementById('filterCount').textContent = list.length
+          ? (list.length === sheetCache.length ? list.length + ' orders' : list.length + ' of ' + sheetCache.length)
+          : '';
+
+        const table = document.getElementById('orderTable');
+        const empty = document.getElementById('orderEmpty');
+        const body = document.getElementById('orderBody');
         if (!list.length) {
           table.style.display = 'none';
           empty.style.display = 'block';
@@ -384,26 +604,87 @@
         table.style.display = '';
         empty.style.display = 'none';
 
-        body.innerHTML = list.map(c => {
-          let actions = '<div class="actions">';
-          if (can('edit')) actions += '<button class="icon-btn jc-edit" data-id="' + c.id + '" title="Edit parent">&#9998;</button>';
-          if (can('delete')) actions += '<button class="icon-btn danger jc-del" data-id="' + c.id + '" title="Delete parent">&#128465;</button>';
-          if (can('add')) actions += '<button class="btn-add-entry jc-add-entry" data-id="' + c.id + '">+ Add Entry</button>';
-          actions += '</div>';
-          if (!can('edit') && !can('delete') && !can('add')) actions = '-';
-          return '<tr data-card-row="' + c.id + '">' +
-            '<td>' + actions + '</td>' +
-            '<td class="cell-mono"><button class="row-link jc-open" data-id="' + c.id + '">' + esc(c.job_card_no || '') + '</button></td>' +
-            '<td class="cell-mono">' + esc(c.pi_no || '-') + '</td>' +
-            '<td>' + esc(c.product_name || '-') + '</td>' +
-            '<td class="cell-num">' + fmt(c.production_qty) + '</td>' +
-            '<td class="cell-num">' + fmt(c.produced_qty) + '</td>' +
-            '<td class="cell-num">' + fmt(remaining(c)) + '</td>' +
-            '<td>' + esc(c.unit || '-') + '</td>' +
-            '<td class="cell-num">' + fmt(c.entries_count) + '</td>' +
-            '<td>' + pill(c) + '</td>' +
+        body.innerHTML = list.map(r => {
+          const isOpen = expandedSheetIds.has(r.id);
+          const expandCls = isOpen ? ' open' : '';
+          const rowCls = isOpen ? ' expanded' : '';
+          return '<tr class="order-row' + rowCls + '" data-sheet-row="' + r.id + '">' +
+            '<td><button type="button" class="btn-expand' + expandCls + '" data-expand="' + r.id + '" aria-label="Expand">' + CHEVRON + '</button></td>' +
+            '<td>' + sheetConfirmDisplay(r) + '</td>' +
+            '<td>' + esc(dateOnly(r.production_end_date) || '—') + '</td>' +
+            '<td class="cell-mono">' + esc(r.pi_no || '—') + '</td>' +
+            '<td>' + esc(r.party_name || '—') + '</td>' +
+            '<td class="cell-name">' + esc(r.product_name || '—') + '</td>' +
+            '<td>' + esc(r.packing_type || '—') + '</td>' +
+            '<td>' + esc(r.label || '—') + '</td>' +
+            '<td class="cell-num">' + fmt(r.order_qty) + '</td>' +
+            '<td>' + esc(r.unit || '—') + '</td>' +
+            '<td class="cell-num">' + fmt(r.produced_qty) + '</td>' +
+            '<td class="cell-num">' + fmt(remainingQty(r)) + '</td>' +
+            '<td>' + sheetProdPill(r) + '</td>' +
+            '<td>' + createJobCardCell(r) + '</td>' +
+          '</tr>' +
+          '<tr class="detail-row' + (isOpen ? ' open' : '') + '" data-detail="' + r.id + '">' +
+            '<td colspan="14"><div class="expand-panel">' + expandedPanelHtml(r.id) + '</div></td>' +
           '</tr>';
         }).join('');
+      }
+
+      function toggleExpand(sheetId) {
+        if (expandedSheetIds.has(sheetId)) expandedSheetIds.delete(sheetId);
+        else expandedSheetIds.add(sheetId);
+        renderTable();
+      }
+
+      function openJcCreateModal(row) {
+        if (!can('add')) return;
+        document.getElementById('jcPsSheetId').value = String(row.id);
+        document.getElementById('jcPsPiNo').value = row.pi_no || '';
+        document.getElementById('jcPsProduct').value = row.product_name || '';
+        const maxAssign = row.remaining_to_assign != null ? num(row.remaining_to_assign) : remainingQty(row);
+        document.getElementById('jcPsRemainQty').value = maxAssign > 0 ? String(maxAssign) : '';
+        document.getElementById('jcPsProdQty').value = maxAssign > 0 ? String(maxAssign) : '';
+        document.getElementById('jcPsUnit').value = row.unit || '';
+        document.getElementById('jcPsNotes').value = '';
+        openOverlay('jcCreateOverlay');
+      }
+
+      async function submitPsJobCard() {
+        const sid = parseInt(document.getElementById('jcPsSheetId').value, 10);
+        const row = sheetById(sid);
+        if (!row) return toast('Row not found.', true);
+        const pname = (row.product_name || '').trim();
+        if (!pname) return toast('Product name is required on this row.', true);
+        const unit = document.getElementById('jcPsUnit').value.trim();
+        if (!unit) return toast('Unit is required.', true);
+        const maxAssign = row.remaining_to_assign != null ? num(row.remaining_to_assign) : remainingQty(row);
+        if (!(maxAssign > 0)) return toast('No remaining quantity is available for this row.', true);
+        const payload = {
+          production_sheet_id: sid,
+          pi_no: row.pi_no || '',
+          product_name: pname,
+          unit,
+          notes: document.getElementById('jcPsNotes').value.trim() || null,
+        };
+        const btn = document.getElementById('jcCreateSubmit');
+        btn.disabled = true;
+        try {
+          const res = await window.authFetch(API_ORIGIN + '/api/job-cards', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const json = await res.json();
+          if (!res.ok) throw new Error(json.error || 'Could not create job card');
+          toast('Job card ' + (json.job_card_no || '') + ' created.');
+          closeOverlay('jcCreateOverlay');
+          expandedSheetIds.add(sid);
+          await loadAll();
+        } catch (err) {
+          toast(err.message, true);
+        } finally {
+          btn.disabled = false;
+        }
       }
 
       function openParentModal(card) {
@@ -418,6 +699,7 @@
         document.getElementById('pNotes').value = card.notes || '';
         openOverlay('parentOverlay');
       }
+
       async function saveParent() {
         const card = cardsById[editingParentId];
         if (!card) return;
@@ -436,15 +718,19 @@
         if (!res.ok) return toast(data.error || 'Save failed', true);
         toast('Parent job card updated.');
         closeOverlay('parentOverlay');
-        await loadCards();
+        await loadAll();
       }
+
       async function deleteParent(id) {
         if (!confirm('Delete this parent job card and all entries?')) return;
+        const card = cardsById[id];
+        const sid = card && card.production_sheet_id;
         const res = await window.authFetch(API_ORIGIN + '/api/job-cards/' + id, { method: 'DELETE' });
         const data = await res.json();
         if (!res.ok) return toast(data.error || 'Delete failed', true);
         toast('Job card deleted.');
-        await loadCards();
+        if (sid) expandedSheetIds.add(sid);
+        await loadAll();
       }
 
       function renderDetails(card) {
@@ -456,9 +742,9 @@
           summaryItem('Product', card.product_name) +
           summaryItem('Production Qty', fmt(card.production_qty)) +
           summaryItem('Produced Qty', fmt(card.produced_qty)) +
-          summaryItem('Remaining Qty', fmt(remaining(card))) +
+          summaryItem('Remaining Qty', fmt(cardRemaining(card))) +
           summaryItem('Unit', card.unit) +
-          summaryItem('Status', statusOf(card)) +
+          summaryItem('Status', cardStatusOf(card)) +
         '</div>';
         if (can('add')) html += '<div><button class="btn-primary" type="button" id="detailAddEntry">+ Add Entry</button></div>';
         if (!entries.length) {
@@ -470,9 +756,11 @@
         const addBtn = document.getElementById('detailAddEntry');
         if (addBtn) addBtn.addEventListener('click', () => openEntryModal(card));
       }
+
       function summaryItem(label, value) {
-        return '<div class="summary-item"><label>' + esc(label) + '</label><strong>' + esc(value == null || value === '' ? '-' : value) + '</strong></div>';
+        return '<div class="summary-item"><label>' + esc(label) + '</label><strong>' + esc(value == null || value === '' ? '—' : value) + '</strong></div>';
       }
+
       function entryHtml(e) {
         let actions = '';
         actions += '<button class="btn-add-entry entry-print" data-entry="' + e.id + '" title="Print entry">Print</button>';
@@ -482,30 +770,32 @@
         return '<section class="entry-card">' +
           '<div class="entry-head">' +
             '<div class="entry-info">' +
-              '<div class="entry-meta"><strong>' + esc(e.job_date || '-') + '</strong><span>' + esc(e.shift || '-') + '</span><span>Lot: ' + esc(e.lot_number || '-') + '</span><span>Pack: ' + esc(e.packing_type || '-') + '</span><span>Operator: ' + esc(e.operator_name || '-') + '</span><span>Supervisor: ' + esc(e.shift_supervisor || '-') + '</span><span>Quantity: ' + fmt(e.entry_total_quantity) + '</span></div>' +
+              '<div class="entry-meta"><strong>' + esc(e.job_date || '—') + '</strong><span>' + esc(e.shift || '—') + '</span><span>Lot: ' + esc(e.lot_number || '—') + '</span><span>Pack: ' + esc(e.packing_type || '—') + '</span><span>Operator: ' + esc(e.operator_name || '—') + '</span><span>Supervisor: ' + esc(e.shift_supervisor || '—') + '</span><span>Quantity: ' + fmt(e.entry_total_quantity) + '</span></div>' +
               (e.notes ? '<div class="entry-note">' + esc(e.notes) + '</div>' : '') +
             '</div>' +
             '<div class="entry-actions">' + actions + '</div>' +
           '</div>' +
           '<table class="machine-table"><thead><tr><th>Machine</th><th>Mixer Qty</th><th>Quantity</th><th>Notes</th></tr></thead><tbody>' +
-            (lines.length ? lines.map(l => '<tr><td>' + esc(l.machine || '-') + '</td><td class="cell-num">' + fmt(l.mixer_qty) + '</td><td class="cell-num">' + fmt(l.quantity) + '</td><td>' + esc(l.notes || '-') + '</td></tr>').join('') : '<tr><td colspan="4">No machine lines.</td></tr>') +
+            (lines.length ? lines.map(l => '<tr><td>' + esc(l.machine || '—') + '</td><td class="cell-num">' + fmt(l.mixer_qty) + '</td><td class="cell-num">' + fmt(l.quantity) + '</td><td>' + esc(l.notes || '—') + '</td></tr>').join('') : '<tr><td colspan="4">No machine lines.</td></tr>') +
           '</tbody></table>' +
         '</section>';
       }
+
       function openDetails(card) {
         renderDetails(card);
         openOverlay('detailOverlay');
       }
 
       function printInfoRow(label, value) {
-        return '<div><span>' + esc(label) + '</span><strong>' + esc(value == null || value === '' ? '-' : value) + '</strong></div>';
+        return '<div><span>' + esc(label) + '</span><strong>' + esc(value == null || value === '' ? '—' : value) + '</strong></div>';
       }
       function printInfoRowWide(label, value) {
-        return '<div class="wide"><span>' + esc(label) + '</span><strong>' + esc(value == null || value === '' ? '-' : value) + '</strong></div>';
+        return '<div class="wide"><span>' + esc(label) + '</span><strong>' + esc(value == null || value === '' ? '—' : value) + '</strong></div>';
       }
       function printTableRows(rows, emptyCols) {
         return rows.length ? rows.join('') : '<tr><td colspan="' + emptyCols + '">No rows.</td></tr>';
       }
+
       async function printEntry(entryId) {
         const card = cardByEntry(entryId);
         const entry = card && (card.entries || []).find(e => e.id === entryId);
@@ -516,11 +806,7 @@
         printWin.document.open();
         printWin.document.write('<!doctype html><html><head><title>Job Card Entry Print</title></head><body style="font-family:Arial,sans-serif;padding:24px;">Loading print view...</body></html>');
         printWin.document.close();
-        let formulation = {
-          matched: false,
-          message: 'No formulation match found for this product.',
-          items: [],
-        };
+        let formulation = { matched: false, message: 'No formulation match found for this product.', items: [] };
         try {
           const url = API_ORIGIN + '/api/formulations/for-product?product=' +
             encodeURIComponent(card.product_name || '') + '&qty=' + encodeURIComponent(String(entryQty));
@@ -529,25 +815,19 @@
           if (!res.ok) throw new Error(data.error || 'Could not load formulation');
           formulation = data;
         } catch (err) {
-          formulation = {
-            matched: false,
-            message: err.message || 'No formulation match found for this product.',
-            items: [],
-          };
+          formulation = { matched: false, message: err.message || 'No formulation match found for this product.', items: [] };
         }
-
         const lines = entry.machine_lines || [];
         const machineRows = printTableRows(lines.map(l =>
-          '<tr><td>' + esc(l.machine || '-') + '</td><td class="num">' + esc(fmt(l.mixer_qty)) + '</td><td class="num">' +
-          esc(fmt(l.quantity)) + '</td><td>' + esc(l.notes || '-') + '</td></tr>'
+          '<tr><td>' + esc(l.machine || '—') + '</td><td class="num">' + esc(fmt(l.mixer_qty)) + '</td><td class="num">' +
+          esc(fmt(l.quantity)) + '</td><td>' + esc(l.notes || '—') + '</td></tr>'
         ), 4);
         const materialRows = formulation.matched
           ? printTableRows((formulation.items || []).map(r =>
-              '<tr><td>' + esc(r.raw_material_name || '-') + '</td><td>' + esc(r.code || '-') + '</td><td class="num">' +
-              esc(fmt(r.required_qty)) + '</td><td>' + esc(r.unit || '-') + '</td></tr>'
+              '<tr><td>' + esc(r.raw_material_name || '—') + '</td><td>' + esc(r.code || '—') + '</td><td class="num">' +
+              esc(fmt(r.required_qty)) + '</td><td>' + esc(r.unit || '—') + '</td></tr>'
             ), 4)
           : '<tr><td colspan="4">' + esc(formulation.message || 'No formulation match found for this product.') + '</td></tr>';
-
         const html = '<!doctype html><html><head><meta charset="utf-8"><title>Job Card Entry Print</title>' +
           '<style>' +
           '@page{size:A4;margin:12mm;}' +
@@ -610,7 +890,7 @@
         document.getElementById('entryParentSummary').innerHTML =
           summaryItem('Job Card No', card.job_card_no) +
           summaryItem('Product', card.product_name) +
-          summaryItem('Remaining Qty', fmt(remaining(card))) +
+          summaryItem('Remaining Qty', fmt(cardRemaining(card))) +
           summaryItem('Unit', card.unit);
         document.getElementById('eJobDate').value = entry && entry.job_date ? String(entry.job_date).slice(0, 10) : todayISO();
         document.getElementById('eShift').value = entry ? (entry.shift || '') : '';
@@ -624,6 +904,7 @@
         lines.forEach(addMachineLine);
         openOverlay('entryOverlay');
       }
+
       async function saveEntry() {
         const card = cardsById[entryCardId];
         if (!card) return;
@@ -639,7 +920,7 @@
           if (num(m.mixer_qty) < 0) return toast('Quantities cannot be negative.', true);
         }
         const currentEntry = editingEntryId ? (card.entries || []).find(e => e.id === editingEntryId) : null;
-        const allowed = remaining(card) + (currentEntry ? num(currentEntry.entry_total_quantity) : 0);
+        const allowed = cardRemaining(card) + (currentEntry ? num(currentEntry.entry_total_quantity) : 0);
         if (entryQuantityTotal() > allowed + 1e-9) {
           return toast('Quantity cannot exceed remaining job card quantity.', true);
         }
@@ -665,12 +946,15 @@
         if (!res.ok) return toast(data.error || 'Save entry failed', true);
         toast(editingEntryId ? 'Entry updated.' : 'Entry added.');
         closeOverlay('entryOverlay');
-        await loadCards();
+        const sid = card.production_sheet_id;
+        if (sid) expandedSheetIds.add(sid);
+        await loadAll();
         const refreshed = cardsById[entryCardId];
         if (refreshed && !document.getElementById('detailOverlay').classList.contains('hidden')) {
           renderDetails(refreshed);
         }
       }
+
       async function deleteEntry(entryId) {
         if (!confirm('Delete this production entry?')) return;
         const card = cardByEntry(entryId);
@@ -678,33 +962,33 @@
         const data = await res.json();
         if (!res.ok) return toast(data.error || 'Delete entry failed', true);
         toast('Entry deleted.');
-        await loadCards();
+        if (card && card.production_sheet_id) expandedSheetIds.add(card.production_sheet_id);
+        await loadAll();
         if (card && cardsById[card.id] && !document.getElementById('detailOverlay').classList.contains('hidden')) {
           renderDetails(cardsById[card.id]);
         }
       }
 
-      async function loadCards() {
-        const params = new URLSearchParams();
-        const q = document.getElementById('filterSearch').value.trim();
-        const st = document.getElementById('filterStatus').value;
-        const pst = document.getElementById('filterProdStatus').value;
-        const mc = document.getElementById('filterMachine').value;
-        const fd = document.getElementById('filterDate').value;
-        if (q) params.set('search', q);
-        if (st) params.set('status', st);
-        if (pst) params.set('production_status', pst);
-        if (mc) params.set('machine', mc);
-        if (fd) params.set('job_date', fd);
-        let url = API_ORIGIN + '/api/job-cards';
-        if (params.toString()) url += '?' + params.toString();
-        const res = await window.authFetch(url);
-        const data = await res.json();
-        if (!res.ok) return toast(data.error || 'Could not load job cards', true);
-        cardsCache = data;
-        renderTable(cardsCache);
-        maybeOpenFromQuery();
+      async function loadAll() {
+        try {
+          const [sheetRes, cardsRes] = await Promise.all([
+            window.authFetch(API_ORIGIN + '/api/production-sheet'),
+            window.authFetch(API_ORIGIN + '/api/job-cards'),
+          ]);
+          const sheetData = await sheetRes.json();
+          const cardsData = await cardsRes.json();
+          if (!sheetRes.ok) return toast(sheetData.error || 'Could not load production orders', true);
+          if (!cardsRes.ok) return toast(cardsData.error || 'Could not load job cards', true);
+          sheetCache = sheetData;
+          cardsCache = cardsData;
+          indexCards();
+          renderTable();
+          maybeOpenFromQuery();
+        } catch (err) {
+          toast(err.message || 'Could not load data', true);
+        }
       }
+
       function maybeOpenFromQuery() {
         if (!pendingAutoOpen) return;
         pendingAutoOpen = false;
@@ -713,17 +997,61 @@
         const no = qs.get('job_card_no');
         const card = id ? cardsById[Number(id)] : cardsCache.find(c => c.job_card_no === no);
         if (card) {
-          const row = document.querySelector('[data-card-row="' + card.id + '"]');
-          if (row) row.scrollIntoView({ block: 'center' });
+          if (card.production_sheet_id) expandedSheetIds.add(card.production_sheet_id);
+          renderTable();
           openDetails(card);
         }
       }
 
+      function handleTableClick(e) {
+        const expandBtn = e.target.closest('[data-expand]');
+        if (expandBtn) {
+          e.stopPropagation();
+          toggleExpand(Number(expandBtn.dataset.expand));
+          return;
+        }
+        const createBtn = e.target.closest('[data-jc-create]');
+        if (createBtn) {
+          e.stopPropagation();
+          const row = sheetById(Number(createBtn.dataset.jcCreate));
+          if (row) openJcCreateModal(row);
+          return;
+        }
+        const edit = e.target.closest('.jc-edit');
+        if (edit) { e.stopPropagation(); return openParentModal(cardsById[Number(edit.dataset.id)]); }
+        const del = e.target.closest('.jc-del');
+        if (del) { e.stopPropagation(); return deleteParent(Number(del.dataset.id)); }
+        const add = e.target.closest('.jc-add-entry');
+        if (add) { e.stopPropagation(); return openEntryModal(cardsById[Number(add.dataset.id)]); }
+        const open = e.target.closest('.jc-open');
+        if (open) { e.stopPropagation(); return openDetails(cardsById[Number(open.dataset.id)]); }
+        const print = e.target.closest('.entry-print');
+        if (print) { e.stopPropagation(); return printEntry(Number(print.dataset.entry)); }
+        const eEdit = e.target.closest('.entry-edit');
+        if (eEdit) {
+          e.stopPropagation();
+          const entryId = Number(eEdit.dataset.entry);
+          const card = cardByEntry(entryId);
+          const entry = card && (card.entries || []).find(x => x.id === entryId);
+          if (card && entry) openEntryModal(card, entry);
+          return;
+        }
+        const eDel = e.target.closest('.entry-del');
+        if (eDel) { e.stopPropagation(); return deleteEntry(Number(eDel.dataset.entry)); }
+      }
+
       function initPage() {
         window.applyPermissionVisibility();
-        const reloadDebounced = debounce(loadCards, 280);
-        document.getElementById('filterSearch').addEventListener('input', reloadDebounced);
-        ['filterStatus', 'filterProdStatus', 'filterMachine', 'filterDate'].forEach(id => document.getElementById(id).addEventListener('change', loadCards));
+        const rerender = debounce(() => renderTable(), 200);
+        document.getElementById('filterSearch').addEventListener('input', rerender);
+        ['filterProdStatus', 'filterMachine', 'filterDate'].forEach(id =>
+          document.getElementById(id).addEventListener('change', () => renderTable())
+        );
+
+        document.getElementById('jcCreateClose').addEventListener('click', () => closeOverlay('jcCreateOverlay'));
+        document.getElementById('jcCreateCancel').addEventListener('click', () => closeOverlay('jcCreateOverlay'));
+        document.getElementById('jcCreateSubmit').addEventListener('click', submitPsJobCard);
+
         document.getElementById('parentClose').addEventListener('click', () => closeOverlay('parentOverlay'));
         document.getElementById('parentCancel').addEventListener('click', () => closeOverlay('parentOverlay'));
         document.getElementById('parentSave').addEventListener('click', saveParent);
@@ -739,24 +1067,17 @@
           if (rows.length <= 1) return toast('At least one machine line is required.', true);
           btn.closest('tr').remove();
         });
-        document.getElementById('jcBody').addEventListener('click', e => {
-          const edit = e.target.closest('.jc-edit');
-          if (edit) return openParentModal(cardsById[Number(edit.dataset.id)]);
-          const del = e.target.closest('.jc-del');
-          if (del) return deleteParent(Number(del.dataset.id));
-          const add = e.target.closest('.jc-add-entry');
-          if (add) return openEntryModal(cardsById[Number(add.dataset.id)]);
-          const open = e.target.closest('.jc-open');
-          if (open) return openDetails(cardsById[Number(open.dataset.id)]);
-          const tr = e.target.closest('[data-card-row]');
-          if (tr && !e.target.closest('button')) return openDetails(cardsById[Number(tr.dataset.cardRow)]);
+
+        document.getElementById('orderBody').addEventListener('click', handleTableClick);
+        document.getElementById('orderBody').addEventListener('dblclick', e => {
+          if (e.target.closest('button')) return;
+          const orderRow = e.target.closest('[data-sheet-row]');
+          if (orderRow) toggleExpand(Number(orderRow.dataset.sheetRow));
         });
+
         document.getElementById('detailBody').addEventListener('click', e => {
           const print = e.target.closest('.entry-print');
-          if (print) {
-            printEntry(Number(print.dataset.entry));
-            return;
-          }
+          if (print) { printEntry(Number(print.dataset.entry)); return; }
           const edit = e.target.closest('.entry-edit');
           if (edit) {
             const entryId = Number(edit.dataset.entry);
@@ -768,19 +1089,22 @@
           const del = e.target.closest('.entry-del');
           if (del) deleteEntry(Number(del.dataset.entry));
         });
-        ['parentOverlay', 'detailOverlay', 'entryOverlay'].forEach(id => {
+
+        ['jcCreateOverlay', 'parentOverlay', 'detailOverlay', 'entryOverlay'].forEach(id => {
           document.getElementById(id).addEventListener('click', e => {
             if (e.target.id === id) closeOverlay(id);
           });
         });
         document.addEventListener('keydown', e => {
           if (e.key === 'Escape') {
+            closeOverlay('jcCreateOverlay');
             closeOverlay('parentOverlay');
             closeOverlay('detailOverlay');
             closeOverlay('entryOverlay');
           }
         });
-        loadCards();
+
+        loadAll();
       }
       window.__erpAuthReady.then(initPage).catch(function () {});
     })();

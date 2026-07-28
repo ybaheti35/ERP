@@ -172,7 +172,7 @@ async function login(username, password) {
 function loginLandingHref(user) {
   const r = String(user && user.role != null ? user.role : '').trim().toLowerCase();
   if (r === 'marketing') return 'production-pi.html';
-  if (r === 'production') return 'production-sheet.html';
+  if (r === 'production') return 'job-card.html';
   return 'index.html';
 }
 
@@ -223,9 +223,24 @@ function enforcePagePermission() {
     return;
   }
   if (role === 'production') {
-    if (base !== 'production-sheet.html' && base !== 'job-card.html') {
-      window.location.replace('production-sheet.html');
+    if (base === 'production-sheet.html') {
+      window.location.replace('job-card.html');
+      return;
     }
+    if (base !== 'job-card.html' && base !== 'production-pi.html') {
+      window.location.replace('job-card.html');
+    }
+    return;
+  }
+
+  if (base === 'production-sheet.html') {
+    window.location.replace('job-card.html');
+    return;
+  }
+
+  if (base === 'job-card.html') {
+    if (can('job_card', 'view') || can('production_sheet', 'view')) return;
+    window.location.replace('production-pi.html');
     return;
   }
 

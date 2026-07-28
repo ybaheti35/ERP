@@ -7,7 +7,7 @@
         var u = JSON.parse(localStorage.getItem('erp_user') || 'null');
         var rr = (u && u.role || '').toString().toLowerCase();
         if (rr === 'marketing') window.location.replace('production-pi.html');
-        else if (rr === 'production') window.location.replace('production-sheet.html');
+        else if (rr === 'production') window.location.replace('job-card.html');
         else window.location.replace('index.html');
       }
     } catch (_) {}
