@@ -344,6 +344,7 @@ def _resolve_staff(route_module: str, route_action: str, role: str) -> bool:
             or staff_has(role, "ims_out", "view")
             or staff_has(role, "ims_inventory", "view")
             or staff_has(role, "production_pi", "view")
+            or staff_has(role, "job_card", "view")
             or staff_has(role, "receiving_processing", "view")
         )
 

@@ -124,11 +124,29 @@
     .machine-table { table-layout:auto; font-size:.82rem; }
     .machine-table th { position:static; padding:11px 14px; }
     .machine-table td { padding:12px 14px; line-height:1.45; vertical-align:top; }
-    .machine-table th:nth-child(1), .machine-table td:nth-child(1) { min-width:110px; }
-    .machine-table th:nth-child(2), .machine-table td:nth-child(2),
-    .machine-table th:nth-child(3), .machine-table td:nth-child(3) { min-width:125px; }
-    .machine-table th:nth-child(4), .machine-table td:nth-child(4) { min-width:220px; white-space:normal; }
-    .machines-editor { border:1px solid var(--border); border-radius:12px; overflow:auto; }
+    .machines-editor { display:flex; flex-direction:column; gap:12px; }
+    .entry-totals { display:grid; grid-template-columns:repeat(2,minmax(140px,1fr)); gap:10px; margin-bottom:4px; }
+    .entry-totals .summary-item strong.warn-mismatch { color:var(--red); }
+    .machine-block { border:1px solid var(--border-md); border-radius:12px; background:var(--white); overflow:hidden; }
+    .machine-block-head { display:grid; grid-template-columns:minmax(120px,1fr) minmax(110px,140px) minmax(140px,1.4fr) 36px; gap:8px; align-items:end; padding:12px; background:var(--bg3); border-bottom:1px solid var(--border); }
+    .machine-block-head .field { gap:4px; }
+    .machine-block-head .field label { font-size:.66rem; }
+    .machine-block-head select, .machine-block-head input { width:100%; padding:7px 8px; border-radius:7px; border:1px solid var(--border-md); font:.78rem var(--font); }
+    .rm-section { padding:10px 12px 12px; display:flex; flex-direction:column; gap:8px; }
+    .rm-section-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .rm-section-head strong { font-size:.78rem; color:var(--steel); }
+    .rm-rows { display:flex; flex-direction:column; gap:6px; }
+    .rm-row { display:grid; grid-template-columns:minmax(180px,1fr) 110px 32px; gap:8px; align-items:start; }
+    .rm-search-wrap { position:relative; }
+    .rm-search-wrap input { width:100%; padding:7px 8px; border-radius:7px; border:1px solid var(--border-md); font:.78rem var(--font); }
+    .rm-qty input { width:100%; padding:7px 8px; border-radius:7px; border:1px solid var(--border-md); font:.78rem var(--font); }
+    .rm-drop { position:absolute; left:0; right:0; top:calc(100% + 2px); z-index:30; max-height:180px; overflow:auto; background:var(--white); border:1px solid var(--border-md); border-radius:8px; box-shadow:var(--shadow-md); }
+    .rm-drop[hidden] { display:none; }
+    .rm-drop-item { display:block; width:100%; text-align:left; padding:8px 10px; border:none; background:transparent; cursor:pointer; font:.78rem var(--font); color:var(--text); }
+    .rm-drop-item:hover, .rm-drop-item.hi { background:var(--blue-lt); }
+    .rm-drop-meta { display:block; color:var(--muted); font-size:.68rem; margin-top:2px; }
+    .rm-drop-empty { padding:10px; color:var(--muted); font-size:.76rem; }
+    .rm-line-list { margin:0; padding-left:16px; color:var(--steel); font-size:.78rem; }
     .machines-editor input, .machines-editor select { width:100%; padding:7px 8px; border-radius:7px; border:1px solid var(--border-md); font:.78rem var(--font); }
     #toast { position:fixed; right:24px; bottom:24px; z-index:400; padding:12px 16px; border-radius:10px; background:var(--text); color:white; font-size:.84rem; box-shadow:var(--shadow-md); opacity:0; pointer-events:none; transition:opacity .2s; max-width:min(440px,92vw); }
     #toast.show { opacity:1; }
@@ -284,16 +302,15 @@
           <div class="field full"><label for="eNotes">Notes</label><textarea id="eNotes"></textarea></div>
         </div>
         <div>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;">
+          <div class="entry-totals">
+            <div class="summary-item"><label>Total RM</label><strong id="eTotalRm">0</strong></div>
+            <div class="summary-item"><label>Total FG</label><strong id="eTotalFg">0</strong></div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px 0 8px;">
             <strong style="font-size:.9rem;">Machine lines</strong>
             <button type="button" class="btn-ghost" id="btnAddMachine">+ Add Machine</button>
           </div>
-          <div class="machines-editor">
-            <table>
-              <thead><tr><th>Machine</th><th>Mixer Qty</th><th>Quantity</th><th>Notes</th><th></th></tr></thead>
-              <tbody id="machineBody"></tbody>
-            </table>
-          </div>
+          <div class="machines-editor" id="machineBody"></div>
         </div>
       </div>
       <div class="modal-foot">
@@ -412,30 +429,127 @@
       function machineOptions(selected) {
         return MACHINES.map(m => '<option value="' + esc(m) + '"' + (m === selected ? ' selected' : '') + '>' + esc(m) + '</option>').join('');
       }
-      function machineRow(line) {
+      function rmRowHtml(rm) {
+        const r = rm || {};
+        return '<div class="rm-row">' +
+          '<div class="rm-search-wrap">' +
+            '<input class="rm-name" type="text" placeholder="Search raw material…" autocomplete="off" value="' + esc(r.rm_name || '') + '" data-master-id="' + esc(r.rm_master_id != null ? r.rm_master_id : '') + '" />' +
+            '<div class="rm-drop" hidden></div>' +
+          '</div>' +
+          '<div class="rm-qty"><input class="rm-qty-input" type="number" min="0" step="any" placeholder="Qty" value="' + esc(r.quantity != null ? r.quantity : '') + '"></div>' +
+          '<button type="button" class="icon-btn danger rm-remove" title="Remove RM">x</button>' +
+        '</div>';
+      }
+      function machineBlockHtml(line) {
         const l = line || {};
-        return '<tr>' +
-          '<td><select class="m-machine"><option value="">Select...</option>' + machineOptions(l.machine || '') + '</select></td>' +
-          '<td><input class="m-mixer" type="number" min="0" step="any" value="' + esc(l.mixer_qty ?? '') + '"></td>' +
-          '<td><input class="m-quantity" type="number" min="0" step="any" value="' + esc(l.quantity ?? '') + '"></td>' +
-          '<td><input class="m-notes" value="' + esc(l.notes || '') + '"></td>' +
-          '<td><button type="button" class="icon-btn danger m-remove" title="Remove">x</button></td>' +
-        '</tr>';
+        const rms = (l.raw_materials && l.raw_materials.length) ? l.raw_materials : [{}];
+        return '<div class="machine-block">' +
+          '<div class="machine-block-head">' +
+            '<div class="field"><label>Machine</label><select class="m-machine"><option value="">Select...</option>' + machineOptions(l.machine || '') + '</select></div>' +
+            '<div class="field"><label>FG Qty</label><input class="m-quantity" type="number" min="0" step="any" value="' + esc(l.quantity ?? '') + '"></div>' +
+            '<div class="field"><label>Notes</label><input class="m-notes" value="' + esc(l.notes || '') + '"></div>' +
+            '<button type="button" class="icon-btn danger m-remove" title="Remove machine">x</button>' +
+          '</div>' +
+          '<div class="rm-section">' +
+            '<div class="rm-section-head"><strong>Raw materials used</strong><button type="button" class="btn-ghost rm-add" style="padding:4px 8px;font-size:.72rem;">+ Add RM</button></div>' +
+            '<div class="rm-rows">' + rms.map(rmRowHtml).join('') + '</div>' +
+          '</div>' +
+        '</div>';
       }
       function addMachineLine(line) {
-        document.getElementById('machineBody').insertAdjacentHTML('beforeend', machineRow(line));
+        document.getElementById('machineBody').insertAdjacentHTML('beforeend', machineBlockHtml(line));
+        refreshEntryTotals();
       }
       function collectMachines() {
-        return Array.from(document.querySelectorAll('#machineBody tr')).map(tr => ({
-          machine: tr.querySelector('.m-machine').value.trim(),
-          mixer_qty: tr.querySelector('.m-mixer').value,
-          quantity: tr.querySelector('.m-quantity').value,
-          notes: tr.querySelector('.m-notes').value.trim() || null,
-        }));
+        return Array.from(document.querySelectorAll('#machineBody .machine-block')).map(block => {
+          const rms = Array.from(block.querySelectorAll('.rm-row')).map(row => {
+            const nameInput = row.querySelector('.rm-name');
+            const masterRaw = nameInput.getAttribute('data-master-id');
+            const masterId = masterRaw ? parseInt(masterRaw, 10) : null;
+            return {
+              rm_name: nameInput.value.trim(),
+              rm_master_id: Number.isFinite(masterId) ? masterId : null,
+              quantity: row.querySelector('.rm-qty-input').value,
+            };
+          }).filter(rm => rm.rm_name || num(rm.quantity) > 0);
+          return {
+            machine: block.querySelector('.m-machine').value.trim(),
+            quantity: block.querySelector('.m-quantity').value,
+            notes: block.querySelector('.m-notes').value.trim() || null,
+            raw_materials: rms,
+          };
+        });
+      }
+      function calcTotalsFromDom() {
+        let totalFg = 0;
+        let totalRm = 0;
+        document.querySelectorAll('#machineBody .machine-block').forEach(block => {
+          totalFg += num(block.querySelector('.m-quantity') && block.querySelector('.m-quantity').value);
+          block.querySelectorAll('.rm-qty-input').forEach(inp => { totalRm += num(inp.value); });
+        });
+        return { totalFg, totalRm };
+      }
+      function refreshEntryTotals() {
+        const { totalFg, totalRm } = calcTotalsFromDom();
+        const rmEl = document.getElementById('eTotalRm');
+        const fgEl = document.getElementById('eTotalFg');
+        if (rmEl) rmEl.textContent = totalRm ? totalRm.toLocaleString() : '0';
+        if (fgEl) fgEl.textContent = totalFg ? totalFg.toLocaleString() : '0';
       }
       function entryQuantityTotal() {
-        return collectMachines().reduce((s, m) => s + num(m.quantity), 0);
+        return calcTotalsFromDom().totalFg;
       }
+      function closeAllRmDrops(except) {
+        document.querySelectorAll('.rm-drop').forEach(drop => {
+          if (drop !== except) drop.hidden = true;
+        });
+      }
+      async function searchRawMaterials(query) {
+        const q = (query || '').trim();
+        if (q.length < 2) return [];
+        const url = API_ORIGIN + '/api/ims/master/search?q=' + encodeURIComponent(q) +
+          '&category=' + encodeURIComponent('Raw Material') + '&limit=12';
+        const res = await window.authFetch(url);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'RM search failed');
+        return Array.isArray(data) ? data : [];
+      }
+      function renderRmDrop(drop, rows, query) {
+        if (!rows.length) {
+          drop.innerHTML = '<div class="rm-drop-empty">No raw materials match “' + esc(query) + '”.</div>';
+          drop.hidden = false;
+          return;
+        }
+        drop.innerHTML = rows.map(r => {
+          const meta = [r.sku_code ? ('Code: ' + r.sku_code) : null, r.grade ? ('Grade: ' + r.grade) : null]
+            .filter(Boolean).join(' · ');
+          return '<button type="button" class="rm-drop-item" data-id="' + esc(r.id) + '" data-name="' + esc(r.item_name || '') + '">' +
+            '<span>' + esc(r.item_name || '—') + '</span>' +
+            (meta ? '<span class="rm-drop-meta">' + esc(meta) + '</span>' : '') +
+          '</button>';
+        }).join('');
+        drop.hidden = false;
+      }
+      const scheduleRmSearch = debounce(async function (input) {
+        const drop = input.parentElement.querySelector('.rm-drop');
+        if (!drop) return;
+        const q = input.value.trim();
+        if (q.length < 2) {
+          drop.hidden = true;
+          drop.innerHTML = '';
+          return;
+        }
+        drop.innerHTML = '<div class="rm-drop-empty">Searching…</div>';
+        drop.hidden = false;
+        try {
+          const rows = await searchRawMaterials(q);
+          if (input.value.trim() !== q) return;
+          renderRmDrop(drop, rows, q);
+        } catch (err) {
+          drop.innerHTML = '<div class="rm-drop-empty">' + esc(err.message || 'Search failed') + '</div>';
+          drop.hidden = false;
+        }
+      }, 220);
       function cardByEntry(entryId) {
         return cardsCache.find(c => (c.entries || []).some(e => e.id === entryId));
       }
@@ -455,7 +569,10 @@
             parts.push(c.job_card_no, c.notes);
             (c.entries || []).forEach(e => {
               parts.push(e.operator_name, e.shift_supervisor, e.lot_number, e.packing_type, e.notes, e.job_date);
-              (e.machine_lines || []).forEach(m => parts.push(m.machine, m.notes));
+              (e.machine_lines || []).forEach(m => {
+                parts.push(m.machine, m.notes);
+                (m.raw_materials || []).forEach(rm => parts.push(rm.rm_name));
+              });
             });
           });
           sheetSearchIndex[r.id] = parts.filter(Boolean).join(' ').toLowerCase();
@@ -548,7 +665,7 @@
       }
 
       function expandedPanelHtml(sheetId) {
-        const row = sheetById[sheetId];
+        const row = sheetById(sheetId);
         const details = orderDetailsHtml(row);
         const cards = cardsBySheetId[sheetId] || [];
         if (!cards.length) {
@@ -751,20 +868,27 @@
 
       function entryHtml(e) {
         let actions = '';
-        actions += '<button class="btn-add-entry entry-print" data-entry="' + e.id + '" title="Print entry">Print</button>';
         if (can('edit')) actions += '<button class="icon-btn entry-edit" data-entry="' + e.id + '" title="Edit entry">&#9998;</button>';
         if (can('delete')) actions += '<button class="icon-btn danger entry-del" data-entry="' + e.id + '" title="Delete entry">&#128465;</button>';
         const lines = e.machine_lines || [];
+        const totalRm = e.total_rm != null ? e.total_rm : lines.reduce((s, l) => s + (l.raw_materials || []).reduce((a, r) => a + num(r.quantity), 0), 0);
+        const totalFg = e.total_fg != null ? e.total_fg : e.entry_total_quantity;
         return '<section class="entry-card">' +
           '<div class="entry-head">' +
             '<div class="entry-info">' +
-              '<div class="entry-meta"><strong>' + esc(e.job_date || '—') + '</strong><span>' + esc(e.shift || '—') + '</span><span>Lot: ' + esc(e.lot_number || '—') + '</span><span>Pack: ' + esc(e.packing_type || '—') + '</span><span>Operator: ' + esc(e.operator_name || '—') + '</span><span>Supervisor: ' + esc(e.shift_supervisor || '—') + '</span><span>Quantity: ' + fmt(e.entry_total_quantity) + '</span></div>' +
+              '<div class="entry-meta"><strong>' + esc(e.job_date || '—') + '</strong><span>' + esc(e.shift || '—') + '</span><span>Lot: ' + esc(e.lot_number || '—') + '</span><span>Pack: ' + esc(e.packing_type || '—') + '</span><span>Operator: ' + esc(e.operator_name || '—') + '</span><span>Supervisor: ' + esc(e.shift_supervisor || '—') + '</span><span>Total RM: ' + fmt(totalRm) + '</span><span>Total FG: ' + fmt(totalFg) + '</span></div>' +
               (e.notes ? '<div class="entry-note">' + esc(e.notes) + '</div>' : '') +
             '</div>' +
-            '<div class="entry-actions">' + actions + '</div>' +
+            (actions ? '<div class="entry-actions">' + actions + '</div>' : '') +
           '</div>' +
-          '<table class="machine-table"><thead><tr><th>Machine</th><th>Mixer Qty</th><th>Quantity</th><th>Notes</th></tr></thead><tbody>' +
-            (lines.length ? lines.map(l => '<tr><td>' + esc(l.machine || '—') + '</td><td class="cell-num">' + fmt(l.mixer_qty) + '</td><td class="cell-num">' + fmt(l.quantity) + '</td><td>' + esc(l.notes || '—') + '</td></tr>').join('') : '<tr><td colspan="4">No machine lines.</td></tr>') +
+          '<table class="machine-table"><thead><tr><th>Machine</th><th>FG Qty</th><th>Raw Materials</th><th>Notes</th></tr></thead><tbody>' +
+            (lines.length ? lines.map(l => {
+              const rms = l.raw_materials || [];
+              const rmHtml = rms.length
+                ? '<ul class="rm-line-list">' + rms.map(r => '<li>' + esc(r.rm_name || '—') + ' — ' + fmt(r.quantity) + '</li>').join('') + '</ul>'
+                : '—';
+              return '<tr><td>' + esc(l.machine || '—') + '</td><td class="cell-num">' + fmt(l.quantity) + '</td><td>' + rmHtml + '</td><td>' + esc(l.notes || '—') + '</td></tr>';
+            }).join('') : '<tr><td colspan="4">No machine lines.</td></tr>') +
           '</tbody></table>' +
         '</section>';
       }
@@ -772,102 +896,6 @@
       function openDetails(card) {
         renderDetails(card);
         openOverlay('detailOverlay');
-      }
-
-      function printInfoRow(label, value) {
-        return '<div><span>' + esc(label) + '</span><strong>' + esc(value == null || value === '' ? '—' : value) + '</strong></div>';
-      }
-      function printInfoRowWide(label, value) {
-        return '<div class="wide"><span>' + esc(label) + '</span><strong>' + esc(value == null || value === '' ? '—' : value) + '</strong></div>';
-      }
-      function printTableRows(rows, emptyCols) {
-        return rows.length ? rows.join('') : '<tr><td colspan="' + emptyCols + '">No rows.</td></tr>';
-      }
-
-      async function printEntry(entryId) {
-        const card = cardByEntry(entryId);
-        const entry = card && (card.entries || []).find(e => e.id === entryId);
-        if (!card || !entry) return toast('Entry not found.', true);
-        const entryQty = num(entry.entry_total_quantity);
-        const printWin = window.open('', '_blank', 'width=900,height=700');
-        if (!printWin) return toast('Popup blocked. Please allow popups to print.', true);
-        printWin.document.open();
-        printWin.document.write('<!doctype html><html><head><title>Job Card Entry Print</title></head><body style="font-family:Arial,sans-serif;padding:24px;">Loading print view...</body></html>');
-        printWin.document.close();
-        let formulation = { matched: false, message: 'No formulation match found for this product.', items: [] };
-        try {
-          const url = API_ORIGIN + '/api/formulations/for-product?product=' +
-            encodeURIComponent(card.product_name || '') + '&qty=' + encodeURIComponent(String(entryQty));
-          const res = await window.authFetch(url, { cache: 'no-store' });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error || 'Could not load formulation');
-          formulation = data;
-        } catch (err) {
-          formulation = { matched: false, message: err.message || 'No formulation match found for this product.', items: [] };
-        }
-        const lines = entry.machine_lines || [];
-        const machineRows = printTableRows(lines.map(l =>
-          '<tr><td>' + esc(l.machine || '—') + '</td><td class="num">' + esc(fmt(l.mixer_qty)) + '</td><td class="num">' +
-          esc(fmt(l.quantity)) + '</td><td>' + esc(l.notes || '—') + '</td></tr>'
-        ), 4);
-        const materialRows = formulation.matched
-          ? printTableRows((formulation.items || []).map(r =>
-              '<tr><td>' + esc(r.raw_material_name || '—') + '</td><td>' + esc(r.code || '—') + '</td><td class="num">' +
-              esc(fmt(r.required_qty)) + '</td><td>' + esc(r.unit || '—') + '</td></tr>'
-            ), 4)
-          : '<tr><td colspan="4">' + esc(formulation.message || 'No formulation match found for this product.') + '</td></tr>';
-        const html = '<!doctype html><html><head><meta charset="utf-8"><title>Job Card Entry Print</title>' +
-          '<style>' +
-          '@page{size:A4;margin:12mm;}' +
-          '*{box-sizing:border-box;}' +
-          'html,body{margin:0;padding:0;background:#e5e5e5;color:#111;font-family:Arial,sans-serif;font-size:11px;line-height:1.35;}' +
-          '.sheet{width:210mm;min-height:297mm;margin:0 auto;background:#fff;padding:12mm;border:1px solid #111;}' +
-          '.topline{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:10px;}' +
-          'h1{font-size:20px;letter-spacing:.04em;text-transform:uppercase;margin:0;} .brand{font-size:11px;font-weight:700;margin-top:2px;}' +
-          '.print-meta{text-align:right;font-size:10px;color:#333;}' +
-          '.section-title{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;border:1px solid #111;background:#f1f1f1;padding:5px 7px;margin:12px 0 0;}' +
-          '.info-grid{display:grid;grid-template-columns:repeat(4,1fr);border-left:1px solid #111;border-top:1px solid #111;margin-top:8px;}' +
-          '.info-grid div{min-height:39px;border-right:1px solid #111;border-bottom:1px solid #111;padding:5px 6px;}' +
-          '.info-grid .wide{grid-column:span 2;}' +
-          '.info-grid span{display:block;font-size:8px;text-transform:uppercase;letter-spacing:.05em;color:#333;margin-bottom:2px;}' +
-          '.info-grid strong{font-size:11px;font-weight:700;word-break:break-word;}' +
-          'table{width:100%;border-collapse:collapse;margin-top:8px;table-layout:fixed;}' +
-          'th,td{border:1px solid #111;padding:6px 7px;text-align:left;vertical-align:top;word-break:break-word;}' +
-          'th{background:#f1f1f1;font-size:9px;text-transform:uppercase;letter-spacing:.04em;}' +
-          'td.num{text-align:right;font-variant-numeric:tabular-nums;}' +
-          '.notes{white-space:pre-wrap;border:1px solid #111;padding:7px;margin-top:8px;min-height:28px;}' +
-          '.foot{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:22px;page-break-inside:avoid;}' +
-          '.sign{border-top:1px solid #111;text-align:center;padding-top:5px;font-size:10px;}' +
-          '@media screen{body{padding:18px}.sheet{box-shadow:0 8px 28px rgba(0,0,0,.18);}}' +
-          '@media print{html,body{background:#fff}.sheet{width:auto;min-height:auto;margin:0;padding:0;border:none;box-shadow:none}.no-print{display:none}}' +
-          '</style></head><body>' +
-          '<main class="sheet">' +
-          '<div class="topline"><div><h1>Production Job Card Entry</h1><div class="brand">Satyam PlastFab ERP</div></div><div class="print-meta">Printed on<br><strong>' + esc(new Date().toLocaleString()) + '</strong></div></div>' +
-          '<div class="section-title">Entry Details</div>' +
-          '<div class="info-grid">' +
-            printInfoRow('Job Card No', card.job_card_no) +
-            printInfoRow('PI No', card.pi_no) +
-            printInfoRow('Entry Date', entry.job_date) +
-            printInfoRow('Shift', entry.shift) +
-            printInfoRowWide('Product', card.product_name) +
-            printInfoRow('Unit', card.unit) +
-            printInfoRow('Produced / Entry Quantity', fmt(entryQty)) +
-            printInfoRow('Operator', entry.operator_name) +
-            printInfoRow('Supervisor', entry.shift_supervisor) +
-            printInfoRow('Lot', entry.lot_number) +
-            printInfoRow('Pack', entry.packing_type) +
-            printInfoRow('Number of Machines', lines.length) +
-          '</div>' +
-          (entry.notes ? '<div class="section-title">Notes</div><div class="notes">' + esc(entry.notes) + '</div>' : '') +
-          '<div class="section-title">Machine Lines</div><table><thead><tr><th style="width:22%;">Machine</th><th style="width:18%;">Mixer Qty</th><th style="width:24%;">Produced / Entry Quantity</th><th>Notes</th></tr></thead><tbody>' + machineRows + '</tbody></table>' +
-          '<div class="section-title">Formulation / Raw Materials</div><table><thead><tr><th>Raw Material Name</th><th style="width:22%;">Code</th><th style="width:20%;">Required Qty</th><th style="width:14%;">Unit</th></tr></thead><tbody>' + materialRows + '</tbody></table>' +
-          '<div class="foot"><div class="sign">Prepared By</div><div class="sign">Checked By</div><div class="sign">Supervisor Sign</div></div>' +
-          '</main>' +
-          '<script>window.addEventListener("load",function(){setTimeout(function(){window.print();},150);});<\\/script>' +
-          '</body></html>';
-        printWin.document.open();
-        printWin.document.write(html);
-        printWin.document.close();
       }
 
       function openEntryModal(card, entry) {
@@ -890,6 +918,7 @@
         document.getElementById('machineBody').innerHTML = '';
         const lines = entry && entry.machine_lines && entry.machine_lines.length ? entry.machine_lines : [{}];
         lines.forEach(addMachineLine);
+        refreshEntryTotals();
         openOverlay('entryOverlay');
       }
 
@@ -904,12 +933,17 @@
         if (!machines.length) return toast('At least one machine line is required.', true);
         for (const [idx, m] of machines.entries()) {
           if (!m.machine) return toast('Machine is required for line ' + (idx + 1) + '.', true);
-          if (!(num(m.quantity) > 0)) return toast('Quantity must be greater than zero for line ' + (idx + 1) + '.', true);
-          if (num(m.mixer_qty) < 0) return toast('Quantities cannot be negative.', true);
+          if (!(num(m.quantity) > 0)) return toast('FG quantity must be greater than zero for line ' + (idx + 1) + '.', true);
+          if (!m.raw_materials.length) return toast('Add at least one raw material for machine line ' + (idx + 1) + '.', true);
+          for (const [rmIdx, rm] of m.raw_materials.entries()) {
+            if (!rm.rm_name) return toast('Raw material name is required for line ' + (idx + 1) + ', RM ' + (rmIdx + 1) + '.', true);
+            if (!(num(rm.quantity) > 0)) return toast('Raw material quantity must be greater than zero for line ' + (idx + 1) + ', RM ' + (rmIdx + 1) + '.', true);
+          }
         }
+        const totals = calcTotalsFromDom();
         const currentEntry = editingEntryId ? (card.entries || []).find(e => e.id === editingEntryId) : null;
         const allowed = cardRemaining(card) + (currentEntry ? num(currentEntry.entry_total_quantity) : 0);
-        if (entryQuantityTotal() > allowed + 1e-9) {
+        if (totals.totalFg > allowed + 1e-9) {
           return toast('Quantity cannot exceed remaining job card quantity.', true);
         }
         const payload = {
@@ -920,6 +954,8 @@
           packing_type: document.getElementById('ePack').value || null,
           lot_number: document.getElementById('eLot').value.trim() || null,
           notes: document.getElementById('eNotes').value.trim() || null,
+          total_rm: totals.totalRm,
+          total_fg: totals.totalFg,
           machine_lines: machines,
         };
         const url = editingEntryId
@@ -1006,8 +1042,6 @@
         if (add) { e.stopPropagation(); return openEntryModal(cardsById[Number(add.dataset.id)]); }
         const open = e.target.closest('.jc-open');
         if (open) { e.stopPropagation(); return openDetails(cardsById[Number(open.dataset.id)]); }
-        const print = e.target.closest('.entry-print');
-        if (print) { e.stopPropagation(); return printEntry(Number(print.dataset.entry)); }
         const eEdit = e.target.closest('.entry-edit');
         if (eEdit) {
           e.stopPropagation();
@@ -1042,11 +1076,65 @@
         document.getElementById('entrySave').addEventListener('click', saveEntry);
         document.getElementById('btnAddMachine').addEventListener('click', () => addMachineLine({}));
         document.getElementById('machineBody').addEventListener('click', e => {
-          const btn = e.target.closest('.m-remove');
-          if (!btn) return;
-          const rows = document.querySelectorAll('#machineBody tr');
-          if (rows.length <= 1) return toast('At least one machine line is required.', true);
-          btn.closest('tr').remove();
+          const mRemove = e.target.closest('.m-remove');
+          if (mRemove) {
+            const blocks = document.querySelectorAll('#machineBody .machine-block');
+            if (blocks.length <= 1) return toast('At least one machine line is required.', true);
+            mRemove.closest('.machine-block').remove();
+            refreshEntryTotals();
+            return;
+          }
+          const rmRemove = e.target.closest('.rm-remove');
+          if (rmRemove) {
+            const rowsWrap = rmRemove.closest('.rm-rows');
+            const rows = rowsWrap.querySelectorAll('.rm-row');
+            if (rows.length <= 1) {
+              const row = rmRemove.closest('.rm-row');
+              row.querySelector('.rm-name').value = '';
+              row.querySelector('.rm-name').removeAttribute('data-master-id');
+              row.querySelector('.rm-qty-input').value = '';
+              refreshEntryTotals();
+              return;
+            }
+            rmRemove.closest('.rm-row').remove();
+            refreshEntryTotals();
+            return;
+          }
+          const rmAdd = e.target.closest('.rm-add');
+          if (rmAdd) {
+            rmAdd.closest('.rm-section').querySelector('.rm-rows').insertAdjacentHTML('beforeend', rmRowHtml({}));
+            return;
+          }
+          const pick = e.target.closest('.rm-drop-item');
+          if (pick) {
+            const wrap = pick.closest('.rm-search-wrap');
+            const input = wrap.querySelector('.rm-name');
+            input.value = pick.dataset.name || '';
+            if (pick.dataset.id) input.setAttribute('data-master-id', pick.dataset.id);
+            else input.removeAttribute('data-master-id');
+            wrap.querySelector('.rm-drop').hidden = true;
+            const qty = wrap.closest('.rm-row').querySelector('.rm-qty-input');
+            if (qty && !qty.value) qty.focus();
+            return;
+          }
+        });
+        document.getElementById('machineBody').addEventListener('input', e => {
+          if (e.target.classList.contains('m-quantity') || e.target.classList.contains('rm-qty-input')) {
+            refreshEntryTotals();
+          }
+          if (e.target.classList.contains('rm-name')) {
+            e.target.removeAttribute('data-master-id');
+            closeAllRmDrops(e.target.parentElement.querySelector('.rm-drop'));
+            scheduleRmSearch(e.target);
+          }
+        });
+        document.getElementById('machineBody').addEventListener('focusin', e => {
+          if (e.target.classList.contains('rm-name') && e.target.value.trim().length >= 2) {
+            scheduleRmSearch(e.target);
+          }
+        });
+        document.addEventListener('mousedown', e => {
+          if (!e.target.closest('.rm-search-wrap')) closeAllRmDrops();
         });
 
         document.getElementById('orderBody').addEventListener('click', handleTableClick);
@@ -1057,8 +1145,6 @@
         });
 
         document.getElementById('detailBody').addEventListener('click', e => {
-          const print = e.target.closest('.entry-print');
-          if (print) { printEntry(Number(print.dataset.entry)); return; }
           const edit = e.target.closest('.entry-edit');
           if (edit) {
             const entryId = Number(edit.dataset.entry);

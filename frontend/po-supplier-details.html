@@ -234,29 +234,28 @@
       if(!row) return;
       document.getElementById('mTitle').textContent = 'Edit ' + (kind==='supplier'?'Supplier':'Unit');
       document.getElementById('m_name').value = row.name||'';
-      // Supplier name is sourced from IMS Party Names; edit extra fields only.
-      document.getElementById('m_name').readOnly = (kind === 'supplier');
+      document.getElementById('m_name').readOnly = false;
       document.getElementById('m_address').value = row.address||'';
       document.getElementById('m_gstn').value = row.gstn||'';
       document.getElementById('m_contact').value = row.contact_no||'';
       document.getElementById('m_email').value = row.email||'';
       document.getElementById('editModal').style.display='flex';
+      setTimeout(()=>document.getElementById('m_name').focus(), 30);
     }
 
     function closeModal(){ document.getElementById('editModal').style.display='none'; }
     function bgClose(e){ if(e.target===document.getElementById('editModal')) closeModal(); }
 
     async function saveModal(){
+      const name = document.getElementById('m_name').value.trim();
+      if (!name) { alert('Name is required.'); return; }
       const body = {
+        name,
         address: document.getElementById('m_address').value.trim() || null,
         gstn: document.getElementById('m_gstn').value.trim() || null,
         contact_no: document.getElementById('m_contact').value.trim() || null,
         email: document.getElementById('m_email').value.trim() || null,
       };
-      // Only include `name` on CREATE (Party Name creation). Supplier PUT edits extras only.
-      if (state.mode !== 'supplier' || !state.editId) {
-        body.name = document.getElementById('m_name').value.trim();
-      }
       const base = state.mode==='supplier'?API_SUP:API_UNIT;
       const url = state.editId ? `${base}/${state.editId}` : base;
       const method = state.editId ? 'PUT' : 'POST';

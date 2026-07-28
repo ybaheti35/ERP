@@ -96,6 +96,15 @@ CHILD_RLS = (
         "WHERE e.id = production_job_card_entry_machines.entry_id "
         "AND erp_tenant_ok(j.company_id))",
     ),
+    (
+        "production_job_card_entry_machine_rms",
+        "EXISTS ("
+        "SELECT 1 FROM production_job_card_entry_machines m "
+        "JOIN production_job_card_entries e ON e.id = m.entry_id "
+        "JOIN production_job_cards j ON j.id = e.job_card_id "
+        "WHERE m.id = production_job_card_entry_machine_rms.machine_line_id "
+        "AND erp_tenant_ok(j.company_id))",
+    ),
 )
 
 
@@ -529,6 +538,7 @@ def delete_demo_tenant_data(con=None) -> int:
             return 0
         demo_id = int(row["id"])
         ordered = [
+            "production_job_card_entry_machine_rms",
             "production_job_card_entry_machines",
             "production_job_card_entries",
             "production_job_card_items",
@@ -588,7 +598,20 @@ def delete_demo_tenant_data(con=None) -> int:
                 deleted += cur.rowcount or 0
             elif table.startswith("production_job_card_") and table != "production_job_cards":
                 parent_col = "job_card_id"
-                if table == "production_job_card_entry_machines":
+                if table == "production_job_card_entry_machine_rms":
+                    cur.execute(
+                        """
+                        DELETE FROM production_job_card_entry_machine_rms
+                        WHERE machine_line_id IN (
+                          SELECT m.id FROM production_job_card_entry_machines m
+                          JOIN production_job_card_entries e ON e.id = m.entry_id
+                          JOIN production_job_cards j ON j.id = e.job_card_id
+                          WHERE j.company_id = %s
+                        )
+                        """,
+                        (demo_id,),
+                    )
+                elif table == "production_job_card_entry_machines":
                     cur.execute(
                         f"""
                         DELETE FROM {table} WHERE entry_id IN (
