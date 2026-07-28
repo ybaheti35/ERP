@@ -68,37 +68,70 @@ _PRODUCTION_SHEET_CONFIRM_DATE_ENSURE_ATTEMPTED = False
 
 
 def _ensure_production_sheet_confirm_date_column(cur):
-    """Add confirm_date if missing (PostgreSQL). Safe no-op when column exists."""
+    """Add confirm_date / line fields if missing (PostgreSQL). Safe no-op when columns exist."""
     global _PRODUCTION_SHEET_CONFIRM_DATE_ENSURE_ATTEMPTED
     if _PRODUCTION_SHEET_CONFIRM_DATE_ENSURE_ATTEMPTED:
         return
     try:
-        cur.execute(
-            "ALTER TABLE production_sheet ADD COLUMN IF NOT EXISTS confirm_date DATE"
-        )
+        for ddl in (
+            "ALTER TABLE production_sheet ADD COLUMN IF NOT EXISTS confirm_date DATE",
+            "ALTER TABLE production_sheet ADD COLUMN IF NOT EXISTS packing_type TEXT",
+            "ALTER TABLE production_sheet ADD COLUMN IF NOT EXISTS label TEXT",
+        ):
+            cur.execute(ddl)
     except Exception as exc:
-        print(f"[production_sheet] confirm_date column ensure: {exc}", flush=True)
+        print(f"[production_sheet] schema column ensure: {exc}", flush=True)
     finally:
         _PRODUCTION_SHEET_CONFIRM_DATE_ENSURE_ATTEMPTED = True
 
 
 
 def _ensure_production_pi_finished_date_column(con) -> None:
-    """Add finished_date to production_pi_details if missing. Idempotent; commits DDL."""
+    """Ensure production_pi_details schema (finished_date, line fields). Idempotent."""
     try:
         with con.cursor() as cur:
-            cur.execute(
+            for ddl in (
                 "ALTER TABLE production_pi_details "
-                "ADD COLUMN IF NOT EXISTS finished_date DATE"
-            )
+                "ADD COLUMN IF NOT EXISTS finished_date DATE",
+                "ALTER TABLE production_pi_details "
+                "ADD COLUMN IF NOT EXISTS packing_type TEXT",
+                "ALTER TABLE production_pi_details "
+                "ADD COLUMN IF NOT EXISTS label TEXT",
+            ):
+                cur.execute(ddl)
         con.commit()
     except Exception as exc:
         try:
             con.rollback()
         except Exception:
             pass
-        print(f"[production_pi_details] finished_date column ensure: {exc}", flush=True)
+        print(f"[production_pi_details] schema ensure: {exc}", flush=True)
         raise
+
+
+PI_ALLOWED_UNITS = frozenset({"Kgs", "Pcs", "Ltrs", "MT"})
+PI_PACKING_TYPES = frozenset({"White", "Color", "Polymer"})
+
+
+def _validate_production_pi_line(data):
+    """Validate optional line-level unit and packing_type. Returns error message or None."""
+    unit = (data.get('unit') or '').strip()
+    if unit and unit not in PI_ALLOWED_UNITS:
+        return 'unit must be one of: Kgs, Pcs, Ltrs, MT'
+    packing = (data.get('packing_type') or '').strip()
+    if packing and packing not in PI_PACKING_TYPES:
+        return 'packing_type must be one of: White, Color, Polymer'
+    return None
+
+
+def _normalize_production_pi_line(data):
+    """Normalize line-level optional fields on a PI payload dict (in place)."""
+    unit = (data.get('unit') or '').strip()
+    data['unit'] = unit or None
+    packing = (data.get('packing_type') or '').strip()
+    data['packing_type'] = packing or None
+    label = data.get('label')
+    data['label'] = (str(label).strip() if label is not None else '') or None
 
 
 # Machines allowed on job cards created from Production Sheet.
@@ -4048,6 +4081,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
             finished_date = (data.get('finished_date') or '').strip() or None
 
+            line_err = _validate_production_pi_line(data)
+            if line_err:
+                self.send_json({'error': line_err}, status=400)
+                return
+            _normalize_production_pi_line(data)
+
             total_price = qty * unit_price
 
             con = get_supabase_conn()
@@ -4057,15 +4096,16 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 """INSERT INTO production_pi_details
                    (pi_date, pi_no, party_name, product_name, qty, unit,
                     unit_price, total_price, currency, port, order_confirm,
-                    sign_pi_order_by, remark, finished_date)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                    sign_pi_order_by, remark, finished_date, packing_type, label)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                    RETURNING id""",
                 (pi_date or None, pi_no,
                  data.get('party_name'), data.get('product_name'),
                  qty, data.get('unit'), unit_price, total_price,
                  data.get('currency'), data.get('port'),
                  data.get('order_confirm'), data.get('sign_pi_order_by'),
-                 data.get('remark'), finished_date)
+                 data.get('remark'), finished_date,
+                 data.get('packing_type'), data.get('label'))
             )
             new_id = cur.fetchone()['id']
             if (data.get('order_confirm') or '').strip() == 'Confirm':
@@ -4104,6 +4144,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
             finished_date = (data.get('finished_date') or '').strip() or None
 
+            line_err = _validate_production_pi_line(data)
+            if line_err:
+                self.send_json({'error': line_err}, status=400)
+                return
+            _normalize_production_pi_line(data)
+
             total_price = qty * unit_price
 
             con = get_supabase_conn()
@@ -4114,14 +4160,16 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                    pi_date=%s, pi_no=%s, party_name=%s, product_name=%s,
                    qty=%s, unit=%s, unit_price=%s, total_price=%s,
                    currency=%s, port=%s, order_confirm=%s,
-                   sign_pi_order_by=%s, remark=%s, finished_date=%s
+                   sign_pi_order_by=%s, remark=%s, finished_date=%s,
+                   packing_type=%s, label=%s
                    WHERE id=%s""",
                 (pi_date or None, pi_no,
                  data.get('party_name'), data.get('product_name'),
                  qty, data.get('unit'), unit_price, total_price,
                  data.get('currency'), data.get('port'),
                  data.get('order_confirm'), data.get('sign_pi_order_by'),
-                 data.get('remark'), finished_date, item_id)
+                 data.get('remark'), finished_date,
+                 data.get('packing_type'), data.get('label'), item_id)
             )
             if (data.get('order_confirm') or '').strip() == 'Confirm':
                 self._sync_to_production_sheet(cur, data)
@@ -4173,21 +4221,25 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 """UPDATE production_sheet SET
                    pi_date=%s, pi_no=%s, product_name=%s,
                    order_qty=%s, unit=%s, remaining_qty=%s,
+                   packing_type=%s, label=%s,
                    confirm_date = COALESCE(confirm_date, %s::date)
                    WHERE id=%s""",
                 (pi_row.get('pi_date') or None, pi_no, product_name,
                  order_qty, pi_row.get('unit'), remaining,
+                 pi_row.get('packing_type'), pi_row.get('label'),
                  confirm_day, existing['id'])
             )
         else:
             cur.execute(
                 """INSERT INTO production_sheet
                    (pi_date, pi_no, product_name, order_qty, unit,
-                    production_qty, remaining_qty, pi_product_key, confirm_date)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                    production_qty, remaining_qty, pi_product_key, confirm_date,
+                    packing_type, label)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                 (pi_row.get('pi_date') or None, pi_no, product_name,
                  order_qty, pi_row.get('unit'),
-                 0, order_qty, pi_product_key, confirm_day)
+                 0, order_qty, pi_product_key, confirm_day,
+                 pi_row.get('packing_type'), pi_row.get('label'))
             )
 
     # ------------------------------------------------------------------
@@ -4212,10 +4264,11 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 clauses.append("""(
                     ps.pi_no ILIKE %s OR ps.product_name ILIKE %s
                     OR ps.dispatch_notes ILIKE %s OR ps.export_remark ILIKE %s
-                    OR ps.plant ILIKE %s
+                    OR ps.plant ILIKE %s OR ps.label ILIKE %s
+                    OR ps.packing_type ILIKE %s
                 )""")
                 like = f'%{search}%'
-                params.extend([like, like, like, like, like])
+                params.extend([like, like, like, like, like, like, like])
 
             where = (' WHERE ' + ' AND '.join(clauses)) if clauses else ''
             cur.execute(

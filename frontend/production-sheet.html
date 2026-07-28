@@ -711,7 +711,7 @@
         return (b.id || 0) - (a.id || 0);
       }).filter(r => {
         if (!q) return true;
-        const hay = [r.pi_no, r.product_name, r.plant, r.dispatch_notes, r.export_remark, r.pi_product_key].join(' ').toLowerCase();
+        const hay = [r.pi_no, r.product_name, r.plant, r.dispatch_notes, r.export_remark, r.pi_product_key, r.packing_type, r.label].join(' ').toLowerCase();
         return hay.includes(q);
       });
 
@@ -732,6 +732,8 @@
         const detailFields = [
           ['Plant', r.plant],
           ['Order PI Date', r.pi_date],
+          ['Packing Type', r.packing_type],
+          ['Label', r.label],
           ['Dispatch Notes', r.dispatch_notes],
           ['Export Remark', r.export_remark],
           ['Prod. End Date', r.production_end_date],

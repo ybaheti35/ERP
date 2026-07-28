@@ -133,7 +133,7 @@
     /* ── Modal ── */
     .overlay { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(14,23,38,0.45); backdrop-filter: blur(4px); opacity: 0; pointer-events: none; transition: opacity 0.22s; }
     .overlay.open { opacity: 1; pointer-events: auto; }
-    .modal { background: var(--white); border-radius: 20px; width: 100%; max-width: 860px; box-shadow: var(--shadow-lg); transform: translateY(16px); transition: transform 0.22s; overflow: visible; }
+    .modal { background: var(--white); border-radius: 20px; width: 100%; max-width: 1120px; box-shadow: var(--shadow-lg); transform: translateY(16px); transition: transform 0.22s; overflow: visible; }
     .overlay.open .modal { transform: translateY(0); }
     .modal-head { padding: 22px 28px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
     .modal-title { font-family: var(--font2); font-size: 1.05rem; font-weight: 700; color: var(--text); }
@@ -143,12 +143,33 @@
     .modal-section-title { grid-column: 1 / -1; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 4px 0 2px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
     .modal-section-title:first-of-type { margin-top: 0; }
     .pi-lines-section { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 10px; }
-    .pi-lines-head { display: grid; grid-template-columns: minmax(140px, 1.6fr) 72px 72px 96px 96px 38px; gap: 8px; align-items: end; padding: 0 2px; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+    .pi-lines-scroll { overflow-x: auto; padding-bottom: 4px; }
+    .pi-lines-inner { min-width: 980px; display: flex; flex-direction: column; gap: 10px; }
+    .pi-lines-head { display: grid; grid-template-columns: minmax(150px, 2fr) 68px 78px 88px 100px minmax(120px, 1.4fr) 84px 36px; gap: 8px; align-items: end; padding: 0 2px; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
     .pi-lines-head .pi-col-product { grid-column: 1; }
     #piLinesContainer { display: flex; flex-direction: column; gap: 10px; }
-    .pi-line-row { display: grid; grid-template-columns: minmax(140px, 1.6fr) 72px 72px 96px 96px 38px; gap: 8px; align-items: start; }
+    .pi-line-row { display: grid; grid-template-columns: minmax(150px, 2fr) 68px 78px 88px 100px minmax(120px, 1.4fr) 84px 36px; gap: 8px; align-items: start; }
     .pi-line-row .searchdrop-wrap { min-width: 0; }
-    .pi-line-row .form-inp { padding: 9px 10px; font-size: 0.82rem; }
+    .pi-line-row .form-inp,
+    .pi-line-row .form-sel { padding: 9px 10px; font-size: 0.82rem; width: 100%; }
+    .form-sel { border-radius: 9px; border: 1px solid var(--border-md); font-family: var(--font); color: var(--text); background: var(--bg3); outline: none; cursor: pointer; }
+    .form-sel:focus { border-color: var(--blue); background: var(--white); box-shadow: 0 0 0 3px rgba(26,101,240,0.1); }
+    .form-sel.err { border-color: #dc2626; }
+    @media (max-width: 900px) {
+      .pi-lines-inner { min-width: 0; }
+      .pi-lines-head { display: none; }
+      .pi-line-row {
+        grid-template-columns: 1fr 1fr;
+        padding: 12px;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: var(--bg3);
+      }
+      .pi-line-row .searchdrop-wrap,
+      .pi-line-row .inp-line-label { grid-column: 1 / -1; }
+      .pi-line-row .btn-line-remove { grid-column: 2; justify-self: end; align-self: start; }
+      .pi-line-row .inp-line-total { grid-column: 1; }
+    }
     .pi-line-err { grid-column: 1 / -1; font-size: 0.76rem; color: #dc2626; display: none; margin-top: -4px; }
     .pi-line-err.show { display: block; }
     .btn-add-product { align-self: flex-start; padding: 8px 14px; border-radius: 9px; border: 1px dashed var(--border-md); background: var(--bg3); font-size: 0.82rem; font-weight: 600; color: var(--steel); cursor: pointer; transition: all 0.18s; font-family: var(--font); }
@@ -274,15 +295,21 @@
 
         <div class="pi-lines-section" id="piLinesSection">
           <div class="modal-section-title">Products / Line Items</div>
-          <div class="pi-lines-head" aria-hidden="true">
-            <span class="pi-col-product">Product <span class="req">*</span></span>
-            <span>Qty <span class="req">*</span></span>
-            <span>Unit</span>
-            <span>Unit Price <span class="req">*</span></span>
-            <span>Total</span>
-            <span></span>
+          <div class="pi-lines-scroll">
+            <div class="pi-lines-inner">
+              <div class="pi-lines-head" aria-hidden="true">
+                <span class="pi-col-product">Product <span class="req">*</span></span>
+                <span>Qty <span class="req">*</span></span>
+                <span>Unit</span>
+                <span>Unit Price <span class="req">*</span></span>
+                <span>Packing Type</span>
+                <span>Label</span>
+                <span>Total</span>
+                <span></span>
+              </div>
+              <div id="piLinesContainer"></div>
+            </div>
           </div>
-          <div id="piLinesContainer"></div>
           <button type="button" class="btn-add-product" id="btnAddProductRow">+ Add Product</button>
         </div>
       </div>
@@ -381,6 +408,8 @@
                 <th>Qty</th>
                 <th>Unit</th>
                 <th>Unit Price</th>
+                <th>Packing Type</th>
+                <th>Label</th>
                 <th>Total Price</th>
                 <th>Currency</th>
                 <th>Port</th>
@@ -406,6 +435,33 @@
     let editId     = null;
     let OPTS_ALL   = [];
     let HD_DATA    = [];
+
+    const PI_UNITS = ['Kgs', 'Pcs', 'Ltrs', 'MT'];
+    const PI_PACKING_TYPES = ['White', 'Color', 'Polymer'];
+
+    function unitSelectHtml(selected) {
+      const sel = String(selected || '').trim();
+      let html = '<option value="">—</option>';
+      PI_UNITS.forEach(u => {
+        html += '<option value="' + escAttr(u) + '"' + (u === sel ? ' selected' : '') + '>' + esc(u) + '</option>';
+      });
+      if (sel && !PI_UNITS.includes(sel)) {
+        html += '<option value="' + escAttr(sel) + '" selected>' + esc(sel) + '</option>';
+      }
+      return html;
+    }
+
+    function packingSelectHtml(selected) {
+      const sel = String(selected || '').trim();
+      let html = '<option value="">—</option>';
+      PI_PACKING_TYPES.forEach(p => {
+        html += '<option value="' + escAttr(p) + '"' + (p === sel ? ' selected' : '') + '>' + esc(p) + '</option>';
+      });
+      if (sel && !PI_PACKING_TYPES.includes(sel)) {
+        html += '<option value="' + escAttr(sel) + '" selected>' + esc(sel) + '</option>';
+      }
+      return html;
+    }
 
     function esc(s) {
       return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -538,8 +594,10 @@
           '<div class="searchdrop-list inp-line-product-list" hidden></div>' +
         '</div>' +
         '<input class="form-inp inp-line-qty" type="number" placeholder="0" min="0" step="any" />' +
-        '<input class="form-inp inp-line-unit" type="text" placeholder="Unit" autocomplete="off" />' +
+        '<select class="form-sel inp-line-unit">' + unitSelectHtml('') + '</select>' +
         '<input class="form-inp inp-line-unitprice" type="number" placeholder="0" min="0" step="any" />' +
+        '<select class="form-sel inp-line-packing">' + packingSelectHtml('') + '</select>' +
+        '<input class="form-inp inp-line-label" type="text" placeholder="Label (optional)" autocomplete="off" />' +
         '<input class="form-inp inp-line-total" type="text" readonly tabindex="-1" placeholder="—" />' +
         '<button type="button" class="btn-line-remove" title="Remove row" aria-label="Remove row">&#x2715;</button>' +
         '<span class="pi-line-err"></span>';
@@ -557,8 +615,10 @@
       if (data) {
         if (data.product_name) sd.setValue(data.product_name);
         row.querySelector('.inp-line-qty').value = data.qty != null && data.qty !== '' ? data.qty : '';
-        row.querySelector('.inp-line-unit').value = data.unit || '';
+        row.querySelector('.inp-line-unit').innerHTML = unitSelectHtml(data.unit || '');
         row.querySelector('.inp-line-unitprice').value = data.unit_price != null && data.unit_price !== '' ? data.unit_price : '';
+        row.querySelector('.inp-line-packing').innerHTML = packingSelectHtml(data.packing_type || '');
+        row.querySelector('.inp-line-label').value = data.label || '';
         calcLineTotal(row);
       }
 
@@ -602,6 +662,8 @@
         unit: row.querySelector('.inp-line-unit').value.trim() || null,
         unit_price: unitPrice,
         total_price: qty * unitPrice,
+        packing_type: row.querySelector('.inp-line-packing').value.trim() || null,
+        label: row.querySelector('.inp-line-label').value.trim() || null,
       });
     }
 
@@ -642,7 +704,7 @@
         return (b.id || 0) - (a.id || 0);
       }).filter(r => {
         if (q) {
-          const hay = [r.pi_no, r.party_name, r.product_name, r.port, r.remark, r.sign_pi_order_by, r.finished_date].join(' ').toLowerCase();
+          const hay = [r.pi_no, r.party_name, r.product_name, r.port, r.remark, r.sign_pi_order_by, r.finished_date, r.label, r.packing_type].join(' ').toLowerCase();
           if (!hay.includes(q)) return false;
         }
         if (dateFrom && r.pi_date && r.pi_date < dateFrom) return false;
@@ -657,7 +719,7 @@
 
       const tbody = document.getElementById('piBody');
       if (!filtered.length) {
-        tbody.innerHTML = '<tr class="empty-row"><td colspan="16">No entries match the current filters.</td></tr>';
+        tbody.innerHTML = '<tr class="empty-row"><td colspan="18">No entries match the current filters.</td></tr>';
         return;
       }
 
@@ -689,6 +751,8 @@
           '<td class="cell-num">' + (r.qty != null ? Number(r.qty).toLocaleString() : '—') + '</td>' +
           '<td>' + esc(r.unit || '—') + '</td>' +
           '<td class="cell-num">' + (r.unit_price != null ? Number(r.unit_price).toLocaleString() : '—') + '</td>' +
+          '<td>' + esc(r.packing_type || '—') + '</td>' +
+          '<td class="cell-name">' + esc(r.label || '—') + '</td>' +
           '<td class="cell-num">' + (r.total_price != null ? Number(r.total_price).toLocaleString() : '—') + '</td>' +
           '<td>' + esc(r.currency || '—') + '</td>' +
           '<td>' + esc(r.port || '—') + '</td>' +
@@ -761,7 +825,7 @@
     function clearErrors() {
       document.querySelectorAll('.modal-body > .form-row .form-inp.err').forEach(el => el.classList.remove('err'));
       document.querySelectorAll('.modal-body .err-msg.show').forEach(el => { el.textContent = ''; el.classList.remove('show'); });
-      document.querySelectorAll('.pi-line-row .form-inp.err').forEach(el => el.classList.remove('err'));
+      document.querySelectorAll('.pi-line-row .form-inp.err, .pi-line-row .form-sel.err').forEach(el => el.classList.remove('err'));
       document.querySelectorAll('.pi-line-err.show').forEach(el => { el.textContent = ''; el.classList.remove('show'); });
     }
 
@@ -796,9 +860,13 @@
         const prodInp = row.querySelector('.inp-line-product');
         const qtyInp = row.querySelector('.inp-line-qty');
         const upInp = row.querySelector('.inp-line-unitprice');
+        const unitSel = row.querySelector('.inp-line-unit');
+        const packSel = row.querySelector('.inp-line-packing');
         const prod = prodInp.value.trim();
         const qty = parseFloat(qtyInp.value);
         const up = parseFloat(upInp.value);
+        const unit = unitSel.value.trim();
+        const packing = packSel.value.trim();
 
         if (!prod) {
           msgs.push('Product name is required');
@@ -811,6 +879,14 @@
         if (isNaN(up) || up < 0) {
           msgs.push('Unit price must be >= 0');
           upInp.classList.add('err');
+        }
+        if (unit && !PI_UNITS.includes(unit)) {
+          msgs.push('Unit must be Kgs, Pcs, Ltrs, or MT');
+          unitSel.classList.add('err');
+        }
+        if (packing && !PI_PACKING_TYPES.includes(packing)) {
+          msgs.push('Packing type must be White, Color, or Polymer');
+          packSel.classList.add('err');
         }
         if (msgs.length) {
           ok = false;
