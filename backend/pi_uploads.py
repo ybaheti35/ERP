@@ -425,12 +425,12 @@ def _check_duplicate(cur, pi_no: str | None, buyer_name: str | None, pi_date: st
     return None
 
 
-def create_uploaded_pi(source_file_name: str, source_saved_name: str, extracted_text: str, actor: dict | None) -> dict:
+def create_uploaded_pi(source_file_name: str, source_saved_name: str, extracted_text: str, actor: dict | None, parsed: dict | None = None) -> dict:
     ensure_schema()
     con = _get_conn()
     cur = con.cursor()
     try:
-        parsed = extract_structured_data(extracted_text)
+        parsed = parsed or extract_structured_data(extracted_text)
         matched_party_id, matched_party_name = _match_party(cur, parsed.get("buyer_raw_name"))
         duplicate_id = _check_duplicate(cur, parsed.get("pi_no"), matched_party_name or parsed.get("buyer_raw_name"), parsed.get("pi_date"))
         cur.execute(

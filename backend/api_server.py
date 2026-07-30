@@ -28,6 +28,7 @@ import ims_locations
 import ims_transfers
 import production_wip_suggestions
 import pi_uploads
+import pi_upload_parser
 
 from paths import FRONTEND_DIR, UPLOADS_DIR, PROJECT_ROOT
 DIR  = FRONTEND_DIR
@@ -2490,11 +2491,14 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             save_path = os.path.join(UPLOADS_DIR, save_name)
             with open(save_path, 'wb') as fh:
                 fh.write(file_bytes)
-            text_pages = []
-            with pdfplumber.open(save_path) as pdf:
-                for page in pdf.pages:
-                    text_pages.append(page.extract_text() or '')
-            detail = pi_uploads.create_uploaded_pi(original_name, save_name, '\n'.join(text_pages), self._get_session_user())
+            parsed = pi_upload_parser.parse_pi_file(save_path)
+            extracted_text = ''
+            try:
+                with pdfplumber.open(save_path) as pdf:
+                    extracted_text = '\n'.join((page.extract_text() or '') for page in pdf.pages)
+            except Exception:
+                extracted_text = ''
+            detail = pi_uploads.create_uploaded_pi(original_name, save_name, extracted_text, self._get_session_user(), parsed=parsed)
             self.send_json({'ok': True, 'upload': detail})
         except ValueError as exc:
             self.send_json({'error': str(exc)}, status=400)
