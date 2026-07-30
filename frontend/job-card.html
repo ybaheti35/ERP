@@ -136,11 +136,13 @@
     .rm-section-head strong { font-size:.78rem; color:var(--steel); }
     .rm-rows { display:flex; flex-direction:column; gap:8px; }
     .rm-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
-    .rm-search-wrap { position:relative; flex:0 1 260px; width:min(260px,100%); max-width:260px; }
-    .rm-search-wrap input { width:100%; padding:7px 8px; border-radius:7px; border:1px solid var(--border-md); font:.78rem var(--font); }
+    .rm-search-wrap { position:relative; flex:0 1 280px; width:min(280px,100%); max-width:280px; z-index:1; }
+    .rm-search-wrap.rm-open { z-index:160; }
+    .rm-search-wrap input { width:100%; padding:7px 8px; border-radius:7px; border:1px solid var(--border-md); font:.78rem var(--font); background:var(--white); }
+    .rm-search-wrap.rm-open input { border-color:rgba(26,101,240,.45); box-shadow:0 0 0 3px rgba(26,101,240,.08); }
     .rm-qty { flex:0 0 100px; width:100px; }
     .rm-qty input { width:100%; padding:7px 8px; border-radius:7px; border:1px solid var(--border-md); font:.78rem var(--font); }
-    .rm-drop { position:absolute; left:0; right:0; top:calc(100% + 2px); z-index:80; max-height:180px; overflow:auto; background:var(--white); border:1px solid var(--border-md); border-radius:8px; box-shadow:var(--shadow-md); }
+    .rm-drop { position:absolute; left:0; right:0; top:calc(100% + 4px); z-index:200; max-height:220px; overflow:auto; background:var(--white); border:1px solid rgba(26,101,240,.18); border-radius:10px; box-shadow:0 10px 28px rgba(14,23,38,.14); }
     .rm-drop[hidden] { display:none; }
     .rm-drop-item { display:block; width:100%; text-align:left; padding:8px 10px; border:none; background:transparent; cursor:pointer; font:.78rem var(--font); color:var(--text); }
     .rm-drop-item:hover, .rm-drop-item.hi { background:var(--blue-lt); }
@@ -502,8 +504,19 @@
       }
       function closeAllRmDrops(except) {
         document.querySelectorAll('.rm-drop').forEach(drop => {
-          if (drop !== except) drop.hidden = true;
+          if (drop !== except) {
+            drop.hidden = true;
+            const wrap = drop.closest('.rm-search-wrap');
+            if (wrap) wrap.classList.remove('rm-open');
+          }
         });
+      }
+      function showRmDropMessage(drop, msg) {
+        if (!drop) return;
+        drop.innerHTML = '<div class="rm-drop-empty">' + esc(msg) + '</div>';
+        drop.hidden = false;
+        const wrap = drop.closest('.rm-search-wrap');
+        if (wrap) wrap.classList.add('rm-open');
       }
       async function searchRawMaterials(query) {
         const q = (query || '').trim();
@@ -517,8 +530,7 @@
       }
       function renderRmDrop(drop, rows, query) {
         if (!rows.length) {
-          drop.innerHTML = '<div class="rm-drop-empty">No raw materials match “' + esc(query) + '”.</div>';
-          drop.hidden = false;
+          showRmDropMessage(drop, 'No raw materials match "' + query + '".');
           return;
         }
         drop.innerHTML = rows.map(r => {
@@ -530,25 +542,24 @@
           '</button>';
         }).join('');
         drop.hidden = false;
+        const wrap = drop.closest('.rm-search-wrap');
+        if (wrap) wrap.classList.add('rm-open');
       }
       const scheduleRmSearch = debounce(async function (input) {
         const drop = input.parentElement.querySelector('.rm-drop');
         if (!drop) return;
         const q = input.value.trim();
         if (q.length < 2) {
-          drop.hidden = true;
-          drop.innerHTML = '';
+          showRmDropMessage(drop, 'Type at least 2 characters to search raw materials.');
           return;
         }
-        drop.innerHTML = '<div class="rm-drop-empty">Searching…</div>';
-        drop.hidden = false;
+        showRmDropMessage(drop, 'Searching...');
         try {
           const rows = await searchRawMaterials(q);
           if (input.value.trim() !== q) return;
           renderRmDrop(drop, rows, q);
         } catch (err) {
-          drop.innerHTML = '<div class="rm-drop-empty">' + esc(err.message || 'Search failed') + '</div>';
-          drop.hidden = false;
+          showRmDropMessage(drop, err.message || 'Search failed');
         }
       }, 220);
       function cardByEntry(entryId) {
@@ -1114,6 +1125,7 @@
             if (pick.dataset.id) input.setAttribute('data-master-id', pick.dataset.id);
             else input.removeAttribute('data-master-id');
             wrap.querySelector('.rm-drop').hidden = true;
+            wrap.classList.remove('rm-open');
             const qty = wrap.closest('.rm-row').querySelector('.rm-qty-input');
             if (qty && !qty.value) qty.focus();
             return;
@@ -1130,7 +1142,8 @@
           }
         });
         document.getElementById('machineBody').addEventListener('focusin', e => {
-          if (e.target.classList.contains('rm-name') && e.target.value.trim().length >= 2) {
+          if (e.target.classList.contains('rm-name')) {
+            closeAllRmDrops(e.target.parentElement.querySelector('.rm-drop'));
             scheduleRmSearch(e.target);
           }
         });
