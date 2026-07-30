@@ -712,7 +712,14 @@
         const details = orderDetailsHtml(row);
         const cards = cardsBySheetId[sheetId] || [];
         if (!cards.length) {
-          return details + '<div class="expand-empty">No job cards recorded for this order.</div>';
+          let action = '<div class="expand-empty">Open this order and add the first production entry.</div>';
+          if (can('add') && row && remainingQty(row) > 0) {
+            action = '<div class="expand-empty" style="display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;">' +
+              '<span>No entries yet for this order.</span>' +
+              '<button type="button" class="btn-add-entry jc-add-first-entry" data-sheet-id="' + sheetId + '">+ Add Entry</button>' +
+            '</div>';
+          }
+          return details + action;
         }
         return details + cards.map(card => {
           const entries = card.entries || [];
@@ -795,6 +802,45 @@
         document.getElementById('jcPsUnit').value = row.unit || '';
         document.getElementById('jcPsNotes').value = '';
         openOverlay('jcCreateOverlay');
+      }
+
+      async function ensureJobCardForSheet(row, opts) {
+        if (!row) throw new Error('Row not found.');
+        const existing = cardsBySheetId[row.id] || [];
+        if (existing.length) return existing[0];
+        const payload = {
+          production_sheet_id: row.id,
+          pi_no: row.pi_no || '',
+          product_name: (row.product_name || '').trim(),
+          unit: row.unit || '',
+          notes: null,
+        };
+        if (!payload.product_name) throw new Error('Product name is required on this row.');
+        if (!payload.unit) throw new Error('Unit is required on this row.');
+        const res = await window.authFetch(API_ORIGIN + '/api/job-cards', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || 'Could not create job card');
+        await loadAll();
+        const refreshed = cardsBySheetId[row.id] || [];
+        if (!refreshed.length) throw new Error('Job card was created but could not be loaded.');
+        return refreshed[0];
+      }
+
+      async function addFirstEntryForSheet(sheetId) {
+        const row = sheetById(sheetId);
+        if (!row) return toast('Row not found.', true);
+        try {
+          const card = await ensureJobCardForSheet(row);
+          expandedSheetIds.add(sheetId);
+          renderTable();
+          openEntryModal(card);
+        } catch (err) {
+          toast(err.message || 'Could not open entry form.', true);
+        }
       }
 
       async function submitPsJobCard() {
@@ -1082,6 +1128,8 @@
         if (edit) { e.stopPropagation(); return openParentModal(cardsById[Number(edit.dataset.id)]); }
         const del = e.target.closest('.jc-del');
         if (del) { e.stopPropagation(); return deleteParent(Number(del.dataset.id)); }
+        const addFirst = e.target.closest('.jc-add-first-entry');
+        if (addFirst) { e.stopPropagation(); return addFirstEntryForSheet(Number(addFirst.dataset.sheetId)); }
         const add = e.target.closest('.jc-add-entry');
         if (add) { e.stopPropagation(); return openEntryModal(cardsById[Number(add.dataset.id)]); }
         const open = e.target.closest('.jc-open');
