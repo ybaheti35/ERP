@@ -4105,7 +4105,9 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             _ensure_production_pi_finished_date_column(con)
             cur = con.cursor()
 
-            clauses = []
+            clauses = [
+                "ps.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT"
+            ]
             params = []
             if search:
                 clauses.append("""(
@@ -4296,7 +4298,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         confirm_day = str(date.today())
 
         cur.execute(
-            "SELECT id, production_qty FROM production_sheet WHERE pi_product_key = %s",
+            """SELECT id, production_qty
+               FROM production_sheet
+               WHERE pi_product_key = %s
+                 AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT""",
             (pi_product_key,)
         )
         existing = cur.fetchone()
@@ -4321,8 +4326,9 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 """INSERT INTO production_sheet
                    (pi_date, pi_no, product_name, order_qty, unit,
                     production_qty, remaining_qty, pi_product_key, confirm_date,
-                    packing_type, label)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                    packing_type, label, company_id)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
+                           NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT)""",
                 (pi_row.get('pi_date') or None, pi_no, product_name,
                  order_qty, pi_row.get('unit'),
                  0, order_qty, pi_product_key, confirm_day,
@@ -4368,17 +4374,21 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 LEFT JOIN (
                   SELECT j.production_sheet_id,
                     SUM(COALESCE(j.production_qty, 0)) AS assigned_qty,
-                    SUM(COALESCE(magg.actual_qty, 0)) AS produced_qty,
+                    SUM(COALESCE(magg.produced_qty, 0)) AS produced_qty,
                     COUNT(*)::bigint AS job_card_count
                   FROM production_job_cards j
                   LEFT JOIN (
-                    SELECT e.job_card_id, SUM(COALESCE(m.actual_qty, 0)) AS actual_qty
+                    SELECT e.job_card_id,
+                           SUM(COALESCE(m.quantity, m.planned_qty, m.actual_qty, 0)) AS produced_qty
                     FROM production_job_card_entries e
+                    JOIN production_job_cards j2 ON j2.id = e.job_card_id
                     LEFT JOIN production_job_card_entry_machines m
                       ON m.entry_id = e.id
+                    WHERE j2.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                     GROUP BY e.job_card_id
                   ) magg ON magg.job_card_id = j.id
                   WHERE j.production_sheet_id IS NOT NULL
+                    AND j.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                   GROUP BY j.production_sheet_id
                 ) jagg ON jagg.production_sheet_id = ps.id
                 {where}
@@ -4402,6 +4412,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     """SELECT production_sheet_id, id AS job_card_id, job_card_no
                        FROM production_job_cards
                        WHERE production_sheet_id = ANY(%s)
+                         AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                        ORDER BY production_sheet_id ASC, id ASC""",
                     (ids,),
                 )
@@ -4467,13 +4478,16 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                    LEFT JOIN (
                      SELECT e.job_card_id,
                             COUNT(DISTINCT e.id)::bigint AS entries_count,
-                            SUM(COALESCE(m.actual_qty, 0)) AS actual_qty
+                            SUM(COALESCE(m.quantity, m.planned_qty, m.actual_qty, 0)) AS actual_qty
                      FROM production_job_card_entries e
+                     JOIN production_job_cards j2 ON j2.id = e.job_card_id
                      LEFT JOIN production_job_card_entry_machines m
                        ON m.entry_id = e.id
+                     WHERE j2.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                      GROUP BY e.job_card_id
                    ) agg ON agg.job_card_id = j.id
                    WHERE j.production_sheet_id=%s
+                     AND j.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                    ORDER BY j.id ASC""",
                 (sheet_id,),
             )
@@ -4986,6 +5000,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 )
                 params.extend([like, like, like, like, like, like, like, like, like, like, like])
 
+            clauses.insert(0, "j.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT")
             where = (' WHERE ' + ' AND '.join(clauses)) if clauses else ''
             cur.execute(
                 f"""SELECT
@@ -5001,8 +5016,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                              COUNT(DISTINCT e.id)::bigint AS entries_count,
                              SUM(COALESCE(m.quantity, m.planned_qty, m.actual_qty, 0)) AS produced_qty
                       FROM production_job_card_entries e
+                      JOIN production_job_cards j2 ON j2.id = e.job_card_id
                       LEFT JOIN production_job_card_entry_machines m
                         ON m.entry_id = e.id
+                      WHERE j2.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                       GROUP BY e.job_card_id
                     ) agg ON agg.job_card_id = j.id
                     {where}
@@ -5035,14 +5052,16 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             cur.execute(
                 """SELECT COALESCE(SUM(COALESCE(production_qty, 0)), 0) AS s
                    FROM production_job_cards
-                   WHERE production_sheet_id=%s""",
+                   WHERE production_sheet_id=%s
+                     AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT""",
                 (sheet_id,),
             )
         else:
             cur.execute(
                 """SELECT COALESCE(SUM(COALESCE(production_qty, 0)), 0) AS s
                    FROM production_job_cards
-                   WHERE production_sheet_id=%s AND id <> %s""",
+                   WHERE production_sheet_id=%s AND id <> %s
+                     AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT""",
                 (sheet_id, exclude_jc_id),
             )
         return float(cur.fetchone()['s'] or 0)
@@ -5093,7 +5112,9 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
             cur.execute(
                 """SELECT id FROM production_job_cards
-                   WHERE production_sheet_id=%s LIMIT 1""",
+                   WHERE production_sheet_id=%s
+                     AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+                   LIMIT 1""",
                 (ps_id,),
             )
             if cur.fetchone():
@@ -5108,7 +5129,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 """SELECT pi_no, product_name, unit,
                           COALESCE(remaining_qty, order_qty, 0) AS remaining_qty
                    FROM production_sheet
-                   WHERE id=%s""",
+                   WHERE id=%s
+                     AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT""",
                 (ps_id,),
             )
             ps_row = cur.fetchone()
@@ -5216,7 +5238,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             cur.execute(
                 """SELECT id, production_sheet_id
                    FROM production_job_cards
-                   WHERE id=%s""",
+                   WHERE id=%s
+                     AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT""",
                 (jc_id,),
             )
             row = cur.fetchone()
@@ -5229,7 +5252,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 """UPDATE production_job_cards SET
                    unit=%s, status=%s, notes=%s,
                    updated_at=NOW()
-                   WHERE id=%s""",
+                   WHERE id=%s
+                     AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT""",
                 (
                     unit,
                     status,
