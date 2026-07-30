@@ -4105,9 +4105,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             _ensure_production_pi_finished_date_column(con)
             cur = con.cursor()
 
-            clauses = [
-                "ps.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT"
-            ]
+            clauses = []
             params = []
             if search:
                 clauses.append("""(
