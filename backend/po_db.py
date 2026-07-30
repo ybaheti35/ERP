@@ -40,6 +40,7 @@ VALID_CURRENCIES = frozenset({'INR', 'USD'})
 DEFAULT_CURRENCY = 'INR'
 PO_APPROVAL_PENDING = 'pending'
 PO_APPROVAL_APPROVED = 'approved'
+PO_APPROVAL_REJECTED = 'rejected'
 
 # Latest already-used sequence floors when no higher number exists in DB for FY 26-27.
 # Auto next = max(db_seq_above_floor, floor) + 1. Keep floors equal to the historical
@@ -126,7 +127,12 @@ def _approval_snapshot_for_actor(actor: dict | None, now_iso: str) -> dict:
 
 
 def _approval_label(status: str | None) -> str:
-    return PO_APPROVAL_PENDING if str(status or '').strip().lower() == PO_APPROVAL_PENDING else PO_APPROVAL_APPROVED
+    value = str(status or '').strip().lower()
+    if value == PO_APPROVAL_PENDING:
+        return PO_APPROVAL_PENDING
+    if value == PO_APPROVAL_REJECTED:
+        return PO_APPROVAL_REJECTED
+    return PO_APPROVAL_APPROVED
 
 
 def _get_conn():
@@ -1499,6 +1505,68 @@ def approve_po(po_id: int, actor: dict | None) -> dict:
         con.close()
 
 
+def reject_po(po_id: int, actor: dict | None, reason: str | None = None) -> dict:
+    if _actor_role(actor) != 'owner':
+        raise PermissionError('Only owner users can reject POs')
+
+    ensure_po_tables()
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute(
+            """
+            SELECT id, voucher_no, approval_status
+            FROM po_headers
+            WHERE id = %s
+              AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+            FOR UPDATE
+            """,
+            (po_id,),
+        )
+        row = cur.fetchone()
+        if not row:
+            raise ValueError(f'PO {po_id} not found')
+
+        current = _approval_label(row.get('approval_status'))
+        if current == PO_APPROVAL_APPROVED:
+            raise ValueError('Approved POs cannot be rejected')
+
+        acted_at = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+        acted_by_user_id = _actor_user_id(actor)
+        acted_by_username = _actor_username(actor)
+        if current != PO_APPROVAL_REJECTED:
+            cur.execute(
+                """
+                UPDATE po_headers
+                SET approval_status = %s,
+                    approved_by_user_id = NULL,
+                    approved_by_username = NULL,
+                    approved_at = NULL
+                WHERE id = %s
+                """,
+                (PO_APPROVAL_REJECTED, po_id),
+            )
+            _insert_po_approval_history(
+                cur,
+                po_id=po_id,
+                voucher_no=row.get('voucher_no'),
+                previous_status=current,
+                new_status=PO_APPROVAL_REJECTED,
+                approved_by_user_id=acted_by_user_id,
+                approved_by_username=acted_by_username,
+                approved_at=acted_at,
+            )
+        con.commit()
+        out = get_po_by_id(po_id) or {'id': po_id, 'voucher_no': row.get('voucher_no')}
+        out['rejection_reason'] = reason
+        return out
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
 # ── Create / Update / Delete ────────────────────────────────────────────────────
 
 def _resolve_party_name_id(data: dict) -> int:
@@ -1768,6 +1836,53 @@ def delete_po(po_id: int) -> None:
 
         con.commit()
         print(f'[po_db] deleted po_id={po_id}')
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
+def delete_pending_po(po_id: int, actor: dict | None) -> dict:
+    if _actor_role(actor) != 'owner':
+        raise PermissionError('Only owner users can delete POs from approvals')
+
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute(
+            """
+            SELECT id, document_id, voucher_no, approval_status
+            FROM po_headers
+            WHERE id = %s
+              AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+            FOR UPDATE
+            """,
+            (po_id,),
+        )
+        row = cur.fetchone()
+        if not row:
+            raise ValueError(f'PO {po_id} not found')
+        current = _approval_label(row.get('approval_status'))
+        if current == PO_APPROVAL_APPROVED:
+            raise ValueError('Approved POs cannot be deleted from approvals')
+        acted_at = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+        _insert_po_approval_history(
+            cur,
+            po_id=po_id,
+            voucher_no=row.get('voucher_no'),
+            previous_status=current,
+            new_status='deleted',
+            approved_by_user_id=_actor_user_id(actor),
+            approved_by_username=_actor_username(actor),
+            approved_at=acted_at,
+        )
+        cur.execute('DELETE FROM po_line_items WHERE po_id = %s', (po_id,))
+        cur.execute('DELETE FROM po_headers WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT', (po_id,))
+        if row.get('document_id'):
+            cur.execute('DELETE FROM po_documents WHERE id = %s', (row['document_id'],))
+        con.commit()
+        return {'ok': True, 'id': int(po_id), 'voucher_no': row.get('voucher_no')}
     except Exception:
         con.rollback()
         raise

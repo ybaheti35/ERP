@@ -863,12 +863,20 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_upload_po()
         elif (m := re.match(r'^/api/step2/po/(\d+)/approve$', path)):
             self._post_po_approve(int(m.group(1)))
+        elif (m := re.match(r'^/api/step2/po/(\d+)/reject$', path)):
+            self._post_po_reject(int(m.group(1)))
+        elif (m := re.match(r'^/api/step2/po/(\d+)/delete$', path)):
+            self._post_po_delete_from_approvals(int(m.group(1)))
         elif path == '/api/step2/po':
             self._post_create_po()
         elif path == '/api/pi-uploads':
             self._post_pi_upload()
         elif (m := re.match(r'^/api/pi-uploads/(\d+)/approve$', path)):
             self._post_pi_upload_approve(int(m.group(1)))
+        elif (m := re.match(r'^/api/pi-uploads/(\d+)/reject$', path)):
+            self._post_pi_upload_reject(int(m.group(1)))
+        elif (m := re.match(r'^/api/pi-uploads/(\d+)/delete$', path)):
+            self._post_pi_upload_delete(int(m.group(1)))
         elif path == '/api/step2/supplier-details':
             self._post_supplier_details()
         elif path == '/api/step2/ship-to-details':
@@ -2320,6 +2328,39 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 
+    def _post_po_reject(self, po_id: int):
+        actor = self._get_session_user() or {}
+        if permissions.normalize_role(actor.get('role')) != 'owner':
+            self.send_json({'error': 'Only owner users can reject POs'}, status=403)
+            return
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            raw = self.rfile.read(length) if length > 0 else b''
+            body = json.loads(raw) if raw else {}
+            po = po_db.reject_po(po_id, actor, (body.get('reason') or '').strip() or None)
+            self.send_json({'ok': True, 'po': po})
+        except PermissionError as exc:
+            self.send_json({'error': str(exc)}, status=403)
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_po_delete_from_approvals(self, po_id: int):
+        actor = self._get_session_user() or {}
+        if permissions.normalize_role(actor.get('role')) != 'owner':
+            self.send_json({'error': 'Only owner users can delete POs from approvals'}, status=403)
+            return
+        try:
+            result = po_db.delete_pending_po(po_id, actor)
+            self.send_json(result)
+        except PermissionError as exc:
+            self.send_json({'error': str(exc)}, status=403)
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
     def _get_po_next_voucher(self):
         try:
             from urllib.parse import parse_qs, urlparse
@@ -2631,6 +2672,38 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
             updated = pi_uploads.mark_approved(upload_id, actor, first_order_sheet_id or 0)
             self.send_json({'ok': True, 'already_approved': False, 'upload': updated})
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_pi_upload_reject(self, upload_id: int):
+        actor = self._get_session_user() or {}
+        if permissions.normalize_role(actor.get('role')) != 'owner':
+            self.send_json({'error': 'Only owner users can reject uploaded PIs'}, status=403)
+            return
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            raw = self.rfile.read(length) if length > 0 else b''
+            body = json.loads(raw) if raw else {}
+            updated = pi_uploads.reject_upload(upload_id, actor, (body.get('reason') or '').strip() or None)
+            self.send_json({'ok': True, 'upload': updated})
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_pi_upload_delete(self, upload_id: int):
+        try:
+            deleted = pi_uploads.delete_upload(upload_id, self._get_session_user())
+            file_name = deleted.get('source_saved_name')
+            path = self._resolve_upload_path(file_name) if file_name else None
+            if path and os.path.isfile(path):
+                try:
+                    os.remove(path)
+                except Exception:
+                    pass
+            self.send_json({'ok': True, 'deleted': deleted})
         except ValueError as exc:
             self.send_json({'error': str(exc)}, status=400)
         except Exception as exc:

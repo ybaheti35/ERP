@@ -10,6 +10,7 @@ import tenancy
 STATUS_PROCESSING = "processing"
 STATUS_PENDING = "pending"
 STATUS_APPROVED = "approved"
+STATUS_REJECTED = "rejected"
 STATUS_FAILED = "failed"
 
 
@@ -631,11 +632,14 @@ def update_upload(upload_id: int, data: dict, actor: dict | None) -> dict:
     cur = con.cursor()
     try:
         cur.execute(
-            "SELECT id FROM customer_pi_uploads WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT",
+            "SELECT id, approval_status FROM customer_pi_uploads WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT",
             (upload_id,),
         )
-        if not cur.fetchone():
+        existing = cur.fetchone()
+        if not existing:
             raise ValueError("Uploaded PI not found")
+        if str(existing.get("approval_status") or STATUS_PENDING).strip().lower() == STATUS_APPROVED:
+            raise ValueError("Approved uploaded PI cannot be edited")
         matched_party_id = data.get("matched_party_name_id")
         party_name = data.get("party_name")
         if not matched_party_id and party_name:
@@ -717,6 +721,83 @@ def mark_approved(upload_id: int, actor: dict | None, resulting_order_sheet_id: 
         _history(cur, upload_id, "approved", actor, str(resulting_order_sheet_id))
         con.commit()
         return get_upload_detail(upload_id)
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
+def reject_upload(upload_id: int, actor: dict | None, reason: str | None = None) -> dict:
+    ensure_schema()
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute(
+            """
+            SELECT id, approval_status
+            FROM customer_pi_uploads
+            WHERE id = %s
+              AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+            FOR UPDATE
+            """,
+            (upload_id,),
+        )
+        row = cur.fetchone()
+        if not row:
+            raise ValueError("Uploaded PI not found")
+        current = str(row.get("approval_status") or STATUS_PENDING).strip().lower()
+        if current == STATUS_APPROVED:
+            raise ValueError("Approved uploaded PI cannot be rejected")
+        if current != STATUS_REJECTED:
+            cur.execute(
+                """
+                UPDATE customer_pi_uploads
+                SET approval_status=%s, approved_by_user_id=NULL, approved_by_username=NULL,
+                    approved_at=NULL, updated_at=NOW()
+                WHERE id=%s
+                """,
+                (STATUS_REJECTED, upload_id),
+            )
+            _history(cur, upload_id, "rejected", actor, reason)
+        con.commit()
+        return get_upload_detail(upload_id)
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
+def delete_upload(upload_id: int, actor: dict | None = None) -> dict:
+    ensure_schema()
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute(
+            """
+            SELECT id, approval_status, source_saved_name, source_file_name
+            FROM customer_pi_uploads
+            WHERE id = %s
+              AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+            FOR UPDATE
+            """,
+            (upload_id,),
+        )
+        row = cur.fetchone()
+        if not row:
+            raise ValueError("Uploaded PI not found")
+        current = str(row.get("approval_status") or STATUS_PENDING).strip().lower()
+        if current == STATUS_APPROVED:
+            raise ValueError("Approved uploaded PI cannot be deleted")
+        _history(cur, upload_id, "deleted", actor, row.get("source_file_name"))
+        cur.execute("DELETE FROM customer_pi_uploads WHERE id = %s", (upload_id,))
+        con.commit()
+        return {
+            "id": int(upload_id),
+            "source_saved_name": row.get("source_saved_name"),
+            "source_file_name": row.get("source_file_name"),
+        }
     except Exception:
         con.rollback()
         raise

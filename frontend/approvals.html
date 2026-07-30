@@ -74,6 +74,7 @@
     .approval-status { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
     .approval-status.pending { background: var(--amber-lt); border: 1px solid var(--amber-border); color: var(--amber); }
     .approval-status.approved { background: var(--green-lt); border: 1px solid var(--green-border); color: var(--green); }
+    .approval-status.rejected { background: var(--red-lt); border: 1px solid var(--red-border); color: var(--red); }
     .approval-actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
     .approval-body { display: none; border-top: 1px solid var(--border); padding: 20px; background: rgba(248,250,253,0.55); }
     .approval-card.open .approval-body { display: block; }
@@ -155,6 +156,7 @@
         <select id="statusFilter" aria-label="Filter approvals by status">
           <option value="pending">Pending</option>
           <option value="approved">Approved</option>
+          <option value="rejected">Rejected</option>
           <option value="all">All</option>
         </select>
         <button type="button" class="btn-ghost" id="btnRefresh">Refresh</button>
@@ -193,6 +195,8 @@
       openIds: new Set(),
       history: {},
       approvingId: null,
+      rejectingKey: '',
+      deletingKey: '',
     };
 
     function esc(v) {
@@ -234,12 +238,16 @@
       return `${dd}/${mm}/${yy} ${hh}:${mi}`;
     }
     function approvalStatus(po) {
-      return String((po && po.approval_status) || 'approved').trim().toLowerCase() === 'pending'
-        ? 'pending'
-        : 'approved';
+      const value = String((po && po.approval_status) || 'approved').trim().toLowerCase();
+      if (value === 'pending') return 'pending';
+      if (value === 'rejected') return 'rejected';
+      return 'approved';
     }
     function approvalLabel(po) {
-      return approvalStatus(po) === 'pending' ? 'Pending Approval' : 'Approved';
+      const status = approvalStatus(po);
+      if (status === 'pending') return 'Pending Approval';
+      if (status === 'rejected') return 'Rejected';
+      return 'Approved';
     }
     function lineGross(po) {
       return (po.lines || []).reduce((sum, line) => sum + Number(line.amount || 0), 0);
@@ -303,6 +311,7 @@
     }
     function piApprovalStatus(row) {
       if ((row.approval_status || '').toLowerCase() === 'approved') return 'approved';
+      if ((row.approval_status || '').toLowerCase() === 'rejected') return 'rejected';
       if ((row.extraction_status || '').toLowerCase() === 'failed') return 'failed';
       return 'pending';
     }
@@ -329,6 +338,8 @@
       const currency = (po.currency || 'INR').toUpperCase();
       const isOpen = state.openIds.has(po.id);
       const status = approvalStatus(po);
+      const rejectKey = `po-${po.id}`;
+      const deleteKey = `po-${po.id}`;
       const gross = lineGross(po);
       const gst = lineGst(po);
       const total = finalTotal(po);
@@ -368,6 +379,8 @@
             <div class="approval-actions">
               <button type="button" class="btn-ghost" onclick="toggleReview(${po.id})">${isOpen ? 'Hide Review' : 'Review'}</button>
               ${status === 'pending' ? `<button type="button" class="btn-danger" onclick="approvePo(${po.id})" ${state.approvingId === po.id ? 'disabled' : ''}>${state.approvingId === po.id ? 'Approving...' : 'Approve PO'}</button>` : ''}
+              ${status === 'pending' ? `<button type="button" class="btn-ghost" onclick="rejectPo(${po.id})" ${state.rejectingKey === rejectKey ? 'disabled' : ''}>${state.rejectingKey === rejectKey ? 'Rejecting...' : 'Reject PO'}</button>` : ''}
+              ${status !== 'approved' ? `<button type="button" class="btn-danger" onclick="deletePo(${po.id})" ${state.deletingKey === deleteKey ? 'disabled' : ''}>${state.deletingKey === deleteKey ? 'Deleting...' : 'Delete PO'}</button>` : ''}
             </div>
           </div>
           <div class="approval-body">
@@ -447,13 +460,15 @@
       wrap.innerHTML = filtered.map((row) => {
         const total = (row.lines || []).reduce((sum, line) => sum + Number(line.amount || 0), 0);
         const status = piApprovalStatus(row);
+        const rejectKey = `pi-${row.id}`;
+        const deleteKey = `pi-${row.id}`;
         return `
           <div class="approval-card">
             <div class="approval-head">
               <div class="approval-main">
                 <div class="approval-topline">
                   <span class="approval-voucher">${esc(row.pi_no || row.pi_no_raw || 'Draft PI')}</span>
-                  <span class="approval-status ${status === 'approved' ? 'approved' : 'pending'}">${status === 'approved' ? 'Approved' : (status === 'failed' ? 'Extraction Failed' : 'Pending Approval')}</span>
+                  <span class="approval-status ${status === 'approved' ? 'approved' : (status === 'rejected' || status === 'failed' ? 'rejected' : 'pending')}">${status === 'approved' ? 'Approved' : (status === 'rejected' ? 'Rejected' : (status === 'failed' ? 'Extraction Failed' : 'Pending Approval'))}</span>
                   <span class="approval-supplier">${esc(row.party_name || row.buyer_raw_name || 'Unknown buyer')}</span>
                   <span class="approval-total">${fmtMoney(total, row.currency || row.currency_raw || 'USD')}</span>
                 </div>
@@ -467,6 +482,8 @@
                 <a class="btn-ghost" href="${BASE}/api/pi-uploads/${row.id}/file" target="_blank" rel="noopener">Open PDF</a>
                 <a class="btn-ghost" href="pi-upload.html?id=${row.id}">Review</a>
                 ${status === 'pending' ? `<button type="button" class="btn-danger" onclick="approvePi(${row.id})">Approve PI</button>` : ''}
+                ${status === 'pending' ? `<button type="button" class="btn-ghost" onclick="rejectPi(${row.id})" ${state.rejectingKey === rejectKey ? 'disabled' : ''}>${state.rejectingKey === rejectKey ? 'Rejecting...' : 'Reject PI'}</button>` : ''}
+                ${status !== 'approved' ? `<button type="button" class="btn-danger" onclick="deletePi(${row.id})" ${state.deletingKey === deleteKey ? 'disabled' : ''}>${state.deletingKey === deleteKey ? 'Deleting...' : 'Delete PI'}</button>` : ''}
               </div>
             </div>
           </div>
@@ -533,6 +550,40 @@
         renderList();
       }
     }
+    async function rejectPo(poId) {
+      if (!window.confirm('Reject this PO?')) return;
+      state.rejectingKey = `po-${poId}`;
+      renderList();
+      try {
+        const res = await authFetch(`${BASE}/api/step2/po/${poId}/reject`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        showToast('PO rejected successfully.', 'success');
+        await loadApprovals();
+      } catch (err) {
+        showToast(`Reject failed: ${err.message}`, 'error');
+      } finally {
+        state.rejectingKey = '';
+        renderList();
+      }
+    }
+    async function deletePo(poId) {
+      if (!window.confirm('Delete this PO? This cannot be undone.')) return;
+      state.deletingKey = `po-${poId}`;
+      renderList();
+      try {
+        const res = await authFetch(`${BASE}/api/step2/po/${poId}/delete`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        showToast('PO deleted successfully.', 'success');
+        await loadApprovals();
+      } catch (err) {
+        showToast(`Delete failed: ${err.message}`, 'error');
+      } finally {
+        state.deletingKey = '';
+        renderList();
+      }
+    }
     async function approvePi(piId) {
       try {
         const res = await authFetch(`${BASE}/api/pi-uploads/${piId}/approve`, { method: 'POST' });
@@ -544,21 +595,61 @@
         showToast(`Approval failed: ${err.message}`, 'error');
       }
     }
+    async function rejectPi(piId) {
+      if (!window.confirm('Reject this PI?')) return;
+      state.rejectingKey = `pi-${piId}`;
+      renderPiList();
+      try {
+        const res = await authFetch(`${BASE}/api/pi-uploads/${piId}/reject`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        showToast('PI rejected successfully.', 'success');
+        await loadApprovals();
+      } catch (err) {
+        showToast(`Reject failed: ${err.message}`, 'error');
+      } finally {
+        state.rejectingKey = '';
+        renderPiList();
+      }
+    }
+    async function deletePi(piId) {
+      if (!window.confirm('Delete this PI? This cannot be undone.')) return;
+      state.deletingKey = `pi-${piId}`;
+      renderPiList();
+      try {
+        const res = await authFetch(`${BASE}/api/pi-uploads/${piId}/delete`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        showToast('PI deleted successfully.', 'success');
+        await loadApprovals();
+      } catch (err) {
+        showToast(`Delete failed: ${err.message}`, 'error');
+      } finally {
+        state.deletingKey = '';
+        renderPiList();
+      }
+    }
 
     document.getElementById('searchInput').addEventListener('input', (e) => {
       state.search = String(e.target.value || '').trim().toLowerCase();
       renderList();
+      renderPiList();
     });
     document.getElementById('statusFilter').addEventListener('change', (e) => {
       state.filter = e.target.value || 'pending';
       renderList();
+      renderPiList();
     });
     document.getElementById('btnRefresh').addEventListener('click', loadApprovals);
 
     loadApprovals();
     window.toggleReview = toggleReview;
     window.approvePo = approvePo;
+    window.rejectPo = rejectPo;
+    window.deletePo = deletePo;
     window.approvePi = approvePi;
+    window.rejectPi = rejectPi;
+    window.deletePi = deletePi;
   </script>
 </body>
 </html>

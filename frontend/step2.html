@@ -108,6 +108,7 @@
     .po-status-badge { display:inline-flex; align-items:center; padding:4px 10px; border-radius:999px; font-size:0.72rem; font-weight:700; letter-spacing:0.04em; text-transform:uppercase; white-space:nowrap; }
     .po-status-pending { background: var(--amber-lt); border: 1px solid var(--amber-border); color: var(--amber); }
     .po-status-approved { background: var(--green-lt); border: 1px solid var(--green-border); color: var(--green); }
+    .po-status-rejected { background: var(--red-lt); border: 1px solid var(--red-border); color: var(--red); }
     .po-voucher { font-family: var(--font2); font-size: 0.95rem; font-weight: 800; color: var(--text); }
     .po-meta { display: flex; gap: 20px; flex-wrap: wrap; }
     .po-meta-item { display: flex; flex-direction: column; gap: 1px; }
@@ -340,6 +341,7 @@
             <option value="all">All</option>
             <option value="pending">Pending</option>
             <option value="approved">Approved</option>
+            <option value="rejected">Rejected</option>
           </select>
         </div>
 
@@ -1281,15 +1283,22 @@
     };
 
     function approvalStatusValue(po) {
-      return String((po && po.approval_status) || 'approved').trim().toLowerCase() === 'pending'
-        ? 'pending'
-        : 'approved';
+      const value = String((po && po.approval_status) || 'approved').trim().toLowerCase();
+      if (value === 'pending') return 'pending';
+      if (value === 'rejected') return 'rejected';
+      return 'approved';
     }
     function approvalStatusLabel(po) {
-      return approvalStatusValue(po) === 'pending' ? 'Pending Approval' : 'Approved';
+      const value = approvalStatusValue(po);
+      if (value === 'pending') return 'Pending Approval';
+      if (value === 'rejected') return 'Rejected';
+      return 'Approved';
     }
     function approvalStatusClass(po) {
-      return approvalStatusValue(po) === 'pending' ? 'po-status-pending' : 'po-status-approved';
+      const value = approvalStatusValue(po);
+      if (value === 'pending') return 'po-status-pending';
+      if (value === 'rejected') return 'po-status-rejected';
+      return 'po-status-approved';
     }
 
     function parseIsoDateOnly(s) {
