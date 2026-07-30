@@ -54,6 +54,7 @@ TENANT_TABLES = (
     "invoice_headers",
     "invoice_documents",
     "invoice_in_suggestions",
+    "production_wip_suggestions",
     "zone_placements",
     "pallet_records",
     "production_pi_details",
@@ -538,6 +539,7 @@ def delete_demo_tenant_data(con=None) -> int:
             return 0
         demo_id = int(row["id"])
         ordered = [
+            "production_wip_suggestions",
             "production_job_card_entry_machine_rms",
             "production_job_card_entry_machines",
             "production_job_card_entries",

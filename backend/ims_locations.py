@@ -29,6 +29,7 @@ TXN_DISPATCH = "dispatch"
 TXN_TRANSFER_OUT = "transfer_out"
 TXN_TRANSFER_IN = "transfer_in"
 TXN_PRODUCTION = "production_consumption"
+TXN_PRODUCTION_OUTPUT = "production_output"
 TXN_RETURN = "return"
 TXN_ADJUSTMENT = "adjustment"
 

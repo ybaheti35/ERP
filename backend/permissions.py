@@ -250,6 +250,12 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
             if m == "POST":
                 return ("ims_in", "add")
             return ("ims_in", "view")
+        if path == "/api/ims/production-wip-suggestions":
+            return ("lookup_production_wip_suggestions", "view")
+        if re.match(r"^/api/ims/production-wip-suggestions/\d+/approve$", path):
+            return ("lookup_production_wip_suggestions", "add")
+        if re.match(r"^/api/ims/production-wip-suggestions/\d+/reject$", path):
+            return ("lookup_production_wip_suggestions", "edit")
         if path == "/api/ims/in-suggestions/bulk-approve":
             return ("ims_in", "add")
         if re.match(r"^/api/ims/in-suggestions/\d+/approve$", path):
@@ -336,6 +342,19 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
 
 def _resolve_staff(route_module: str, route_action: str, role: str) -> bool:
     if route_module == "deny_all":
+        return False
+
+    if route_module == "lookup_production_wip_suggestions":
+        if route_action == "view":
+            return (
+                staff_has(role, "ims_in", "view")
+                or staff_has(role, "ims_out", "view")
+                or staff_has(role, "job_card", "view")
+            )
+        if route_action == "add":
+            return staff_has(role, "ims_in", "add") or staff_has(role, "ims_out", "add")
+        if route_action == "edit":
+            return staff_has(role, "ims_in", "edit") or staff_has(role, "ims_out", "edit")
         return False
 
     if route_module == "lookup_master_options":

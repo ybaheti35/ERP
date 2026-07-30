@@ -26,6 +26,7 @@ import po_pdf
 import invoice_in_suggestions
 import ims_locations
 import ims_transfers
+import production_wip_suggestions
 
 from paths import FRONTEND_DIR, UPLOADS_DIR, PROJECT_ROOT
 DIR  = FRONTEND_DIR
@@ -497,6 +498,7 @@ API_ROUTES = {
     '/api/ims/master',
     '/api/ims/in',
     '/api/ims/in-suggestions',
+    '/api/ims/production-wip-suggestions',
     '/api/ims/out',
     '/api/ims/inventory',
     '/api/ims/fact-check',
@@ -645,6 +647,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_in_suggestion_review_flags()
         elif path == '/api/ims/in-suggestions':
             self._get_in_suggestions()
+        elif path == '/api/ims/production-wip-suggestions':
+            self._get_production_wip_suggestions()
         elif path == '/api/ims/out':
             self._get_out()
         elif path == '/api/ims/inventory':
@@ -796,6 +800,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_in_suggestion_approve(int(m.group(1)))
         elif (m := re.match(r'^/api/ims/in-suggestions/(\d+)/reject$', path)):
             self._post_in_suggestion_reject(int(m.group(1)))
+        elif (m := re.match(r'^/api/ims/production-wip-suggestions/(\d+)/approve$', path)):
+            self._post_production_wip_suggestion_approve(int(m.group(1)))
+        elif (m := re.match(r'^/api/ims/production-wip-suggestions/(\d+)/reject$', path)):
+            self._post_production_wip_suggestion_reject(int(m.group(1)))
         elif path == '/api/ims/out':
             self._post_out()
         elif path == '/api/ims/transfers':
@@ -1665,6 +1673,46 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 status_filter = None
             rows = invoice_in_suggestions.list_suggestions(status_filter)
             self.send_json(rows)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_production_wip_suggestions(self):
+        try:
+            from urllib.parse import parse_qs, urlparse
+            qs = parse_qs(urlparse(self.path).query)
+            direction = (qs.get('direction', [''])[0] or '').strip().lower() or None
+            status = (qs.get('status', ['pending'])[0] or 'pending').strip().lower()
+            if status == 'all':
+                status = None
+            rows = production_wip_suggestions.list_suggestions(
+                direction=direction if direction in ('in', 'out') else None,
+                status=status,
+            )
+            self.send_json(rows)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_production_wip_suggestion_approve(self, suggestion_id: int):
+        try:
+            user = self._get_session_user() or {}
+            result = production_wip_suggestions.approve_suggestion(
+                suggestion_id, approved_by=user.get('username')
+            )
+            self.send_json(result)
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_production_wip_suggestion_reject(self, suggestion_id: int):
+        try:
+            user = self._get_session_user() or {}
+            result = production_wip_suggestions.reject_suggestion(
+                suggestion_id, rejected_by=user.get('username')
+            )
+            self.send_json(result)
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=400)
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 
@@ -5251,7 +5299,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             _ensure_job_card_tables(con)
             cur = con.cursor()
             cur.execute(
-                """SELECT id, COALESCE(production_qty, 0) AS production_qty
+                """SELECT id, COALESCE(production_qty, 0) AS production_qty,
+                          job_card_no, product_name, unit
                    FROM production_job_cards WHERE id=%s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT FOR UPDATE""",
                 (jc_id,),
             )
@@ -5294,6 +5343,19 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             )
             entry_id = cur.fetchone()['id']
             self._job_card_insert_machine_lines(cur, entry_id, payload['machine_lines'])
+            production_wip_suggestions.ensure_schema(con)
+            production_wip_suggestions.sync_for_entry(
+                cur,
+                entry_id=entry_id,
+                job_card_id=jc_id,
+                job_card_no=card.get('job_card_no'),
+                product_name=card.get('product_name'),
+                unit=card.get('unit'),
+                job_date=payload['job_date'],
+                total_fg=payload['total_fg'],
+                machine_lines=payload['machine_lines'],
+                notes=payload.get('notes'),
+            )
             self._job_card_refresh_parent_status(cur, jc_id)
             con.commit()
             con.close()
@@ -5316,7 +5378,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             cur = con.cursor()
             cur.execute(
                 """SELECT e.id, e.job_card_id,
-                          COALESCE(j.production_qty, 0) AS production_qty
+                          COALESCE(j.production_qty, 0) AS production_qty,
+                          j.job_card_no, j.product_name, j.unit
                    FROM production_job_card_entries e
                    JOIN production_job_cards j ON j.id = e.job_card_id
                    WHERE e.id=%s FOR UPDATE""",
@@ -5363,6 +5426,19 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 (entry_id,),
             )
             self._job_card_insert_machine_lines(cur, entry_id, payload['machine_lines'])
+            production_wip_suggestions.ensure_schema(con)
+            production_wip_suggestions.sync_for_entry(
+                cur,
+                entry_id=entry_id,
+                job_card_id=jc_id,
+                job_card_no=row.get('job_card_no'),
+                product_name=row.get('product_name'),
+                unit=row.get('unit'),
+                job_date=payload['job_date'],
+                total_fg=payload['total_fg'],
+                machine_lines=payload['machine_lines'],
+                notes=payload.get('notes'),
+            )
             self._job_card_refresh_parent_status(cur, jc_id)
             con.commit()
             con.close()
@@ -5375,7 +5451,9 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         try:
             con = get_supabase_conn()
             _ensure_job_card_tables(con)
+            production_wip_suggestions.ensure_schema(con)
             cur = con.cursor()
+            production_wip_suggestions.delete_pending_for_entry(cur, entry_id)
             cur.execute(
                 "DELETE FROM production_job_card_entries WHERE id=%s RETURNING job_card_id",
                 (entry_id,),

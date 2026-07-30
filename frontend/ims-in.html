@@ -702,6 +702,16 @@
         <div id="wipPendingBody" class="pending-xfer-body">Loading…</div>
       </div>
 
+      <div id="wipProdSuggestions" class="pending-xfer-card" style="display:none;">
+        <div class="pending-xfer-head">
+          <div>
+            <div class="pending-xfer-title">Suggested WIP In <span class="suggestions-badge" id="wipInSugBadge">0</span></div>
+            <div class="pending-xfer-sub">Finished goods from Job Card production entries awaiting approval</div>
+          </div>
+        </div>
+        <div id="wipProdSugBody" class="pending-xfer-body">Loading…</div>
+      </div>
+
       <div id="storePendingReturns" class="pending-xfer-card" style="display:none;">
         <div class="pending-xfer-head">
           <div>
@@ -830,6 +840,7 @@
   <script>
     const API_BASE        = window.location.origin + '/api/ims/in';
     const API_SUGGESTIONS = window.location.origin + '/api/ims/in-suggestions';
+    const API_PROD_WIP_SUG = window.location.origin + '/api/ims/production-wip-suggestions';
     const API_TRANSFERS   = window.location.origin + '/api/ims/transfers';
     const API_MASTER_OPTS = window.location.origin + '/api/ims/master/options';
     const API_PN          = window.location.origin + '/api/ims/dropdown/party-names';
@@ -2970,15 +2981,71 @@
       if (sugSec) sugSec.style.display = LOC_VIEW === 'store' ? '' : 'none';
       const pending = document.getElementById('wipPendingTransfers');
       if (pending) pending.style.display = LOC_VIEW === 'wip' ? '' : 'none';
+      const prodSug = document.getElementById('wipProdSuggestions');
+      if (prodSug) prodSug.style.display = LOC_VIEW === 'wip' ? '' : 'none';
       const storePending = document.getElementById('storePendingReturns');
       if (storePending) storePending.style.display = LOC_VIEW === 'store' ? '' : 'none';
       if (LOC_VIEW === 'wip') {
         loadWipPendingTransfers();
+        loadWipProdInSuggestions();
       } else {
         loadSuggestions();
         loadStorePendingReturns();
       }
       loadData();
+    });
+
+    async function loadWipProdInSuggestions() {
+      const card = document.getElementById('wipProdSuggestions');
+      const body = document.getElementById('wipProdSugBody');
+      const badge = document.getElementById('wipInSugBadge');
+      if (!card || !body) return;
+      if (LOC_VIEW !== 'wip') { card.style.display = 'none'; return; }
+      card.style.display = '';
+      body.textContent = 'Loading…';
+      try {
+        const res = await authFetch(API_PROD_WIP_SUG + '?direction=in&status=pending');
+        const rows = res.ok ? await res.json() : [];
+        const list = Array.isArray(rows) ? rows : [];
+        if (badge) badge.textContent = String(list.length);
+        if (!list.length) {
+          body.innerHTML = '<p style="margin:0;">No pending job-card WIP In suggestions.</p>';
+          return;
+        }
+        body.innerHTML = `<table class="pending-xfer-table">
+          <thead><tr><th>Date</th><th>Product (FG)</th><th>Qty</th><th>Job Card</th><th></th></tr></thead>
+          <tbody>${list.map(r => `
+            <tr>
+              <td>${esc(r.entry_date || '—')}</td>
+              <td>${esc(r.product_name || '—')}</td>
+              <td>${r.quantity != null ? Number(r.quantity).toLocaleString() : '—'}${r.unit ? ' ' + esc(r.unit) : ''}</td>
+              <td>${esc(r.job_card_no || '—')}</td>
+              <td style="white-space:nowrap;">
+                <button class="btn-ghost" data-wip-in-approve="${r.id}">Approve</button>
+                <button class="btn-ghost" data-wip-in-reject="${r.id}">Reject</button>
+              </td>
+            </tr>`).join('')}
+          </tbody></table>`;
+      } catch (err) {
+        body.innerHTML = `<span style="color:#dc2626;">Could not load suggestions: ${esc(err.message)}</span>`;
+      }
+    }
+
+    document.getElementById('wipProdSugBody')?.addEventListener('click', async (e) => {
+      const approve = e.target.closest('[data-wip-in-approve]');
+      const reject = e.target.closest('[data-wip-in-reject]');
+      const id = Number((approve || reject)?.dataset?.wipInApprove || (approve || reject)?.dataset?.wipInReject);
+      if (!id) return;
+      const action = approve ? 'approve' : 'reject';
+      try {
+        const res = await authFetch(`${API_PROD_WIP_SUG}/${id}/${action}`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        toast(action === 'approve' ? 'WIP In suggestion approved' : 'Suggestion rejected', 'success');
+        await Promise.all([loadWipProdInSuggestions(), loadData()]);
+      } catch (err) {
+        toast(err.message || 'Action failed', 'error');
+      }
     });
 
     function renderPendingXferTable(rows, emptyMsg, actionLabel, actionAttr) {

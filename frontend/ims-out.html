@@ -625,6 +625,16 @@
         <div id="storePendingWipBody" class="pending-xfer-body">Loading…</div>
       </div>
 
+      <div id="wipProdOutSuggestions" class="pending-xfer-card au au-1" style="display:none;">
+        <div class="pending-xfer-head">
+          <div>
+            <div class="pending-xfer-title">Suggested WIP Out <span class="suggestions-badge" id="wipOutSugBadge" style="display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 7px;border-radius:100px;background:rgba(217,119,6,0.12);border:1px solid rgba(217,119,6,0.25);color:#b45309;font-size:0.72rem;font-weight:800;margin-left:6px;">0</span></div>
+            <div class="pending-xfer-sub">Raw materials used in Job Card production awaiting approval</div>
+          </div>
+        </div>
+        <div id="wipProdOutSugBody" class="pending-xfer-body">Loading…</div>
+      </div>
+
       <!-- Stat strip -->
       <div class="stat-strip au au-2">
         <div class="stat-chip">
@@ -704,6 +714,7 @@
   <script>
     const API_BASE        = window.location.origin + '/api/ims/out';
     const API_TRANSFERS   = window.location.origin + '/api/ims/transfers';
+    const API_PROD_WIP_SUG = window.location.origin + '/api/ims/production-wip-suggestions';
     const API_MASTER_OPTS = window.location.origin + '/api/ims/master/options';
     const API_HD_OPTS     = window.location.origin + '/api/ims/dropdown/handover-details';
     const API_OC_OPTS     = window.location.origin + '/api/ims/dropdown/out-custom';
@@ -2299,11 +2310,69 @@
       document.querySelectorAll('#locTabs .loc-tab').forEach(b => b.classList.toggle('active', b === btn));
       const pendingCard = document.getElementById('storePendingWipRequests');
       if (pendingCard) pendingCard.style.display = LOC_VIEW === 'store' ? '' : 'none';
+      const prodSug = document.getElementById('wipProdOutSuggestions');
+      if (prodSug) prodSug.style.display = LOC_VIEW === 'wip' ? '' : 'none';
       const addLabel = document.getElementById('btnAddLabel');
       if (addLabel) addLabel.textContent = LOC_VIEW === 'wip' ? 'Return to Store' : 'Add Entry';
       if (LOC_VIEW === 'store') loadStorePendingWipRequests();
+      if (LOC_VIEW === 'wip') loadWipProdOutSuggestions();
       loadData();
     });
+
+    async function loadWipProdOutSuggestions() {
+      const card = document.getElementById('wipProdOutSuggestions');
+      const body = document.getElementById('wipProdOutSugBody');
+      const badge = document.getElementById('wipOutSugBadge');
+      if (!card || !body) return;
+      if (LOC_VIEW !== 'wip') { card.style.display = 'none'; return; }
+      card.style.display = '';
+      body.textContent = 'Loading…';
+      try {
+        const res = await authFetch(API_PROD_WIP_SUG + '?direction=out&status=pending');
+        const rows = res.ok ? await res.json() : [];
+        const list = Array.isArray(rows) ? rows : [];
+        if (badge) badge.textContent = String(list.length);
+        if (!list.length) {
+          body.innerHTML = '<p style="margin:0;">No pending job-card WIP Out suggestions.</p>';
+          return;
+        }
+        body.innerHTML = `<table class="pending-xfer-table">
+          <thead><tr><th>Date</th><th>Raw Material</th><th>Qty</th><th>Output FG</th><th>Job Card</th><th></th></tr></thead>
+          <tbody>${list.map(r => `
+            <tr>
+              <td>${esc(r.entry_date || '—')}</td>
+              <td>${esc(r.product_name || '—')}</td>
+              <td>${r.quantity != null ? Number(r.quantity).toLocaleString() : '—'}</td>
+              <td>${esc(r.output_product || '—')}</td>
+              <td>${esc(r.job_card_no || '—')}</td>
+              <td style="white-space:nowrap;">
+                <button class="btn-ghost" data-wip-out-approve="${r.id}">Approve</button>
+                <button class="btn-ghost" data-wip-out-reject="${r.id}">Reject</button>
+              </td>
+            </tr>`).join('')}
+          </tbody></table>`;
+      } catch (err) {
+        body.innerHTML = `<span style="color:#dc2626;">Could not load suggestions: ${esc(err.message)}</span>`;
+      }
+    }
+
+    document.getElementById('wipProdOutSugBody')?.addEventListener('click', async (e) => {
+      const approve = e.target.closest('[data-wip-out-approve]');
+      const reject = e.target.closest('[data-wip-out-reject]');
+      const id = Number((approve || reject)?.dataset?.wipOutApprove || (approve || reject)?.dataset?.wipOutReject);
+      if (!id) return;
+      const action = approve ? 'approve' : 'reject';
+      try {
+        const res = await authFetch(`${API_PROD_WIP_SUG}/${id}/${action}`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        toast(action === 'approve' ? 'WIP Out suggestion approved' : 'Suggestion rejected', 'success');
+        await Promise.all([loadWipProdOutSuggestions(), loadData()]);
+      } catch (err) {
+        toast(err.message || 'Action failed', 'error');
+      }
+    });
+
     loadData();
     loadFormOptions();
     loadStorePendingWipRequests();
