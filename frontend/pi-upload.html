@@ -61,6 +61,10 @@
     .pi-buyer { font-weight:700; color:var(--text); }
     .pi-total { margin-left:auto; color:var(--blue); font-weight:900; }
     .pi-meta { display:flex; gap:14px; flex-wrap:wrap; font-size:.84rem; color:var(--muted); }
+    .pi-summary-grid { display:grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap:10px; width:100%; }
+    .pi-summary-item { background: rgba(248,250,253,.7); border:1px solid var(--border); border-radius:10px; padding:10px 12px; }
+    .pi-summary-label { font-size:.68rem; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); }
+    .pi-summary-value { margin-top:4px; font-size:.88rem; color:var(--text-2); font-weight:600; }
     .pi-actions { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; }
     .pi-body { display:none; border-top:1px solid var(--border); padding:20px; background:rgba(248,250,253,.55); }
     .pi-card.open .pi-body { display:block; }
@@ -84,8 +88,8 @@
     .toast { position:fixed; top:18px; left:50%; transform:translateX(-50%); z-index:1000; display:none; padding:10px 16px; border-radius:10px; box-shadow:var(--shadow-md); font-size:.86rem; font-weight:600; }
     .toast.success { background:var(--green-lt); border:1px solid var(--green-border); color:var(--green); }
     .toast.error { background:var(--red-lt); border:1px solid var(--red-border); color:var(--red); }
-    @media (max-width: 960px) { .grid { grid-template-columns:1fr 1fr; } }
-    @media (max-width: 720px) { .grid { grid-template-columns:1fr; } .pi-main { min-width:100%; } .pi-total { margin-left:0; } .pi-actions { margin-left:0; width:100%; } }
+    @media (max-width: 960px) { .grid { grid-template-columns:1fr 1fr; } .pi-summary-grid { grid-template-columns:1fr 1fr; } }
+    @media (max-width: 720px) { .grid { grid-template-columns:1fr; } .pi-summary-grid { grid-template-columns:1fr; } .pi-main { min-width:100%; } .pi-total { margin-left:0; } .pi-actions { margin-left:0; width:100%; } }
   </style>
 </head>
 <body>
@@ -212,10 +216,21 @@
       const isOpen = state.openIds.has(row.id);
       const owner = isOwnerUser();
       const warnings = warningsFor(row);
-      const reviewLink = owner ? `<button type="button" class="btn-ghost" onclick="toggleRow(${row.id})">${isOpen ? 'Hide Review' : 'Review'}</button>` : `<button type="button" class="btn-ghost" onclick="toggleRow(${row.id})">${isOpen ? 'Hide Details' : 'View Details'}</button>`;
+      const reviewLink = owner ? `<button type="button" class="btn-ghost" onclick="toggleRow(${row.id})">${isOpen ? 'Hide Review' : 'View Line Items / Review'}</button>` : `<button type="button" class="btn-ghost" onclick="toggleRow(${row.id})">${isOpen ? 'Hide Line Items' : 'View Line Items'}</button>`;
       const approveBtn = owner && statusValue(row) === 'pending'
         ? `<button type="button" class="btn-danger" onclick="approveRow(${row.id})" ${state.approvingId === row.id ? 'disabled' : ''}>${state.approvingId === row.id ? 'Approving...' : 'Approve PI'}</button>`
         : '';
+      const itemCount = (row.lines || []).length;
+      const lineSummaryRows = (row.lines || []).map((line, idx) => `
+        <tr>
+          <td>${idx + 1}</td>
+          <td>${esc(line.product_name || line.raw_product_description || '—')}</td>
+          <td class="num">${esc(line.quantity || line.raw_quantity || '—')}</td>
+          <td>${esc(line.unit || line.raw_unit || '—')}</td>
+          <td class="num">${esc(line.rate || line.raw_rate || '—')}</td>
+          <td class="num">${esc(line.amount || line.raw_amount || '—')}</td>
+        </tr>
+      `).join('');
       const lineRows = (row.lines || []).map((line, idx) => `
         <tr>
           <td>${idx + 1}</td>
@@ -240,11 +255,15 @@
                 <span class="pi-buyer">${esc(row.party_name || row.buyer_raw_name || 'Unknown buyer')}</span>
                 <span class="pi-total">${fmtMoney(totalFor(row), row.currency || row.currency_raw || 'USD')}</span>
               </div>
-              <div class="pi-meta">
-                <span><b>PI Date</b> ${esc(fmtDate(row.pi_date || row.pi_date_raw))}</span>
-                <span><b>Uploaded By</b> ${esc(row.uploaded_by_username || 'System')}</span>
-                <span><b>Uploaded At</b> ${esc(fmtDateTime(row.uploaded_at))}</span>
-                <span><b>Approved By</b> ${esc(row.approved_by_username || '—')}</span>
+              <div class="pi-summary-grid">
+                <div class="pi-summary-item"><div class="pi-summary-label">PI Date</div><div class="pi-summary-value">${esc(fmtDate(row.pi_date || row.pi_date_raw))}</div></div>
+                <div class="pi-summary-item"><div class="pi-summary-label">PI No.</div><div class="pi-summary-value">${esc(row.pi_no || row.pi_no_raw || '—')}</div></div>
+                <div class="pi-summary-item"><div class="pi-summary-label">Party Name</div><div class="pi-summary-value">${esc(row.party_name || row.buyer_raw_name || '—')}</div></div>
+                <div class="pi-summary-item"><div class="pi-summary-label">Currency</div><div class="pi-summary-value">${esc(row.currency || row.currency_raw || '—')}</div></div>
+                <div class="pi-summary-item"><div class="pi-summary-label">Port</div><div class="pi-summary-value">${esc(row.port || row.port_of_discharge_raw || row.port_of_loading_raw || '—')}</div></div>
+                <div class="pi-summary-item"><div class="pi-summary-label">Number of Items</div><div class="pi-summary-value">${esc(itemCount)}</div></div>
+                <div class="pi-summary-item"><div class="pi-summary-label">Total Value</div><div class="pi-summary-value">${fmtMoney(totalFor(row), row.currency || row.currency_raw || 'USD')}</div></div>
+                <div class="pi-summary-item"><div class="pi-summary-label">Uploaded By</div><div class="pi-summary-value">${esc(row.uploaded_by_username || 'System')}</div></div>
               </div>
             </div>
             <div class="pi-actions">
@@ -255,6 +274,23 @@
           </div>
           <div class="pi-body">
             ${warnings.length ? `<div class="warn">${warnings.join('<br>')}</div>` : ''}
+            <div class="table-card">
+              <div class="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Product</th>
+                      <th class="num">Qty</th>
+                      <th>Unit</th>
+                      <th class="num">Unit Price</th>
+                      <th class="num">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>${lineSummaryRows || '<tr><td colspan="6" style="text-align:center;color:var(--muted);">No extracted line items.</td></tr>'}</tbody>
+                </table>
+              </div>
+            </div>
             <div class="grid">
               <div class="field"><label>PI No.</label>${owner ? fieldValue(`pi_${row.id}_pi_no`, row.pi_no || row.pi_no_raw) : esc(row.pi_no || row.pi_no_raw || '—')}</div>
               <div class="field"><label>PI Date</label>${owner ? fieldValue(`pi_${row.id}_pi_date`, row.pi_date || row.pi_date_raw) : esc(fmtDate(row.pi_date || row.pi_date_raw))}</div>
