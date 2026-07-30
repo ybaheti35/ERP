@@ -137,17 +137,14 @@
     .rm-rows { display:flex; flex-direction:column; gap:8px; }
     .rm-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
     .rm-search-wrap { position:relative; flex:0 1 280px; width:min(280px,100%); max-width:280px; z-index:1; }
-    .rm-search-wrap.rm-open { z-index:160; }
-    .rm-search-wrap input { width:100%; padding:7px 8px; border-radius:7px; border:1px solid var(--border-md); font:.78rem var(--font); background:var(--white); }
-    .rm-search-wrap.rm-open input { border-color:rgba(26,101,240,.45); box-shadow:0 0 0 3px rgba(26,101,240,.08); }
+    .rm-search-wrap input { width:100%; padding:9px 10px; border-radius:9px; border:1px solid var(--border-md); font:.82rem var(--font); background:var(--white); }
     .rm-qty { flex:0 0 100px; width:100px; }
     .rm-qty input { width:100%; padding:7px 8px; border-radius:7px; border:1px solid var(--border-md); font:.78rem var(--font); }
-    .rm-drop { position:absolute; left:0; right:0; top:calc(100% + 4px); z-index:200; max-height:220px; overflow:auto; background:var(--white); border:1px solid rgba(26,101,240,.18); border-radius:10px; box-shadow:0 10px 28px rgba(14,23,38,.14); }
-    .rm-drop[hidden] { display:none; }
-    .rm-drop-item { display:block; width:100%; text-align:left; padding:8px 10px; border:none; background:transparent; cursor:pointer; font:.78rem var(--font); color:var(--text); }
-    .rm-drop-item:hover, .rm-drop-item.hi { background:var(--blue-lt); }
-    .rm-drop-meta { display:block; color:var(--muted); font-size:.68rem; margin-top:2px; }
-    .rm-drop-empty { padding:10px; color:var(--muted); font-size:.76rem; }
+    .searchdrop-list { position:absolute; top:calc(100% + 4px); left:0; right:0; background:var(--white); border:1px solid var(--border-md); border-radius:10px; max-height:220px; overflow-y:auto; z-index:9999; box-shadow:var(--shadow-md); padding:4px; }
+    .searchdrop-item { padding:8px 12px; font-size:.84rem; color:var(--text); cursor:pointer; border-radius:7px; }
+    .searchdrop-item:hover, .searchdrop-item.sd-hi { background:var(--blue-lt); color:var(--blue); }
+    .searchdrop-empty { padding:10px 14px; font-size:.82rem; color:var(--muted); font-style:italic; text-align:center; }
+    .searchdrop-meta { display:block; color:var(--muted); font-size:.68rem; margin-top:2px; }
     .rm-line-list { margin:0; padding-left:16px; color:var(--steel); font-size:.78rem; }
     .machines-editor input, .machines-editor select { width:100%; padding:7px 8px; border-radius:7px; border:1px solid var(--border-md); font:.78rem var(--font); }
     #detailBody { gap:20px; max-height:calc(100vh - 145px); padding-bottom:26px; }
@@ -300,7 +297,7 @@
           <div class="field"><label for="eShift">Shift</label><select id="eShift"><option value="">Select...</option><option>Shift 1</option><option>Shift 2</option><option>Shift 3</option></select></div>
           <div class="field"><label for="eOperator">Operator Name</label><input id="eOperator" /></div>
           <div class="field"><label for="eSupervisor">Shift Supervisor</label><input id="eSupervisor" /></div>
-          <div class="field"><label for="ePack">Packing Type</label><select id="ePack"><option value="">-</option><option>White</option><option>Colour</option><option>Polymer</option></select></div>
+          <div class="field"><label for="ePackDisplay">Packing Type</label><input id="ePackDisplay" readonly /></div>
           <div class="field"><label for="eLot">Lot Number</label><input id="eLot" /></div>
           <div class="field full"><label for="eNotes">Notes</label><textarea id="eNotes"></textarea></div>
         </div>
@@ -328,6 +325,7 @@
   <script>
     (function () {
       const API_ORIGIN = window.location.origin;
+      const API_MASTER_OPTS = API_ORIGIN + '/api/ims/master/options';
       const MACHINES = ['F1', 'A1', 'C1', 'LAB 1', 'LAB 2', 'W 1'];
       const CHEVRON = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M4.5 2.5L8 6l-3.5 3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
@@ -341,11 +339,15 @@
       let entryCardId = null;
       let editingEntryId = null;
       let pendingAutoOpen = true;
+      let rmSearchOptions = [];
 
       function esc(s) {
         const d = document.createElement('div');
         d.textContent = s == null ? '' : String(s);
         return d.innerHTML;
+      }
+      function escAttr(s) {
+        return esc(s).replace(/"/g, '&quot;');
       }
       function can(act) { return window.can && window.can('job_card', act); }
       function num(x) { const n = Number(x); return Number.isFinite(n) ? n : 0; }
@@ -432,12 +434,100 @@
       function machineOptions(selected) {
         return MACHINES.map(m => '<option value="' + esc(m) + '"' + (m === selected ? ' selected' : '') + '>' + esc(m) + '</option>').join('');
       }
+      function loadRmSearchOptions() {
+        return Promise.all([
+          window.authFetch(API_MASTER_OPTS + '?category=' + encodeURIComponent('Raw Material')),
+          window.authFetch(API_MASTER_OPTS + '?category=' + encodeURIComponent('Spare Parts')),
+        ]).then(async ([rawRes, spareRes]) => {
+          const rawData = rawRes.ok ? await rawRes.json() : [];
+          const spareData = spareRes.ok ? await spareRes.json() : [];
+          rmSearchOptions = []
+            .concat(Array.isArray(rawData) ? rawData : [])
+            .concat(Array.isArray(spareData) ? spareData : []);
+        }).catch(() => {
+          rmSearchOptions = [];
+        });
+      }
+      function sourceSheetRow(card) {
+        return card && card.production_sheet_id != null ? sheetById(card.production_sheet_id) : null;
+      }
+      function cardPackingType(card) {
+        const row = sourceSheetRow(card);
+        return (row && row.packing_type) ? row.packing_type : 'Nil';
+      }
+      function makeRmSearchSD(input, list) {
+        let committed = input.value || '';
+        let selectedId = input.getAttribute('data-master-id') || '';
+
+        function matching(q) {
+          const query = (q || '').trim().toLowerCase();
+          return rmSearchOptions.filter(o => {
+            const hay = `${o.sku_code || ''} ${o.item_name || ''}`.toLowerCase();
+            return hay && (!query || hay.includes(query));
+          });
+        }
+
+        function close() {
+          list.hidden = true;
+        }
+
+        function select(value, id) {
+          committed = value || '';
+          input.value = committed;
+          selectedId = id != null ? String(id) : '';
+          if (selectedId) input.setAttribute('data-master-id', selectedId);
+          else input.removeAttribute('data-master-id');
+          close();
+        }
+
+        function open(q) {
+          const options = matching(q);
+          list.innerHTML = options.length
+            ? options.map(o =>
+                `<div class="searchdrop-item" data-id="${o.id}" data-val="${escAttr(o.item_name || '')}">${esc(o.item_name || '—')}<span class="searchdrop-meta">${esc(o.sku_code || '—')}</span></div>`
+              ).join('')
+            : '<div class="searchdrop-empty">No matching raw materials or spare parts</div>';
+          list.querySelectorAll('.searchdrop-item').forEach(el => {
+            el.addEventListener('mousedown', e => {
+              e.preventDefault();
+              select(el.dataset.val, el.dataset.id);
+            });
+          });
+          list.hidden = false;
+        }
+
+        input.addEventListener('focus', () => open(input.value));
+        input.addEventListener('input', () => {
+          selectedId = '';
+          input.removeAttribute('data-master-id');
+          open(input.value);
+        });
+        input.addEventListener('blur', () => {
+          setTimeout(() => {
+            const exact = rmSearchOptions.find(
+              o => (o.item_name || '').toLowerCase() === input.value.trim().toLowerCase()
+            );
+            if (exact) select(exact.item_name, exact.id);
+            else input.value = committed;
+            close();
+          }, 150);
+        });
+      }
+      function bindRmSearchRows(scope) {
+        (scope || document).querySelectorAll('.rm-row').forEach(row => {
+          const input = row.querySelector('.rm-name');
+          const list = row.querySelector('.searchdrop-list');
+          if (!input || !list || input.dataset.sdBound === '1') return;
+          input.dataset.sdBound = '1';
+          makeRmSearchSD(input, list);
+        });
+      }
       function rmRowHtml(rm) {
         const r = rm || {};
         return '<div class="rm-row">' +
           '<div class="rm-search-wrap">' +
             '<input class="rm-name" type="text" placeholder="Search raw material…" autocomplete="off" value="' + esc(r.rm_name || '') + '" data-master-id="' + esc(r.rm_master_id != null ? r.rm_master_id : '') + '" />' +
-            '<div class="rm-drop" hidden></div>' +
+            '<div class="searchdrop-list" hidden></div>' +
           '</div>' +
           '<div class="rm-qty"><input class="rm-qty-input" type="number" min="0" step="any" placeholder="Qty" value="' + esc(r.quantity != null ? r.quantity : '') + '"></div>' +
           '<button type="button" class="icon-btn danger rm-remove" title="Remove RM">x</button>' +
@@ -461,6 +551,7 @@
       }
       function addMachineLine(line) {
         document.getElementById('machineBody').insertAdjacentHTML('beforeend', machineBlockHtml(line));
+        bindRmSearchRows(document.getElementById('machineBody'));
         refreshEntryTotals();
       }
       function collectMachines() {
@@ -502,66 +593,6 @@
       function entryQuantityTotal() {
         return calcTotalsFromDom().totalFg;
       }
-      function closeAllRmDrops(except) {
-        document.querySelectorAll('.rm-drop').forEach(drop => {
-          if (drop !== except) {
-            drop.hidden = true;
-            const wrap = drop.closest('.rm-search-wrap');
-            if (wrap) wrap.classList.remove('rm-open');
-          }
-        });
-      }
-      function showRmDropMessage(drop, msg) {
-        if (!drop) return;
-        drop.innerHTML = '<div class="rm-drop-empty">' + esc(msg) + '</div>';
-        drop.hidden = false;
-        const wrap = drop.closest('.rm-search-wrap');
-        if (wrap) wrap.classList.add('rm-open');
-      }
-      async function searchRawMaterials(query) {
-        const q = (query || '').trim();
-        if (q.length < 2) return [];
-        const url = API_ORIGIN + '/api/ims/master/search?q=' + encodeURIComponent(q) +
-          '&category=' + encodeURIComponent('Raw Material') + '&limit=12';
-        const res = await window.authFetch(url);
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'RM search failed');
-        return Array.isArray(data) ? data : [];
-      }
-      function renderRmDrop(drop, rows, query) {
-        if (!rows.length) {
-          showRmDropMessage(drop, 'No raw materials match "' + query + '".');
-          return;
-        }
-        drop.innerHTML = rows.map(r => {
-          const meta = [r.sku_code ? ('Code: ' + r.sku_code) : null, r.grade ? ('Grade: ' + r.grade) : null]
-            .filter(Boolean).join(' · ');
-          return '<button type="button" class="rm-drop-item" data-id="' + esc(r.id) + '" data-name="' + esc(r.item_name || '') + '">' +
-            '<span>' + esc(r.item_name || '—') + '</span>' +
-            (meta ? '<span class="rm-drop-meta">' + esc(meta) + '</span>' : '') +
-          '</button>';
-        }).join('');
-        drop.hidden = false;
-        const wrap = drop.closest('.rm-search-wrap');
-        if (wrap) wrap.classList.add('rm-open');
-      }
-      const scheduleRmSearch = debounce(async function (input) {
-        const drop = input.parentElement.querySelector('.rm-drop');
-        if (!drop) return;
-        const q = input.value.trim();
-        if (q.length < 2) {
-          showRmDropMessage(drop, 'Type at least 2 characters to search raw materials.');
-          return;
-        }
-        showRmDropMessage(drop, 'Searching...');
-        try {
-          const rows = await searchRawMaterials(q);
-          if (input.value.trim() !== q) return;
-          renderRmDrop(drop, rows, q);
-        } catch (err) {
-          showRmDropMessage(drop, err.message || 'Search failed');
-        }
-      }, 220);
       function cardByEntry(entryId) {
         return cardsCache.find(c => (c.entries || []).some(e => e.id === entryId));
       }
@@ -919,12 +950,13 @@
           summaryItem('Job Card No', card.job_card_no) +
           summaryItem('Product', card.product_name) +
           summaryItem('Remaining Qty', fmt(cardRemaining(card))) +
-          summaryItem('Unit', card.unit);
+          summaryItem('Unit', card.unit) +
+          summaryItem('Packing Type', cardPackingType(card));
         document.getElementById('eJobDate').value = entry && entry.job_date ? String(entry.job_date).slice(0, 10) : todayISO();
         document.getElementById('eShift').value = entry ? (entry.shift || '') : '';
         document.getElementById('eOperator').value = entry ? (entry.operator_name || '') : '';
         document.getElementById('eSupervisor').value = entry ? (entry.shift_supervisor || '') : '';
-        document.getElementById('ePack').value = entry ? (entry.packing_type || '') : '';
+        document.getElementById('ePackDisplay').value = cardPackingType(card);
         document.getElementById('eLot').value = entry ? (entry.lot_number || '') : '';
         document.getElementById('eNotes').value = entry ? (entry.notes || '') : '';
         document.getElementById('machineBody').innerHTML = '';
@@ -963,7 +995,7 @@
           shift,
           operator_name: document.getElementById('eOperator').value.trim() || null,
           shift_supervisor: document.getElementById('eSupervisor').value.trim() || null,
-          packing_type: document.getElementById('ePack').value || null,
+          packing_type: (cardPackingType(card) || '').toLowerCase() === 'nil' ? null : cardPackingType(card),
           lot_number: document.getElementById('eLot').value.trim() || null,
           notes: document.getElementById('eNotes').value.trim() || null,
           total_rm: totals.totalRm,
@@ -1115,19 +1147,7 @@
           const rmAdd = e.target.closest('.rm-add');
           if (rmAdd) {
             rmAdd.closest('.rm-section').querySelector('.rm-rows').insertAdjacentHTML('beforeend', rmRowHtml({}));
-            return;
-          }
-          const pick = e.target.closest('.rm-drop-item');
-          if (pick) {
-            const wrap = pick.closest('.rm-search-wrap');
-            const input = wrap.querySelector('.rm-name');
-            input.value = pick.dataset.name || '';
-            if (pick.dataset.id) input.setAttribute('data-master-id', pick.dataset.id);
-            else input.removeAttribute('data-master-id');
-            wrap.querySelector('.rm-drop').hidden = true;
-            wrap.classList.remove('rm-open');
-            const qty = wrap.closest('.rm-row').querySelector('.rm-qty-input');
-            if (qty && !qty.value) qty.focus();
+            bindRmSearchRows(rmAdd.closest('.rm-section'));
             return;
           }
         });
@@ -1135,20 +1155,6 @@
           if (e.target.classList.contains('m-quantity') || e.target.classList.contains('rm-qty-input')) {
             refreshEntryTotals();
           }
-          if (e.target.classList.contains('rm-name')) {
-            e.target.removeAttribute('data-master-id');
-            closeAllRmDrops(e.target.parentElement.querySelector('.rm-drop'));
-            scheduleRmSearch(e.target);
-          }
-        });
-        document.getElementById('machineBody').addEventListener('focusin', e => {
-          if (e.target.classList.contains('rm-name')) {
-            closeAllRmDrops(e.target.parentElement.querySelector('.rm-drop'));
-            scheduleRmSearch(e.target);
-          }
-        });
-        document.addEventListener('mousedown', e => {
-          if (!e.target.closest('.rm-search-wrap')) closeAllRmDrops();
         });
 
         document.getElementById('orderBody').addEventListener('click', handleTableClick);
@@ -1185,7 +1191,7 @@
           }
         });
 
-        loadAll();
+        loadRmSearchOptions().finally(loadAll);
       }
       window.__erpAuthReady.then(initPage).catch(function () {});
     })();
