@@ -360,11 +360,26 @@
         if (v == null || v === '') return '';
         return String(v).slice(0, 10);
       }
+      function displayDate(v) {
+        const raw = dateOnly(v);
+        if (!raw) return '—';
+        if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+          const [y, m, d] = raw.split('-');
+          return d + '/' + m + '/' + y;
+        }
+        if (/^\d{2}\/\d{2}\/\d{4}$/.test(raw)) return raw;
+        return esc(raw);
+      }
+      function isDemoProductionRow(row) {
+        const pi = String((row && row.pi_no) || '').trim().toUpperCase();
+        const product = String((row && row.product_name) || '').trim().toLowerCase();
+        return pi.startsWith('DM-') || product.startsWith('demo ');
+      }
       function sheetConfirmDisplay(r) {
         const v = r.confirm_date != null && r.confirm_date !== ''
           ? r.confirm_date
           : (r.pi_date != null && r.pi_date !== '' ? r.pi_date : null);
-        return v != null ? esc(v) : '—';
+        return displayDate(v);
       }
       function orderQty(r) { return num(r.order_qty); }
       function producedQty(r) { return num(r.produced_qty); }
@@ -769,7 +784,7 @@
           return '<tr class="order-row' + rowCls + '" data-sheet-row="' + r.id + '">' +
             '<td><button type="button" class="btn-expand' + expandCls + '" data-expand="' + r.id + '" aria-label="Expand">' + CHEVRON + '</button></td>' +
             '<td>' + sheetConfirmDisplay(r) + '</td>' +
-            '<td>' + esc(dateOnly(r.production_end_date) || '—') + '</td>' +
+            '<td>' + displayDate(r.production_end_date) + '</td>' +
             '<td class="cell-mono">' + esc(r.pi_no || '—') + '</td>' +
             '<td>' + esc(r.party_name || '—') + '</td>' +
             '<td class="cell-name">' + esc(r.product_name || '—') + '</td>' +
@@ -965,7 +980,7 @@
         return '<section class="entry-card">' +
           '<div class="entry-head">' +
             '<div class="entry-info">' +
-              '<div class="entry-meta"><strong>' + esc(e.job_date || '—') + '</strong><span>' + esc(e.shift || '—') + '</span><span>Lot: ' + esc(e.lot_number || '—') + '</span><span>Pack: ' + esc(e.packing_type || '—') + '</span><span>Operator: ' + esc(e.operator_name || '—') + '</span><span>Supervisor: ' + esc(e.shift_supervisor || '—') + '</span><span>Total RM: ' + fmt(totalRm) + '</span><span>Total FG: ' + fmt(totalFg) + '</span></div>' +
+              '<div class="entry-meta"><strong>' + displayDate(e.job_date) + '</strong><span>' + esc(e.shift || '—') + '</span><span>Lot: ' + esc(e.lot_number || '—') + '</span><span>Pack: ' + esc(e.packing_type || '—') + '</span><span>Operator: ' + esc(e.operator_name || '—') + '</span><span>Supervisor: ' + esc(e.shift_supervisor || '—') + '</span><span>Total RM: ' + fmt(totalRm) + '</span><span>Total FG: ' + fmt(totalFg) + '</span></div>' +
               (e.notes ? '<div class="entry-note">' + esc(e.notes) + '</div>' : '') +
             '</div>' +
             (actions ? '<div class="entry-actions">' + actions + '</div>' : '') +
@@ -1093,8 +1108,10 @@
           const cardsData = await cardsRes.json();
           if (!sheetRes.ok) return toast(sheetData.error || 'Could not load production orders', true);
           if (!cardsRes.ok) return toast(cardsData.error || 'Could not load job cards', true);
-          sheetCache = sheetData;
-          cardsCache = cardsData;
+          const user = window.getCurrentUser ? window.getCurrentUser() : null;
+          const hideDemo = !(user && user.is_demo);
+          sheetCache = (Array.isArray(sheetData) ? sheetData : []).filter(r => !hideDemo || !isDemoProductionRow(r));
+          cardsCache = (Array.isArray(cardsData) ? cardsData : []).filter(c => !hideDemo || !isDemoProductionRow(c));
           indexCards();
           renderTable();
           maybeOpenFromQuery();
