@@ -41,14 +41,14 @@ CORS_HEADERS = {
 SESSIONS = {}
 
 ERP_ALLOWED_USER_ROLES = frozenset(
-    {"manager", "staff", "employee", "marketing", "production"}
+    {"owner", "manager", "staff", "employee", "marketing", "production"}
 )
 
 _ERP_USERS_ROLE_CONSTRAINT_ATTEMPTED = False
 
 
 def _ensure_erp_users_role_constraint(cur):
-    """Widen erp_users.role CHECK to include marketing and production (PostgreSQL)."""
+    """Widen erp_users.role CHECK to include all supported ERP roles."""
     global _ERP_USERS_ROLE_CONSTRAINT_ATTEMPTED
     if _ERP_USERS_ROLE_CONSTRAINT_ATTEMPTED:
         return
@@ -56,7 +56,7 @@ def _ensure_erp_users_role_constraint(cur):
         cur.execute("ALTER TABLE erp_users DROP CONSTRAINT IF EXISTS erp_users_role_check")
         cur.execute(
             """ALTER TABLE erp_users ADD CONSTRAINT erp_users_role_check
-               CHECK (role IN ('manager','staff','employee','marketing','production'))"""
+               CHECK (role IN ('owner','manager','staff','employee','marketing','production'))"""
         )
     except Exception as exc:
         print(f"[erp_users] role constraint migrate: {exc}", flush=True)
@@ -523,6 +523,8 @@ API_ROUTES = {
     '/api/step2/po-preview',
     '/api/step2/store-pos',
     '/api/step2/all-pos',
+    '/api/step2/po-approvals',
+    '/api/step2/po-approvals/count',
     '/api/step2/upload-po',
     '/api/step2/po',
     '/api/step2/po-next-voucher',
@@ -703,6 +705,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_po_preview()
         elif path == '/api/step2/all-pos':
             self._get_all_pos()
+        elif path == '/api/step2/po-approvals':
+            self._get_po_approvals()
+        elif path == '/api/step2/po-approvals/count':
+            self._get_po_approvals_count()
         elif path == '/api/step2/ship-to-details':
             self._get_ship_to_details()
         elif path == '/api/step2/supplier-details':
@@ -725,6 +731,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_po_fulfillment()
         elif (m := re.match(r'^/api/step2/po/(\d+)/pdf$', path)):
             self._get_po_pdf(int(m.group(1)))
+        elif (m := re.match(r'^/api/step2/po/(\d+)/approval-history$', path)):
+            self._get_po_approval_history(int(m.group(1)))
         elif path == '/api/step2/zone/config':
             self._get_zone_config()
         elif path == '/api/step2/zone/items':
@@ -822,6 +830,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_store_pos()
         elif path == '/api/step2/upload-po':
             self._post_upload_po()
+        elif (m := re.match(r'^/api/step2/po/(\d+)/approve$', path)):
+            self._post_po_approve(int(m.group(1)))
         elif path == '/api/step2/po':
             self._post_create_po()
         elif path == '/api/step2/supplier-details':
@@ -2098,7 +2108,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     def _post_store_pos(self):
         try:
             pos = po_service.get_sample_po_data()
-            result = po_db.store_pos(pos)
+            result = po_db.store_pos(pos, actor=self._get_session_user())
             self.send_json(result)
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
@@ -2126,7 +2136,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     'error': 'Invalid JSON in request body',
                 }, status=400)
                 return
-            result = po_db.create_po(data)
+            result = po_db.create_po(data, actor=self._get_session_user())
             self.send_json({'ok': True, 'success': True, **result})
         except ValueError as exc:
             msg = str(exc)
@@ -2251,6 +2261,24 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             traceback.print_exc()
             self.send_json({'error': str(exc)}, status=500)
 
+    def _get_po_approvals(self):
+        try:
+            from urllib.parse import parse_qs, urlparse
+
+            qs = parse_qs(urlparse(self.path).query)
+            status = (qs.get('status') or ['pending'])[0].strip().lower() or None
+            if status == 'all':
+                status = None
+            self.send_json(po_db.list_po_approvals(status=status))
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_po_approvals_count(self):
+        try:
+            self.send_json({'pending_count': po_db.get_pending_po_approval_count()})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
     def _get_po_next_voucher(self):
         try:
             from urllib.parse import parse_qs, urlparse
@@ -2325,6 +2353,22 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 )
                 return
             self.send_json({'error': str(exc)}, status=500)
+
+    def _get_po_approval_history(self, po_id: int):
+        try:
+            self.send_json(po_db.get_po_approval_history(po_id))
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_po_approve(self, po_id: int):
+        try:
+            self.send_json(po_db.approve_po(po_id, self._get_session_user()))
+        except PermissionError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=403)
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=404)
+        except Exception as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
 
     # ------------------------------------------------------------------
     # Step 2 — fetch all stored invoices
@@ -2902,7 +2946,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 return
 
             # Store (handles duplicate check internally)
-            result = po_db.store_pos([parsed])
+            result = po_db.store_pos([parsed], actor=self._get_session_user())
 
             if result['stored']:
                 self.send_json({
@@ -5790,11 +5834,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             password = data.get('password')
 
             if int(mu['user_id']) == int(user_id):
+                my_role = permissions.normalize_role(mu.get('role'))
                 if is_active is False:
                     self.send_json({'ok': False, 'error': 'You cannot deactivate your own account'}, status=400)
                     return
-                if role is not None and role != 'manager':
-                    self.send_json({'ok': False, 'error': 'You cannot remove your own manager role'}, status=400)
+                if role is not None and role != my_role:
+                    self.send_json({'ok': False, 'error': 'You cannot change your own admin role'}, status=400)
                     return
 
             con = get_supabase_conn()

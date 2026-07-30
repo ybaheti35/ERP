@@ -5,7 +5,7 @@ const API_ORIGIN  = window.location.origin;
 
 const PERMS_ALL = ['view', 'add', 'edit', 'delete', 'export', 'confirm'];
 
-/** Mirrors backend STAFF_MATRIX (manager bypasses via can()). */
+/** Mirrors backend STAFF_MATRIX (owner/manager bypass via can()). */
 const STAFF_MATRIX = {
   dashboard: ['view'],
   ims_master: [],
@@ -29,6 +29,7 @@ const STAFF_MATRIX = {
   palletization: ['view', 'add', 'edit', 'delete', 'export', 'confirm'],
   zone_placement: ['view', 'add', 'edit', 'delete', 'export', 'confirm'],
   users: [],
+  po_approvals: [],
 };
 
 const MARKETING_MATRIX = {
@@ -70,6 +71,7 @@ const PAGE_GUARD_RULES = [
   { file: 'ims-dropdown.html', module: 'ims_dropdown', redirect: 'ims-inventory.html' },
   { file: 'ims-transfers.html', module: 'ims_transfers', redirect: 'ims-inventory.html' },
   { file: 'users.html', module: 'users', redirect: 'index.html' },
+  { file: 'approvals.html', module: 'po_approvals', redirect: 'index.html' },
 ];
 
 function pageBasename() {
@@ -80,6 +82,7 @@ function pageBasename() {
 function normalizeRole(role) {
   if (!role) return 'staff';
   const r = String(role).trim().toLowerCase();
+  if (r === 'owner') return 'owner';
   if (r === 'manager') return 'manager';
   if (r === 'staff' || r === 'employee') return 'staff';
   if (r === 'marketing') return 'marketing';
@@ -99,6 +102,15 @@ function isManager() {
   return currentUserRole() === 'manager';
 }
 
+function isOwner() {
+  return currentUserRole() === 'owner';
+}
+
+function isAdminRole() {
+  const role = currentUserRole();
+  return role === 'owner' || role === 'manager';
+}
+
 function matrixForRole(role) {
   if (role === 'marketing') return MARKETING_MATRIX;
   if (role === 'production') return PRODUCTION_MATRIX;
@@ -107,7 +119,8 @@ function matrixForRole(role) {
 
 function can(module, action) {
   const role = currentUserRole();
-  if (role === 'manager') return true;
+  if (module === 'po_approvals') return role === 'owner';
+  if (role === 'owner' || role === 'manager') return true;
   const matrix = matrixForRole(role);
   const allowed = matrix[module];
   if (!allowed || !allowed.length) return false;
@@ -171,6 +184,7 @@ async function login(username, password) {
 
 function loginLandingHref(user) {
   const r = String(user && user.role != null ? user.role : '').trim().toLowerCase();
+  if (r === 'owner') return 'index.html';
   if (r === 'marketing') return 'production-pi.html';
   if (r === 'production') return 'job-card.html';
   return 'index.html';
@@ -320,7 +334,7 @@ function applyPermissionVisibility() {
   const mu = document.getElementById('btnManageUsers');
   if (mu) {
     // Must set explicit display: clearing inline style leaves .btn-manage-users { display:none } in CSS.
-    mu.style.display = isManager() ? 'inline-flex' : 'none';
+    mu.style.display = isAdminRole() ? 'inline-flex' : 'none';
     mu.style.alignItems = 'center';
   }
 }
@@ -422,6 +436,8 @@ window.applyTenantBranding = applyTenantBranding;
 window.getCurrentUser = getCurrentUser;
 window.currentUserRole = currentUserRole;
 window.isManager = isManager;
+window.isOwner = isOwner;
+window.isAdminRole = isAdminRole;
 window.can = can;
 window.loginLandingHref = loginLandingHref;
 window.applyPermissionVisibility = applyPermissionVisibility;

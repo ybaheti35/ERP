@@ -173,6 +173,25 @@
       display: flex; gap: 14px; justify-content: center; flex-wrap: wrap;
       animation: fade-up 0.55s ease 0.32s both;
     }
+    .owner-approvals-cta {
+      display: none;
+      min-width: min(360px, 88vw);
+      padding: 18px 22px;
+      border-radius: 16px;
+      background: rgba(255,255,255,0.88);
+      border: 1px solid rgba(26,101,240,0.18);
+      box-shadow: var(--shadow-md);
+      color: var(--text);
+      text-align: left;
+      backdrop-filter: blur(12px);
+    }
+    .owner-approvals-cta strong { display:block; font-family: var(--font2); font-size: 1.05rem; }
+    .owner-approvals-cta span { display:block; margin-top: 6px; font-size: 0.92rem; color: var(--steel); }
+    .owner-approvals-cta:hover {
+      border-color: rgba(26,101,240,0.32);
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-lg);
+    }
     .btn-hero-primary {
       padding: 14px 34px; border-radius: 10px;
       background: linear-gradient(135deg, var(--blue), var(--blue-dim));
@@ -357,13 +376,19 @@
         Built for Modern Manufacturing
       </p>
 
-      <div class="hero-actions">
-        <button class="btn-hero-primary" onclick="document.getElementById('modules').scrollIntoView({behavior:'smooth'})">
-          Explore Modules ↓
-        </button>
-        <button class="btn-hero-secondary" onclick="document.getElementById('modules').scrollIntoView({behavior:'smooth'})">
-          Open ERP →
-        </button>
+      <div class="hero-actions" id="heroActions">
+        <div id="heroActionsDefault" style="display:flex;gap:14px;justify-content:center;flex-wrap:wrap;">
+          <button class="btn-hero-primary" onclick="document.getElementById('modules').scrollIntoView({behavior:'smooth'})">
+            Explore Modules ↓
+          </button>
+          <button class="btn-hero-secondary" onclick="document.getElementById('modules').scrollIntoView({behavior:'smooth'})">
+            Open ERP →
+          </button>
+        </div>
+        <a id="ownerApprovalsCta" class="owner-approvals-cta" href="approvals.html" data-perm-module="po_approvals" data-perm-action="view">
+          <strong>Approvals</strong>
+          <span id="ownerApprovalsCount">Approvals — 0 pending</span>
+        </a>
       </div>
     </div>
   </section>
@@ -400,6 +425,19 @@
             📄
           </div>
           <div class="feature-title">Receiving and Processing</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </a>
+
+        <a class="feature-card clickable reveal reveal-delay-1" href="approvals.html" data-perm-module="po_approvals" data-perm-action="view">
+          <div class="feature-icon icon-blue">
+            <div class="feature-icon-inner"></div>
+            ✅
+          </div>
+          <div class="feature-title">Approvals</div>
           <div class="card-arrow">
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
               <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -464,6 +502,7 @@
       <nav class="footer-links-row">
         <a href="ims-inventory.html" data-perm-module="ims_inventory" data-perm-action="view">Inventory</a>
         <a href="step2.html" data-perm-module="receiving_processing" data-perm-action="view">Inbound Ops</a>
+        <a href="approvals.html" data-perm-module="po_approvals" data-perm-action="view">Approvals</a>
         <a href="exports.html" data-perm-module="exports" data-perm-action="view">Exports</a>
       </nav>
     </div>
@@ -492,7 +531,21 @@
       }
     }, { passive: true });
 
-    // Hamburger
+    (async () => {
+      try {
+        const user = await window.__erpAuthReady;
+        if (!user || !window.isOwner || !window.isOwner()) return;
+        const res = await authFetch(window.location.origin + '/api/step2/po-approvals/count');
+        const data = await res.json();
+        const count = Number(data.pending_count || 0);
+        const cta = document.getElementById('ownerApprovalsCta');
+        const copy = document.getElementById('ownerApprovalsCount');
+        const defaultActions = document.getElementById('heroActionsDefault');
+        if (cta) cta.style.display = 'block';
+        if (defaultActions) defaultActions.style.display = 'none';
+        if (copy) copy.textContent = `Approvals — ${count} pending`;
+      } catch (_) {}
+    })();
   </script>
 
 </body>

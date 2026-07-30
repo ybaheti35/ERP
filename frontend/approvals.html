@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script>if(!localStorage.getItem('erp_token'))window.location.replace('login.html');</script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Approvals — Purchase Orders | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #f0f4fb; --bg3: #f8fafd; --white: #ffffff;
+      --border: rgba(14,23,38,0.08); --border-md: rgba(14,23,38,0.13);
+      --blue: #1a65f0; --blue-dim: #1450cc; --blue-lt: rgba(26,101,240,0.07);
+      --cyan: #0891b2; --text: #0e1726; --text-2: #334155; --muted: #64748b; --steel: #475569;
+      --red: #b91c1c; --red-lt: rgba(185,28,28,0.06); --red-border: rgba(185,28,28,0.2);
+      --green-lt: rgba(5,150,105,0.08); --green-border: rgba(5,150,105,0.25); --green: #065f46;
+      --amber-lt: rgba(234,179,8,0.08); --amber-border: rgba(234,179,8,0.3); --amber: #713f12;
+      --shadow-sm: 0 1px 3px rgba(14,23,38,0.06), 0 2px 8px rgba(14,23,38,0.04);
+      --shadow-md: 0 4px 12px rgba(14,23,38,0.08), 0 8px 24px rgba(14,23,38,0.05);
+      --radius: 14px;
+      --font: 'Inter', sans-serif; --font2: 'Space Grotesk', sans-serif;
+    }
+    body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; }
+    a { color: inherit; text-decoration: none; }
+    nav {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 50; height: 68px;
+      display: flex; align-items: center; justify-content: space-between; padding: 0 5%;
+      background: rgba(255,255,255,0.9); backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border); box-shadow: 0 1px 8px rgba(14,23,38,0.05);
+    }
+    .nav-logo { font-family: var(--font2); font-size: 1.05rem; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+    .nav-logo-mark { width: 32px; height: 32px; border-radius: 8px; background: linear-gradient(135deg, var(--blue), var(--cyan)); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 0.75rem; font-weight: 900; }
+    .nav-right { display: flex; align-items: center; gap: 12px; }
+    .btn-ghost, .btn-primary, .btn-danger {
+      border-radius: 8px; font-size: 0.82rem; font-weight: 600; cursor: pointer; font-family: var(--font);
+      padding: 9px 16px; transition: all 0.18s;
+    }
+    .btn-ghost { border: 1px solid var(--border-md); background: transparent; color: var(--steel); }
+    .btn-ghost:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
+    .btn-primary { border: none; background: var(--blue); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--blue-dim); }
+    .btn-danger { border: 1px solid var(--amber-border); background: var(--amber-lt); color: var(--amber); }
+    .btn-danger:hover:not(:disabled) { border-color: rgba(234,179,8,0.45); background: rgba(234,179,8,0.14); }
+    .btn-primary:disabled, .btn-danger:disabled { opacity: 0.55; cursor: not-allowed; }
+    .page-shell { padding-top: 68px; min-height: 100vh; background: radial-gradient(ellipse 70% 35% at 50% 0%, rgba(26,101,240,0.06) 0%, transparent 55%); }
+    .breadcrumb-bar, .page-header, .page-content { max-width: 1320px; margin: 0 auto; padding-left: 5%; padding-right: 5%; }
+    .breadcrumb-bar { padding-top: 20px; display: flex; gap: 8px; font-size: 0.78rem; color: var(--muted); }
+    .page-header { padding-top: 28px; padding-bottom: 20px; }
+    .page-title { font-family: var(--font2); font-size: clamp(2.3rem, 5vw, 3.6rem); font-weight: 700; line-height: 1; letter-spacing: -0.03em; background: linear-gradient(135deg, #0e1726 0%, #1a65f0 55%, #0891b2 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    .page-subtitle { margin-top: 8px; font-size: 0.92rem; color: var(--muted); }
+    .page-content { padding-top: 18px; padding-bottom: 80px; display: flex; flex-direction: column; gap: 24px; }
+    .summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .summary-card { background: var(--white); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: 18px 20px; }
+    .summary-label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+    .summary-value { margin-top: 10px; font-family: var(--font2); font-size: 1.8rem; font-weight: 700; color: var(--text); }
+    .toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .toolbar input, .toolbar select {
+      padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border-md); background: var(--white); font: inherit; color: var(--text-2);
+    }
+    .toolbar input { width: min(320px, 72vw); }
+    .toolbar select { min-width: 170px; }
+    .approval-list { display: flex; flex-direction: column; gap: 14px; }
+    .approval-card { background: var(--white); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm); overflow: hidden; }
+    .approval-head { padding: 18px 20px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .approval-main { display: flex; flex-direction: column; gap: 8px; min-width: min(520px, 75vw); }
+    .approval-topline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .approval-voucher { font-family: var(--font2); font-weight: 800; color: var(--text); }
+    .approval-supplier { font-weight: 700; color: var(--text); }
+    .approval-total { margin-left: auto; font-weight: 900; color: var(--blue); }
+    .approval-meta { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.84rem; color: var(--muted); }
+    .approval-status { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+    .approval-status.pending { background: var(--amber-lt); border: 1px solid var(--amber-border); color: var(--amber); }
+    .approval-status.approved { background: var(--green-lt); border: 1px solid var(--green-border); color: var(--green); }
+    .approval-actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+    .approval-body { display: none; border-top: 1px solid var(--border); padding: 20px; background: rgba(248,250,253,0.55); }
+    .approval-card.open .approval-body { display: block; }
+    .detail-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .detail-item { background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+    .detail-label { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+    .detail-value { margin-top: 6px; font-size: 0.9rem; color: var(--text-2); }
+    .table-card { background: var(--white); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin-bottom: 18px; }
+    .table-scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    th, td { padding: 11px 14px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { background: var(--bg3); font-size: 0.68rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    tbody tr:last-child td { border-bottom: none; }
+    .totals-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .history-card { margin-top: 18px; background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+    .history-title { font-family: var(--font2); font-size: 0.96rem; font-weight: 700; color: var(--text); margin-bottom: 10px; }
+    .history-list { display: flex; flex-direction: column; gap: 10px; }
+    .history-item { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--bg3); font-size: 0.84rem; color: var(--text-2); }
+    .empty-state, .error-state { background: var(--white); border: 1px solid var(--border); border-radius: var(--radius); padding: 44px 24px; text-align: center; color: var(--muted); }
+    .error-state { background: #fef2f2; border-color: var(--red-border); color: var(--red); }
+    .toast { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 1000; display: none; padding: 10px 16px; border-radius: 10px; box-shadow: var(--shadow-md); font-size: 0.86rem; font-weight: 600; }
+    .toast.success { background: var(--green-lt); border: 1px solid var(--green-border); color: var(--green); }
+    .toast.error { background: var(--red-lt); border: 1px solid var(--red-border); color: var(--red); }
+    @media (max-width: 1024px) {
+      .summary-grid, .detail-grid, .totals-grid { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 720px) {
+      .summary-grid, .detail-grid, .totals-grid { grid-template-columns: 1fr; }
+      .approval-main { min-width: 100%; }
+      .approval-total { margin-left: 0; }
+      .approval-actions { margin-left: 0; width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <script src="js/auth.js"></script>
+  <nav>
+    <a class="nav-logo" href="index.html">
+      <span class="nav-logo-mark">SP</span>
+      Satyam PlastFab
+    </a>
+    <div class="nav-right">
+      <a href="index.html" class="btn-ghost">Back to Home</a>
+      <button type="button" class="btn-ghost" onclick="logout()">Logout</button>
+    </div>
+  </nav>
+
+  <div class="page-shell">
+    <div class="breadcrumb-bar">
+      <a href="index.html">Home</a>
+      <span>›</span>
+      <span>Approvals</span>
+    </div>
+
+    <div class="page-header">
+      <h1 class="page-title">Approvals</h1>
+      <p class="page-subtitle">Review and approve purchase orders pending owner approval.</p>
+    </div>
+
+    <div class="page-content">
+      <div class="summary-grid">
+        <div class="summary-card">
+          <div class="summary-label">Pending Approvals</div>
+          <div class="summary-value" id="sumPending">0</div>
+        </div>
+        <div class="summary-card">
+          <div class="summary-label">Approved Today</div>
+          <div class="summary-value" id="sumApprovedToday">0</div>
+        </div>
+        <div class="summary-card">
+          <div class="summary-label">Total Awaiting Value</div>
+          <div class="summary-value" id="sumAwaitingValue">INR 0.00</div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <input id="searchInput" type="text" placeholder="Search voucher, supplier, creator, ship to..." autocomplete="off" />
+        <select id="statusFilter" aria-label="Filter approvals by status">
+          <option value="pending">Pending</option>
+          <option value="approved">Approved</option>
+          <option value="all">All</option>
+        </select>
+        <button type="button" class="btn-ghost" id="btnRefresh">Refresh</button>
+      </div>
+
+      <div id="listWrap" class="approval-list">
+        <div class="empty-state">Loading approvals...</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const BASE = window.location.origin;
+    const state = {
+      approvals: [],
+      filter: 'pending',
+      search: '',
+      openIds: new Set(),
+      history: {},
+      approvingId: null,
+    };
+
+    function esc(v) {
+      return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function fmtMoney(v, currency = 'INR') {
+      const amount = Number(v || 0);
+      const prefix = (currency || 'INR').toUpperCase();
+      return `${prefix} ${amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    }
+    function fmtQty(v) {
+      return Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+    }
+    function parseDate(v) {
+      const raw = String(v || '').trim();
+      if (!raw) return null;
+      const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (!m) return null;
+      const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+      return Number.isFinite(d.getTime()) ? d : null;
+    }
+    function fmtDate(v) {
+      const d = parseDate(v);
+      if (!d) return '—';
+      const dd = String(d.getUTCDate()).padStart(2, '0');
+      const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+      const yy = d.getUTCFullYear();
+      return `${dd}/${mm}/${yy}`;
+    }
+    function fmtDateTime(v) {
+      if (!v) return '—';
+      const d = new Date(v);
+      if (!Number.isFinite(d.getTime())) return esc(v);
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const yy = d.getFullYear();
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mi = String(d.getMinutes()).padStart(2, '0');
+      return `${dd}/${mm}/${yy} ${hh}:${mi}`;
+    }
+    function approvalStatus(po) {
+      return String((po && po.approval_status) || 'approved').trim().toLowerCase() === 'pending'
+        ? 'pending'
+        : 'approved';
+    }
+    function approvalLabel(po) {
+      return approvalStatus(po) === 'pending' ? 'Pending Approval' : 'Approved';
+    }
+    function lineGross(po) {
+      return (po.lines || []).reduce((sum, line) => sum + Number(line.amount || 0), 0);
+    }
+    function lineGst(po) {
+      return (po.lines || []).reduce((sum, line) => {
+        return sum + Number(line.cgst_amount || 0) + Number(line.sgst_amount || 0) + Number(line.igst_amount || 0);
+      }, 0);
+    }
+    function finalTotal(po) {
+      return lineGross(po) + lineGst(po);
+    }
+    function shipToLabel(po) {
+      return po.unit_name || '—';
+    }
+    function creatorLabel(po) {
+      return po.created_by_username || 'System';
+    }
+    function matchesSearch(po, q) {
+      if (!q) return true;
+      const hay = [
+        po.voucher_no,
+        po.supplier_name,
+        po.unit_name,
+        po.created_by_username,
+        po.approved_by_username,
+        po.remarks,
+      ].join(' ').toLowerCase();
+      return hay.includes(q);
+    }
+    function showToast(text, cls) {
+      const el = document.getElementById('toast');
+      el.textContent = text;
+      el.className = 'toast ' + cls;
+      el.style.display = 'block';
+      clearTimeout(el._t);
+      el._t = setTimeout(() => { el.style.display = 'none'; }, 3200);
+    }
+    function setSummary(all) {
+      const pending = all.filter(po => approvalStatus(po) === 'pending');
+      const approvedToday = all.filter(po => {
+        if (approvalStatus(po) !== 'approved' || !po.approved_at) return false;
+        const now = new Date();
+        const d = new Date(po.approved_at);
+        return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+      });
+      const awaitingValue = pending.reduce((sum, po) => sum + finalTotal(po), 0);
+      document.getElementById('sumPending').textContent = String(pending.length);
+      document.getElementById('sumApprovedToday').textContent = String(approvedToday.length);
+      document.getElementById('sumAwaitingValue').textContent = fmtMoney(awaitingValue, 'INR');
+    }
+    async function loadApprovalHistory(poId) {
+      if (state.history[poId]) return state.history[poId];
+      const res = await authFetch(`${BASE}/api/step2/po/${poId}/approval-history`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      state.history[poId] = Array.isArray(data) ? data : [];
+      return state.history[poId];
+    }
+    function historyHtml(poId) {
+      const rows = state.history[poId];
+      if (!rows) return '<div class="history-card"><div class="history-title">Approval History</div><div class="history-item">Loading history...</div></div>';
+      if (!rows.length) return '<div class="history-card"><div class="history-title">Approval History</div><div class="history-item">No approval history recorded yet.</div></div>';
+      return `<div class="history-card"><div class="history-title">Approval History</div><div class="history-list">${rows.map(row => `
+        <div class="history-item">
+          <strong>${esc((row.previous_status || 'pending').toUpperCase())}</strong> → <strong>${esc((row.new_status || '').toUpperCase())}</strong><br>
+          Approved by ${esc(row.approved_by_username || 'Unknown')} on ${esc(fmtDateTime(row.approved_at))}
+        </div>
+      `).join('')}</div></div>`;
+    }
+    function buildCard(po) {
+      const currency = (po.currency || 'INR').toUpperCase();
+      const isOpen = state.openIds.has(po.id);
+      const status = approvalStatus(po);
+      const gross = lineGross(po);
+      const gst = lineGst(po);
+      const total = finalTotal(po);
+      const rows = (po.lines || []).map((line, idx) => `
+        <tr>
+          <td>${idx + 1}</td>
+          <td>${esc(line.ci_name || '—')}</td>
+          <td>${esc(line.description_of_goods || '—')}</td>
+          <td class="num">${fmtQty(line.quantity)}</td>
+          <td>${esc(line.unit || '—')}</td>
+          <td class="num">${fmtMoney(line.rate, currency)}</td>
+          <td class="num">${fmtMoney(line.amount, currency)}</td>
+          <td class="num">${fmtMoney(line.gst_percent || 0, '').replace(/^ /, '')}%</td>
+          <td class="num">${fmtMoney(line.cgst_amount, currency)}</td>
+          <td class="num">${fmtMoney(line.sgst_amount, currency)}</td>
+          <td class="num">${fmtMoney(line.igst_amount, currency)}</td>
+          <td>${esc(line.gst_label || '—')}</td>
+        </tr>
+      `).join('');
+      return `
+        <div class="approval-card ${isOpen ? 'open' : ''}">
+          <div class="approval-head">
+            <div class="approval-main">
+              <div class="approval-topline">
+                <span class="approval-voucher">${esc(po.voucher_no || '—')}</span>
+                <span class="approval-status ${status}">${approvalLabel(po)}</span>
+                <span class="approval-supplier">${esc(po.supplier_name || '—')}</span>
+                <span class="approval-total">${fmtMoney(total, currency)}</span>
+              </div>
+              <div class="approval-meta">
+                <span><b>PO Date</b> ${esc(fmtDate(po.po_date))}</span>
+                <span><b>Ship To</b> ${esc(shipToLabel(po))}</span>
+                <span><b>Created By</b> ${esc(creatorLabel(po))}</span>
+                <span><b>Created At</b> ${esc(fmtDateTime(po.created_at))}</span>
+              </div>
+            </div>
+            <div class="approval-actions">
+              <button type="button" class="btn-ghost" onclick="toggleReview(${po.id})">${isOpen ? 'Hide Review' : 'Review'}</button>
+              ${status === 'pending' ? `<button type="button" class="btn-danger" onclick="approvePo(${po.id})" ${state.approvingId === po.id ? 'disabled' : ''}>${state.approvingId === po.id ? 'Approving...' : 'Approve PO'}</button>` : ''}
+            </div>
+          </div>
+          <div class="approval-body">
+            <div class="detail-grid">
+              <div class="detail-item"><div class="detail-label">Voucher No.</div><div class="detail-value">${esc(po.voucher_no || '—')}</div></div>
+              <div class="detail-item"><div class="detail-label">PO Date</div><div class="detail-value">${esc(fmtDate(po.po_date))}</div></div>
+              <div class="detail-item"><div class="detail-label">Supplier</div><div class="detail-value">${esc(po.supplier_name || '—')}</div></div>
+              <div class="detail-item"><div class="detail-label">Ship To</div><div class="detail-value">${esc(po.unit_name || '—')}</div></div>
+              <div class="detail-item"><div class="detail-label">Currency</div><div class="detail-value">${esc(currency)}</div></div>
+              <div class="detail-item"><div class="detail-label">Payment Terms</div><div class="detail-value">${esc(po.terms_of_payment || '—')}</div></div>
+              <div class="detail-item"><div class="detail-label">Delivery Terms</div><div class="detail-value">${esc(po.terms_of_delivery || '—')}</div></div>
+              <div class="detail-item"><div class="detail-label">Remarks</div><div class="detail-value">${esc(po.remarks || '—')}</div></div>
+              <div class="detail-item"><div class="detail-label">Creator</div><div class="detail-value">${esc(creatorLabel(po))}</div></div>
+            </div>
+            <div class="table-card">
+              <div class="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>CI Name</th>
+                      <th>Description</th>
+                      <th class="num">Quantity</th>
+                      <th>Unit</th>
+                      <th class="num">Rate</th>
+                      <th class="num">Amount</th>
+                      <th class="num">GST %</th>
+                      <th class="num">CGST</th>
+                      <th class="num">SGST</th>
+                      <th class="num">IGST</th>
+                      <th>GST Label</th>
+                    </tr>
+                  </thead>
+                  <tbody>${rows || '<tr><td colspan="12" style="text-align:center;color:var(--muted);">No line items.</td></tr>'}</tbody>
+                </table>
+              </div>
+            </div>
+            <div class="totals-grid">
+              <div class="detail-item"><div class="detail-label">Gross Amount</div><div class="detail-value">${fmtMoney(gross, currency)}</div></div>
+              <div class="detail-item"><div class="detail-label">Total GST</div><div class="detail-value">${fmtMoney(gst, currency)}</div></div>
+              <div class="detail-item"><div class="detail-label">Other Charges</div><div class="detail-value">${fmtMoney(0, currency)}</div></div>
+              <div class="detail-item"><div class="detail-label">Final Amount</div><div class="detail-value">${fmtMoney(total, currency)}</div></div>
+            </div>
+            ${historyHtml(po.id)}
+          </div>
+        </div>
+      `;
+    }
+    function renderList() {
+      const wrap = document.getElementById('listWrap');
+      const filtered = state.approvals
+        .filter(po => state.filter === 'all' || approvalStatus(po) === state.filter)
+        .filter(po => matchesSearch(po, state.search));
+      if (!filtered.length) {
+        wrap.innerHTML = `<div class="empty-state">No purchase orders match the current approval filter.</div>`;
+        return;
+      }
+      wrap.innerHTML = filtered.map(buildCard).join('');
+    }
+    async function loadApprovals() {
+      const wrap = document.getElementById('listWrap');
+      wrap.innerHTML = '<div class="empty-state">Loading approvals...</div>';
+      try {
+        const res = await authFetch(`${BASE}/api/step2/po-approvals?status=all`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        state.approvals = Array.isArray(data) ? data : [];
+        setSummary(state.approvals);
+        renderList();
+      } catch (err) {
+        wrap.innerHTML = `<div class="error-state"><strong>Could not load approvals.</strong><br>${esc(err.message)}</div>`;
+      }
+    }
+    async function toggleReview(poId) {
+      if (state.openIds.has(poId)) {
+        state.openIds.delete(poId);
+        renderList();
+        return;
+      }
+      state.openIds.add(poId);
+      renderList();
+      try {
+        await loadApprovalHistory(poId);
+        renderList();
+      } catch (err) {
+        showToast(`Could not load approval history: ${err.message}`, 'error');
+      }
+    }
+    async function approvePo(poId) {
+      state.approvingId = poId;
+      renderList();
+      try {
+        const res = await authFetch(`${BASE}/api/step2/po/${poId}/approve`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        showToast(data.already_approved ? 'PO was already approved.' : 'PO approved successfully.', 'success');
+        state.history[poId] = null;
+        await loadApprovals();
+        if (state.openIds.has(poId)) {
+          await loadApprovalHistory(poId);
+          renderList();
+        }
+      } catch (err) {
+        showToast(`Approval failed: ${err.message}`, 'error');
+      } finally {
+        state.approvingId = null;
+        renderList();
+      }
+    }
+
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+      state.search = String(e.target.value || '').trim().toLowerCase();
+      renderList();
+    });
+    document.getElementById('statusFilter').addEventListener('change', (e) => {
+      state.filter = e.target.value || 'pending';
+      renderList();
+    });
+    document.getElementById('btnRefresh').addEventListener('click', loadApprovals);
+
+    loadApprovals();
+    window.toggleReview = toggleReview;
+    window.approvePo = approvePo;
+  </script>
+</body>
+</html>

@@ -72,6 +72,7 @@
     th { font-weight: 600; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: #f8fafd; }
     tbody tr:hover { background: rgba(26,101,240,0.03); }
     .badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: 600; }
+    .badge-owner { background: rgba(14,23,38,0.12); color: var(--text); }
     .badge-mgr { background: rgba(26,101,240,0.12); color: var(--blue); }
     .badge-staff { background: rgba(8,145,178,0.12); color: var(--cyan); }
     .badge-mkt { background: rgba(217,119,6,0.12); color: #d97706; }
@@ -124,7 +125,7 @@
 
   <div class="page-shell">
     <h1 class="page-title">Users</h1>
-    <p class="page-sub">Manage ERP accounts (managers only)</p>
+    <p class="page-sub">Manage ERP accounts (owner and manager roles)</p>
 
     <div class="toolbar">
       <div>
@@ -135,6 +136,7 @@
         <label for="filterRole">Role</label>
         <select id="filterRole" class="inp">
           <option value="">All roles</option>
+          <option value="owner">Owner</option>
           <option value="manager">Manager</option>
           <option value="staff">Staff</option>
           <option value="employee">Employee</option>
@@ -186,6 +188,7 @@
       <div class="field"><label for="add_full_name">Full name</label><input id="add_full_name" autocomplete="off" /></div>
       <div class="field"><label for="add_role">Role *</label>
         <select id="add_role">
+          <option value="owner">Owner</option>
           <option value="staff">Staff</option>
           <option value="employee">Employee</option>
           <option value="marketing">Marketing</option>
@@ -215,6 +218,7 @@
       <div class="field"><label for="edit_full_name">Full name</label><input id="edit_full_name" autocomplete="off" /></div>
       <div class="field"><label for="edit_role">Role *</label>
         <select id="edit_role">
+          <option value="owner">Owner</option>
           <option value="staff">Staff</option>
           <option value="employee">Employee</option>
           <option value="marketing">Marketing</option>
@@ -268,7 +272,8 @@
     function roleBadge(role) {
       const r = (role || '').toLowerCase();
       let cls = 'badge badge-staff';
-      if (r === 'manager') cls = 'badge badge-mgr';
+      if (r === 'owner') cls = 'badge badge-owner';
+      else if (r === 'manager') cls = 'badge badge-mgr';
       else if (r === 'marketing') cls = 'badge badge-mkt';
       else if (r === 'production') cls = 'badge badge-prod';
       return `<span class="${cls}">${esc(role || '—')}</span>`;

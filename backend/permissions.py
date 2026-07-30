@@ -1,9 +1,11 @@
 """
 Centralized role-based authorization for api_server.
 
-Roles (normalized lowercase): manager, staff (employee → staff), marketing, production.
+Roles (normalized lowercase): owner, manager, staff (employee -> staff),
+marketing, production.
 
-Managers may perform any action. Other roles use role-specific permission matrices.
+Owners and managers may perform any action. Other roles use role-specific
+permission matrices.
 
 ensure_api_permission() uses Bearer SESSIONS (same as login flow).
 """
@@ -14,6 +16,7 @@ import re
 from typing import Any, Optional
 
 ROLE_MANAGER = "manager"
+ROLE_OWNER = "owner"
 ROLE_STAFF = "staff"
 ROLE_MARKETING = "marketing"
 ROLE_PRODUCTION = "production"
@@ -44,6 +47,7 @@ STAFF_MATRIX: dict[str, frozenset[str]] = {
     "palletization": frozenset(ACTIONS),
     "zone_placement": frozenset(ACTIONS),
     "users": frozenset(),
+    "po_approvals": frozenset(),
 }
 
 # Future Store/WIP location permission keys (not assigned to non-manager roles yet).
@@ -77,6 +81,8 @@ def normalize_role(role: Optional[str]) -> str:
     if not role:
         return ROLE_STAFF
     r = str(role).strip().lower()
+    if r == ROLE_OWNER:
+        return ROLE_OWNER
     if r == ROLE_MANAGER:
         return ROLE_MANAGER
     if r in (ROLE_STAFF, "employee"):
@@ -97,9 +103,9 @@ def _matrix_for_role(role_normalized: str) -> dict[str, frozenset[str]]:
 
 
 def staff_has(role: str, module: str, action: str) -> bool:
-    """Permission check for non-manager users (name kept for callers)."""
+    """Permission check for non-admin users (name kept for callers)."""
     r = normalize_role(role)
-    if r == ROLE_MANAGER:
+    if r in (ROLE_OWNER, ROLE_MANAGER):
         return True
     matrix = _matrix_for_role(r)
     allowed = matrix.get(module)
@@ -124,6 +130,12 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
     m = method.upper()
 
     if path.startswith("/api/step2/"):
+        if path in ("/api/step2/po-approvals", "/api/step2/po-approvals/count"):
+            return ("po_approvals", "view")
+        if re.match(r"^/api/step2/po/\d+/approval-history$", path):
+            return ("po_approvals", "view")
+        if re.match(r"^/api/step2/po/\d+/approve$", path):
+            return ("po_approvals", "confirm")
         if m == "GET" and re.match(r"^/api/step2/po/\d+/pdf$", path):
             return ("receiving_processing", "export")
         if m == "DELETE" and re.match(r"^/api/step2/(po|invoice)/\d+$", path):
@@ -451,7 +463,11 @@ def ensure_api_permission(handler, method: str, path: str, sessions: dict) -> bo
         return False
 
     role = normalize_role(user.get("role"))
-    if role == ROLE_MANAGER:
+    route_module, _route_action = route_requires_permission(method, path_clean)
+    if route_module == "po_approvals" and role != ROLE_OWNER:
+        handler.send_json({"ok": False, "error": "Forbidden"}, status=403)
+        return False
+    if role in (ROLE_OWNER, ROLE_MANAGER):
         return True
 
     if staff_request_allowed(method, path_clean, role):
@@ -473,7 +489,7 @@ def require_manager(handler, sessions: dict) -> Optional[dict]:
     user = require_auth(handler, sessions)
     if user is None:
         return None
-    if normalize_role(user.get("role")) != ROLE_MANAGER:
+    if normalize_role(user.get("role")) not in (ROLE_OWNER, ROLE_MANAGER):
         handler.send_json({"ok": False, "error": "Forbidden"}, status=403)
         return None
     return user

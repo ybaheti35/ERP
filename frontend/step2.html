@@ -81,6 +81,7 @@
     .search-input { width: 320px; max-width: min(360px, 70vw); padding: 9px 12px; border-radius: 10px;
                     border: 1px solid var(--border-md); background: var(--white); font: inherit; }
     .search-input:focus { outline: none; border-color: rgba(0, 90, 210, 0.45); box-shadow: 0 0 0 3px rgba(0,90,210,0.12); }
+    .status-filter { padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border-md); background: var(--white); font: inherit; color: var(--text-2); }
 
     /* ── PO list container ── */
     #pageContent { display: flex; flex-direction: column; gap: 36px; }
@@ -104,6 +105,9 @@
     .po-header { background: var(--white); border: 1px solid var(--border); border-bottom: none; border-radius: 14px 14px 0 0; padding: 16px 24px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
     .po-header.collapsed { border-radius: 14px; border-bottom: 1px solid var(--border); }
     .po-badge { display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px; border-radius: 6px; background: var(--blue-lt); border: 1px solid rgba(26,101,240,0.2); font-size: 0.75rem; font-weight: 700; color: var(--blue); letter-spacing: 0.05em; font-family: var(--font2); white-space: nowrap; }
+    .po-status-badge { display:inline-flex; align-items:center; padding:4px 10px; border-radius:999px; font-size:0.72rem; font-weight:700; letter-spacing:0.04em; text-transform:uppercase; white-space:nowrap; }
+    .po-status-pending { background: var(--amber-lt); border: 1px solid var(--amber-border); color: var(--amber); }
+    .po-status-approved { background: var(--green-lt); border: 1px solid var(--green-border); color: var(--green); }
     .po-voucher { font-family: var(--font2); font-size: 0.95rem; font-weight: 800; color: var(--text); }
     .po-meta { display: flex; gap: 20px; flex-wrap: wrap; }
     .po-meta-item { display: flex; flex-direction: column; gap: 1px; }
@@ -332,6 +336,11 @@
 
         <div class="search-wrap">
           <input id="poSearch" class="search-input" type="text" placeholder="Search PO / Supplier / Item…" autocomplete="off" />
+          <select id="poStatusFilter" class="status-filter" aria-label="Filter by approval status">
+            <option value="all">All</option>
+            <option value="pending">Pending</option>
+            <option value="approved">Approved</option>
+          </select>
         </div>
 
         <a class="btn-ghost" href="po-supplier-details.html">Supplier Details</a>
@@ -1236,6 +1245,13 @@
         renderPOs(window._lastPOData || []);
       });
     }
+    const _statusFilterEl = document.getElementById('poStatusFilter');
+    if (_statusFilterEl) {
+      _statusFilterEl.addEventListener('change', () => {
+        window._poUiState.approvalFilter = _statusFilterEl.value || 'all';
+        renderPOs(window._lastPOData || []);
+      });
+    }
 
     function closeLineDropdowns() {
       document.querySelectorAll('#lineRows tr').forEach(tr => {
@@ -1261,7 +1277,20 @@
       _datesSeeded: false,     // seed default open groups only once (initial load)
       openPoIds: new Set(),   // expanded POs
       search: '',
+      approvalFilter: 'all',
     };
+
+    function approvalStatusValue(po) {
+      return String((po && po.approval_status) || 'approved').trim().toLowerCase() === 'pending'
+        ? 'pending'
+        : 'approved';
+    }
+    function approvalStatusLabel(po) {
+      return approvalStatusValue(po) === 'pending' ? 'Pending Approval' : 'Approved';
+    }
+    function approvalStatusClass(po) {
+      return approvalStatusValue(po) === 'pending' ? 'po-status-pending' : 'po-status-approved';
+    }
 
     function parseIsoDateOnly(s) {
       const raw = String(s || '').trim();
@@ -1449,6 +1478,7 @@
             <div class="po-summary">
               <div class="po-topline">
                 <span class="po-voucher">${esc(po.voucher_no || '—')}</span>
+                <span class="po-status-badge ${approvalStatusClass(po)}">${approvalStatusLabel(po)}</span>
                 <span class="po-supplier">${esc(po.supplier_name || '—')}</span>
                 <span class="po-total">${formatPoMoney(totalAmt, poCurrency)}</span>
               </div>
@@ -1499,9 +1529,13 @@
     function renderPOs(data) {
       const container = document.getElementById('pageContent');
       const q = String(window._poUiState.search || '').trim().toLowerCase();
+      const approvalFilter = String(window._poUiState.approvalFilter || 'all').trim().toLowerCase();
 
       const pos = (Array.isArray(data) ? data : []).filter(po => !po.error);
-      const filtered = q ? pos.filter(po => matchesSearch(po, q)) : pos;
+      const statusFiltered = approvalFilter === 'all'
+        ? pos
+        : pos.filter(po => approvalStatusValue(po) === approvalFilter);
+      const filtered = q ? statusFiltered.filter(po => matchesSearch(po, q)) : statusFiltered;
 
       if (filtered.length === 0 && (Array.isArray(data) ? data.length : 0) === 0) {
         container.innerHTML = `
@@ -2273,7 +2307,10 @@
         if (data.error) throw new Error(data.error);
         const savedVoucher = data.voucher_no || voucherPreview;
         closeModal();
-        showMsg(_mode === 'create' ? `Created ${savedVoucher}.` : `Updated ${savedVoucher}.`, 'success');
+        const approvalNote = _mode === 'create'
+          ? (approvalStatusValue(data) === 'pending' ? ' Pending Approval.' : ' Approved.')
+          : '';
+        showMsg(_mode === 'create' ? `Created ${savedVoucher}.${approvalNote}` : `Updated ${savedVoucher}.`, 'success');
         load();
       } catch (err) {
         showModalErr(err.message);

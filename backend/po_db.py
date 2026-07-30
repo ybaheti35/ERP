@@ -38,6 +38,8 @@ VOUCHER_UNIT_FY_RE = re.compile(r'^(SS|SB|SD)/PO/(\d{2}-\d{2})/(\d+)$', re.IGNOR
 VALID_UNITS = {'Kgs', 'MT', 'Pcs', 'Ltr'}
 VALID_CURRENCIES = frozenset({'INR', 'USD'})
 DEFAULT_CURRENCY = 'INR'
+PO_APPROVAL_PENDING = 'pending'
+PO_APPROVAL_APPROVED = 'approved'
 
 # Latest already-used sequence floors when no higher number exists in DB for FY 26-27.
 # Auto next = max(db_seq_above_floor, floor) + 1. Keep floors equal to the historical
@@ -60,6 +62,71 @@ HISTORICAL_PO_VOUCHER_MAX = {
     'SD': 58,   # Unit III: SD/PO/26-27/0001 .. 0058
 }
 # ---------------------------------------------------------------------------
+
+
+def _actor_user_id(actor: dict | None) -> int | None:
+    if not actor:
+        return None
+    raw = actor.get('user_id') or actor.get('id')
+    try:
+        return int(raw) if raw is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _actor_username(actor: dict | None) -> str | None:
+    if not actor:
+        return None
+    raw = (actor.get('username') or '').strip()
+    return raw or None
+
+
+def _actor_role(actor: dict | None) -> str:
+    if not actor:
+        return ''
+    return str(actor.get('role') or '').strip().lower()
+
+
+def _approval_snapshot_for_actor(actor: dict | None, now_iso: str) -> dict:
+    """
+    Central rule for initial PO approval state.
+
+    Owners create already-approved POs. Other users create pending POs.
+    Missing actor context defaults to approved to preserve legacy/system imports.
+    """
+    created_by_user_id = _actor_user_id(actor)
+    created_by_username = _actor_username(actor)
+    role = _actor_role(actor)
+    if role == 'owner':
+        return {
+            'approval_status': PO_APPROVAL_APPROVED,
+            'approved_by_user_id': created_by_user_id,
+            'approved_by_username': created_by_username,
+            'approved_at': now_iso,
+            'created_by_user_id': created_by_user_id,
+            'created_by_username': created_by_username,
+        }
+    if actor:
+        return {
+            'approval_status': PO_APPROVAL_PENDING,
+            'approved_by_user_id': None,
+            'approved_by_username': None,
+            'approved_at': None,
+            'created_by_user_id': created_by_user_id,
+            'created_by_username': created_by_username,
+        }
+    return {
+        'approval_status': PO_APPROVAL_APPROVED,
+        'approved_by_user_id': None,
+        'approved_by_username': None,
+        'approved_at': None,
+        'created_by_user_id': None,
+        'created_by_username': None,
+    }
+
+
+def _approval_label(status: str | None) -> str:
+    return PO_APPROVAL_PENDING if str(status or '').strip().lower() == PO_APPROVAL_PENDING else PO_APPROVAL_APPROVED
 
 
 def _get_conn():
@@ -148,6 +215,12 @@ def migrate_po_schema(con=None):
         cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS unit_contact_no TEXT')
         cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS unit_email TEXT')
         cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS remarks TEXT')
+        cur.execute("ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS approval_status TEXT")
+        cur.execute("ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS approved_by_user_id BIGINT")
+        cur.execute("ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS approved_by_username TEXT")
+        cur.execute("ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS approved_at TIMESTAMPTZ")
+        cur.execute("ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS created_by_user_id BIGINT")
+        cur.execute("ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS created_by_username TEXT")
 
         # Supplier snapshot fields (supplier name master is party_name_id)
         cur.execute('ALTER TABLE po_headers ADD COLUMN IF NOT EXISTS supplier_party_name_id BIGINT')
@@ -170,6 +243,48 @@ def migrate_po_schema(con=None):
                SET currency = 'INR'
              WHERE currency IS NULL OR TRIM(currency) = ''
         """)
+        cur.execute(
+            """
+            UPDATE po_headers
+               SET approval_status = %s
+             WHERE approval_status IS NULL OR TRIM(approval_status) = ''
+            """,
+            (PO_APPROVAL_APPROVED,),
+        )
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS po_approval_history (
+                id BIGSERIAL PRIMARY KEY,
+                company_id BIGINT,
+                po_id BIGINT NOT NULL,
+                voucher_no TEXT,
+                previous_status TEXT,
+                new_status TEXT NOT NULL,
+                approved_by_user_id BIGINT,
+                approved_by_username TEXT,
+                approved_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+            """
+        )
+        for ddl in (
+            'ALTER TABLE po_approval_history ADD COLUMN IF NOT EXISTS company_id BIGINT',
+            'ALTER TABLE po_approval_history ADD COLUMN IF NOT EXISTS po_id BIGINT',
+            'ALTER TABLE po_approval_history ADD COLUMN IF NOT EXISTS voucher_no TEXT',
+            'ALTER TABLE po_approval_history ADD COLUMN IF NOT EXISTS previous_status TEXT',
+            'ALTER TABLE po_approval_history ADD COLUMN IF NOT EXISTS new_status TEXT',
+            'ALTER TABLE po_approval_history ADD COLUMN IF NOT EXISTS approved_by_user_id BIGINT',
+            'ALTER TABLE po_approval_history ADD COLUMN IF NOT EXISTS approved_by_username TEXT',
+            'ALTER TABLE po_approval_history ADD COLUMN IF NOT EXISTS approved_at TIMESTAMPTZ DEFAULT NOW()',
+            'ALTER TABLE po_approval_history ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW()',
+        ):
+            cur.execute(ddl)
+        cur.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_po_approval_history_po_id
+            ON po_approval_history(po_id)
+            """
+        )
         cur.execute(
             'CREATE UNIQUE INDEX IF NOT EXISTS po_headers_voucher_no_uq ON po_headers(voucher_no)'
         )
@@ -869,7 +984,7 @@ def _insert_line_items(cur, po_id, lines):
 
 # ── Store ──────────────────────────────────────────────────────────────────────
 
-def store_pos(pos: list) -> dict:
+def store_pos(pos: list, actor: dict | None = None) -> dict:
     """
     Persist a list of parsed PO dicts (from po_service.get_sample_po_data()).
 
@@ -886,6 +1001,7 @@ def store_pos(pos: list) -> dict:
     duplicates = []
     errors = []
     now = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    approval = _approval_snapshot_for_actor(actor, now)
 
     try:
         migrate_po_schema(con)
@@ -918,8 +1034,10 @@ def store_pos(pos: list) -> dict:
             cur.execute(
                 """INSERT INTO po_headers
                        (voucher_no, supplier_name, po_date, terms_of_payment,
-                        terms_of_delivery, document_id, created_at)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s)
+                        terms_of_delivery, document_id, created_at, approval_status,
+                        approved_by_user_id, approved_by_username, approved_at,
+                        created_by_user_id, created_by_username)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                    RETURNING id""",
                 (
                     voucher_no,
@@ -929,6 +1047,12 @@ def store_pos(pos: list) -> dict:
                     po.get('terms_of_delivery'),
                     doc_id,
                     now,
+                    approval['approval_status'],
+                    approval['approved_by_user_id'],
+                    approval['approved_by_username'],
+                    approval['approved_at'],
+                    approval['created_by_user_id'],
+                    approval['created_by_username'],
                 )
             )
             po_id = cur.fetchone()['id']
@@ -996,7 +1120,14 @@ def get_all_pos() -> list:
                 h.unit_contact_no,
                 h.unit_email,
                 h.remarks,
-                    h.supplier_party_name_id,
+                h.approval_status,
+                h.approved_by_user_id,
+                h.approved_by_username,
+                h.approved_at,
+                h.created_by_user_id,
+                h.created_by_username,
+                h.created_at,
+                h.supplier_party_name_id,
                 h.supplier_address,
                 h.supplier_gstn,
                 h.supplier_contact_no,
@@ -1043,6 +1174,13 @@ def get_all_pos() -> list:
                     'unit_contact_no':    row.get('unit_contact_no'),
                     'unit_email':         row.get('unit_email'),
                     'remarks':            row.get('remarks'),
+                    'approval_status':    _approval_label(row.get('approval_status')),
+                    'approved_by_user_id': row.get('approved_by_user_id'),
+                    'approved_by_username': row.get('approved_by_username'),
+                    'approved_at':        row.get('approved_at'),
+                    'created_by_user_id': row.get('created_by_user_id'),
+                    'created_by_username': row.get('created_by_username'),
+                    'created_at':         row.get('created_at'),
                     'supplier_party_name_id': row.get('supplier_party_name_id'),
                     'supplier_address':   row.get('supplier_address'),
                     'supplier_gstn':      row.get('supplier_gstn'),
@@ -1096,6 +1234,13 @@ def get_po_by_id(po_id: int) -> dict | None:
                 h.unit_contact_no,
                 h.unit_email,
                 h.remarks,
+                h.approval_status,
+                h.approved_by_user_id,
+                h.approved_by_username,
+                h.approved_at,
+                h.created_by_user_id,
+                h.created_by_username,
+                h.created_at,
                 h.supplier_party_name_id,
                 h.supplier_address,
                 h.supplier_gstn,
@@ -1140,6 +1285,13 @@ def get_po_by_id(po_id: int) -> dict | None:
             'unit_contact_no':    first.get('unit_contact_no'),
             'unit_email':         first.get('unit_email'),
             'remarks':            first.get('remarks'),
+            'approval_status':    _approval_label(first.get('approval_status')),
+            'approved_by_user_id': first.get('approved_by_user_id'),
+            'approved_by_username': first.get('approved_by_username'),
+            'approved_at':        first.get('approved_at'),
+            'created_by_user_id': first.get('created_by_user_id'),
+            'created_by_username': first.get('created_by_username'),
+            'created_at':         first.get('created_at'),
             'supplier_party_name_id': first.get('supplier_party_name_id'),
             'supplier_address':   first.get('supplier_address'),
             'supplier_gstn':      first.get('supplier_gstn'),
@@ -1169,6 +1321,184 @@ def get_po_by_id(po_id: int) -> dict | None:
         con.close()
 
 
+def list_po_approvals(status: str | None = None) -> list[dict]:
+    rows = get_all_pos()
+    wanted = None
+    if status in (PO_APPROVAL_PENDING, PO_APPROVAL_APPROVED):
+        wanted = status
+    out = []
+    for row in rows:
+        state = _approval_label(row.get('approval_status'))
+        if wanted and state != wanted:
+            continue
+        row['approval_status'] = state
+        out.append(row)
+    out.sort(
+        key=lambda r: (
+            str(r.get('created_at') or ''),
+            int(r.get('id') or 0),
+        ),
+        reverse=True,
+    )
+    return out
+
+
+def get_pending_po_approval_count() -> int:
+    ensure_po_tables()
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute(
+            """
+            SELECT COUNT(*)::int AS cnt
+            FROM po_headers
+            WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+              AND COALESCE(NULLIF(TRIM(approval_status), ''), %s) = %s
+            """,
+            (PO_APPROVAL_APPROVED, PO_APPROVAL_PENDING),
+        )
+        row = cur.fetchone() or {}
+        return int(row.get('cnt') or 0)
+    finally:
+        con.close()
+
+
+def get_po_approval_history(po_id: int) -> list[dict]:
+    ensure_po_tables()
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute(
+            """
+            SELECT id, po_id, voucher_no, previous_status, new_status,
+                   approved_by_user_id, approved_by_username, approved_at, created_at
+            FROM po_approval_history
+            WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+              AND po_id = %s
+            ORDER BY approved_at DESC, id DESC
+            """,
+            (po_id,),
+        )
+        return cur.fetchall() or []
+    finally:
+        con.close()
+
+
+def _insert_po_approval_history(
+    cur,
+    *,
+    po_id: int,
+    voucher_no: str | None,
+    previous_status: str | None,
+    new_status: str,
+    approved_by_user_id: int | None,
+    approved_by_username: str | None,
+    approved_at: str,
+) -> None:
+    cur.execute(
+        """
+        INSERT INTO po_approval_history (
+            po_id, voucher_no, previous_status, new_status,
+            approved_by_user_id, approved_by_username, approved_at
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+        """,
+        (
+            po_id,
+            voucher_no,
+            previous_status,
+            new_status,
+            approved_by_user_id,
+            approved_by_username,
+            approved_at,
+        ),
+    )
+
+
+def approve_po(po_id: int, actor: dict | None) -> dict:
+    if _actor_role(actor) != 'owner':
+        raise PermissionError('Only owner users can approve POs')
+
+    ensure_po_tables()
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute(
+            """
+            SELECT id, voucher_no, approval_status, approved_by_user_id,
+                   approved_by_username, approved_at, company_id
+            FROM po_headers
+            WHERE id = %s
+              AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+            FOR UPDATE
+            """,
+            (po_id,),
+        )
+        row = cur.fetchone()
+        if not row:
+            raise ValueError(f'PO {po_id} not found')
+
+        current = _approval_label(row.get('approval_status'))
+        if current == PO_APPROVAL_APPROVED:
+            con.commit()
+            return {
+                'ok': True,
+                'id': int(row['id']),
+                'voucher_no': row.get('voucher_no'),
+                'approval_status': PO_APPROVAL_APPROVED,
+                'approved_by_user_id': row.get('approved_by_user_id'),
+                'approved_by_username': row.get('approved_by_username'),
+                'approved_at': row.get('approved_at'),
+                'already_approved': True,
+            }
+
+        approved_at = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+        approved_by_user_id = _actor_user_id(actor)
+        approved_by_username = _actor_username(actor)
+        cur.execute(
+            """
+            UPDATE po_headers
+            SET approval_status = %s,
+                approved_by_user_id = %s,
+                approved_by_username = %s,
+                approved_at = %s
+            WHERE id = %s
+            """,
+            (
+                PO_APPROVAL_APPROVED,
+                approved_by_user_id,
+                approved_by_username,
+                approved_at,
+                po_id,
+            ),
+        )
+        _insert_po_approval_history(
+            cur,
+            po_id=po_id,
+            voucher_no=row.get('voucher_no'),
+            previous_status=current,
+            new_status=PO_APPROVAL_APPROVED,
+            approved_by_user_id=approved_by_user_id,
+            approved_by_username=approved_by_username,
+            approved_at=approved_at,
+        )
+        con.commit()
+        return {
+            'ok': True,
+            'id': int(po_id),
+            'voucher_no': row.get('voucher_no'),
+            'approval_status': PO_APPROVAL_APPROVED,
+            'approved_by_user_id': approved_by_user_id,
+            'approved_by_username': approved_by_username,
+            'approved_at': approved_at,
+            'already_approved': False,
+        }
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
 # ── Create / Update / Delete ────────────────────────────────────────────────────
 
 def _resolve_party_name_id(data: dict) -> int:
@@ -1186,7 +1516,7 @@ def _resolve_party_name_id(data: dict) -> int:
     )
 
 
-def create_po(data: dict) -> dict:
+def create_po(data: dict, actor: dict | None = None) -> dict:
     """
     Manually create a new PO.
     Voucher number is allocated server-side from Ship To unit + PO date,
@@ -1209,6 +1539,7 @@ def create_po(data: dict) -> dict:
     voucher_no = None
     try:
         now = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+        approval = _approval_snapshot_for_actor(actor, now)
 
         ship_to_detail_id = data.get('ship_to_detail_id')
         unit_snapshot = None
@@ -1258,8 +1589,10 @@ def create_po(data: dict) -> dict:
                     unit_name, unit_address, unit_gstn, unit_contact_no, unit_email,
                     remarks, currency,
                     supplier_party_name_id, supplier_address, supplier_gstn, supplier_contact_no, supplier_email,
-                    document_id, created_at)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    document_id, created_at, approval_status,
+                    approved_by_user_id, approved_by_username, approved_at,
+                    created_by_user_id, created_by_username)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                RETURNING id""",
             (
                 voucher_no,
@@ -1282,6 +1615,12 @@ def create_po(data: dict) -> dict:
                 (supplier_snapshot or {}).get('email'),
                 doc_id,
                 now,
+                approval['approval_status'],
+                approval['approved_by_user_id'],
+                approval['approved_by_username'],
+                approval['approved_at'],
+                approval['created_by_user_id'],
+                approval['created_by_username'],
             )
         )
         po_id = cur.fetchone()['id']
@@ -1292,7 +1631,13 @@ def create_po(data: dict) -> dict:
 
         con.commit()
         print(f'[po_db] created {voucher_no} (po_id={po_id}, {inserted} line items)', flush=True)
-        return {'id': po_id, 'voucher_no': voucher_no, 'line_items': inserted, 'currency': currency}
+        return {
+            'id': po_id,
+            'voucher_no': voucher_no,
+            'line_items': inserted,
+            'currency': currency,
+            'approval_status': approval['approval_status'],
+        }
     except pg_errors.UniqueViolation as exc:
         con.rollback()
         if voucher_no:
