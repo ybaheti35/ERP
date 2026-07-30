@@ -233,10 +233,11 @@ def ensure_schema(con=None) -> None:
 def _history(cur, upload_id: int, event_type: str, actor: dict | None, notes: str | None = None) -> None:
     cur.execute(
         """
-        INSERT INTO customer_pi_upload_history (upload_id, event_type, actor_user_id, actor_username, notes)
-        VALUES (%s, %s, %s, %s, %s)
+        INSERT INTO customer_pi_upload_history (company_id, upload_id, event_type, actor_user_id, actor_username, notes)
+        VALUES (%s, %s, %s, %s, %s, %s)
         """,
         (
+            actor.get("company_id") if actor else tenancy.get_request_company_id(),
             upload_id,
             event_type,
             actor.get("user_id") if actor else None,
@@ -436,6 +437,7 @@ def create_uploaded_pi(source_file_name: str, source_saved_name: str, extracted_
         cur.execute(
             """
             INSERT INTO customer_pi_uploads (
+                company_id,
                 source_file_name, source_saved_name, extracted_text,
                 pi_no_raw, pi_date_raw, buyer_raw_name, buyer_raw_address,
                 currency_raw, port_of_loading_raw, port_of_discharge_raw, final_destination_raw,
@@ -446,12 +448,13 @@ def create_uploaded_pi(source_file_name: str, source_saved_name: str, extracted_
                 remark, delivery_terms, payment_terms, lead_time, extraction_status, approval_status,
                 duplicate_of_upload_id, uploaded_by_user_id, uploaded_by_username
             ) VALUES (
-                %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
+                %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
                 %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s
             )
             RETURNING id
             """,
             (
+                actor.get("company_id") if actor else tenancy.get_request_company_id(),
                 source_file_name, source_saved_name, extracted_text,
                 parsed.get("pi_no_raw"), parsed.get("pi_date_raw"), parsed.get("buyer_raw_name"), parsed.get("buyer_raw_address"),
                 parsed.get("currency_raw"), parsed.get("port_of_loading_raw"), parsed.get("port_of_discharge_raw"), parsed.get("final_destination_raw"),
