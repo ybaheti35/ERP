@@ -136,7 +136,7 @@
 
   <script>
     const BASE = window.location.origin;
-    const state = { rows: [], openIds: new Set(), search: '', status: 'all', parties: [], products: [], savingId: null, approvingId: null };
+    const state = { rows: [], openIds: new Set(), search: '', status: 'all', parties: [], products: [], savingId: null, approvingId: null, uploading: false, uploadName: '' };
 
     function esc(v) { return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
     function fmtDate(v) {
@@ -298,11 +298,27 @@
     function render() {
       const list = document.getElementById('list');
       const rows = state.rows.filter(matches);
-      if (!rows.length) {
+      if (!rows.length && !state.uploading) {
         list.innerHTML = '<div class="card empty">No PI uploads match the current filters.</div>';
         return;
       }
-      list.innerHTML = rows.map(buildCard).join('');
+      const processingCard = state.uploading ? `
+        <div class="card pi-card">
+          <div class="pi-head">
+            <div class="pi-main">
+              <div class="pi-top">
+                <span class="pi-no">${esc(state.uploadName || 'Uploading PI')}</span>
+                <span class="state state-processing">Processing</span>
+                <span class="pi-buyer">Upload in progress</span>
+              </div>
+              <div class="pi-meta">
+                <span><b>Status</b> PDF uploaded and being processed now</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      ` : '';
+      list.innerHTML = processingCard + rows.map(buildCard).join('');
     }
     async function loadLookups() {
       try {
@@ -328,15 +344,30 @@
       render();
     }
     async function uploadFile(file) {
+      state.uploading = true;
+      state.uploadName = file.name || 'PI upload';
+      render();
       const fd = new FormData();
       fd.append('file', file, file.name);
-      const res = await authFetch(BASE + '/api/pi-uploads', { method: 'POST', body: fd });
-      const data = await res.json();
-      if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
-      showToast('PI uploaded successfully.', 'success');
-      await loadRows();
-      if (data.upload && data.upload.id) state.openIds.add(Number(data.upload.id));
-      render();
+      try {
+        const res = await authFetch(BASE + '/api/pi-uploads', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        if (data.upload && data.upload.id) {
+          state.rows = [data.upload, ...state.rows.filter((row) => Number(row.id) !== Number(data.upload.id))];
+          state.openIds.add(Number(data.upload.id));
+        }
+        state.uploading = false;
+        state.uploadName = '';
+        render();
+        showToast('PI uploaded successfully.', 'success');
+        await loadRows();
+      } catch (err) {
+        state.uploading = false;
+        state.uploadName = '';
+        render();
+        throw err;
+      }
     }
     function collectPayload(rowId) {
       const row = state.rows.find(r => Number(r.id) === Number(rowId));
