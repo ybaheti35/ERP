@@ -72,6 +72,7 @@ const PAGE_GUARD_RULES = [
   { file: 'ims-transfers.html', module: 'ims_transfers', redirect: 'ims-inventory.html' },
   { file: 'users.html', module: 'users', redirect: 'index.html' },
   { file: 'approvals.html', module: 'po_approvals', redirect: 'index.html' },
+  { file: 'pi-upload.html', module: 'production_pi', redirect: 'index.html' },
 ];
 
 function pageBasename() {

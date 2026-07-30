@@ -131,7 +131,7 @@
 
     <div class="page-header">
       <h1 class="page-title">Approvals</h1>
-      <p class="page-subtitle">Review and approve purchase orders pending owner approval.</p>
+      <p class="page-subtitle">Review and approve pending purchase orders and uploaded customer PIs.</p>
     </div>
 
     <div class="page-content">
@@ -151,7 +151,7 @@
       </div>
 
       <div class="toolbar">
-        <input id="searchInput" type="text" placeholder="Search voucher, supplier, creator, ship to..." autocomplete="off" />
+        <input id="searchInput" type="text" placeholder="Search PO or PI approvals..." autocomplete="off" />
         <select id="statusFilter" aria-label="Filter approvals by status">
           <option value="pending">Pending</option>
           <option value="approved">Approved</option>
@@ -160,8 +160,23 @@
         <button type="button" class="btn-ghost" id="btnRefresh">Refresh</button>
       </div>
 
-      <div id="listWrap" class="approval-list">
-        <div class="empty-state">Loading approvals...</div>
+      <div class="summary-card" style="padding:14px 18px;">
+        <div class="summary-label">Pending Sections</div>
+        <div style="margin-top:8px;font-size:.9rem;color:var(--text-2);"><strong id="pendingBreakdown">0 pending — 0 POs, 0 PIs</strong></div>
+      </div>
+
+      <div>
+        <div class="summary-label" style="margin-bottom:10px;">Pending POs</div>
+        <div id="listWrap" class="approval-list">
+          <div class="empty-state">Loading approvals...</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="summary-label" style="margin-bottom:10px;">Pending PIs</div>
+        <div id="piListWrap" class="approval-list">
+          <div class="empty-state">Loading approvals...</div>
+        </div>
       </div>
     </div>
   </div>
@@ -172,6 +187,7 @@
     const BASE = window.location.origin;
     const state = {
       approvals: [],
+      piUploads: [],
       filter: 'pending',
       search: '',
       openIds: new Set(),
@@ -271,9 +287,24 @@
         return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
       });
       const awaitingValue = pending.reduce((sum, po) => sum + finalTotal(po), 0);
-      document.getElementById('sumPending').textContent = String(pending.length);
+      const pendingPi = state.piUploads.filter((row) => piApprovalStatus(row) === 'pending');
+      const approvedPiToday = state.piUploads.filter((row) => {
+        if (piApprovalStatus(row) !== 'approved' || !row.approved_at) return false;
+        const now = new Date();
+        const d = new Date(row.approved_at);
+        return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+      });
+      const piAwaitingValue = pendingPi.reduce((sum, row) => sum + Number((row.lines || []).reduce((s, line) => s + Number(line.amount || 0), 0)), 0);
+      document.getElementById('sumPending').textContent = String(pending.length + pendingPi.length);
       document.getElementById('sumApprovedToday').textContent = String(approvedToday.length);
-      document.getElementById('sumAwaitingValue').textContent = fmtMoney(awaitingValue, 'INR');
+      document.getElementById('sumApprovedToday').textContent = String(approvedToday.length + approvedPiToday.length);
+      document.getElementById('sumAwaitingValue').textContent = fmtMoney(awaitingValue + piAwaitingValue, 'INR');
+      document.getElementById('pendingBreakdown').textContent = `${pending.length + pendingPi.length} pending — ${pending.length} POs, ${pendingPi.length} PIs`;
+    }
+    function piApprovalStatus(row) {
+      if ((row.approval_status || '').toLowerCase() === 'approved') return 'approved';
+      if ((row.extraction_status || '').toLowerCase() === 'failed') return 'failed';
+      return 'pending';
     }
     async function loadApprovalHistory(poId) {
       if (state.history[poId]) return state.history[poId];
@@ -396,18 +427,74 @@
       }
       wrap.innerHTML = filtered.map(buildCard).join('');
     }
+    function renderPiList() {
+      const wrap = document.getElementById('piListWrap');
+      const q = state.search;
+      const filtered = state.piUploads.filter((row) => {
+        const status = piApprovalStatus(row);
+        if (state.filter !== 'all' && status !== state.filter) return false;
+        if (!q) return true;
+        const hay = [
+          row.pi_no, row.pi_no_raw, row.party_name, row.buyer_raw_name, row.uploaded_by_username, row.approved_by_username,
+          ...(row.lines || []).map((line) => `${line.product_name || ''} ${line.raw_product_description || ''}`),
+        ].join(' ').toLowerCase();
+        return hay.includes(q);
+      });
+      if (!filtered.length) {
+        wrap.innerHTML = '<div class="empty-state">No PI approvals match the current filter.</div>';
+        return;
+      }
+      wrap.innerHTML = filtered.map((row) => {
+        const total = (row.lines || []).reduce((sum, line) => sum + Number(line.amount || 0), 0);
+        const status = piApprovalStatus(row);
+        return `
+          <div class="approval-card">
+            <div class="approval-head">
+              <div class="approval-main">
+                <div class="approval-topline">
+                  <span class="approval-voucher">${esc(row.pi_no || row.pi_no_raw || 'Draft PI')}</span>
+                  <span class="approval-status ${status === 'approved' ? 'approved' : 'pending'}">${status === 'approved' ? 'Approved' : (status === 'failed' ? 'Extraction Failed' : 'Pending Approval')}</span>
+                  <span class="approval-supplier">${esc(row.party_name || row.buyer_raw_name || 'Unknown buyer')}</span>
+                  <span class="approval-total">${fmtMoney(total, row.currency || row.currency_raw || 'USD')}</span>
+                </div>
+                <div class="approval-meta">
+                  <span><b>PI Date</b> ${esc(fmtDate(row.pi_date || row.pi_date_raw))}</span>
+                  <span><b>Uploaded By</b> ${esc(row.uploaded_by_username || 'System')}</span>
+                  <span><b>Uploaded At</b> ${esc(fmtDateTime(row.uploaded_at))}</span>
+                </div>
+              </div>
+              <div class="approval-actions">
+                <a class="btn-ghost" href="${BASE}/api/pi-uploads/${row.id}/file" target="_blank" rel="noopener">Open PDF</a>
+                <a class="btn-ghost" href="pi-upload.html?id=${row.id}">Review</a>
+                ${status === 'pending' ? `<button type="button" class="btn-danger" onclick="approvePi(${row.id})">Approve PI</button>` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
     async function loadApprovals() {
       const wrap = document.getElementById('listWrap');
+      const piWrap = document.getElementById('piListWrap');
       wrap.innerHTML = '<div class="empty-state">Loading approvals...</div>';
+      piWrap.innerHTML = '<div class="empty-state">Loading approvals...</div>';
       try {
-        const res = await authFetch(`${BASE}/api/step2/po-approvals?status=all`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
+        const [poRes, piRes] = await Promise.all([
+          authFetch(`${BASE}/api/step2/po-approvals?status=all`),
+          authFetch(`${BASE}/api/pi-uploads`),
+        ]);
+        if (!poRes.ok) throw new Error(`HTTP ${poRes.status}`);
+        if (!piRes.ok) throw new Error(`HTTP ${piRes.status}`);
+        const data = await poRes.json();
+        const piData = await piRes.json();
         state.approvals = Array.isArray(data) ? data : [];
+        state.piUploads = Array.isArray(piData) ? piData : [];
         setSummary(state.approvals);
         renderList();
+        renderPiList();
       } catch (err) {
         wrap.innerHTML = `<div class="error-state"><strong>Could not load approvals.</strong><br>${esc(err.message)}</div>`;
+        piWrap.innerHTML = `<div class="error-state"><strong>Could not load approvals.</strong><br>${esc(err.message)}</div>`;
       }
     }
     async function toggleReview(poId) {
@@ -446,6 +533,17 @@
         renderList();
       }
     }
+    async function approvePi(piId) {
+      try {
+        const res = await authFetch(`${BASE}/api/pi-uploads/${piId}/approve`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        showToast(data.already_approved ? 'PI was already approved.' : 'PI approved successfully.', 'success');
+        await loadApprovals();
+      } catch (err) {
+        showToast(`Approval failed: ${err.message}`, 'error');
+      }
+    }
 
     document.getElementById('searchInput').addEventListener('input', (e) => {
       state.search = String(e.target.value || '').trim().toLowerCase();
@@ -460,6 +558,7 @@
     loadApprovals();
     window.toggleReview = toggleReview;
     window.approvePo = approvePo;
+    window.approvePi = approvePi;
   </script>
 </body>
 </html>

@@ -50,6 +50,8 @@ TENANT_TABLES = (
     "po_headers",
     "po_documents",
     "po_approval_history",
+    "customer_pi_uploads",
+    "customer_pi_upload_history",
     "po_ship_to_details",
     "po_supplier_details",
     "invoice_headers",
@@ -68,6 +70,11 @@ CHILD_RLS = (
     (
         "po_line_items",
         "EXISTS (SELECT 1 FROM po_headers p WHERE p.id = po_line_items.po_id "
+        "AND erp_tenant_ok(p.company_id))",
+    ),
+    (
+        "customer_pi_upload_lines",
+        "EXISTS (SELECT 1 FROM customer_pi_uploads p WHERE p.id = customer_pi_upload_lines.upload_id "
         "AND erp_tenant_ok(p.company_id))",
     ),
     (
@@ -554,6 +561,9 @@ def delete_demo_tenant_data(con=None) -> int:
             "invoice_line_items",
             "invoice_headers",
             "invoice_documents",
+            "customer_pi_upload_history",
+            "customer_pi_upload_lines",
+            "customer_pi_uploads",
             "po_approval_history",
             "po_line_items",
             "po_headers",

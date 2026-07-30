@@ -459,14 +459,19 @@
           </div>
         </a>
 
-        <!-- Invoicing -->
-        <div class="feature-card reveal reveal-delay-1" data-perm-module="invoices" data-perm-action="view">
+        <!-- PI Upload -->
+        <a class="feature-card clickable reveal reveal-delay-1" href="pi-upload.html" data-perm-module="production_pi" data-perm-action="view">
           <div class="feature-icon icon-blue">
             <div class="feature-icon-inner"></div>
             🧾
           </div>
-          <div class="feature-title">Invoicing</div>
-        </div>
+          <div class="feature-title">PI Upload</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </a>
 
         <!-- Sales (Export) -->
         <a class="feature-card clickable reveal reveal-delay-2" href="exports.html" data-perm-module="exports" data-perm-action="view">
@@ -535,15 +540,23 @@
       try {
         const user = await window.__erpAuthReady;
         if (!user || !window.isOwner || !window.isOwner()) return;
-        const res = await authFetch(window.location.origin + '/api/step2/po-approvals/count');
-        const data = await res.json();
-        const count = Number(data.pending_count || 0);
+        const [poRes, piRes] = await Promise.all([
+          authFetch(window.location.origin + '/api/step2/po-approvals/count'),
+          authFetch(window.location.origin + '/api/pi-uploads'),
+        ]);
+        const poData = await poRes.json();
+        const piData = await piRes.json();
+        const poCount = Number(poData.pending_count || 0);
+        const piCount = Array.isArray(piData)
+          ? piData.filter((row) => String((row && row.approval_status) || '').toLowerCase() !== 'approved' && String((row && row.extraction_status) || '').toLowerCase() !== 'failed').length
+          : 0;
+        const count = poCount + piCount;
         const cta = document.getElementById('ownerApprovalsCta');
         const copy = document.getElementById('ownerApprovalsCount');
         const defaultActions = document.getElementById('heroActionsDefault');
         if (cta) cta.style.display = 'block';
         if (defaultActions) defaultActions.style.display = 'none';
-        if (copy) copy.textContent = `Approvals — ${count} pending`;
+        if (copy) copy.textContent = `Approvals — ${count} pending (${poCount} POs, ${piCount} PIs)`;
       } catch (_) {}
     })();
   </script>

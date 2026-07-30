@@ -27,6 +27,7 @@ import invoice_in_suggestions
 import ims_locations
 import ims_transfers
 import production_wip_suggestions
+import pi_uploads
 
 from paths import FRONTEND_DIR, UPLOADS_DIR, PROJECT_ROOT
 DIR  = FRONTEND_DIR
@@ -107,6 +108,26 @@ def _ensure_production_pi_finished_date_column(con) -> None:
         except Exception:
             pass
         print(f"[production_pi_details] schema ensure: {exc}", flush=True)
+        raise
+
+
+def _ensure_production_pi_upload_source_columns(con) -> None:
+    try:
+        with con.cursor() as cur:
+            for ddl in (
+                "ALTER TABLE production_pi_details ADD COLUMN IF NOT EXISTS source_pi_upload_id BIGINT",
+                "ALTER TABLE production_pi_details ADD COLUMN IF NOT EXISTS source_pi_upload_line_id BIGINT",
+                "ALTER TABLE production_sheet ADD COLUMN IF NOT EXISTS source_pi_upload_id BIGINT",
+                "ALTER TABLE production_sheet ADD COLUMN IF NOT EXISTS source_pi_upload_line_id BIGINT",
+            ):
+                cur.execute(ddl)
+        con.commit()
+    except Exception as exc:
+        try:
+            con.rollback()
+        except Exception:
+            pass
+        print(f"[production_pi_details] source columns ensure: {exc}", flush=True)
         raise
 
 
@@ -545,6 +566,7 @@ API_ROUTES = {
     '/api/step2/pallets/move',
     '/api/step2/zone/item/delete',
     '/api/production-pi',
+    '/api/pi-uploads',
     '/api/production-sheet',
     '/api/login',
     '/api/logout',
@@ -747,6 +769,14 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_pallets_all()
         elif path == '/api/production-pi':
             self._get_production_pi()
+        elif path == '/api/pi-uploads':
+            self._get_pi_uploads()
+        elif (m := re.match(r'^/api/pi-uploads/(\d+)/history$', path)):
+            self._get_pi_upload_history(int(m.group(1)))
+        elif (m := re.match(r'^/api/pi-uploads/(\d+)/file$', path)):
+            self._get_pi_upload_file(int(m.group(1)))
+        elif (m := re.match(r'^/api/pi-uploads/(\d+)$', path)):
+            self._get_pi_upload_detail(int(m.group(1)))
         elif (m := re.match(r'^/api/production-sheet/(\d+)/allocation$', path)):
             self._get_production_sheet_allocation(int(m.group(1)))
         elif path == '/api/production-sheet':
@@ -834,6 +864,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_po_approve(int(m.group(1)))
         elif path == '/api/step2/po':
             self._post_create_po()
+        elif path == '/api/pi-uploads':
+            self._post_pi_upload()
+        elif (m := re.match(r'^/api/pi-uploads/(\d+)/approve$', path)):
+            self._post_pi_upload_approve(int(m.group(1)))
         elif path == '/api/step2/supplier-details':
             self._post_supplier_details()
         elif path == '/api/step2/ship-to-details':
@@ -967,6 +1001,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             try:
                 item_id = int(path.split('/')[-1])
                 self._put_production_pi(item_id)
+            except (ValueError, IndexError):
+                self._send_error(400)
+        elif path.startswith('/api/pi-uploads/'):
+            try:
+                item_id = int(path.split('/')[-1])
+                self._put_pi_upload(item_id)
             except (ValueError, IndexError):
                 self._send_error(400)
         elif path.startswith('/api/production-sheet/'):
@@ -2369,6 +2409,228 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'ok': False, 'error': str(exc)}, status=404)
         except Exception as exc:
             self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    # ------------------------------------------------------------------
+    # Customer PI upload workflow
+    # ------------------------------------------------------------------
+    def _get_pi_uploads(self):
+        try:
+            self.send_json(pi_uploads.list_uploads())
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_pi_upload_detail(self, upload_id: int):
+        try:
+            row = pi_uploads.get_upload_detail(upload_id)
+            if not row:
+                self.send_json({'error': 'Uploaded PI not found'}, status=404)
+                return
+            self.send_json(row)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_pi_upload_history(self, upload_id: int):
+        try:
+            self.send_json(pi_uploads.get_history(upload_id))
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_pi_upload_file(self, upload_id: int):
+        try:
+            row = pi_uploads.get_upload_detail(upload_id)
+            if not row:
+                self.send_json({'error': 'Uploaded PI not found'}, status=404)
+                return
+            path = self._resolve_upload_path(row.get('source_saved_name'))
+            if not path or not os.path.isfile(path):
+                self.send_json({'error': 'PI source PDF not found'}, status=404)
+                return
+            with open(path, 'rb') as fh:
+                payload = fh.read()
+            self.send_bytes(
+                payload,
+                content_type='application/pdf',
+                disposition=f'inline; filename=\"{os.path.basename(row.get("source_file_name") or row.get("source_saved_name") or "pi.pdf")}\"',
+            )
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_pi_upload(self):
+        try:
+            ct = self.headers.get('Content-Type', '')
+            if 'multipart/form-data' not in ct:
+                self.send_json({'error': 'Expected multipart/form-data'}, status=400)
+                return
+            boundary = None
+            for part in ct.split(';'):
+                part = part.strip()
+                if part.lower().startswith('boundary='):
+                    boundary = part[9:].strip('"')
+                    break
+            if not boundary:
+                self.send_json({'error': 'Missing boundary in Content-Type'}, status=400)
+                return
+            length = int(self.headers.get('Content-Length', 0))
+            body = self.rfile.read(length)
+            parts = _parse_multipart(body, boundary)
+            if 'file' not in parts:
+                self.send_json({'error': 'No "file" field in upload'}, status=400)
+                return
+            original_name, file_bytes = parts['file']
+            if not original_name:
+                original_name = 'pi-upload.pdf'
+            os.makedirs(UPLOADS_DIR, exist_ok=True)
+            ext = self._sniff_attachment_ext(file_bytes, original_name or '')
+            if ext != '.pdf':
+                self.send_json({'error': 'Upload a PI PDF file.'}, status=400)
+                return
+            stamp = datetime.now().strftime('%Y%m%d%H%M%S')
+            base = re.sub(r'[^\w.\-]+', '_', os.path.splitext(os.path.basename(original_name))[0]).strip('._') or 'pi'
+            save_name = f'{stamp}_pi_{base}{ext}'
+            save_path = os.path.join(UPLOADS_DIR, save_name)
+            with open(save_path, 'wb') as fh:
+                fh.write(file_bytes)
+            text_pages = []
+            with pdfplumber.open(save_path) as pdf:
+                for page in pdf.pages:
+                    text_pages.append(page.extract_text() or '')
+            detail = pi_uploads.create_uploaded_pi(original_name, save_name, '\n'.join(text_pages), self._get_session_user())
+            self.send_json({'ok': True, 'upload': detail})
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _put_pi_upload(self, upload_id: int):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            raw = self.rfile.read(length) if length > 0 else b''
+            if not raw:
+                self.send_json({'error': 'Request body is required'}, status=400)
+                return
+            data = json.loads(raw)
+            self.send_json({'ok': True, 'upload': pi_uploads.update_upload(upload_id, data, self._get_session_user())})
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_pi_upload_approve(self, upload_id: int):
+        actor = self._get_session_user() or {}
+        if permissions.normalize_role(actor.get('role')) != 'owner':
+            self.send_json({'error': 'Only owner users can approve uploaded PIs'}, status=403)
+            return
+        try:
+            detail = pi_uploads.get_upload_detail(upload_id)
+            if not detail:
+                self.send_json({'error': 'Uploaded PI not found'}, status=404)
+                return
+            if detail.get('approval_status') == pi_uploads.STATUS_APPROVED:
+                self.send_json({'ok': True, 'already_approved': True, 'upload': detail})
+                return
+            if not detail.get('pi_no'):
+                self.send_json({'error': 'PI No. is required before approval'}, status=400)
+                return
+            if not detail.get('pi_date'):
+                self.send_json({'error': 'PI Date is required before approval'}, status=400)
+                return
+            if not detail.get('party_name') or not detail.get('matched_party_name_id'):
+                self.send_json({'error': 'Select a valid existing Party Name before approval'}, status=400)
+                return
+            if not detail.get('currency'):
+                self.send_json({'error': 'Currency is required before approval'}, status=400)
+                return
+            if not detail.get('port'):
+                self.send_json({'error': 'Port is required before approval'}, status=400)
+                return
+            if not detail.get('finished_date'):
+                self.send_json({'error': 'Finished Date is required before approval'}, status=400)
+                return
+            if (detail.get('order_confirm') or '').strip() != 'Confirm':
+                self.send_json({'error': 'Order Confirm must be set to Confirm before approval'}, status=400)
+                return
+            if not detail.get('lines'):
+                self.send_json({'error': 'At least one PI line is required before approval'}, status=400)
+                return
+
+            con = get_supabase_conn()
+            _ensure_production_pi_finished_date_column(con)
+            _ensure_production_pi_upload_source_columns(con)
+            cur = con.cursor()
+            first_order_sheet_id = None
+            try:
+                for line in detail.get('lines') or []:
+                    if not line.get('product_name') or not line.get('matched_product_id'):
+                        raise ValueError('Each PI line must match an existing finished product before approval')
+                    if not line.get('packing_type'):
+                        raise ValueError('Each PI line requires an internal Packing Type before approval')
+                    qty = float(line.get('quantity') or 0)
+                    unit_price = float(line.get('rate') or 0)
+                    if qty <= 0:
+                        raise ValueError('Each PI line requires quantity > 0 before approval')
+                    payload = {
+                        'pi_date': detail.get('pi_date'),
+                        'finished_date': detail.get('finished_date'),
+                        'pi_no': detail.get('pi_no'),
+                        'party_name': detail.get('party_name'),
+                        'currency': detail.get('currency'),
+                        'port': detail.get('port'),
+                        'order_confirm': detail.get('order_confirm'),
+                        'sign_pi_order_by': detail.get('sign_pi_order_by'),
+                        'remark': detail.get('remark'),
+                        'product_name': line.get('product_name'),
+                        'qty': qty,
+                        'unit': line.get('unit'),
+                        'unit_price': unit_price,
+                        'packing_type': line.get('packing_type'),
+                        'label': line.get('label'),
+                    }
+                    total_price = qty * unit_price
+                    cur.execute(
+                        """INSERT INTO production_pi_details
+                           (pi_date, pi_no, party_name, product_name, qty, unit,
+                            unit_price, total_price, currency, port, order_confirm,
+                            sign_pi_order_by, remark, finished_date, packing_type, label,
+                            source_pi_upload_id, source_pi_upload_line_id)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                           RETURNING id""",
+                        (
+                            payload.get('pi_date') or None, payload.get('pi_no'),
+                            payload.get('party_name'), payload.get('product_name'),
+                            qty, payload.get('unit'), unit_price, total_price,
+                            payload.get('currency'), payload.get('port'),
+                            payload.get('order_confirm'), payload.get('sign_pi_order_by'),
+                            payload.get('remark'), payload.get('finished_date'),
+                            payload.get('packing_type'), payload.get('label'),
+                            upload_id, line.get('id'),
+                        ),
+                    )
+                    created_id = cur.fetchone()['id']
+                    if first_order_sheet_id is None:
+                        first_order_sheet_id = created_id
+                    self._sync_to_production_sheet(cur, payload)
+                    cur.execute(
+                        """
+                        UPDATE production_sheet
+                        SET source_pi_upload_id = %s, source_pi_upload_line_id = %s
+                        WHERE pi_product_key = %s
+                          AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+                        """,
+                        (upload_id, line.get('id'), f"{detail.get('pi_no')}__{line.get('product_name')}"),
+                    )
+                con.commit()
+            except Exception:
+                con.rollback()
+                raise
+            finally:
+                con.close()
+
+            updated = pi_uploads.mark_approved(upload_id, actor, first_order_sheet_id or 0)
+            self.send_json({'ok': True, 'already_approved': False, 'upload': updated})
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
 
     # ------------------------------------------------------------------
     # Step 2 — fetch all stored invoices

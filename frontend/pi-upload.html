@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script>if(!localStorage.getItem('erp_token'))window.location.replace('login.html');</script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PI Upload | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #f0f4fb; --bg3: #f8fafd; --white: #fff;
+      --border: rgba(14,23,38,0.08); --border-md: rgba(14,23,38,0.13);
+      --blue: #1a65f0; --blue-dim: #1450cc; --blue-lt: rgba(26,101,240,0.07);
+      --cyan: #0891b2; --text: #0e1726; --text-2: #334155; --muted: #64748b; --steel: #475569;
+      --red: #b91c1c; --red-lt: rgba(185,28,28,0.06); --red-border: rgba(185,28,28,0.2);
+      --green-lt: rgba(5,150,105,0.08); --green-border: rgba(5,150,105,0.25); --green: #065f46;
+      --amber-lt: rgba(234,179,8,0.08); --amber-border: rgba(234,179,8,0.3); --amber: #713f12;
+      --shadow-sm: 0 1px 3px rgba(14,23,38,0.06), 0 2px 8px rgba(14,23,38,0.04);
+      --shadow-md: 0 4px 12px rgba(14,23,38,0.08), 0 8px 24px rgba(14,23,38,0.05);
+      --radius: 14px; --font: 'Inter', sans-serif; --font2: 'Space Grotesk', sans-serif;
+    }
+    body { font-family: var(--font); background: var(--bg); color: var(--text); }
+    a { color: inherit; text-decoration: none; }
+    nav { position: fixed; top:0; left:0; right:0; height:68px; z-index:50; display:flex; align-items:center; justify-content:space-between; padding:0 5%; background:rgba(255,255,255,0.9); backdrop-filter: blur(20px); border-bottom:1px solid var(--border); box-shadow: 0 1px 8px rgba(14,23,38,0.05); }
+    .nav-logo { font-family: var(--font2); font-weight: 700; display:flex; align-items:center; gap:10px; }
+    .nav-logo-mark { width:32px; height:32px; border-radius:8px; background:linear-gradient(135deg, var(--blue), var(--cyan)); display:flex; align-items:center; justify-content:center; color:#fff; font-size:.75rem; font-weight:900; }
+    .nav-right { display:flex; gap:12px; align-items:center; }
+    .btn-ghost, .btn-primary, .btn-danger { padding:9px 16px; border-radius:8px; font-size:.82rem; font-weight:600; cursor:pointer; font-family:var(--font); transition: all .18s; }
+    .btn-ghost { border:1px solid var(--border-md); background:transparent; color:var(--steel); }
+    .btn-ghost:hover { border-color:var(--blue); color:var(--text); background:var(--blue-lt); }
+    .btn-primary { border:none; background:var(--blue); color:#fff; }
+    .btn-primary:hover:not(:disabled) { background:var(--blue-dim); }
+    .btn-danger { border:1px solid var(--amber-border); background:var(--amber-lt); color:var(--amber); }
+    .btn-danger:hover:not(:disabled) { background: rgba(234,179,8,0.14); }
+    .btn-primary:disabled, .btn-danger:disabled { opacity: .55; cursor: not-allowed; }
+    .page-shell { padding-top:68px; min-height:100vh; background: radial-gradient(ellipse 70% 35% at 50% 0%, rgba(26,101,240,0.06) 0%, transparent 55%); }
+    .wrap { max-width:1320px; margin:0 auto; padding: 20px 5% 80px; }
+    .breadcrumb { display:flex; gap:8px; font-size:.78rem; color:var(--muted); }
+    .page-header { padding:26px 0 20px; }
+    .page-title { font-family: var(--font2); font-size: clamp(2.3rem, 5vw, 3.6rem); font-weight:700; line-height:1; letter-spacing:-.03em; background: linear-gradient(135deg, #0e1726 0%, #1a65f0 55%, #0891b2 100%); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+    .page-subtitle { margin-top:8px; font-size:.92rem; color:var(--muted); }
+    .toolbar { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-bottom:20px; }
+    .toolbar input, .toolbar select { padding:10px 12px; border-radius:10px; border:1px solid var(--border-md); background:var(--white); font:inherit; }
+    .toolbar input { width:min(320px, 72vw); }
+    .card { background:var(--white); border:1px solid var(--border); border-radius:var(--radius); box-shadow:var(--shadow-sm); }
+    .upload-card { padding:18px 20px; margin-bottom:20px; display:flex; gap:14px; flex-wrap:wrap; align-items:center; }
+    .state { display:inline-flex; align-items:center; padding:4px 10px; border-radius:999px; font-size:.72rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase; }
+    .state-processing { background:rgba(71,85,105,.08); border:1px solid rgba(71,85,105,.18); color:var(--steel); }
+    .state-pending { background:var(--amber-lt); border:1px solid var(--amber-border); color:var(--amber); }
+    .state-approved { background:var(--green-lt); border:1px solid var(--green-border); color:var(--green); }
+    .state-failed { background:var(--red-lt); border:1px solid var(--red-border); color:var(--red); }
+    .list { display:flex; flex-direction:column; gap:14px; }
+    .pi-card { overflow:hidden; }
+    .pi-head { padding:18px 20px; display:flex; gap:14px; flex-wrap:wrap; align-items:center; }
+    .pi-main { display:flex; flex-direction:column; gap:8px; min-width:min(540px, 75vw); }
+    .pi-top { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+    .pi-no { font-family:var(--font2); font-weight:800; }
+    .pi-buyer { font-weight:700; color:var(--text); }
+    .pi-total { margin-left:auto; color:var(--blue); font-weight:900; }
+    .pi-meta { display:flex; gap:14px; flex-wrap:wrap; font-size:.84rem; color:var(--muted); }
+    .pi-actions { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; }
+    .pi-body { display:none; border-top:1px solid var(--border); padding:20px; background:rgba(248,250,253,.55); }
+    .pi-card.open .pi-body { display:block; }
+    .grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; margin-bottom:18px; }
+    .field { background:var(--white); border:1px solid var(--border); border-radius:12px; padding:12px 14px; }
+    .field label { display:block; font-size:.68rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
+    .field input, .field select, .field textarea { width:100%; padding:8px 10px; border:1px solid var(--border-md); border-radius:8px; font:inherit; color:var(--text-2); background:var(--white); }
+    .field textarea { min-height:74px; resize:vertical; }
+    .hint { margin-top:6px; font-size:.76rem; color:var(--muted); }
+    .warn { padding:10px 12px; border-radius:10px; background:var(--amber-lt); border:1px solid var(--amber-border); color:var(--amber); font-size:.82rem; margin-bottom:14px; }
+    .table-card { background:var(--white); border:1px solid var(--border); border-radius:12px; overflow:hidden; margin-bottom:16px; }
+    .table-scroll { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; font-size:.82rem; }
+    th, td { padding:10px 12px; text-align:left; border-bottom:1px solid var(--border); }
+    th { background:var(--bg3); font-size:.68rem; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); }
+    td.num, th.num { text-align:right; font-variant-numeric: tabular-nums; }
+    tbody tr:last-child td { border-bottom:none; }
+    .line-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:16px; flex-wrap:wrap; }
+    .empty, .error { padding:42px 24px; text-align:center; color:var(--muted); }
+    .error { color:var(--red); }
+    .toast { position:fixed; top:18px; left:50%; transform:translateX(-50%); z-index:1000; display:none; padding:10px 16px; border-radius:10px; box-shadow:var(--shadow-md); font-size:.86rem; font-weight:600; }
+    .toast.success { background:var(--green-lt); border:1px solid var(--green-border); color:var(--green); }
+    .toast.error { background:var(--red-lt); border:1px solid var(--red-border); color:var(--red); }
+    @media (max-width: 960px) { .grid { grid-template-columns:1fr 1fr; } }
+    @media (max-width: 720px) { .grid { grid-template-columns:1fr; } .pi-main { min-width:100%; } .pi-total { margin-left:0; } .pi-actions { margin-left:0; width:100%; } }
+  </style>
+</head>
+<body>
+  <script src="js/auth.js"></script>
+  <nav>
+    <a class="nav-logo" href="index.html"><span class="nav-logo-mark">SP</span>Satyam PlastFab</a>
+    <div class="nav-right">
+      <a href="index.html" class="btn-ghost">Back to Home</a>
+      <button type="button" class="btn-ghost" onclick="logout()">Logout</button>
+    </div>
+  </nav>
+  <div class="page-shell">
+    <div class="wrap">
+      <div class="breadcrumb"><a href="index.html">Home</a><span>›</span><span>PI Upload</span></div>
+      <div class="page-header">
+        <h1 class="page-title">PI Upload</h1>
+        <div class="page-subtitle">Upload customer Pro Forma Invoice PDFs, review extraction drafts, and approve them into the Order Sheet flow.</div>
+      </div>
+
+      <div class="card upload-card">
+        <div style="flex:1;min-width:260px;">
+          <div style="font-weight:700;color:var(--text);">Upload PI PDF</div>
+          <div style="font-size:.84rem;color:var(--muted);margin-top:4px;">The uploaded PDF is preserved and extracted into a reviewable draft. Final Order Sheet rows are only created on owner approval.</div>
+        </div>
+        <button type="button" class="btn-primary" id="btnUpload">Upload PI PDF</button>
+        <input type="file" id="fileInput" accept=".pdf" style="display:none" />
+      </div>
+
+      <div class="toolbar">
+        <input id="searchInput" type="text" placeholder="Search PI no, buyer, product, date, or status..." autocomplete="off" />
+        <select id="statusFilter">
+          <option value="all">All statuses</option>
+          <option value="processing">Processing</option>
+          <option value="pending">Pending Approval</option>
+          <option value="approved">Approved</option>
+          <option value="failed">Extraction Failed</option>
+        </select>
+        <button type="button" class="btn-ghost" id="btnRefresh">Refresh</button>
+      </div>
+
+      <div id="list" class="list"><div class="card empty">Loading PI uploads...</div></div>
+    </div>
+  </div>
+
+  <datalist id="partyList"></datalist>
+  <datalist id="productList"></datalist>
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const BASE = window.location.origin;
+    const state = { rows: [], openIds: new Set(), search: '', status: 'all', parties: [], products: [], savingId: null, approvingId: null };
+
+    function esc(v) { return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    function fmtDate(v) {
+      const raw = String(v || '').trim();
+      const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (!m) return raw || '—';
+      return `${m[3]}/${m[2]}/${m[1]}`;
+    }
+    function fmtDateTime(v) {
+      if (!v) return '—';
+      const d = new Date(v);
+      if (!Number.isFinite(d.getTime())) return esc(v);
+      return `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+    }
+    function fmtMoney(v, currency = 'USD') {
+      const amount = Number(v || 0);
+      return `${(currency || 'USD').toUpperCase()} ${amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    }
+    function totalFor(row) { return (row.lines || []).reduce((s, line) => s + Number(line.amount || 0), 0); }
+    function statusValue(row) {
+      if (row.approval_status === 'approved') return 'approved';
+      if (row.extraction_status === 'failed') return 'failed';
+      if (row.extraction_status === 'processing') return 'processing';
+      return 'pending';
+    }
+    function statusLabel(row) {
+      const st = statusValue(row);
+      if (st === 'approved') return 'Approved';
+      if (st === 'failed') return 'Extraction Failed';
+      if (st === 'processing') return 'Processing';
+      return 'Pending Approval';
+    }
+    function statusClass(row) {
+      return `state state-${statusValue(row)}`;
+    }
+    function isOwnerUser() { return typeof window.isOwner === 'function' && window.isOwner(); }
+    function showToast(text, cls) {
+      const el = document.getElementById('toast');
+      el.textContent = text;
+      el.className = 'toast ' + cls;
+      el.style.display = 'block';
+      clearTimeout(el._t);
+      el._t = setTimeout(() => { el.style.display = 'none'; }, 3200);
+    }
+    function warningsFor(row) {
+      const out = [];
+      if (row.duplicate_of_upload_id) out.push(`Possible duplicate of uploaded PI <a href="pi-upload.html?id=${row.duplicate_of_upload_id}">#${row.duplicate_of_upload_id}</a>.`);
+      if (!row.matched_party_name_id) out.push('Buyer is not matched to an existing Party Name.');
+      (row.lines || []).forEach((line, idx) => {
+        if (!line.matched_product_id) out.push(`Line ${idx + 1} is not matched to an existing finished product.`);
+        if (!line.packing_type) out.push(`Line ${idx + 1} requires an internal Packing Type.`);
+      });
+      return out;
+    }
+    function matches(row) {
+      const q = state.search;
+      const st = state.status;
+      if (st !== 'all' && statusValue(row) !== st) return false;
+      if (!q) return true;
+      const hay = [
+        row.pi_no, row.pi_no_raw, row.party_name, row.buyer_raw_name, row.pi_date, row.uploaded_by_username, row.approved_by_username, statusLabel(row),
+        ...(row.lines || []).map(l => `${l.product_name || ''} ${l.raw_product_description || ''}`)
+      ].join(' ').toLowerCase();
+      return hay.includes(q);
+    }
+    function fieldValue(id, val) {
+      return `<input id="${id}" value="${esc(val || '')}" />`;
+    }
+    function selectValue(id, val, opts) {
+      return `<select id="${id}">${opts.map(opt => `<option value="${esc(opt)}" ${String(val||'') === opt ? 'selected' : ''}>${esc(opt)}</option>`).join('')}</select>`;
+    }
+    function buildCard(row) {
+      const isOpen = state.openIds.has(row.id);
+      const owner = isOwnerUser();
+      const warnings = warningsFor(row);
+      const reviewLink = owner ? `<button type="button" class="btn-ghost" onclick="toggleRow(${row.id})">${isOpen ? 'Hide Review' : 'Review'}</button>` : `<button type="button" class="btn-ghost" onclick="toggleRow(${row.id})">${isOpen ? 'Hide Details' : 'View Details'}</button>`;
+      const approveBtn = owner && statusValue(row) === 'pending'
+        ? `<button type="button" class="btn-danger" onclick="approveRow(${row.id})" ${state.approvingId === row.id ? 'disabled' : ''}>${state.approvingId === row.id ? 'Approving...' : 'Approve PI'}</button>`
+        : '';
+      const lineRows = (row.lines || []).map((line, idx) => `
+        <tr>
+          <td>${idx + 1}</td>
+          <td>${owner ? `<input id="pi_${row.id}_line_${idx}_product" list="productList" value="${esc(line.product_name || '')}" />` : esc(line.product_name || '—')}</td>
+          <td>${esc(line.raw_product_description || '—')}</td>
+          <td class="num">${owner ? `<input id="pi_${row.id}_line_${idx}_qty" value="${esc(line.quantity || line.raw_quantity || '')}" />` : esc(line.quantity || line.raw_quantity || '—')}</td>
+          <td>${owner ? `<input id="pi_${row.id}_line_${idx}_unit" value="${esc(line.unit || line.raw_unit || '')}" />` : esc(line.unit || line.raw_unit || '—')}</td>
+          <td class="num">${owner ? `<input id="pi_${row.id}_line_${idx}_rate" value="${esc(line.rate || line.raw_rate || '')}" />` : esc(line.rate || line.raw_rate || '—')}</td>
+          <td class="num">${owner ? `<input id="pi_${row.id}_line_${idx}_amount" value="${esc(line.amount || line.raw_amount || '')}" />` : esc(line.amount || line.raw_amount || '—')}</td>
+          <td>${owner ? `<input id="pi_${row.id}_line_${idx}_packinfo" value="${esc(line.packing_info || line.raw_packing_info || '')}" />` : esc(line.packing_info || line.raw_packing_info || '—')}</td>
+          <td>${owner ? selectValue(`pi_${row.id}_line_${idx}_packingtype`, line.packing_type || '', ['', 'White', 'Color', 'Polymer']) : esc(line.packing_type || '—')}</td>
+          <td>${owner ? `<input id="pi_${row.id}_line_${idx}_label" value="${esc(line.label || line.raw_label_text || '')}" />` : esc(line.label || line.raw_label_text || '—')}</td>
+        </tr>
+      `).join('');
+      return `
+        <div class="card pi-card ${isOpen ? 'open' : ''}">
+          <div class="pi-head">
+            <div class="pi-main">
+              <div class="pi-top">
+                <span class="pi-no">${esc(row.pi_no || row.pi_no_raw || 'Draft PI')}</span>
+                <span class="${statusClass(row)}">${statusLabel(row)}</span>
+                <span class="pi-buyer">${esc(row.party_name || row.buyer_raw_name || 'Unknown buyer')}</span>
+                <span class="pi-total">${fmtMoney(totalFor(row), row.currency || row.currency_raw || 'USD')}</span>
+              </div>
+              <div class="pi-meta">
+                <span><b>PI Date</b> ${esc(fmtDate(row.pi_date || row.pi_date_raw))}</span>
+                <span><b>Uploaded By</b> ${esc(row.uploaded_by_username || 'System')}</span>
+                <span><b>Uploaded At</b> ${esc(fmtDateTime(row.uploaded_at))}</span>
+                <span><b>Approved By</b> ${esc(row.approved_by_username || '—')}</span>
+              </div>
+            </div>
+            <div class="pi-actions">
+              <a class="btn-ghost" href="${BASE}/api/pi-uploads/${row.id}/file" target="_blank" rel="noopener">Open PDF</a>
+              ${reviewLink}
+              ${approveBtn}
+            </div>
+          </div>
+          <div class="pi-body">
+            ${warnings.length ? `<div class="warn">${warnings.join('<br>')}</div>` : ''}
+            <div class="grid">
+              <div class="field"><label>PI No.</label>${owner ? fieldValue(`pi_${row.id}_pi_no`, row.pi_no || row.pi_no_raw) : esc(row.pi_no || row.pi_no_raw || '—')}</div>
+              <div class="field"><label>PI Date</label>${owner ? fieldValue(`pi_${row.id}_pi_date`, row.pi_date || row.pi_date_raw) : esc(fmtDate(row.pi_date || row.pi_date_raw))}</div>
+              <div class="field"><label>Buyer / Party Name</label>${owner ? `<input id="pi_${row.id}_party" list="partyList" value="${esc(row.party_name || row.buyer_raw_name || '')}" />` : esc(row.party_name || row.buyer_raw_name || '—')}<div class="hint">Extracted: ${esc(row.buyer_raw_name || '—')}</div></div>
+              <div class="field"><label>Currency</label>${owner ? fieldValue(`pi_${row.id}_currency`, row.currency || row.currency_raw) : esc(row.currency || row.currency_raw || '—')}</div>
+              <div class="field"><label>Port</label>${owner ? fieldValue(`pi_${row.id}_port`, row.port || row.port_of_discharge_raw || row.port_of_loading_raw) : esc(row.port || row.port_of_discharge_raw || row.port_of_loading_raw || '—')}</div>
+              <div class="field"><label>Finished Date</label>${owner ? fieldValue(`pi_${row.id}_finished_date`, row.finished_date || row.finished_date_suggestion) : esc(fmtDate(row.finished_date || row.finished_date_suggestion))}<div class="hint">Suggested: ${esc(fmtDate(row.finished_date_suggestion))}</div></div>
+              <div class="field"><label>Order Confirm</label>${owner ? selectValue(`pi_${row.id}_order_confirm`, row.order_confirm || 'Pending', ['Pending', 'Confirm']) : esc(row.order_confirm || '—')}</div>
+              <div class="field"><label>Signed PI Order By</label>${owner ? fieldValue(`pi_${row.id}_signer`, row.sign_pi_order_by) : esc(row.sign_pi_order_by || '—')}</div>
+              <div class="field"><label>Delivery Terms</label>${owner ? fieldValue(`pi_${row.id}_delivery`, row.delivery_terms || row.delivery_terms_raw) : esc(row.delivery_terms || row.delivery_terms_raw || '—')}</div>
+              <div class="field"><label>Payment Terms</label>${owner ? fieldValue(`pi_${row.id}_payment`, row.payment_terms || row.payment_terms_raw) : esc(row.payment_terms || row.payment_terms_raw || '—')}</div>
+              <div class="field"><label>Lead Time</label>${owner ? fieldValue(`pi_${row.id}_lead`, row.lead_time || row.lead_time_raw) : esc(row.lead_time || row.lead_time_raw || '—')}</div>
+              <div class="field"><label>Remark</label>${owner ? `<textarea id="pi_${row.id}_remark">${esc(row.remark || row.remarks_raw || '')}</textarea>` : esc(row.remark || row.remarks_raw || '—')}</div>
+            </div>
+            <div class="table-card">
+              <div class="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Matched Product</th>
+                      <th>Extracted Product</th>
+                      <th class="num">Qty</th>
+                      <th>Unit</th>
+                      <th class="num">Rate</th>
+                      <th class="num">Amount</th>
+                      <th>Packing Info</th>
+                      <th>Internal Packing Type</th>
+                      <th>Label</th>
+                    </tr>
+                  </thead>
+                  <tbody>${lineRows || '<tr><td colspan="10" style="text-align:center;color:var(--muted);">No extracted line items.</td></tr>'}</tbody>
+                </table>
+              </div>
+            </div>
+            ${owner ? `<div class="line-actions"><button type="button" class="btn-primary" onclick="saveRow(${row.id})" ${state.savingId === row.id ? 'disabled' : ''}>${state.savingId === row.id ? 'Saving...' : 'Save Draft'}</button></div>` : ''}
+          </div>
+        </div>
+      `;
+    }
+    function render() {
+      const list = document.getElementById('list');
+      const rows = state.rows.filter(matches);
+      if (!rows.length) {
+        list.innerHTML = '<div class="card empty">No PI uploads match the current filters.</div>';
+        return;
+      }
+      list.innerHTML = rows.map(buildCard).join('');
+    }
+    async function loadLookups() {
+      try {
+        const [partyRes, productRes] = await Promise.all([
+          authFetch(BASE + '/api/ims/dropdown/party-names'),
+          authFetch(BASE + '/api/ims/master/options?category=Finished%20Goods'),
+        ]);
+        const parties = await partyRes.json();
+        const products = await productRes.json();
+        state.parties = Array.isArray(parties) ? parties.map(x => x.value || x.item_name || x).filter(Boolean) : [];
+        state.products = Array.isArray(products) ? products.map(x => x.value || x.item_name || x).filter(Boolean) : [];
+        document.getElementById('partyList').innerHTML = state.parties.map(v => `<option value="${esc(v)}"></option>`).join('');
+        document.getElementById('productList').innerHTML = state.products.map(v => `<option value="${esc(v)}"></option>`).join('');
+      } catch (_) {}
+    }
+    async function loadRows() {
+      const res = await authFetch(BASE + '/api/pi-uploads');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      state.rows = await res.json();
+      const qs = new URLSearchParams(location.search);
+      const focusId = Number(qs.get('id') || 0);
+      if (focusId) state.openIds.add(focusId);
+      render();
+    }
+    async function uploadFile(file) {
+      const fd = new FormData();
+      fd.append('file', file, file.name);
+      const res = await authFetch(BASE + '/api/pi-uploads', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+      showToast('PI uploaded successfully.', 'success');
+      await loadRows();
+      if (data.upload && data.upload.id) state.openIds.add(Number(data.upload.id));
+      render();
+    }
+    function collectPayload(rowId) {
+      const row = state.rows.find(r => Number(r.id) === Number(rowId));
+      return {
+        pi_no: document.getElementById(`pi_${rowId}_pi_no`).value.trim() || null,
+        pi_date: document.getElementById(`pi_${rowId}_pi_date`).value.trim() || null,
+        party_name: document.getElementById(`pi_${rowId}_party`).value.trim() || null,
+        currency: document.getElementById(`pi_${rowId}_currency`).value.trim() || null,
+        port: document.getElementById(`pi_${rowId}_port`).value.trim() || null,
+        finished_date_suggestion: row.finished_date_suggestion || null,
+        finished_date: document.getElementById(`pi_${rowId}_finished_date`).value.trim() || null,
+        order_confirm: document.getElementById(`pi_${rowId}_order_confirm`).value || null,
+        sign_pi_order_by: document.getElementById(`pi_${rowId}_signer`).value.trim() || null,
+        remark: document.getElementById(`pi_${rowId}_remark`).value.trim() || null,
+        delivery_terms: document.getElementById(`pi_${rowId}_delivery`).value.trim() || null,
+        payment_terms: document.getElementById(`pi_${rowId}_payment`).value.trim() || null,
+        lead_time: document.getElementById(`pi_${rowId}_lead`).value.trim() || null,
+        lines: (row.lines || []).map((line, idx) => ({
+          raw_product_description: line.raw_product_description,
+          raw_quantity: line.raw_quantity,
+          raw_unit: line.raw_unit,
+          raw_rate: line.raw_rate,
+          raw_amount: line.raw_amount,
+          raw_packing_info: line.raw_packing_info,
+          raw_label_text: line.raw_label_text,
+          product_name: document.getElementById(`pi_${rowId}_line_${idx}_product`).value.trim() || null,
+          quantity: parseFloat(document.getElementById(`pi_${rowId}_line_${idx}_qty`).value) || 0,
+          unit: document.getElementById(`pi_${rowId}_line_${idx}_unit`).value.trim() || null,
+          rate: parseFloat(document.getElementById(`pi_${rowId}_line_${idx}_rate`).value) || 0,
+          amount: parseFloat(document.getElementById(`pi_${rowId}_line_${idx}_amount`).value) || 0,
+          packing_info: document.getElementById(`pi_${rowId}_line_${idx}_packinfo`).value.trim() || null,
+          packing_type: document.getElementById(`pi_${rowId}_line_${idx}_packingtype`).value.trim() || null,
+          label: document.getElementById(`pi_${rowId}_line_${idx}_label`).value.trim() || null,
+        })),
+      };
+    }
+    async function saveRow(rowId) {
+      state.savingId = rowId;
+      render();
+      try {
+        const payload = collectPayload(rowId);
+        const res = await authFetch(`${BASE}/api/pi-uploads/${rowId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        showToast('PI draft saved.', 'success');
+        await loadRows();
+      } catch (err) {
+        showToast(`Save failed: ${err.message}`, 'error');
+      } finally {
+        state.savingId = null;
+        render();
+      }
+    }
+    async function approveRow(rowId) {
+      state.approvingId = rowId;
+      render();
+      try {
+        if (state.openIds.has(rowId)) {
+          const payload = collectPayload(rowId);
+          const saveRes = await authFetch(`${BASE}/api/pi-uploads/${rowId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const saveData = await saveRes.json();
+          if (!saveRes.ok || saveData.error) throw new Error(saveData.error || `HTTP ${saveRes.status}`);
+        }
+        const res = await authFetch(`${BASE}/api/pi-uploads/${rowId}/approve`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        showToast(data.already_approved ? 'PI was already approved.' : 'PI approved successfully.', 'success');
+        await loadRows();
+      } catch (err) {
+        showToast(`Approval failed: ${err.message}`, 'error');
+      } finally {
+        state.approvingId = null;
+        render();
+      }
+    }
+    function toggleRow(rowId) {
+      if (state.openIds.has(rowId)) state.openIds.delete(rowId); else state.openIds.add(rowId);
+      render();
+    }
+    document.getElementById('searchInput').addEventListener('input', (e) => { state.search = String(e.target.value || '').trim().toLowerCase(); render(); });
+    document.getElementById('statusFilter').addEventListener('change', (e) => { state.status = e.target.value || 'all'; render(); });
+    document.getElementById('btnRefresh').addEventListener('click', loadRows);
+    document.getElementById('btnUpload').addEventListener('click', () => document.getElementById('fileInput').click());
+    document.getElementById('fileInput').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try { await uploadFile(file); } catch (err) { showToast(`Upload failed: ${err.message}`, 'error'); }
+      e.target.value = '';
+    });
+    (async () => {
+      await loadLookups();
+      await loadRows();
+    })();
+    window.toggleRow = toggleRow;
+    window.saveRow = saveRow;
+    window.approveRow = approveRow;
+  </script>
+</body>
+</html>

@@ -167,6 +167,21 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
             return ("production_pi", "edit")
         return ("production_pi", "view")
 
+    if path == "/api/pi-uploads":
+        if m == "POST":
+            return ("production_pi", "add")
+        return ("production_pi", "view")
+    if re.match(r"^/api/pi-uploads/\d+/file$", path):
+        return ("production_pi", "view")
+    if re.match(r"^/api/pi-uploads/\d+/approve$", path):
+        return ("po_approvals", "confirm")
+    if re.match(r"^/api/pi-uploads/\d+/history$", path):
+        return ("po_approvals", "view")
+    if re.match(r"^/api/pi-uploads/\d+$", path):
+        if m == "PUT":
+            return ("po_approvals", "edit")
+        return ("production_pi", "view")
+
     if path.startswith("/api/production-sheet"):
         if m == "DELETE":
             return ("production_sheet", "delete")
