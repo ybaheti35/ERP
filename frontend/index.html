@@ -402,7 +402,8 @@
         <h2 class="modules-title">Operations Centre</h2>
       </div>
 
-      <div class="modules-grid">
+      <!-- Non-owner homepage modules (unchanged) -->
+      <div class="modules-grid" id="modulesGridDefault">
 
         <!-- Inventory Management (Legacy) -->
         <a class="feature-card clickable reveal" href="ims-inventory.html" data-perm-module="ims_inventory" data-perm-action="view">
@@ -497,6 +498,115 @@
         </div>
 
       </div>
+
+      <!-- Owner homepage — eight top-level modules -->
+      <div class="modules-grid" id="modulesGridOwner" style="display:none;">
+
+        <a class="feature-card clickable reveal" href="owner-export.html">
+          <div class="feature-icon icon-cyan">
+            <div class="feature-icon-inner"></div>
+            🌐
+          </div>
+          <div class="feature-title">Export</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </a>
+
+        <a class="feature-card clickable reveal reveal-delay-1" href="owner-procurement-production.html">
+          <div class="feature-icon icon-blue">
+            <div class="feature-icon-inner"></div>
+            📦
+          </div>
+          <div class="feature-title">Procurement and Production</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </a>
+
+        <a class="feature-card clickable reveal reveal-delay-1" href="owner-hr-mdo.html">
+          <div class="feature-icon icon-orange">
+            <div class="feature-icon-inner"></div>
+            👥
+          </div>
+          <div class="feature-title">HR &amp; MDO</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </a>
+
+        <a class="feature-card clickable reveal reveal-delay-2" href="owner-checklists.html">
+          <div class="feature-icon icon-blue">
+            <div class="feature-icon-inner"></div>
+            ☑️
+          </div>
+          <div class="feature-title">Checklists</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </a>
+
+        <a class="feature-card clickable reveal reveal-delay-1" href="owner-accounts.html">
+          <div class="feature-icon icon-cyan">
+            <div class="feature-icon-inner"></div>
+            📒
+          </div>
+          <div class="feature-title">Accounts</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </a>
+
+        <a class="feature-card clickable reveal reveal-delay-2" href="owner-directors-document.html">
+          <div class="feature-icon icon-orange">
+            <div class="feature-icon-inner"></div>
+            📁
+          </div>
+          <div class="feature-title">Director's Document</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </a>
+
+        <a class="feature-card clickable reveal reveal-delay-3" href="owner-ea-to-director.html">
+          <div class="feature-icon icon-blue">
+            <div class="feature-icon-inner"></div>
+            🗂️
+          </div>
+          <div class="feature-title">EA to Director</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </a>
+
+        <a class="feature-card clickable reveal reveal-delay-2" href="owner-electricity-maintenance.html">
+          <div class="feature-icon icon-cyan">
+            <div class="feature-icon-inner"></div>
+            ⚡
+          </div>
+          <div class="feature-title">Electricity and Maintenance</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </a>
+
+      </div>
     </div>
   </div>
 
@@ -540,6 +650,10 @@
       try {
         const user = await window.__erpAuthReady;
         if (!user || !window.isOwner || !window.isOwner()) return;
+        const defaultGrid = document.getElementById('modulesGridDefault');
+        const ownerGrid = document.getElementById('modulesGridOwner');
+        if (defaultGrid) defaultGrid.style.display = 'none';
+        if (ownerGrid) ownerGrid.style.display = 'grid';
         const [poRes, piRes] = await Promise.all([
           authFetch(window.location.origin + '/api/step2/po-approvals/count'),
           authFetch(window.location.origin + '/api/pi-uploads'),

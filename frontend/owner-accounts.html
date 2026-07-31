@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script>if(!localStorage.getItem('erp_token'))window.location.replace('login.html');</script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Accounts | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #f0f4fb; --border: rgba(14,23,38,0.08); --border-md: rgba(14,23,38,0.13);
+      --blue: #1a65f0; --blue-lt: rgba(26,101,240,0.07); --cyan: #0891b2;
+      --text: #0e1726; --steel: #475569; --muted: #64748b; --card-bg: #ffffff;
+      --shadow-sm: 0 1px 3px rgba(14,23,38,0.06), 0 2px 8px rgba(14,23,38,0.04);
+      --radius: 14px; --font: 'Inter', sans-serif; --font2: 'Space Grotesk', sans-serif;
+    }
+    body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; }
+    a { text-decoration: none; color: inherit; }
+    nav {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 50; height: 68px;
+      display: flex; align-items: center; justify-content: space-between; padding: 0 5%;
+      background: rgba(255,255,255,0.9); backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border); box-shadow: 0 1px 8px rgba(14,23,38,0.05);
+    }
+    .nav-logo { font-family: var(--font2); font-size: 1.05rem; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+    .nav-logo-mark {
+      width: 32px; height: 32px; border-radius: 8px;
+      background: linear-gradient(135deg, var(--blue), var(--cyan));
+      display: flex; align-items: center; justify-content: center; color: #fff; font-size: 0.75rem; font-weight: 900;
+    }
+    .nav-right { display: flex; align-items: center; gap: 12px; }
+    .btn-ghost {
+      padding: 9px 16px; border-radius: 8px; border: 1px solid var(--border-md);
+      font-size: 0.82rem; font-weight: 600; font-family: var(--font);
+      background: transparent; color: var(--steel); cursor: pointer; transition: all 0.18s;
+    }
+    .btn-ghost:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
+    .page-shell {
+      padding-top: 68px; min-height: 100vh;
+      background: radial-gradient(ellipse 70% 35% at 50% 0%, rgba(26,101,240,0.06) 0%, transparent 55%);
+    }
+    .wrap { max-width: 1200px; margin: 0 auto; padding: 28px 5% 80px; }
+    .breadcrumb { display: flex; gap: 8px; font-size: 0.78rem; color: var(--muted); margin-bottom: 18px; }
+    .modules-eyebrow {
+      font-size: 0.72rem; font-weight: 600; letter-spacing: 0.1em;
+      text-transform: uppercase; color: var(--blue); margin-bottom: 10px;
+    }
+    .modules-title {
+      font-family: var(--font2); font-size: clamp(1.6rem, 3vw, 2.2rem);
+      font-weight: 700; color: var(--text); letter-spacing: -0.02em; margin-bottom: 8px;
+    }
+    .modules-sub { font-size: 0.92rem; color: var(--muted); margin-bottom: 36px; }
+    .coming-card {
+      background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius);
+      box-shadow: var(--shadow-sm); padding: 56px 28px; text-align: center; max-width: 640px;
+    }
+    .coming-label {
+      display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px;
+      font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+      background: rgba(71,85,105,0.08); border: 1px solid rgba(71,85,105,0.18); color: var(--steel);
+      margin-bottom: 14px;
+    }
+    .coming-title { font-family: var(--font2); font-size: 1.25rem; font-weight: 700; margin-bottom: 8px; }
+    .coming-copy { color: var(--muted); font-size: 0.92rem; }
+  </style>
+</head>
+<body>
+  <script src="js/auth.js"></script>
+  <nav>
+    <a class="nav-logo" href="index.html"><span class="nav-logo-mark">SP</span>Satyam PlastFab</a>
+    <div class="nav-right">
+      <a href="index.html" class="btn-ghost">Back to Home</a>
+      <button type="button" class="btn-ghost" onclick="logout()">Logout</button>
+    </div>
+  </nav>
+  <div class="page-shell">
+    <div class="wrap">
+      <div class="breadcrumb"><a href="index.html">Home</a><span>›</span><span>Accounts</span></div>
+      <div class="modules-eyebrow">Owner Module</div>
+      <h1 class="modules-title">Accounts</h1>
+      <p class="modules-sub">Workflows for this module will be added later.</p>
+      <div class="coming-card">
+        <div class="coming-label">Coming Soon</div>
+        <div class="coming-title">Accounts</div>
+        <div class="coming-copy">This module is reserved on the owner dashboard. No operational submodules are available yet.</div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

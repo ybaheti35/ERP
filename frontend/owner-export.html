@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script>if(!localStorage.getItem('erp_token'))window.location.replace('login.html');</script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Export | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #f0f4fb; --bg2: #ffffff; --border: rgba(14,23,38,0.08); --border-md: rgba(14,23,38,0.13);
+      --blue: #1a65f0; --blue-lt: rgba(26,101,240,0.07); --cyan: #0891b2; --orange: #c96d1e;
+      --text: #0e1726; --steel: #475569; --muted: #64748b; --card-bg: #ffffff;
+      --shadow-sm: 0 1px 3px rgba(14,23,38,0.06), 0 2px 8px rgba(14,23,38,0.04);
+      --shadow-md: 0 4px 12px rgba(14,23,38,0.08), 0 8px 24px rgba(14,23,38,0.05);
+      --shadow-lg: 0 8px 24px rgba(14,23,38,0.10), 0 16px 48px rgba(14,23,38,0.07);
+      --radius: 14px; --font: 'Inter', sans-serif; --font2: 'Space Grotesk', sans-serif;
+    }
+    body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; }
+    a { text-decoration: none; color: inherit; }
+    nav {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 50; height: 68px;
+      display: flex; align-items: center; justify-content: space-between; padding: 0 5%;
+      background: rgba(255,255,255,0.9); backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border); box-shadow: 0 1px 8px rgba(14,23,38,0.05);
+    }
+    .nav-logo { font-family: var(--font2); font-size: 1.05rem; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+    .nav-logo-mark {
+      width: 32px; height: 32px; border-radius: 8px;
+      background: linear-gradient(135deg, var(--blue), var(--cyan));
+      display: flex; align-items: center; justify-content: center; color: #fff; font-size: 0.75rem; font-weight: 900;
+    }
+    .nav-right { display: flex; align-items: center; gap: 12px; }
+    .btn-ghost {
+      padding: 9px 16px; border-radius: 8px; border: 1px solid var(--border-md);
+      font-size: 0.82rem; font-weight: 600; font-family: var(--font);
+      background: transparent; color: var(--steel); cursor: pointer; transition: all 0.18s;
+    }
+    .btn-ghost:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
+    .page-shell {
+      padding-top: 68px; min-height: 100vh;
+      background: radial-gradient(ellipse 70% 35% at 50% 0%, rgba(26,101,240,0.06) 0%, transparent 55%);
+    }
+    .wrap { max-width: 1200px; margin: 0 auto; padding: 28px 5% 80px; }
+    .breadcrumb { display: flex; gap: 8px; font-size: 0.78rem; color: var(--muted); margin-bottom: 18px; }
+    .modules-eyebrow {
+      font-size: 0.72rem; font-weight: 600; letter-spacing: 0.1em;
+      text-transform: uppercase; color: var(--blue); margin-bottom: 10px;
+    }
+    .modules-title {
+      font-family: var(--font2); font-size: clamp(1.6rem, 3vw, 2.2rem);
+      font-weight: 700; color: var(--text); letter-spacing: -0.02em; margin-bottom: 8px;
+    }
+    .modules-sub { font-size: 0.92rem; color: var(--muted); margin-bottom: 36px; }
+    .modules-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    .feature-card {
+      background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 36px 28px 32px; position: relative; overflow: hidden;
+      transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+      box-shadow: var(--shadow-sm); display: flex; flex-direction: column; align-items: flex-start;
+      text-decoration: none; color: inherit; cursor: pointer;
+    }
+    .feature-card::before {
+      content: ''; position: absolute; inset: 0;
+      background: linear-gradient(135deg, rgba(26,101,240,0.03) 0%, transparent 60%);
+      opacity: 0; transition: opacity 0.22s;
+    }
+    .feature-card:hover {
+      border-color: rgba(26,101,240,0.36); transform: translateY(-3px);
+      box-shadow: var(--shadow-lg), 0 0 0 1px rgba(26,101,240,0.09);
+    }
+    .feature-card:hover::before { opacity: 1; }
+    .feature-icon {
+      width: 48px; height: 48px; border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      margin-bottom: 18px; font-size: 1.4rem; position: relative; flex-shrink: 0;
+    }
+    .feature-icon-inner { position: absolute; inset: 0; border-radius: 12px; opacity: 0.9; }
+    .icon-blue .feature-icon-inner { background: rgba(26,101,240,0.10); border: 1px solid rgba(26,101,240,0.16); }
+    .icon-cyan .feature-icon-inner { background: rgba(8,145,178,0.10); border: 1px solid rgba(8,145,178,0.16); }
+    .icon-orange .feature-icon-inner { background: rgba(201,109,30,0.10); border: 1px solid rgba(201,109,30,0.16); }
+    .feature-title { font-family: var(--font2); font-size: 1rem; font-weight: 600; color: var(--text); line-height: 1.3; }
+    .card-arrow {
+      margin-top: 20px; width: 28px; height: 28px; border-radius: 7px;
+      background: var(--blue-lt); border: 1px solid rgba(26,101,240,0.16);
+      display: flex; align-items: center; justify-content: center; color: var(--blue);
+      opacity: 0; transform: translateX(-4px); transition: opacity 0.22s, transform 0.22s;
+    }
+    .feature-card:hover .card-arrow { opacity: 1; transform: translateX(0); }
+    @media (max-width: 1024px) { .modules-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 720px) { .modules-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <script src="js/auth.js"></script>
+  <nav>
+    <a class="nav-logo" href="index.html"><span class="nav-logo-mark">SP</span>Satyam PlastFab</a>
+    <div class="nav-right">
+      <a href="index.html" class="btn-ghost">Back to Home</a>
+      <button type="button" class="btn-ghost" onclick="logout()">Logout</button>
+    </div>
+  </nav>
+  <div class="page-shell">
+    <div class="wrap">
+      <div class="breadcrumb"><a href="index.html">Home</a><span>›</span><span>Export</span></div>
+      <div class="modules-eyebrow">Owner Module</div>
+      <h1 class="modules-title">Export</h1>
+      <p class="modules-sub">Open the existing export workflows from these blocks.</p>
+      <div class="modules-grid">
+        <a class="feature-card" href="production-pi.html">
+          <div class="feature-icon icon-orange"><div class="feature-icon-inner"></div>🏭</div>
+          <div class="feature-title">Order Sheet</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+        </a>
+        <a class="feature-card" href="pi-upload.html">
+          <div class="feature-icon icon-blue"><div class="feature-icon-inner"></div>🧾</div>
+          <div class="feature-title">PI Upload</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+        </a>
+        <a class="feature-card" href="exports.html">
+          <div class="feature-icon icon-cyan"><div class="feature-icon-inner"></div>🌐</div>
+          <div class="feature-title">Sales (Export)</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+        </a>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

@@ -75,6 +75,18 @@ const PAGE_GUARD_RULES = [
   { file: 'pi-upload.html', module: 'production_pi', redirect: 'index.html' },
 ];
 
+/** Owner homepage module hub pages — not for other roles. */
+const OWNER_ONLY_PAGES = [
+  'owner-export.html',
+  'owner-procurement-production.html',
+  'owner-hr-mdo.html',
+  'owner-checklists.html',
+  'owner-accounts.html',
+  'owner-directors-document.html',
+  'owner-ea-to-director.html',
+  'owner-electricity-maintenance.html',
+];
+
 function pageBasename() {
   const parts = location.pathname.split('/').filter(Boolean);
   return parts[parts.length - 1] || '';
@@ -244,6 +256,13 @@ function enforcePagePermission() {
     }
     if (base !== 'job-card.html' && base !== 'production-pi.html') {
       window.location.replace('job-card.html');
+    }
+    return;
+  }
+
+  if (OWNER_ONLY_PAGES.includes(base)) {
+    if (!isOwner()) {
+      window.location.replace('index.html');
     }
     return;
   }
