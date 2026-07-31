@@ -96,26 +96,27 @@
     .table-scroll { overflow-x: auto; max-height: 60vh; overflow-y: auto; }
     .table-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
     .table-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
     thead { position: sticky; top: 0; z-index: 2; }
-    thead th { background: var(--bg3); padding: 11px 14px; text-align: left; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
+    thead th { background: var(--bg3); padding: 12px 14px; text-align: left; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
     thead th:first-child { padding-left: 20px; width: 46px; }
     thead th:last-child  { padding-right: 20px; width: 68px; }
     tbody tr { border-bottom: 1px solid var(--border); transition: background 0.12s; }
     tbody tr:last-child { border-bottom: none; }
     tbody tr:hover { background: var(--bg3); }
-    tbody td { padding: 10px 14px; vertical-align: middle; color: var(--text-2); }
-    tbody td:first-child { padding-left: 20px; color: var(--muted); font-size: 0.77rem; font-variant-numeric: tabular-nums; }
+    tbody td { padding: 13px 14px; vertical-align: middle; color: var(--text-2); }
+    tbody td:first-child { padding-left: 20px; color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
     tbody td:last-child  { padding-right: 20px; }
 
     /* ── SKU mismatch highlight ── */
     .unmatched-name { color: #92400e; font-weight: 500; background: rgba(251,191,36,0.12); padding: 2px 6px; border-radius: 5px; border: 1px solid rgba(251,191,36,0.3); cursor: default; }
     .unmatched-name::after { content: ' ⚠'; font-size: 0.7rem; }
 
-    .cell-name  { font-weight: 500; color: var(--text); }
-    .cell-mono  { font-family: var(--font2); font-size: 0.78rem; color: var(--steel); }
+    .cell-name  { font-weight: 600; font-size: 1rem; color: var(--text); }
+    .cell-mono  { font-family: var(--font2); font-size: 0.85rem; color: var(--steel); }
     .cell-num   { font-variant-numeric: tabular-nums; }
-    .badge { display: inline-block; padding: 2px 9px; border-radius: 6px; font-size: 0.71rem; font-weight: 600; letter-spacing: 0.04em; }
+    .cell-src-sub { margin-top: 2px; font-size: 0.78rem; color: var(--muted); }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 6px; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.04em; }
     .badge-party { background: rgba(8,145,178,0.08); color: var(--cyan); border: 1px solid rgba(8,145,178,0.18); }
     .empty-row td { padding: 56px 20px; text-align: center; color: var(--muted); font-size: 0.88rem; }
 
@@ -819,7 +820,6 @@
             <thead>
               <tr>
                 <th>#</th>
-                <th>Product Name</th>
                 <th>Product</th>
                 <th>QTY.</th>
                 <th>Party Name</th>
@@ -1875,7 +1875,6 @@
       } else {
         thead.innerHTML = `
           <th>#</th>
-          <th>Product Name</th>
           <th>Product</th>
           <th>QTY.</th>
           <th>Party Name</th>
@@ -1917,7 +1916,7 @@
 
       const tbody = document.getElementById('inBody');
       if (!filtered.length) {
-        tbody.innerHTML = '<tr class="empty-row"><td colspan="9">No entries match the current filters.</td></tr>';
+        tbody.innerHTML = `<tr class="empty-row"><td colspan="${isWip ? 9 : 8}">No entries match the current filters.</td></tr>`;
         return;
       }
 
@@ -1951,6 +1950,9 @@
         const nameCell = r.is_valid_master
           ? `<span class="cell-name">${esc(r.product_name)}</span>`
           : `<span class="unmatched-name" title="SKU not found in Master">${esc(r.product_name)}</span>`;
+        const srcSub = sourceDiffers(r.product, r.product_name)
+          ? `<div class="cell-src-sub" title="Original invoice description">Source: ${esc(r.product)}</div>`
+          : '';
         const needsReview = r.review_status === 'needs_review' || r.review_status === 'source_deleted';
         const badge = needsReview
           ? `<span class="review-badge">${esc(r.review_badge || (r.review_status === 'source_deleted' ? 'Source invoice deleted' : 'Invoice changed'))}</span>`
@@ -1962,8 +1964,7 @@
         return `
           <tr data-id="${r.id}" class="${needsReview ? 'row-needs-review' : ''}"${needsReview && r.review_suggestion_id ? ` data-review-sug="${r.review_suggestion_id}"` : ''}>
             <td>${i + 1}</td>
-            <td>${nameCell}${badge}</td>
-            <td class="cell-mono">${esc(r.product || '—')}</td>
+            <td>${nameCell}${badge}${srcSub}</td>
             <td class="cell-num">${r.qty != null ? r.qty.toLocaleString() : '—'}</td>
             <td>${r.party_name ? `<span class="badge badge-party">${esc(r.party_name)}</span>` : '—'}</td>
             <td class="cell-mono">${esc(r.invoice_number || '—')}</td>
@@ -1982,6 +1983,13 @@
 
     function esc(s) {
       return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    /** True when the raw source description is present and genuinely different from the canonical name. */
+    function sourceDiffers(source, name) {
+      const a = String(source || '').trim().toLowerCase();
+      const b = String(name || '').trim().toLowerCase();
+      return !!a && a !== b;
     }
 
     // ── SKU hint (edit mode) ─────────────────────────────────────────────────

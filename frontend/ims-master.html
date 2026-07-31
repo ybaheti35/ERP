@@ -95,20 +95,20 @@
     .table-scroll { overflow-x: auto; max-height: 62vh; overflow-y: auto; }
     .table-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
     .table-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
     thead { position: sticky; top: 0; z-index: 2; }
-    thead th { background: var(--bg3); padding: 11px 14px; text-align: left; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
+    thead th { background: var(--bg3); padding: 12px 14px; text-align: left; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
     thead th:first-child { padding-left: 20px; width: 52px; }
     thead th:last-child  { padding-right: 20px; width: 72px; }
     tbody tr { border-bottom: 1px solid var(--border); transition: background 0.12s; }
     tbody tr:last-child { border-bottom: none; }
     tbody tr:hover { background: var(--bg3); }
-    tbody td { padding: 11px 14px; vertical-align: middle; color: var(--text-2); }
-    tbody td:first-child { padding-left: 20px; color: var(--muted); font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+    tbody td { padding: 13px 14px; vertical-align: middle; color: var(--text-2); }
+    tbody td:first-child { padding-left: 20px; color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
     tbody td:last-child  { padding-right: 20px; }
-    .cell-sku  { font-family: var(--font2); font-size: 0.78rem; color: var(--steel); }
-    .cell-name { font-weight: 500; color: var(--text); }
-    .badge { display: inline-block; padding: 2px 9px; border-radius: 6px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; }
+    .cell-sku  { font-family: var(--font2); font-size: 0.85rem; color: var(--steel); }
+    .cell-name { font-weight: 600; font-size: 1rem; color: var(--text); }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 6px; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.04em; }
     .badge-cat   { background: rgba(8,145,178,0.08);  color: var(--cyan);  border: 1px solid rgba(8,145,178,0.18); }
     .badge-grade { background: rgba(26,101,240,0.07); color: var(--blue);  border: 1px solid rgba(26,101,240,0.18); }
     .badge-unit  { background: rgba(71,85,105,0.07);  color: var(--steel); border: 1px solid rgba(71,85,105,0.16); }
@@ -467,7 +467,7 @@
       tbody.innerHTML = filtered.map((r, i) => `
         <tr data-id="${r.id}">
           <td>${i + 1}</td>
-          <td class="cell-sku">${esc(r.sku_code || '—')}</td>
+          <td class="cell-sku">${codeDiffers(r.sku_code, r.item_name) ? esc(r.sku_code) : '<span style="color:var(--muted)">—</span>'}</td>
           <td class="cell-name">${esc(r.item_name)}</td>
           <td>${r.category ? `<span class="badge badge-cat">${esc(r.category)}</span>` : '<span style="color:var(--muted)">—</span>'}</td>
           <td>${r.qty_unit ? `<span class="badge badge-unit">${esc(r.qty_unit)}</span>` : '<span style="color:var(--muted)">—</span>'}</td>
@@ -484,6 +484,13 @@
 
     function esc(s) {
       return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    /** True when the stored SKU code is genuinely different from the item name (not just a duplicate). */
+    function codeDiffers(code, name) {
+      const a = String(code || '').trim().toLowerCase();
+      const b = String(name || '').trim().toLowerCase();
+      return !!a && a !== b;
     }
 
     // ── Modal ─────────────────────────────────────────────────────────────────
