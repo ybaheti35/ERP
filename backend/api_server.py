@@ -10,6 +10,7 @@ from psycopg.rows import dict_row
 import http.server
 import socketserver
 import sys
+import time as _perf_time
 import pdfplumber
 import secrets
 from datetime import datetime, date
@@ -18,6 +19,7 @@ from datetime import datetime, date
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import po_service
 import po_db
+import request_perf
 import invoice_db
 import po_fulfillment
 import zone_placement
@@ -652,6 +654,18 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     # GET
     # ------------------------------------------------------------------
     def do_GET(self):
+        # TEMPORARY perf instrumentation (see request_perf.py).
+        path = self.path.split('?')[0]
+        if not path.startswith('/api/'):
+            self._do_GET_routes()
+            return
+        request_perf.start('GET', path)
+        try:
+            self._do_GET_routes()
+        finally:
+            request_perf.finish()
+
+    def _do_GET_routes(self):
         path = self.path.split('?')[0]
 
         if path.startswith('/api/'):
@@ -6387,7 +6401,9 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 return obj.isoformat()
             raise TypeError(f"Object of type {obj.__class__.__name__} is not JSON serializable")
 
+        _json_t0 = _perf_time.perf_counter()
         payload = json.dumps(data, default=_json_default).encode()
+        request_perf.record_json(_perf_time.perf_counter() - _json_t0)
         self.send_response(status)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(payload)))
@@ -6522,6 +6538,14 @@ print(f"  Server:  http://0.0.0.0:{PORT}")
 print(f"  DB:      Supabase (Postgres)")
 print("  Press Ctrl+C to stop\n")
 
-socketserver.TCPServer.allow_reuse_address = True
-with socketserver.TCPServer(('', PORT), ERP_Handler) as httpd:
+# ThreadingHTTPServer handles each request on its own thread so independent
+# API calls no longer queue behind one another. Safe here because every
+# request opens/acquires its own DB connection (no shared cursors) and the
+# tenant context is a ContextVar (thread-local under threading).
+class _ThreadingERPServer(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+with _ThreadingERPServer(('', PORT), ERP_Handler) as httpd:
     httpd.serve_forever()

@@ -970,17 +970,26 @@
       }
     }
 
-    async function loadSuppliers() {
-      try {
-        const res  = await authFetch(API_SUPPLIERS);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (data.error) throw new Error(data.error);
-        SUPPLIERS = Array.isArray(data) ? data : [];
-      } catch (err) {
-        console.error('[step2] Failed to load suppliers:', err);
-        SUPPLIERS = [];
-      }
+    /* Share one in-flight request: page init and load() both call this during
+       the same page load, which previously fetched supplier-details twice. */
+    let _suppliersInflight = null;
+    function loadSuppliers() {
+      if (_suppliersInflight) return _suppliersInflight;
+      _suppliersInflight = (async () => {
+        try {
+          const res  = await authFetch(API_SUPPLIERS);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          if (data.error) throw new Error(data.error);
+          SUPPLIERS = Array.isArray(data) ? data : [];
+        } catch (err) {
+          console.error('[step2] Failed to load suppliers:', err);
+          SUPPLIERS = [];
+        } finally {
+          _suppliersInflight = null;
+        }
+      })();
+      return _suppliersInflight;
     }
 
     function makeSD(input, list, getOpts, opts) {

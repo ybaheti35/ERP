@@ -24,6 +24,7 @@ Public API
 
 import os
 import re
+import threading
 import traceback
 import psycopg
 from psycopg import errors as pg_errors
@@ -328,16 +329,30 @@ def migrate_po_schema(con=None):
             con.close()
 
 
+# migrate_po_schema issues ~50 DDL/seed statements; running it on every API
+# request cost seconds per call over the remote Supabase link. It only needs
+# to succeed once per process (api_server also runs it at startup).
+_PO_SCHEMA_READY = False
+_PO_SCHEMA_LOCK = threading.Lock()
+
+
 def ensure_po_tables(con=None):
-    """Ensure PO schema is up to date. Kept for call-site compatibility."""
-    try:
-        print("[po_db] ensure_po_tables: start", flush=True)
-        migrate_po_schema(con)
-        print("[po_db] ensure_po_tables: ok", flush=True)
-    except Exception as exc:
-        print("[po_db] ensure_po_tables: error", repr(exc), flush=True)
-        traceback.print_exc()
-        raise
+    """Ensure PO schema is up to date (once per process). Kept for call-site compatibility."""
+    global _PO_SCHEMA_READY
+    if _PO_SCHEMA_READY:
+        return
+    with _PO_SCHEMA_LOCK:
+        if _PO_SCHEMA_READY:
+            return
+        try:
+            print("[po_db] ensure_po_tables: start", flush=True)
+            migrate_po_schema(con)
+            _PO_SCHEMA_READY = True
+            print("[po_db] ensure_po_tables: ok", flush=True)
+        except Exception as exc:
+            print("[po_db] ensure_po_tables: error", repr(exc), flush=True)
+            traceback.print_exc()
+            raise
 
 
 def get_ship_to_details(active_only: bool = True) -> list[dict]:

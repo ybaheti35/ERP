@@ -14,11 +14,15 @@ Multi-tenant (company) isolation for Satyam ERP.
 from __future__ import annotations
 
 import os
+import threading
+import time
 from contextvars import ContextVar
 from typing import Optional
 
 import psycopg
 from psycopg.rows import dict_row
+
+import request_perf
 
 SATYAM_COMPANY_SLUG = "satyam"
 SATYAM_COMPANY_NAME = "Satyam Plastfab"
@@ -120,13 +124,119 @@ CHILD_RLS = (
 TENANT_DB_ROLE = "erp_tenant_app"  # reserved; Supabase postgres BYPASSRLS ignores RLS
 
 
+class _TimedCursor(psycopg.Cursor):
+    """Cursor that reports per-query execution time to request_perf (temporary)."""
+
+    def execute(self, query, params=None, **kwargs):
+        t0 = time.perf_counter()
+        try:
+            return super().execute(query, params, **kwargs)
+        finally:
+            request_perf.record_query(time.perf_counter() - t0, query)
+
+    def executemany(self, query, params_seq, **kwargs):
+        t0 = time.perf_counter()
+        try:
+            return super().executemany(query, params_seq, **kwargs)
+        finally:
+            request_perf.record_query(time.perf_counter() - t0, query)
+
+
 def _raw_conn():
     # prepare_threshold=None avoids DuplicatePreparedStatement via Supabase PgBouncer.
     return psycopg.connect(
         os.environ["SUPABASE_DB_URL"],
         row_factory=dict_row,
         prepare_threshold=None,
+        cursor_factory=_TimedCursor,
     )
+
+
+# ---------------------------------------------------------------------------
+# Connection pool
+# ---------------------------------------------------------------------------
+# Opening a fresh TLS connection to the Supabase pooler costs hundreds of ms
+# per request. get_conn() reuses idle connections instead. Each connection is
+# used by exactly one request thread at a time; the tenant GUC is re-applied
+# on every acquisition so pooled sessions cannot leak a prior tenant/bypass.
+_POOL: list = []  # stack of (connection, released_monotonic)
+_POOL_LOCK = threading.Lock()
+_POOL_MAX_IDLE = int(os.environ.get("ERP_DB_POOL_MAX_IDLE", "8"))
+_POOL_MAX_IDLE_SECONDS = int(os.environ.get("ERP_DB_POOL_MAX_IDLE_SECONDS", "240"))
+
+
+def _pool_acquire():
+    """Pop a healthy idle connection from the pool, or None."""
+    now = time.monotonic()
+    while True:
+        with _POOL_LOCK:
+            if not _POOL:
+                return None
+            con, released_at = _POOL.pop()
+        if (
+            now - released_at > _POOL_MAX_IDLE_SECONDS
+            or con.closed
+            or con.broken
+        ):
+            try:
+                con.close()
+            except Exception:
+                pass
+            continue
+        return con
+
+
+def _pool_release(con) -> None:
+    """Return a connection to the pool (or close it if unhealthy/pool full)."""
+    try:
+        if con.closed or con.broken:
+            return
+        # Discard any open transaction so idle connections hold no locks and
+        # no transaction-local GUCs. Matches prior close() semantics
+        # (uncommitted work was discarded then too).
+        con.rollback()
+    except Exception:
+        try:
+            con.close()
+        except Exception:
+            pass
+        return
+    with _POOL_LOCK:
+        if len(_POOL) < _POOL_MAX_IDLE:
+            _POOL.append((con, time.monotonic()))
+            return
+    try:
+        con.close()
+    except Exception:
+        pass
+
+
+class _PooledConnection:
+    """Proxy over a psycopg connection whose close() releases to the pool.
+
+    Existing call sites all do `con = get_conn(); ...; con.close()`, so
+    returning this proxy makes them pool-friendly without touching them.
+    """
+
+    __slots__ = ("_con", "_released")
+
+    def __init__(self, con):
+        object.__setattr__(self, "_con", con)
+        object.__setattr__(self, "_released", False)
+
+    def __getattr__(self, name):
+        return getattr(object.__getattribute__(self, "_con"), name)
+
+    def __setattr__(self, name, value):
+        setattr(object.__getattribute__(self, "_con"), name, value)
+
+    def close(self):
+        # Release exactly once — a double close() must never put the same
+        # connection into the pool twice (two threads would then share it).
+        if object.__getattribute__(self, "_released"):
+            return
+        object.__setattr__(self, "_released", True)
+        _pool_release(object.__getattribute__(self, "_con"))
 
 
 def get_conn():
@@ -135,9 +245,25 @@ def get_conn():
     Supabase's postgres role has BYPASSRLS, so RLS alone cannot isolate.
     Query paths must use TENANT_PRED / require_tenant_company_id().
     """
-    con = _raw_conn()
-    apply_tenant_guc(con)
-    return con
+    t0 = time.perf_counter()
+    con = _pool_acquire()
+    reused = con is not None
+    if con is None:
+        con = _raw_conn()
+    try:
+        apply_tenant_guc(con)
+    except Exception:
+        try:
+            con.close()
+        except Exception:
+            pass
+        if not reused:
+            raise
+        # Stale pooled connection — retry once with a fresh one.
+        con = _raw_conn()
+        apply_tenant_guc(con)
+    request_perf.record_conn_wait(time.perf_counter() - t0)
+    return _PooledConnection(con)
 
 
 def get_tenant_conn(company_id: int):
@@ -175,18 +301,23 @@ def get_request_company_id() -> Optional[int]:
 
 
 def apply_tenant_guc(con) -> None:
-    """Always set both GUCs so pooled sessions cannot leak prior bypass/company."""
+    """Always set both GUCs so pooled sessions cannot leak prior bypass/company.
+
+    Both settings go in a single statement — one network round trip instead of two.
+    """
     cid = _REQUEST_COMPANY_ID.get()
     cur = con.cursor()
     if cid:
-        cur.execute("SELECT set_config('app.tenant_bypass', '', false)")
         cur.execute(
-            "SELECT set_config('app.company_id', %s, false)",
+            "SELECT set_config('app.tenant_bypass', '', false), "
+            "set_config('app.company_id', %s, false)",
             (str(int(cid)),),
         )
     else:
-        cur.execute("SELECT set_config('app.company_id', '', false)")
-        cur.execute("SELECT set_config('app.tenant_bypass', '1', false)")
+        cur.execute(
+            "SELECT set_config('app.company_id', '', false), "
+            "set_config('app.tenant_bypass', '1', false)"
+        )
 
 
 def enable_tenant_bypass(con) -> None:
