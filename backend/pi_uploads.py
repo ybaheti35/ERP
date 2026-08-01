@@ -5,6 +5,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+import schema_once
 import tenancy
 
 STATUS_PROCESSING = "processing"
@@ -71,6 +72,7 @@ def _lead_time_to_finished_date(pi_date: str | None, lead_time_text: str | None)
     return (start + timedelta(days=days)).strftime("%Y-%m-%d")
 
 
+@schema_once.once_per_process
 def ensure_schema(con=None) -> None:
     own = con is None
     if own:

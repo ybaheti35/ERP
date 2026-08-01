@@ -16,6 +16,7 @@ from datetime import date, datetime
 from typing import Any, Optional
 
 import ims_locations
+import schema_once
 import tenancy
 
 STATUS_PENDING = "pending"
@@ -26,8 +27,6 @@ DIR_IN = "in"
 DIR_OUT = "out"
 
 REF_TYPE = "job_card_entry"
-
-_SCHEMA_ENSURED = False
 
 
 def _get_conn():
@@ -40,10 +39,8 @@ def _safe(v):
     return v
 
 
+@schema_once.once_per_process
 def ensure_schema(con=None) -> None:
-    global _SCHEMA_ENSURED
-    if _SCHEMA_ENSURED and con is None:
-        return
     own = con is None
     if own:
         con = _get_conn()
@@ -113,7 +110,6 @@ def ensure_schema(con=None) -> None:
         )
         if own:
             con.commit()
-        _SCHEMA_ENSURED = True
     except Exception:
         if own:
             con.rollback()

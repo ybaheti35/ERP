@@ -19,6 +19,7 @@ import invoice_db
 import invoice_supplier_match
 import po_fulfillment
 import psycopg
+import schema_once
 from psycopg.rows import dict_row
 
 STATUS_PENDING = "pending"
@@ -116,6 +117,7 @@ def to_dmy(date_str: Optional[str]) -> Optional[str]:
     return s
 
 
+@schema_once.once_per_process
 def ensure_invoice_in_suggestions_table(con=None) -> None:
     global _SCHEMA_ENSURED
     own = con is None

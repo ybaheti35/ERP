@@ -23,6 +23,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 import request_perf
+import schema_once
 
 SATYAM_COMPANY_SLUG = "satyam"
 SATYAM_COMPANY_NAME = "Satyam Plastfab"
@@ -353,6 +354,7 @@ def _column_exists(cur, table: str, column: str) -> bool:
     return bool(cur.fetchone())
 
 
+@schema_once.once_per_process
 def ensure_tenant_schema(con=None) -> dict:
     own = con is None
     if own:

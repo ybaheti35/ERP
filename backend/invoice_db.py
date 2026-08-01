@@ -34,6 +34,8 @@ from psycopg.rows import dict_row
 from datetime import datetime, timezone, date
 from decimal import Decimal
 
+import schema_once
+
 
 def _get_conn():
     """Open a psycopg connection to Supabase. Rows are returned as dicts."""
@@ -48,6 +50,7 @@ def _attach_received_at(header: dict) -> dict:
     return header
 
 
+@schema_once.once_per_process
 def migrate_invoice_schema(con=None):
     """Add new columns safely without recreating tables."""
     own_con = con is None

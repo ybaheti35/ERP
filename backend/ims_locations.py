@@ -19,6 +19,8 @@ from typing import Any, Optional
 import psycopg
 from psycopg.rows import dict_row
 
+import schema_once
+
 LOC_STORE = "store"
 LOC_WIP = "wip"
 VALID_LOCATIONS = frozenset({LOC_STORE, LOC_WIP})
@@ -72,6 +74,7 @@ def normalize_location(raw: Any, default: str = LOC_STORE) -> str:
     return default
 
 
+@schema_once.once_per_process
 def ensure_location_schema(con=None) -> None:
     """Idempotent migrations for location-aware IMS transactions + transfers."""
     own = con is None

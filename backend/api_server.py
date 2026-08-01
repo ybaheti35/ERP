@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import po_service
 import po_db
 import request_perf
+import schema_once
 import invoice_db
 import po_fulfillment
 import zone_placement
@@ -93,6 +94,11 @@ def _ensure_production_sheet_confirm_date_column(cur):
 
 def _ensure_production_pi_finished_date_column(con) -> None:
     """Ensure production_pi_details schema (finished_date, line fields). Idempotent."""
+    _ensure_production_pi_finished_date_column_once(con)
+
+
+@schema_once.once_per_process
+def _ensure_production_pi_finished_date_column_once(con) -> None:
     try:
         with con.cursor() as cur:
             for ddl in (
@@ -115,6 +121,11 @@ def _ensure_production_pi_finished_date_column(con) -> None:
 
 
 def _ensure_production_pi_upload_source_columns(con) -> None:
+    _ensure_production_pi_upload_source_columns_once(con)
+
+
+@schema_once.once_per_process
+def _ensure_production_pi_upload_source_columns_once(con) -> None:
     try:
         with con.cursor() as cur:
             for ddl in (
@@ -208,6 +219,12 @@ def _allocation_status_label(key: str) -> str:
 
 
 def _ensure_job_card_tables(con) -> None:
+    """Migrate/create production_job_cards for Production Sheet–linked job cards."""
+    _ensure_job_card_tables_once(con)
+
+
+@schema_once.once_per_process
+def _ensure_job_card_tables_once(con) -> None:
     """Migrate/create production_job_cards for Production Sheet–linked job cards."""
     try:
         with con.cursor() as cur:
