@@ -2224,7 +2224,8 @@
           });
         });
       } catch (err) {
-        wrap.textContent = err.message || 'Could not load pending requests';
+        console.error('[ims-out] pending WIP requests load failed:', err);
+        wrap.textContent = 'This section is currently unavailable.';
       }
     }
 
@@ -2338,7 +2339,8 @@
       body.textContent = 'Loading…';
       try {
         const res = await authFetch(API_PROD_WIP_SUG + '?direction=out&status=pending');
-        const rows = res.ok ? await res.json() : [];
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const rows = await res.json();
         const list = Array.isArray(rows) ? rows : [];
         if (badge) badge.textContent = String(list.length);
         if (!list.length) {
@@ -2361,7 +2363,8 @@
             </tr>`).join('')}
           </tbody></table>`;
       } catch (err) {
-        body.innerHTML = `<span style="color:#dc2626;">Could not load suggestions: ${esc(err.message)}</span>`;
+        console.error('[ims-out] WIP Out suggestions load failed:', err);
+        body.innerHTML = '<span style="color:#dc2626;">This section is currently unavailable.</span>';
       }
     }
 
@@ -2389,6 +2392,10 @@
     // Production Manager is WIP-only on this page: hide the Store/WIP toggle and
     // force WIP mode. The backend independently enforces this scope regardless
     // of what this page requests, so this is UX-only, not the security boundary.
+    // Unlike other roles, this role has no Store tab to switch to, so both the
+    // pending Store→WIP requests card (normally Store-tab-only, since it's the
+    // material this role is waiting to receive) and the Suggested WIP Out card
+    // (normally shown only after switching to WIP) stay visible together here.
     window.__erpAuthReady && window.__erpAuthReady.then((user) => {
       if (!user || !window.currentUserRole || window.currentUserRole() !== 'production_manager') return;
       LOC_VIEW = 'wip';
@@ -2397,6 +2404,13 @@
       document.querySelectorAll('.loc-tab').forEach((b) => {
         b.classList.toggle('active', b.dataset.loc === 'wip');
       });
+      const addLabel = document.getElementById('btnAddLabel');
+      if (addLabel) addLabel.textContent = 'Return to Store';
+      const pendingCard = document.getElementById('storePendingWipRequests');
+      if (pendingCard) pendingCard.style.display = '';
+      const prodSug = document.getElementById('wipProdOutSuggestions');
+      if (prodSug) prodSug.style.display = '';
+      loadWipProdOutSuggestions();
       loadData();
     });
   </script>

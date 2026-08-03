@@ -79,13 +79,24 @@ PRODUCTION_MATRIX: dict[str, frozenset[str]] = {
 
 # Production Manager: view-only Inventory totals, WIP-scoped In/Out (WIP scoping is
 # enforced in the api_server IMS In/Out handlers, not here — this matrix only gates
-# whether the module is reachable at all), and full Job Card access. No Order Sheet
-# (production_pi), no Master/Transfers/Grade Wise/RM/Dropdown/Finished Goods.
+# whether the module is reachable at all), full Job Card access, read-only visibility
+# into confirmed production orders (production_sheet — the approved-order feed
+# job-card.html reads; distinct from production_pi, the manual Order Sheet CRUD
+# module, which stays ungranted), and WIP transfer requests (Store<->WIP material
+# movement — every row here is inherently WIP-relevant, there is no unrelated-Store
+# subset to leak; the "add" grant covers the workflow's POST sub-actions — dispatch,
+# receive, cancel, reject, return-to-store — since the route table maps all of them
+# to the same (ims_transfers, add) pair; manager-only discrepancy resolution stays
+# blocked via ims_locations.can_use_location_action's own inner check).
+# No Order Sheet (production_pi), no Master/Grade Wise/RM/Dropdown/Finished Goods,
+# no Store invoice-matching suggestions (denied explicitly below).
 PRODUCTION_MANAGER_MATRIX: dict[str, frozenset[str]] = {
     "ims_inventory": frozenset({"view"}),
     "ims_in": frozenset({"view", "add", "edit"}),
     "ims_out": frozenset({"view", "add", "edit"}),
+    "ims_transfers": frozenset({"view", "add"}),
     "job_card": frozenset(ACTIONS),
+    "production_sheet": frozenset({"view"}),
 }
 
 # Roles restricted to WIP-only inventory movements — checked by api_server's IMS

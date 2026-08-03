@@ -41,12 +41,18 @@ const PRODUCTION_MATRIX = {
   job_card: ['view'],
 };
 
-/** Production Manager: Inventory (view-only) + WIP In/Out + full Job Card access. */
+/**
+ * Production Manager: Inventory (view-only) + WIP In/Out + WIP transfer requests
+ * + full Job Card access + read-only confirmed production orders (production_sheet,
+ * distinct from production_pi/Order Sheet CRUD which stays ungranted).
+ */
 const PRODUCTION_MANAGER_MATRIX = {
   ims_inventory: ['view'],
   ims_in: ['view', 'add', 'edit'],
   ims_out: ['view', 'add', 'edit'],
+  ims_transfers: ['view', 'add'],
   job_card: PERMS_ALL,
+  production_sheet: ['view'],
 };
 
 /** Production module nav tabs → permission module */

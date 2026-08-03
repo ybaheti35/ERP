@@ -1106,8 +1106,14 @@
           ]);
           const sheetData = await sheetRes.json();
           const cardsData = await cardsRes.json();
-          if (!sheetRes.ok) return toast(sheetData.error || 'Could not load production orders', true);
-          if (!cardsRes.ok) return toast(cardsData.error || 'Could not load job cards', true);
+          if (!sheetRes.ok) {
+            console.error('[job-card] production-sheet load failed:', sheetData && sheetData.error);
+            return toast('This section is currently unavailable.', true);
+          }
+          if (!cardsRes.ok) {
+            console.error('[job-card] job-cards load failed:', cardsData && cardsData.error);
+            return toast('This section is currently unavailable.', true);
+          }
           const user = window.getCurrentUser ? window.getCurrentUser() : null;
           const hideDemo = !(user && user.is_demo);
           sheetCache = (Array.isArray(sheetData) ? sheetData : []).filter(r => !hideDemo || !isDemoProductionRow(r));
@@ -1116,7 +1122,8 @@
           renderTable();
           maybeOpenFromQuery();
         } catch (err) {
-          toast(err.message || 'Could not load data', true);
+          console.error('[job-card] loadAll failed:', err);
+          toast('This section is currently unavailable.', true);
         }
       }
 

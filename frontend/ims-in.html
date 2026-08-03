@@ -1056,7 +1056,8 @@
         loading.style.display = 'none';
         renderSuggestions();
       } catch (err) {
-        loading.innerHTML = `<span style="color:#dc2626;">Could not load suggestions: ${esc(err.message)}</span>`;
+        console.error('[ims-in] suggestions load failed:', err);
+        loading.innerHTML = '<span style="color:#dc2626;">This section is currently unavailable.</span>';
       }
     }
 
@@ -3013,7 +3014,8 @@
       body.textContent = 'Loading…';
       try {
         const res = await authFetch(API_PROD_WIP_SUG + '?direction=in&status=pending');
-        const rows = res.ok ? await res.json() : [];
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const rows = await res.json();
         const list = Array.isArray(rows) ? rows : [];
         if (badge) badge.textContent = String(list.length);
         if (!list.length) {
@@ -3035,7 +3037,8 @@
             </tr>`).join('')}
           </tbody></table>`;
       } catch (err) {
-        body.innerHTML = `<span style="color:#dc2626;">Could not load suggestions: ${esc(err.message)}</span>`;
+        console.error('[ims-in] WIP In suggestions load failed:', err);
+        body.innerHTML = '<span style="color:#dc2626;">This section is currently unavailable.</span>';
       }
     }
 
@@ -3252,6 +3255,10 @@
     // Production Manager is WIP-only on this page: hide the Store/WIP toggle and
     // force WIP mode. The backend independently enforces this scope regardless
     // of what this page requests, so this is UX-only, not the security boundary.
+    // Also hide the Store-only suggestions section (its earlier unconditional
+    // load above fires before this resolves and is correctly denied server-side —
+    // hiding the container removes that stale error text) and populate the
+    // WIP-relevant cards this role is actually allowed to see.
     window.__erpAuthReady && window.__erpAuthReady.then((user) => {
       if (!user || !window.currentUserRole || window.currentUserRole() !== 'production_manager') return;
       LOC_VIEW = 'wip';
@@ -3260,6 +3267,16 @@
       document.querySelectorAll('.loc-tab').forEach((b) => {
         b.classList.toggle('active', b.dataset.loc === 'wip');
       });
+      const sugSec = document.getElementById('suggestionsSection');
+      if (sugSec) sugSec.style.display = 'none';
+      const storePending = document.getElementById('storePendingReturns');
+      if (storePending) storePending.style.display = 'none';
+      const pending = document.getElementById('wipPendingTransfers');
+      if (pending) pending.style.display = '';
+      const prodSug = document.getElementById('wipProdSuggestions');
+      if (prodSug) prodSug.style.display = '';
+      loadWipPendingTransfers();
+      loadWipProdInSuggestions();
       loadData();
     });
   </script>
