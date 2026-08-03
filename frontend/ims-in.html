@@ -3248,6 +3248,20 @@
     loadStorePendingReturns();
     loadFormOptions();
     loadPartyNames();
+
+    // Production Manager is WIP-only on this page: hide the Store/WIP toggle and
+    // force WIP mode. The backend independently enforces this scope regardless
+    // of what this page requests, so this is UX-only, not the security boundary.
+    window.__erpAuthReady && window.__erpAuthReady.then((user) => {
+      if (!user || !window.currentUserRole || window.currentUserRole() !== 'production_manager') return;
+      LOC_VIEW = 'wip';
+      const tabs = document.getElementById('locTabs');
+      if (tabs) tabs.style.display = 'none';
+      document.querySelectorAll('.loc-tab').forEach((b) => {
+        b.classList.toggle('active', b.dataset.loc === 'wip');
+      });
+      loadData();
+    });
   </script>
   <script src="js/ims-export.js"></script>
 </body>

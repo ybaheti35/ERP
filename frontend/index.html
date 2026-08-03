@@ -705,6 +705,38 @@
 
       </div>
 
+      <!-- Production Manager homepage — Inventory Management + Order Sheet only -->
+      <div class="modules-grid" id="modulesGridProdMgr" style="display:none;">
+
+        <a class="feature-card clickable reveal" href="ims-inventory.html">
+          <div class="feature-icon icon-blue">
+            <div class="feature-icon-inner"></div>
+            📦
+          </div>
+          <div class="feature-title">Inventory Management</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </a>
+
+        <!-- Order Sheet card opens the Job Card page directly for this role -->
+        <a class="feature-card clickable reveal reveal-delay-1" href="job-card.html">
+          <div class="feature-icon icon-orange">
+            <div class="feature-icon-inner"></div>
+            🏭
+          </div>
+          <div class="feature-title">Order Sheet</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </a>
+
+      </div>
+
       <!-- Owner homepage — eight top-level modules -->
       <div class="modules-grid" id="modulesGridOwner" style="display:none;">
 
@@ -851,6 +883,17 @@
         nav.style.boxShadow  = '0 1px 8px rgba(14,23,38,0.05)';
       }
     }, { passive: true });
+
+    (async () => {
+      try {
+        const user = await window.__erpAuthReady;
+        if (!user || !window.currentUserRole || window.currentUserRole() !== 'production_manager') return;
+        const defaultGrid = document.getElementById('modulesGridDefault');
+        const pmGrid = document.getElementById('modulesGridProdMgr');
+        if (defaultGrid) defaultGrid.style.display = 'none';
+        if (pmGrid) pmGrid.style.display = 'grid';
+      } catch (_) {}
+    })();
 
     (async () => {
       try {

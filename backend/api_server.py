@@ -46,7 +46,7 @@ CORS_HEADERS = {
 SESSIONS = {}
 
 ERP_ALLOWED_USER_ROLES = frozenset(
-    {"owner", "manager", "staff", "employee", "marketing", "production"}
+    {"owner", "manager", "staff", "employee", "marketing", "production", "production_manager"}
 )
 
 _ERP_USERS_ROLE_CONSTRAINT_ATTEMPTED = False
@@ -61,7 +61,7 @@ def _ensure_erp_users_role_constraint(cur):
         cur.execute("ALTER TABLE erp_users DROP CONSTRAINT IF EXISTS erp_users_role_check")
         cur.execute(
             """ALTER TABLE erp_users ADD CONSTRAINT erp_users_role_check
-               CHECK (role IN ('owner','manager','staff','employee','marketing','production'))"""
+               CHECK (role IN ('owner','manager','staff','employee','marketing','production','production_manager'))"""
         )
     except Exception as exc:
         print(f"[erp_users] role constraint migrate: {exc}", flush=True)
@@ -1531,6 +1531,9 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             from urllib.parse import parse_qs, urlparse
             qs = parse_qs(urlparse(self.path).query)
             location = ims_locations.normalize_location(qs.get('location', [None])[0])
+            user = self._get_session_user() or {}
+            if permissions.is_wip_scoped_role(user.get('role')):
+                location = ims_locations.LOC_WIP
             ims_locations.ensure_location_schema()
             con = get_supabase_conn()
             cur = con.cursor()
@@ -1571,6 +1574,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             location = ims_locations.normalize_location(data.get('location'))
             user = self._get_session_user() or {}
             role = user.get('role')
+            if permissions.is_wip_scoped_role(role):
+                location = ims_locations.LOC_WIP
             if location == ims_locations.LOC_WIP and not ims_locations.can_use_location_action(
                 role, 'manual_wip_out'
             ):
@@ -1632,11 +1637,15 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             data   = json.loads(body)
 
             ims_locations.ensure_location_schema()
+            user = self._get_session_user() or {}
+            wip_scoped = permissions.is_wip_scoped_role(user.get('role'))
             con          = get_supabase_conn()
             cur          = con.cursor()
             product_name = data.get('product_name')
             is_valid     = self._check_master_sku(con, product_name)
             location = ims_locations.normalize_location(data.get('location'))
+            if wip_scoped:
+                location = ims_locations.LOC_WIP
             bag_count = data.get('bag_count')
             kg_per_bag = data.get('kg_per_bag')
             dispatch_qty = data.get('dispatch_qty')
@@ -1645,6 +1654,18 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     dispatch_qty = float(bag_count) * float(kg_per_bag)
                 except (TypeError, ValueError):
                     pass
+
+            if wip_scoped:
+                cur.execute(
+                    "SELECT location FROM inventory_out WHERE id = %s "
+                    "AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT",
+                    (item_id,)
+                )
+                existing = cur.fetchone()
+                if not existing or ims_locations.normalize_location(existing.get('location')) != ims_locations.LOC_WIP:
+                    con.close()
+                    self.send_json({'error': 'Forbidden'}, status=403)
+                    return
 
             cur.execute(
                 """UPDATE inventory_out SET
@@ -1699,6 +1720,9 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             from urllib.parse import parse_qs, urlparse
             qs = parse_qs(urlparse(self.path).query)
             location = ims_locations.normalize_location(qs.get('location', [None])[0])
+            user = self._get_session_user() or {}
+            if permissions.is_wip_scoped_role(user.get('role')):
+                location = ims_locations.LOC_WIP
             ims_locations.ensure_location_schema()
             con = get_supabase_conn()
             cur = con.cursor()
@@ -2018,6 +2042,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             location = ims_locations.normalize_location(data.get('location'))
             user = self._get_session_user() or {}
             role = user.get('role')
+            if permissions.is_wip_scoped_role(role):
+                location = ims_locations.LOC_WIP
             if location == ims_locations.LOC_WIP and not ims_locations.can_use_location_action(
                 role, 'manual_wip_in'
             ):
@@ -2084,10 +2110,14 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             data   = json.loads(body)
 
             ims_locations.ensure_location_schema()
+            user = self._get_session_user() or {}
+            wip_scoped = permissions.is_wip_scoped_role(user.get('role'))
             con          = get_supabase_conn()
             product_name = data.get('product_name')
             is_valid     = self._check_master_sku(con, product_name)
             location = ims_locations.normalize_location(data.get('location'))
+            if wip_scoped:
+                location = ims_locations.LOC_WIP
             bag_count = data.get('bag_count')
             kg_per_bag = data.get('kg_per_bag')
             qty = data.get('qty')
@@ -2104,6 +2134,11 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 (item_id,)
             )
             old = cur.fetchone()
+
+            if wip_scoped and (not old or ims_locations.normalize_location(old.get('location')) != ims_locations.LOC_WIP):
+                con.close()
+                self.send_json({'error': 'Forbidden'}, status=403)
+                return
 
             cur.execute(
                 """UPDATE inventory_in SET
@@ -6533,6 +6568,39 @@ def _seed_out_custom_values():
     finally:
         con.close()
 
+def _seed_production_manager_user():
+    """
+    Ensure the default Production Manager login exists for the Satyam tenant.
+    Idempotent: reuses the existing user by username if already present and never
+    touches its password — only inserts when no such user exists yet.
+
+    Note: password_hash currently stores the plaintext password everywhere in this
+    app (login compares it directly, see the login handler) — there is no hashing
+    helper to reuse yet, so this matches existing (if insecure) behavior rather
+    than silently introducing a differently-secured account.
+    """
+    import tenancy
+    ids = tenancy.ensure_tenant_schema()
+    satyam_id = ids["satyam_id"]
+    con = tenancy._raw_conn()
+    try:
+        tenancy.enable_tenant_bypass(con)
+        cur = con.cursor()
+        _ensure_erp_users_role_constraint(cur)
+        cur.execute("SELECT id FROM erp_users WHERE username = %s", ("Production",))
+        if not cur.fetchone():
+            cur.execute(
+                """
+                INSERT INTO erp_users
+                    (username, password_hash, full_name, role, is_active, company_id, created_at, updated_at)
+                VALUES (%s, %s, %s, 'production_manager', TRUE, %s, NOW(), NOW())
+                """,
+                ("Production", "Production", "Production Manager", satyam_id),
+            )
+        con.commit()
+    finally:
+        con.close()
+
 po_db.ensure_po_tables()
 invoice_db.ensure_invoice_tables()
 invoice_in_suggestions.ensure_invoice_in_suggestions_table()
@@ -6546,6 +6614,10 @@ except Exception as _tenancy_exc:
 _seed_category_values()
 _seed_party_name_values()
 _seed_out_custom_values()
+try:
+    _seed_production_manager_user()
+except Exception as _pm_seed_exc:
+    print(f'[startup] production_manager seed ERROR: {_pm_seed_exc}', flush=True)
 os.makedirs(UPLOADS_DIR, exist_ok=True)
 
 print()

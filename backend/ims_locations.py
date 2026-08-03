@@ -407,9 +407,14 @@ def can_use_location_action(role: Optional[str], action: str) -> bool:
     Managers always allowed; other roles currently allowed for compatibility
     except actions explicitly reserved for managers in FUTURE_MANAGER_ONLY.
     """
-    from permissions import normalize_role, ROLE_MANAGER
+    from permissions import normalize_role, ROLE_MANAGER, ROLE_PRODUCTION_MANAGER
 
-    if normalize_role(role) == ROLE_MANAGER:
+    normalized = normalize_role(role)
+    if normalized == ROLE_MANAGER:
+        return True
+    # Production Manager is allocated WIP In/Out specifically (allowed here), but
+    # not the broader Store/transfer actions below (still manager-only for them).
+    if normalized == ROLE_PRODUCTION_MANAGER and action in ("manual_wip_in", "manual_wip_out"):
         return True
     # Until roles are allocated, non-managers keep existing page access but
     # reserved WIP/transfer actions stay manager-only.

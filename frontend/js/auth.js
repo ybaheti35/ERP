@@ -41,6 +41,14 @@ const PRODUCTION_MATRIX = {
   job_card: ['view'],
 };
 
+/** Production Manager: Inventory (view-only) + WIP In/Out + full Job Card access. */
+const PRODUCTION_MANAGER_MATRIX = {
+  ims_inventory: ['view'],
+  ims_in: ['view', 'add', 'edit'],
+  ims_out: ['view', 'add', 'edit'],
+  job_card: PERMS_ALL,
+};
+
 /** Production module nav tabs → permission module */
 const PRODUCTION_TAB_MODULE = {
   'production-pi.html': 'production_pi',
@@ -70,9 +78,14 @@ const PAGE_GUARD_RULES = [
   { file: 'ims-rm.html', module: 'ims_rm', redirect: 'ims-inventory.html' },
   { file: 'ims-dropdown.html', module: 'ims_dropdown', redirect: 'ims-inventory.html' },
   { file: 'ims-transfers.html', module: 'ims_transfers', redirect: 'ims-inventory.html' },
+  { file: 'ims-month-wise-consumption.html', module: 'ims_month_wise_consumption', redirect: 'ims-inventory.html' },
+  { file: 'ims-stock-history.html', module: 'ims_stock_history', redirect: 'ims-inventory.html' },
+  { file: 'ims-finished-goods.html', module: 'ims_finished_goods', redirect: 'ims-inventory.html' },
   { file: 'users.html', module: 'users', redirect: 'index.html' },
   { file: 'approvals.html', module: 'po_approvals', redirect: 'index.html' },
   { file: 'pi-upload.html', module: 'production_pi', redirect: 'index.html' },
+  { file: 'exports.html', module: 'exports', redirect: 'index.html' },
+  { file: 'production-pi.html', module: 'production_pi', redirect: 'index.html' },
 ];
 
 /** Owner homepage module hub pages — not for other roles. */
@@ -100,6 +113,7 @@ function normalizeRole(role) {
   if (r === 'staff' || r === 'employee') return 'staff';
   if (r === 'marketing') return 'marketing';
   if (r === 'production') return 'production';
+  if (r === 'production_manager') return 'production_manager';
   return 'staff';
 }
 
@@ -127,6 +141,7 @@ function isAdminRole() {
 function matrixForRole(role) {
   if (role === 'marketing') return MARKETING_MATRIX;
   if (role === 'production') return PRODUCTION_MATRIX;
+  if (role === 'production_manager') return PRODUCTION_MANAGER_MATRIX;
   return STAFF_MATRIX;
 }
 
@@ -200,6 +215,7 @@ function loginLandingHref(user) {
   if (r === 'owner') return 'index.html';
   if (r === 'marketing') return 'production-pi.html';
   if (r === 'production') return 'job-card.html';
+  if (r === 'production_manager') return 'index.html';
   return 'index.html';
 }
 

@@ -20,6 +20,7 @@ ROLE_OWNER = "owner"
 ROLE_STAFF = "staff"
 ROLE_MARKETING = "marketing"
 ROLE_PRODUCTION = "production"
+ROLE_PRODUCTION_MANAGER = "production_manager"
 
 ACTIONS = frozenset({"view", "add", "edit", "delete", "export", "confirm"})
 
@@ -76,6 +77,25 @@ PRODUCTION_MATRIX: dict[str, frozenset[str]] = {
     "job_card": frozenset({"view"}),
 }
 
+# Production Manager: view-only Inventory totals, WIP-scoped In/Out (WIP scoping is
+# enforced in the api_server IMS In/Out handlers, not here — this matrix only gates
+# whether the module is reachable at all), and full Job Card access. No Order Sheet
+# (production_pi), no Master/Transfers/Grade Wise/RM/Dropdown/Finished Goods.
+PRODUCTION_MANAGER_MATRIX: dict[str, frozenset[str]] = {
+    "ims_inventory": frozenset({"view"}),
+    "ims_in": frozenset({"view", "add", "edit"}),
+    "ims_out": frozenset({"view", "add", "edit"}),
+    "job_card": frozenset(ACTIONS),
+}
+
+# Roles restricted to WIP-only inventory movements — checked by api_server's IMS
+# In/Out handlers to force/validate location scope on every read and write.
+WIP_ONLY_ROLES = frozenset({ROLE_PRODUCTION_MANAGER})
+
+
+def is_wip_scoped_role(role: Optional[str]) -> bool:
+    return normalize_role(role) in WIP_ONLY_ROLES
+
 
 def normalize_role(role: Optional[str]) -> str:
     if not role:
@@ -91,6 +111,8 @@ def normalize_role(role: Optional[str]) -> str:
         return ROLE_MARKETING
     if r == ROLE_PRODUCTION:
         return ROLE_PRODUCTION
+    if r == ROLE_PRODUCTION_MANAGER:
+        return ROLE_PRODUCTION_MANAGER
     return ROLE_STAFF
 
 
@@ -99,6 +121,8 @@ def _matrix_for_role(role_normalized: str) -> dict[str, frozenset[str]]:
         return MARKETING_MATRIX
     if role_normalized == ROLE_PRODUCTION:
         return PRODUCTION_MATRIX
+    if role_normalized == ROLE_PRODUCTION_MANAGER:
+        return PRODUCTION_MANAGER_MATRIX
     return STAFF_MATRIX
 
 
@@ -486,6 +510,12 @@ def ensure_api_permission(handler, method: str, path: str, sessions: dict) -> bo
     role = normalize_role(user.get("role"))
     route_module, _route_action = route_requires_permission(method, path_clean)
     if route_module == "po_approvals" and role != ROLE_OWNER:
+        handler.send_json({"ok": False, "error": "Forbidden"}, status=403)
+        return False
+    # The Store invoice-matching review queue shares the "ims_in" module tag with
+    # plain IMS In, but it's a Store-only workflow — deny it explicitly for the
+    # WIP-only role rather than widening its ims_in grant to cover it.
+    if role == ROLE_PRODUCTION_MANAGER and path_clean.startswith("/api/ims/in-suggestions"):
         handler.send_json({"ok": False, "error": "Forbidden"}, status=403)
         return False
     if role in (ROLE_OWNER, ROLE_MANAGER):
