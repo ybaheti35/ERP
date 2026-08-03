@@ -160,14 +160,27 @@
     .hero-illustration svg { width: 100%; height: 100%; display: block; }
 
     /* ─── Owner-only background: real masterbatch pellet photo ───────────── */
+    /* Photo sits in ::before (blurred so hero text reads cleanly against the
+       busy pellet colors), tint gradient in ::after so it stays sharp on top.
+       ::before is inset past the edges because blur softens/fades the border. */
     .hero-masterbatch {
       position: absolute; inset: 0; z-index: 1;
-      pointer-events: none;
-      background-image:
-        linear-gradient(160deg, rgba(234,240,255,0.62) 0%, rgba(245,247,252,0.52) 50%, rgba(232,244,251,0.62) 100%),
-        url('images/owner-bg.jpg');
+      pointer-events: none; overflow: hidden;
+    }
+    .hero-masterbatch::before,
+    .hero-masterbatch::after {
+      content: ''; position: absolute; display: block;
+    }
+    .hero-masterbatch::before {
+      inset: -40px;
+      background-image: url('images/owner-bg.jpg');
       background-size: cover;
       background-position: center;
+      filter: blur(7px);
+    }
+    .hero-masterbatch::after {
+      inset: 0;
+      background: linear-gradient(160deg, rgba(234,240,255,0.5) 0%, rgba(245,247,252,0.4) 50%, rgba(232,244,251,0.5) 100%);
     }
     .hero-illustration .connector-line {
       stroke-dasharray: 7 9;
