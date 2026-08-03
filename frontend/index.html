@@ -155,6 +155,15 @@
       -webkit-mask-image: radial-gradient(ellipse 62% 68% at 50% 46%, transparent 0%, transparent 28%, black 66%);
     }
     .hero-illustration svg { width: 100%; height: 100%; display: block; }
+
+    /* ─── Owner-only background: scattered masterbatch pellet granules ───── */
+    .hero-masterbatch {
+      position: absolute; inset: 0; z-index: 1;
+      pointer-events: none; opacity: 0.85;
+      mask-image: radial-gradient(ellipse 62% 68% at 50% 46%, transparent 0%, transparent 28%, black 66%);
+      -webkit-mask-image: radial-gradient(ellipse 62% 68% at 50% 46%, transparent 0%, transparent 28%, black 66%);
+    }
+    .hero-masterbatch svg { width: 100%; height: 100%; display: block; }
     .hero-illustration .connector-line {
       stroke-dasharray: 7 9;
       animation: dash-flow 22s linear infinite;
@@ -295,6 +304,8 @@
       letter-spacing: -0.01em;
     }
     .modules-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    /* Owner homepage: 8 modules as 2 columns × 4 rows rather than 3-3-2. */
+    #modulesGridOwner { grid-template-columns: repeat(2, 1fr); }
 
     /* ─── Feature Cards ──────────────────────────────────────────── */
     .feature-card {
@@ -388,9 +399,11 @@
     }
     @media (max-width: 768px) {
       .modules-grid { grid-template-columns: 1fr; }
+      #modulesGridOwner { grid-template-columns: 1fr; }
       .hero { min-height: 80vh; padding: 100px 5% 60px; }
       .hero-illustration { opacity: 0.34; }
       .hero-illustration .decor-secondary { display: none; }
+      .hero-masterbatch { opacity: 0.55; }
       .hero-glow { display: none; }
     }
     @media (max-width: 480px) {
@@ -398,6 +411,7 @@
       .btn-hero-primary, .btn-hero-secondary { width: 100%; max-width: 280px; text-align: center; }
       .modules-section { padding: 56px 5% 64px; }
       .hero-illustration { opacity: 0.22; }
+      .hero-masterbatch { opacity: 0.4; }
     }
     @media (prefers-reduced-motion: reduce) {
       .hero-glow,
@@ -566,6 +580,43 @@
         <g class="decor-secondary" transform="translate(1150,760) scale(0.6)" style="color:var(--steel)">
           <g class="gear-slow"><use href="#ic-gear"/></g>
         </g>
+      </svg>
+    </div>
+
+    <!-- Owner-only background: a scattered pile of glossy masterbatch pellet
+         granules, generated at runtime so the pile reads as organic rather
+         than a hand-placed repeating pattern. Hidden until the owner branch
+         below confirms the role and calls renderMasterbatchPellets(). -->
+    <div class="hero-masterbatch" id="heroMasterbatch" aria-hidden="true" style="display:none;">
+      <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <radialGradient id="pelletBlue" cx="35%" cy="30%" r="75%">
+            <stop offset="0%" stop-color="#9dc2fb"/>
+            <stop offset="45%" stop-color="#1a65f0"/>
+            <stop offset="100%" stop-color="#0c3a91"/>
+          </radialGradient>
+          <radialGradient id="pelletCyan" cx="35%" cy="30%" r="75%">
+            <stop offset="0%" stop-color="#8fe6f2"/>
+            <stop offset="45%" stop-color="#0891b2"/>
+            <stop offset="100%" stop-color="#065a6e"/>
+          </radialGradient>
+          <radialGradient id="pelletOrange" cx="35%" cy="30%" r="75%">
+            <stop offset="0%" stop-color="#f6c797"/>
+            <stop offset="45%" stop-color="#c96d1e"/>
+            <stop offset="100%" stop-color="#8a4710"/>
+          </radialGradient>
+          <radialGradient id="pelletAmber" cx="35%" cy="30%" r="75%">
+            <stop offset="0%" stop-color="#fde08a"/>
+            <stop offset="45%" stop-color="#d4a017"/>
+            <stop offset="100%" stop-color="#8f6a0a"/>
+          </radialGradient>
+          <radialGradient id="pelletTeal" cx="35%" cy="30%" r="75%">
+            <stop offset="0%" stop-color="#97e9cf"/>
+            <stop offset="45%" stop-color="#15916f"/>
+            <stop offset="100%" stop-color="#0a5b46"/>
+          </radialGradient>
+        </defs>
+        <g id="masterbatchPelletsGroup"></g>
       </svg>
     </div>
 
@@ -895,6 +946,35 @@
       } catch (_) {}
     })();
 
+    // Scatters glossy masterbatch-pellet granules into a few loose clusters —
+    // randomized per load so the pile doesn't look like a stamped repeat.
+    function renderMasterbatchPellets() {
+      const group = document.getElementById('masterbatchPelletsGroup');
+      if (!group || group.dataset.rendered) return;
+      group.dataset.rendered = '1';
+      const colors = ['url(#pelletBlue)', 'url(#pelletCyan)', 'url(#pelletOrange)', 'url(#pelletAmber)', 'url(#pelletTeal)'];
+      const clusters = [
+        { cx: 1360, cy: 700, spreadX: 230, spreadY: 150, count: 46 },
+        { cx: 190, cy: 160, spreadX: 170, spreadY: 120, count: 30 },
+        { cx: 1440, cy: 190, spreadX: 140, spreadY: 100, count: 18 },
+      ];
+      let markup = '';
+      clusters.forEach((cluster) => {
+        for (let i = 0; i < cluster.count; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const dist = Math.pow(Math.random(), 0.5);
+          const cx = cluster.cx + Math.cos(angle) * dist * cluster.spreadX;
+          const cy = cluster.cy + Math.sin(angle) * dist * cluster.spreadY;
+          const r = 5 + Math.random() * 11;
+          const fill = colors[Math.floor(Math.random() * colors.length)];
+          const opacity = (0.55 + Math.random() * 0.4).toFixed(2);
+          const rotation = (Math.random() * 40 - 20).toFixed(1);
+          markup += `<ellipse cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="${r.toFixed(1)}" ry="${(r * 0.86).toFixed(1)}" fill="${fill}" opacity="${opacity}" transform="rotate(${rotation} ${cx.toFixed(1)} ${cy.toFixed(1)})"/>`;
+        }
+      });
+      group.innerHTML = markup;
+    }
+
     (async () => {
       try {
         const user = await window.__erpAuthReady;
@@ -903,6 +983,11 @@
         const ownerGrid = document.getElementById('modulesGridOwner');
         if (defaultGrid) defaultGrid.style.display = 'none';
         if (ownerGrid) ownerGrid.style.display = 'grid';
+        const heroIllustration = document.querySelector('.hero-illustration');
+        const heroMasterbatch = document.getElementById('heroMasterbatch');
+        if (heroIllustration) heroIllustration.style.display = 'none';
+        if (heroMasterbatch) heroMasterbatch.style.display = 'block';
+        renderMasterbatchPellets();
         const [poRes, piRes] = await Promise.all([
           authFetch(window.location.origin + '/api/step2/po-approvals/count'),
           authFetch(window.location.origin + '/api/pi-uploads'),
