@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script>if(!localStorage.getItem('erp_token'))window.location.replace('login.html');</script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Export Master Data | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tracker-page.css" />
+</head>
+<body>
+  <div id="tp-root"></div>
+  <script src="js/tracker-page.js"></script>
+  <script>
+    TrackerPage.init({
+      title: 'Export Master Data',
+      wideModal: true,
+      columns: [
+        { key: 'consigneeName', label: 'Consignee Name', type: 'text' },
+        { key: 'billingAddress', label: 'Billing Address', type: 'text' },
+        { key: 'directCourierAddress', label: 'Direct Courier Address', type: 'text' },
+        { key: 'country', label: 'Country', type: 'text' },
+        { key: 'contactNo', label: 'Contact No.', type: 'text' },
+        { key: 'emailId1', label: 'Email Id 1', type: 'email' },
+        { key: 'emailId2', label: 'Email Id 2', type: 'email' },
+        { key: 'emailId3', label: 'Email Id 3', type: 'email' },
+        { key: 'emailId4', label: 'Email Id 4', type: 'email' },
+        { key: 'terms', label: 'Terms', type: 'text' },
+        { key: 'code', label: 'Code', type: 'text' },
+        { key: 'instruction', label: 'Instruction', type: 'text' },
+        { key: 'headOffice', label: 'Head Office', type: 'text' },
+        { key: 'address', label: 'Address', type: 'text' },
+        { key: 'contactNo2', label: 'Contact No.', type: 'text' },
+        { key: 'email', label: 'Email', type: 'email' },
+        { key: 'gst', label: 'GST', type: 'text' },
+        { key: 'iecNo', label: 'IEC No.', type: 'text' },
+        { key: 'usdHdfc', label: 'USD HDFC', type: 'text' },
+        { key: 'usdIdbi', label: 'USD IDBI', type: 'text' },
+        { key: 'eurHdfc', label: 'EUR HDFC', type: 'text' },
+        { key: 'eurIdbi', label: 'EUR IDBI', type: 'text' },
+        { key: 'inrHdfc', label: 'INR HDFC', type: 'text' },
+        { key: 'website', label: 'WEBSITE', type: 'url' },
+        { key: 'stamp', label: 'STAMP', type: 'file' },
+        { key: 'portOfLoading', label: 'PORT OF LOADING', type: 'text' },
+        { key: 'courier', label: 'COURIER', type: 'text' },
+      ],
+      sections: [
+        { title: 'Consignee', keys: ['consigneeName', 'billingAddress', 'directCourierAddress', 'country', 'contactNo', 'emailId1', 'emailId2', 'emailId3', 'emailId4', 'terms', 'code', 'instruction'] },
+        { title: 'Head Office', keys: ['headOffice', 'address', 'contactNo2', 'email', 'gst', 'iecNo'] },
+        { title: 'Banking', keys: ['usdHdfc', 'usdIdbi', 'eurHdfc', 'eurIdbi', 'inrHdfc'] },
+        { title: 'Other', keys: ['website', 'stamp', 'portOfLoading', 'courier'] },
+      ],
+    });
+  </script>
+  <script src="js/auth.js"></script>
+</body>
+</html>

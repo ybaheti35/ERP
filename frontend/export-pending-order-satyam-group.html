@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script>if(!localStorage.getItem('erp_token'))window.location.replace('login.html');</script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pending Order of Satyam Group | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tracker-page.css" />
+</head>
+<body>
+  <div id="tp-root"></div>
+  <script src="js/tracker-page.js"></script>
+  <script>
+    TrackerPage.init({
+      title: 'Pending Order of Satyam Group',
+      columns: [
+        { key: 'piNo', label: 'PI No.', type: 'text' },
+        { key: 'partyName', label: 'Party Name', type: 'text' },
+        { key: 'productName', label: 'Product Name', type: 'text' },
+        { key: 'qty', label: 'Qty.', type: 'number' },
+        { key: 'unit', label: 'Unit', type: 'select', options: ['Kgs', 'Pcs', 'Ltrs', 'MT'] },
+        { key: 'unitPrice', label: 'Unit Price', type: 'number' },
+        { key: 'currency', label: 'Currency', type: 'text' },
+        { key: 'port', label: 'PORT', type: 'text' },
+        { key: 'dateOfDispatch', label: 'DATE OF DISPATCH', type: 'date' },
+      ],
+    });
+  </script>
+  <script src="js/auth.js"></script>
+</body>
+</html>

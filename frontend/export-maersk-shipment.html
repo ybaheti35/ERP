@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script>if(!localStorage.getItem('erp_token'))window.location.replace('login.html');</script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MAERSK SPPL GROUP SHIPMENT | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tracker-page.css" />
+</head>
+<body>
+  <div id="tp-root"></div>
+  <script src="js/tracker-page.js"></script>
+  <script>
+    TrackerPage.init({
+      title: 'MAERSK SPPL GROUP SHIPMENT',
+      columns: [
+        { key: 'sr', label: 'Sr', type: 'number' },
+        { key: 'month', label: 'Month', type: 'text' },
+        { key: 'week', label: 'Week', type: 'text' },
+        { key: 'contSize', label: 'CONT. SIZE', type: 'text' },
+        { key: 'noOfBox', label: 'NO. OF BOX', type: 'number' },
+        { key: 'company', label: 'Company', type: 'text' },
+        { key: 'destination', label: 'Destination', type: 'text' },
+        { key: 'pod', label: 'POD', type: 'text' },
+        { key: 'pol', label: 'POL', type: 'text' },
+        { key: 'comm', label: 'COMM', type: 'text' },
+        { key: 'bookingNo', label: 'BOOKING NO.', type: 'text' },
+        { key: 'bookDate', label: 'Book Date', type: 'date' },
+        { key: 'bookingVesselDate', label: 'Booking Vessel Date', type: 'date' },
+        { key: 'cntrPickupDate', label: 'Cntr Pickup Date', type: 'date' },
+        { key: 'cntrHandoverDate', label: 'Cntr Handover Date', type: 'date' },
+        { key: 'railOut', label: 'Rail Out', type: 'date' },
+        { key: 'actualVesselDateEtd', label: 'Actual Vessel Date / ETD', type: 'date' },
+        { key: 'invNo', label: 'INV NO.', type: 'text' },
+        { key: 'trackingLink', label: 'Tracking Link', type: 'url' },
+      ],
+    });
+  </script>
+  <script src="js/auth.js"></script>
+</body>
+</html>

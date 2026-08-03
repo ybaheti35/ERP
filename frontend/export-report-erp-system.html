@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script>if(!localStorage.getItem('erp_token'))window.location.replace('login.html');</script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Export Report By ERP System | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tracker-page.css" />
+</head>
+<body>
+  <div id="tp-root"></div>
+  <script src="js/tracker-page.js"></script>
+  <script>
+    TrackerPage.init({
+      title: 'Export Report By ERP System',
+      columns: [
+        { key: 'invoiceNo', label: 'Invoice No.', type: 'text' },
+        { key: 'invoiceDate', label: 'Invoice Date', type: 'date' },
+        { key: 'piNo', label: 'PI NO.', type: 'text' },
+        { key: 'secondPiNo', label: 'Second PI No.', type: 'text' },
+        { key: 'qty', label: 'Qty', type: 'number' },
+        { key: 'amount', label: 'Amount', type: 'number' },
+        { key: 'currency', label: 'Currency', type: 'text' },
+        { key: 'containerNo', label: 'Container No.', type: 'text' },
+        { key: 'exporter', label: 'Exporter', type: 'text' },
+        { key: 'party', label: 'Party', type: 'text' },
+        { key: 'blNumber', label: 'B.L Number', type: 'text' },
+        { key: 'etd', label: 'ETD', type: 'date' },
+        { key: 'eta', label: 'ETA', type: 'date' },
+        { key: 'sbNo', label: 'S.B NO.', type: 'text' },
+        { key: 'sbDate', label: 'S.B. DATE', type: 'date' },
+        { key: 'docketNoOrLink', label: 'Docket No or Link', type: 'url' },
+        { key: 'documentLink', label: 'Document Link', type: 'url' },
+        { key: 'receivedAmount', label: 'Received Amount', type: 'number' },
+        { key: 'pendingAmount', label: 'Pending Amount', type: 'number' },
+        { key: 'brcAppliedStatus', label: 'BRC Applied Status', type: 'select', options: ['Applied', 'In Process', 'Not Applied'] },
+        { key: 'advanceLicNo', label: 'Advance LIC No.', type: 'text' },
+        { key: 'meisRodtepStatus', label: 'MEIS/RODTEP Applicable Status', type: 'select', options: ['Applicable', 'Not Applicable', 'Claimed'] },
+        { key: 'rowNumber', label: 'Row Number', type: 'number' },
+      ],
+    });
+  </script>
+  <script src="js/auth.js"></script>
+</body>
+</html>

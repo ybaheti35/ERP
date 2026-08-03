@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script>if(!localStorage.getItem('erp_token'))window.location.replace('login.html');</script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SPPLSEZ Export V1.1 | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tracker-page.css" />
+</head>
+<body>
+  <div id="tp-root"></div>
+  <script src="js/tracker-page.js"></script>
+  <script>
+    TrackerPage.init({
+      title: 'SPPLSEZ Export V1.1',
+      wideModal: true,
+      stickyFirstColumn: true,
+      columns: [
+        { key: 'date', label: 'Date', type: 'date' },
+        { key: 'piNo', label: 'PI No.', type: 'text' },
+        { key: 'partyName', label: 'Party Name', type: 'text' },
+        { key: 'port', label: 'Port', type: 'text' },
+        { key: 'totalQty', label: 'Total QTY', type: 'number' },
+        { key: 'totalDispatch', label: 'Total Dispatch', type: 'number' },
+        { key: 'totalAmount', label: 'Total Amount', type: 'number' },
+        { key: 'dispatchQty', label: 'Dispatch QTY', type: 'number' },
+        { key: 'invoiceNumber', label: 'Invoice Number', type: 'text' },
+        { key: 'forwarderName', label: 'Forwarder Name', type: 'text' },
+        { key: 'shippingLineName', label: 'Shipping Line Name', type: 'text' },
+        { key: 'blNumber', label: 'B.L Number', type: 'text' },
+        { key: 'etd', label: 'ETD', type: 'date' },
+        { key: 'eta', label: 'ETA', type: 'date' },
+        { key: 'containerNo', label: 'CONTAINER NO.', type: 'text' },
+        { key: 'invoiceAmountUsd', label: 'INVOICE AMOUNT (USD)', type: 'number' },
+        { key: 'seaFreight', label: 'Sea Freight ($)', type: 'number' },
+        { key: 'ihc', label: 'IHC', type: 'number' },
+        { key: 'thc', label: 'THC', type: 'number' },
+        { key: 'blCharges', label: 'B.L Charges', type: 'number' },
+        { key: 'agencyCharges', label: 'Agency Charges', type: 'number' },
+        { key: 'finalDoc', label: 'Final Doc', type: 'text' },
+        { key: 'document', label: 'Document', type: 'file' },
+        { key: 'documentFileLink', label: 'Document File Link', type: 'url' },
+        { key: 'finalDocsSentDate', label: 'FINAL DOCS Sent Date', type: 'date' },
+        { key: 'courierName', label: 'Courier Name', type: 'text' },
+        { key: 'docketNoLink', label: 'Docket No Link', type: 'url' },
+        { key: 'paymentReceived', label: 'PAYMENT RECEIVED', type: 'number' },
+        { key: 'balancePayment', label: 'BALANCE PAYMENT', type: 'number' },
+        { key: 'paymentReceivedDate', label: 'PAYMENT RECEIVED DATE', type: 'date' },
+        { key: 'paymentStatus', label: 'PAYMENT STATUS', type: 'select', options: ['Received', 'Partial', 'Pending', 'Advance Paid'] },
+        { key: 'brcAppliedStatus', label: 'BRC Applied Status', type: 'select', options: ['Applied', 'In Process', 'Not Applied'] },
+        { key: 'advanceLicNo', label: 'Advance LIC No.', type: 'text' },
+        { key: 'meisRodtepStatus', label: 'MEIS/RODTEP Applicable Status', type: 'select', options: ['Applicable', 'Not Applicable', 'Claimed'] },
+        { key: 'template1EtaEtd', label: 'Template 1 ETA / ETD', type: 'text' },
+        { key: 'temp1Subject', label: 'Temp 1 Subject', type: 'text' },
+        { key: 'template2Document', label: 'Template 2 Document', type: 'text' },
+        { key: 'temp2Sub', label: 'Temp 2 Sub', type: 'text' },
+        { key: 'template3', label: 'Template 3', type: 'text' },
+        { key: 'temp3Sub', label: 'Temp 3 Sub', type: 'text' },
+        { key: 'template4', label: 'Template 4', type: 'text' },
+        { key: 'template4Sub', label: 'Template 4 Sub', type: 'text' },
+        { key: 'emailTo', label: 'Email To', type: 'email' },
+        { key: 'emailCc', label: 'Email CC', type: 'email' },
+        { key: 'mail', label: 'Mail', type: 'email' },
+        { key: 'secondEmail', label: '2nd Email', type: 'email' },
+        { key: 'thirdEmail', label: '3rd Email', type: 'email' },
+        { key: 'fourthEmail', label: '4th Email', type: 'email' },
+        { key: 'template1SendStatus', label: 'Template 1 - Send Status', type: 'select', options: ['Not Sent', 'Sent'] },
+        { key: 'template2SendStatus', label: 'Template 2 - Send Status', type: 'select', options: ['Not Sent', 'Sent'] },
+        { key: 'template3SendStatus', label: 'Template 3 - Send Status', type: 'select', options: ['Not Sent', 'Sent'] },
+        { key: 'template4SendStatus', label: 'Template 4 - Send Status', type: 'select', options: ['Not Sent', 'Sent'] },
+      ],
+      sections: [
+        { title: 'Order', keys: ['date', 'piNo', 'partyName', 'port', 'totalQty', 'totalDispatch', 'totalAmount'] },
+        { title: 'Dispatch', keys: ['dispatchQty', 'invoiceNumber'] },
+        { title: 'Shipment', keys: ['forwarderName', 'shippingLineName', 'blNumber', 'etd', 'eta', 'containerNo'] },
+        { title: 'Charges', keys: ['invoiceAmountUsd', 'seaFreight', 'ihc', 'thc', 'blCharges', 'agencyCharges'] },
+        { title: 'Documents', keys: ['finalDoc', 'document', 'documentFileLink', 'finalDocsSentDate', 'courierName', 'docketNoLink'] },
+        { title: 'Payment and Compliance', keys: ['paymentReceived', 'balancePayment', 'paymentReceivedDate', 'paymentStatus', 'brcAppliedStatus', 'advanceLicNo', 'meisRodtepStatus'] },
+        { title: 'Email Templates', keys: ['template1EtaEtd', 'temp1Subject', 'template2Document', 'temp2Sub', 'template3', 'temp3Sub', 'template4', 'template4Sub', 'emailTo', 'emailCc', 'mail', 'secondEmail', 'thirdEmail', 'fourthEmail', 'template1SendStatus', 'template2SendStatus', 'template3SendStatus', 'template4SendStatus'] },
+      ],
+    });
+  </script>
+  <script src="js/auth.js"></script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script>if(!localStorage.getItem('erp_token'))window.location.replace('login.html');</script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Enquiry Capture Sheet | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tracker-page.css" />
+</head>
+<body>
+  <div id="tp-root"></div>
+  <script src="js/tracker-page.js"></script>
+  <script>
+    TrackerPage.init({
+      title: 'Enquiry Capture Sheet',
+      columns: [
+        { key: 'sno', label: 'S.No.', type: 'number' },
+        { key: 'customerName', label: 'Customer Name', type: 'text' },
+        { key: 'concernPerson', label: 'Concern Person', type: 'text' },
+        { key: 'dateOfVisit', label: 'Date of Visit', type: 'date' },
+        { key: 'product', label: 'Product', type: 'text' },
+        { key: 'lineOfAction', label: 'Line of Action', type: 'text' },
+        { key: 'remarksIfAny', label: 'Remarks if Any', type: 'text' },
+        { key: 'orderStatus', label: 'Order Status', type: 'select', options: ['New', 'Follow-up', 'Quotation Sent', 'Converted', 'Closed', 'Lost'] },
+      ],
+    });
+  </script>
+  <script src="js/auth.js"></script>
+</body>
+</html>

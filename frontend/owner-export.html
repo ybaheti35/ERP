@@ -44,7 +44,7 @@
       padding-top: 68px; min-height: 100vh;
       background: radial-gradient(ellipse 70% 35% at 50% 0%, rgba(26,101,240,0.06) 0%, transparent 55%);
     }
-    .wrap { max-width: 1200px; margin: 0 auto; padding: 28px 5% 80px; }
+    .wrap { max-width: 1280px; margin: 0 auto; padding: 28px 5% 80px; }
     .breadcrumb { display: flex; gap: 8px; font-size: 0.78rem; color: var(--muted); margin-bottom: 18px; }
     .modules-eyebrow {
       font-size: 0.72rem; font-weight: 600; letter-spacing: 0.1em;
@@ -54,11 +54,20 @@
       font-family: var(--font2); font-size: clamp(1.6rem, 3vw, 2.2rem);
       font-weight: 700; color: var(--text); letter-spacing: -0.02em; margin-bottom: 8px;
     }
-    .modules-sub { font-size: 0.92rem; color: var(--muted); margin-bottom: 36px; }
-    .modules-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    .modules-sub { font-size: 0.92rem; color: var(--muted); margin-bottom: 30px; }
+
+    .modules-row { display: grid; gap: 18px; margin-bottom: 18px; }
+    .modules-row.cols-4 { grid-template-columns: repeat(4, 1fr); }
+    .modules-row.cols-3 { grid-template-columns: repeat(3, 1fr); }
+    .modules-row.cols-2 { grid-template-columns: repeat(2, 1fr); }
+    .row-divider {
+      height: 1px; background: var(--border-md);
+      margin: 6px 0 24px;
+    }
+
     .feature-card {
       background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius);
-      padding: 36px 28px 32px; position: relative; overflow: hidden;
+      padding: 26px 22px 24px; position: relative; overflow: hidden;
       transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
       box-shadow: var(--shadow-sm); display: flex; flex-direction: column; align-items: flex-start;
       text-decoration: none; color: inherit; cursor: pointer;
@@ -74,24 +83,31 @@
     }
     .feature-card:hover::before { opacity: 1; }
     .feature-icon {
-      width: 48px; height: 48px; border-radius: 12px;
+      width: 42px; height: 42px; border-radius: 11px;
       display: flex; align-items: center; justify-content: center;
-      margin-bottom: 18px; font-size: 1.4rem; position: relative; flex-shrink: 0;
+      margin-bottom: 14px; font-size: 1.25rem; position: relative; flex-shrink: 0;
     }
-    .feature-icon-inner { position: absolute; inset: 0; border-radius: 12px; opacity: 0.9; }
+    .feature-icon-inner { position: absolute; inset: 0; border-radius: 11px; opacity: 0.9; }
     .icon-blue .feature-icon-inner { background: rgba(26,101,240,0.10); border: 1px solid rgba(26,101,240,0.16); }
     .icon-cyan .feature-icon-inner { background: rgba(8,145,178,0.10); border: 1px solid rgba(8,145,178,0.16); }
     .icon-orange .feature-icon-inner { background: rgba(201,109,30,0.10); border: 1px solid rgba(201,109,30,0.16); }
-    .feature-title { font-family: var(--font2); font-size: 1rem; font-weight: 600; color: var(--text); line-height: 1.3; }
+    .feature-title { font-family: var(--font2); font-size: 0.92rem; font-weight: 600; color: var(--text); line-height: 1.3; }
     .card-arrow {
-      margin-top: 20px; width: 28px; height: 28px; border-radius: 7px;
+      margin-top: 16px; width: 26px; height: 26px; border-radius: 7px;
       background: var(--blue-lt); border: 1px solid rgba(26,101,240,0.16);
       display: flex; align-items: center; justify-content: center; color: var(--blue);
       opacity: 0; transform: translateX(-4px); transition: opacity 0.22s, transform 0.22s;
     }
     .feature-card:hover .card-arrow { opacity: 1; transform: translateX(0); }
-    @media (max-width: 1024px) { .modules-grid { grid-template-columns: repeat(2, 1fr); } }
-    @media (max-width: 720px) { .modules-grid { grid-template-columns: 1fr; } }
+
+    @media (max-width: 1024px) {
+      .modules-row.cols-4 { grid-template-columns: repeat(2, 1fr); }
+      .modules-row.cols-3 { grid-template-columns: repeat(2, 1fr); }
+      .modules-row.cols-2 { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 640px) {
+      .modules-row.cols-4, .modules-row.cols-3, .modules-row.cols-2 { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
@@ -108,35 +124,107 @@
       <div class="breadcrumb"><a href="index.html">Home</a><span>›</span><span>Export</span></div>
       <div class="modules-eyebrow">Owner Module</div>
       <h1 class="modules-title">Export</h1>
-      <p class="modules-sub">Open the existing export workflows from these blocks.</p>
-      <div class="modules-grid">
+      <p class="modules-sub">Open the export workflows and tracker previews from these blocks.</p>
+
+      <!-- Row 1 -->
+      <div class="modules-row cols-4">
+        <a class="feature-card" href="export-maersk-shipment.html">
+          <div class="feature-icon icon-cyan"><div class="feature-icon-inner"></div>🚢</div>
+          <div class="feature-title">MAERSK SPPL GROUP SHIPMENT</div>
+          <div class="card-arrow"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        </a>
+        <a class="feature-card" href="export-courier.html">
+          <div class="feature-icon icon-blue"><div class="feature-icon-inner"></div>📦</div>
+          <div class="feature-title">Export Courier</div>
+          <div class="card-arrow"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        </a>
+        <a class="feature-card" href="export-master-data.html">
+          <div class="feature-icon icon-orange"><div class="feature-icon-inner"></div>🗂️</div>
+          <div class="feature-title">Export Master Data</div>
+          <div class="card-arrow"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        </a>
+        <a class="feature-card" href="export-sheet-party-wise.html">
+          <div class="feature-icon icon-blue"><div class="feature-icon-inner"></div>📋</div>
+          <div class="feature-title">Export Sheet Party Wise</div>
+          <div class="card-arrow"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        </a>
+      </div>
+
+      <!-- Row 2 — all four open the existing Sales Export page -->
+      <div class="modules-row cols-4">
+        <a class="feature-card" href="exports.html?unit=sppl-unit-1">
+          <div class="feature-icon icon-cyan"><div class="feature-icon-inner"></div>🏢</div>
+          <div class="feature-title">SPPL UNIT 1</div>
+          <div class="card-arrow"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        </a>
+        <a class="feature-card" href="exports.html?unit=sppl-unit-2-sez">
+          <div class="feature-icon icon-blue"><div class="feature-icon-inner"></div>🏢</div>
+          <div class="feature-title">SPPL UNIT 2 SEZ</div>
+          <div class="card-arrow"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        </a>
+        <a class="feature-card" href="exports.html?unit=sppl-unit-3-dta">
+          <div class="feature-icon icon-orange"><div class="feature-icon-inner"></div>🏢</div>
+          <div class="feature-title">SPPL UNIT 3 DTA</div>
+          <div class="card-arrow"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        </a>
+        <a class="feature-card" href="exports.html?unit=satyam-polyplast">
+          <div class="feature-icon icon-cyan"><div class="feature-icon-inner"></div>🏢</div>
+          <div class="feature-title">SATYAM POLYPLAST</div>
+          <div class="card-arrow"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        </a>
+      </div>
+
+      <!-- Row 3 -->
+      <div class="modules-row cols-3">
+        <a class="feature-card" href="export-volza-data.html">
+          <div class="feature-icon icon-blue"><div class="feature-icon-inner"></div>📊</div>
+          <div class="feature-title">EXPORT VOLZA DATA</div>
+          <div class="card-arrow"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        </a>
+        <a class="feature-card" href="export-enquiry-capture.html">
+          <div class="feature-icon icon-orange"><div class="feature-icon-inner"></div>📝</div>
+          <div class="feature-title">Enquiry Capture Sheet</div>
+          <div class="card-arrow"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        </a>
+        <a class="feature-card" href="export-sppl-sez-v1.html">
+          <div class="feature-icon icon-cyan"><div class="feature-icon-inner"></div>🌐</div>
+          <div class="feature-title">SPPLSEZ Export V1.1</div>
+          <div class="card-arrow"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        </a>
+      </div>
+
+      <!-- Row 4 -->
+      <div class="modules-row cols-2">
+        <a class="feature-card" href="export-pending-order-satyam-group.html">
+          <div class="feature-icon icon-blue"><div class="feature-icon-inner"></div>⏳</div>
+          <div class="feature-title">Pending Order of Satyam Group</div>
+          <div class="card-arrow"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        </a>
+        <a class="feature-card" href="export-report-erp-system.html">
+          <div class="feature-icon icon-orange"><div class="feature-icon-inner"></div>📈</div>
+          <div class="feature-title">Export Report By ERP System</div>
+          <div class="card-arrow"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        </a>
+      </div>
+
+      <div class="row-divider"></div>
+
+      <!-- Existing workflows, unchanged -->
+      <div class="modules-row cols-3">
         <a class="feature-card" href="production-pi.html">
           <div class="feature-icon icon-orange"><div class="feature-icon-inner"></div>🏭</div>
           <div class="feature-title">Order Sheet</div>
-          <div class="card-arrow">
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </div>
+          <div class="card-arrow"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
         </a>
         <a class="feature-card" href="pi-upload.html">
           <div class="feature-icon icon-blue"><div class="feature-icon-inner"></div>🧾</div>
           <div class="feature-title">PI Upload</div>
-          <div class="card-arrow">
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </div>
-        </a>
-        <a class="feature-card" href="exports.html">
-          <div class="feature-icon icon-cyan"><div class="feature-icon-inner"></div>🌐</div>
-          <div class="feature-title">Sales (Export)</div>
-          <div class="card-arrow">
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </div>
+          <div class="card-arrow"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
         </a>
         <a class="feature-card" href="procurement-process-tracker.html">
           <div class="feature-icon icon-blue"><div class="feature-icon-inner"></div>🧭</div>
           <div class="feature-title">Procurement Process Tracker</div>
-          <div class="card-arrow">
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </div>
+          <div class="card-arrow"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
         </a>
       </div>
     </div>

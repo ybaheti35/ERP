@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script>if(!localStorage.getItem('erp_token'))window.location.replace('login.html');</script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EXPORT VOLZA DATA | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tracker-page.css" />
+</head>
+<body>
+  <div id="tp-root"></div>
+  <script src="js/tracker-page.js"></script>
+  <script>
+    TrackerPage.init({
+      title: 'EXPORT VOLZA DATA',
+      columns: [
+        { key: 'date', label: 'Date', type: 'date' },
+        { key: 'hsCode', label: 'HS Code', type: 'text' },
+        { key: 'productDescription', label: 'Product Description', type: 'text' },
+        { key: 'importerName', label: 'Importer Name', type: 'text' },
+        { key: 'countryOfDestination', label: 'Country of Destination', type: 'text' },
+        { key: 'exporterName', label: 'Exporter Name', type: 'text' },
+        { key: 'value', label: 'Value', type: 'number' },
+        { key: 'valueFc', label: 'Value FC', type: 'number' },
+        { key: 'qty', label: 'Qty', type: 'number' },
+        { key: 'qtyUnit', label: 'Qty Unit', type: 'text' },
+        { key: 'grossWeight', label: 'Gross Weight', type: 'number' },
+        { key: 'countryOfOrigin', label: 'Country of Origin', type: 'text' },
+        { key: 'recordId', label: 'Record Id', type: 'text' },
+      ],
+    });
+  </script>
+  <script src="js/auth.js"></script>
+</body>
+</html>

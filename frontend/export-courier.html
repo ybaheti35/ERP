@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script>if(!localStorage.getItem('erp_token'))window.location.replace('login.html');</script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Export Courier | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tracker-page.css" />
+</head>
+<body>
+  <div id="tp-root"></div>
+  <script src="js/tracker-page.js"></script>
+  <script>
+    TrackerPage.init({
+      title: 'Export Courier',
+      columns: [
+        { key: 'sno', label: 'S.NO', type: 'number' },
+        { key: 'sampleInvoiceNo', label: 'SAMPLE INVOICE NO', type: 'text' },
+        { key: 'date', label: 'DATE', type: 'date' },
+        { key: 'party', label: 'PARTY', type: 'text' },
+        { key: 'country', label: 'COUNTRY', type: 'text' },
+        { key: 'des', label: 'DES', type: 'text' },
+        { key: 'qty', label: 'QTY', type: 'number' },
+        { key: 'courierCompany', label: 'COURIER COMPANY', type: 'text' },
+        { key: 'docketNo', label: 'DOCKET NO', type: 'text' },
+        { key: 'status', label: 'STATUS', type: 'select', options: ['Pending', 'Dispatched', 'Delivered'] },
+        { key: 'invoice', label: 'INVOICE', type: 'file' },
+        { key: 'tds', label: 'TDS', type: 'file' },
+        { key: 'msds', label: 'MSDS', type: 'file' },
+      ],
+    });
+  </script>
+  <script src="js/auth.js"></script>
+</body>
+</html>
