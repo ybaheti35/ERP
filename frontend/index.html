@@ -118,6 +118,9 @@
         radial-gradient(ellipse 80% 60% at 50% 0%, rgba(26,101,240,0.08) 0%, transparent 60%),
         linear-gradient(160deg, #eaf0ff 0%, #f5f7fc 50%, #e8f4fb 100%);
     }
+    /* Owner homepage: minimal hero height so the module grid sits right
+       under it — top padding only clears the fixed nav, bottom is removed. */
+    .hero.is-owner-view { min-height: 0; padding: 76px 5% 0; }
 
     /* Subtle grid overlay */
     .hero-mesh {
@@ -161,7 +164,7 @@
       position: absolute; inset: 0; z-index: 1;
       pointer-events: none;
       background-image:
-        linear-gradient(160deg, rgba(234,240,255,0.32) 0%, rgba(245,247,252,0.22) 50%, rgba(232,244,251,0.32) 100%),
+        linear-gradient(160deg, rgba(234,240,255,0.5) 0%, rgba(245,247,252,0.4) 50%, rgba(232,244,251,0.5) 100%),
         url('images/owner-bg.jpg');
       background-size: cover;
       background-position: center;
@@ -943,6 +946,8 @@
         if (heroMasterbatch) heroMasterbatch.style.display = 'block';
         const modulesSection = document.querySelector('.modules-section');
         if (modulesSection) modulesSection.classList.add('is-owner-view');
+        const heroSection = document.querySelector('.hero');
+        if (heroSection) heroSection.classList.add('is-owner-view');
         const [poRes, piRes] = await Promise.all([
           authFetch(window.location.origin + '/api/step2/po-approvals/count'),
           authFetch(window.location.origin + '/api/pi-uploads'),
