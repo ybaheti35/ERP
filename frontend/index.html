@@ -129,6 +129,55 @@
       mask-image: radial-gradient(ellipse 75% 75% at 50% 50%, black 20%, transparent 100%);
     }
 
+    /* Ambient drifting light blobs — sit under the illustration layer */
+    .hero-glow {
+      position: absolute; z-index: 0; border-radius: 50%;
+      filter: blur(70px); pointer-events: none;
+    }
+    .hero-glow-a {
+      width: 520px; height: 520px; top: -140px; left: -100px;
+      background: radial-gradient(circle, rgba(26,101,240,0.16), transparent 70%);
+      animation: drift-a 30s ease-in-out infinite alternate;
+    }
+    .hero-glow-b {
+      width: 460px; height: 460px; bottom: -150px; right: -80px;
+      background: radial-gradient(circle, rgba(8,145,178,0.14), transparent 70%);
+      animation: drift-b 34s ease-in-out infinite alternate;
+    }
+    @keyframes drift-a { from { transform: translate(0,0); } to { transform: translate(46px, 32px); } }
+    @keyframes drift-b { from { transform: translate(0,0); } to { transform: translate(-36px, -42px); } }
+
+    /* ─── Operations-network illustration layer ───────────────────── */
+    .hero-illustration {
+      position: absolute; inset: 0; z-index: 1;
+      pointer-events: none; opacity: 0.62;
+      mask-image: radial-gradient(ellipse 62% 68% at 50% 46%, transparent 0%, transparent 28%, black 66%);
+      -webkit-mask-image: radial-gradient(ellipse 62% 68% at 50% 46%, transparent 0%, transparent 28%, black 66%);
+    }
+    .hero-illustration svg { width: 100%; height: 100%; display: block; }
+    .hero-illustration .connector-line {
+      stroke-dasharray: 7 9;
+      animation: dash-flow 22s linear infinite;
+    }
+    @keyframes dash-flow { to { stroke-dashoffset: -320; } }
+    .hero-illustration .gear-slow {
+      transform-box: fill-box; transform-origin: 50% 50%;
+      animation: gear-spin 110s linear infinite;
+    }
+    .hero-illustration .gear-slow-rev {
+      transform-box: fill-box; transform-origin: 50% 50%;
+      animation: gear-spin-rev 130s linear infinite;
+    }
+    @keyframes gear-spin { to { transform: rotate(360deg); } }
+    @keyframes gear-spin-rev { to { transform: rotate(-360deg); } }
+    .hero-illustration .steam-dot { animation: steam-fade 6.5s ease-in-out infinite; }
+    .hero-illustration .steam-dot:nth-child(2) { animation-delay: 1.3s; }
+    .hero-illustration .steam-dot:nth-child(3) { animation-delay: 2.6s; }
+    @keyframes steam-fade {
+      0%, 100% { opacity: 0.05; transform: translateY(0); }
+      50%      { opacity: 0.32; transform: translateY(-14px); }
+    }
+
     .hero-content {
       position: relative; z-index: 2;
       max-width: 780px;
@@ -340,11 +389,24 @@
     @media (max-width: 768px) {
       .modules-grid { grid-template-columns: 1fr; }
       .hero { min-height: 80vh; padding: 100px 5% 60px; }
+      .hero-illustration { opacity: 0.34; }
+      .hero-illustration .decor-secondary { display: none; }
+      .hero-glow { display: none; }
     }
     @media (max-width: 480px) {
       .hero-actions { flex-direction: column; align-items: center; }
       .btn-hero-primary, .btn-hero-secondary { width: 100%; max-width: 280px; text-align: center; }
       .modules-section { padding: 56px 5% 64px; }
+      .hero-illustration { opacity: 0.22; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .hero-glow,
+      .hero-illustration .connector-line,
+      .hero-illustration .gear-slow,
+      .hero-illustration .gear-slow-rev,
+      .hero-illustration .steam-dot {
+        animation: none !important;
+      }
     }
   </style>
 </head>
@@ -362,6 +424,150 @@
   <!-- ══ HERO ══════════════════════════════════════════════════════ -->
   <section class="hero" id="home">
     <div class="hero-mesh"></div>
+    <div class="hero-glow hero-glow-a" aria-hidden="true"></div>
+    <div class="hero-glow hero-glow-b" aria-hidden="true"></div>
+
+    <div class="hero-illustration" aria-hidden="true">
+      <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <!-- warehouse shelving unit -->
+          <g id="ic-shelf">
+            <rect x="0" y="0" width="140" height="120" rx="4" fill="none" stroke="currentColor" stroke-width="3"/>
+            <line x1="0" y1="40" x2="140" y2="40" stroke="currentColor" stroke-width="2.5"/>
+            <line x1="0" y1="80" x2="140" y2="80" stroke="currentColor" stroke-width="2.5"/>
+            <rect x="10" y="10" width="24" height="24" fill="currentColor" opacity="0.35"/>
+            <rect x="94" y="10" width="24" height="24" fill="currentColor" opacity="0.18"/>
+            <rect x="10" y="50" width="24" height="24" fill="currentColor" opacity="0.18"/>
+            <rect x="94" y="50" width="24" height="24" fill="currentColor" opacity="0.35"/>
+            <rect x="46" y="90" width="24" height="24" fill="currentColor" opacity="0.22"/>
+          </g>
+
+          <!-- pallet with stacked boxes -->
+          <g id="ic-pallet">
+            <g stroke="currentColor" stroke-width="2.5">
+              <line x1="0" y1="100" x2="120" y2="100"/>
+              <line x1="0" y1="108" x2="120" y2="108"/>
+              <line x1="10" y1="100" x2="10" y2="108"/>
+              <line x1="40" y1="100" x2="40" y2="108"/>
+              <line x1="70" y1="100" x2="70" y2="108"/>
+              <line x1="100" y1="100" x2="100" y2="108"/>
+            </g>
+            <rect x="15" y="55" width="42" height="42" rx="3" fill="currentColor" opacity="0.16" stroke="currentColor" stroke-width="2"/>
+            <rect x="58" y="28" width="42" height="42" rx="3" fill="currentColor" opacity="0.3" stroke="currentColor" stroke-width="2"/>
+          </g>
+
+          <!-- factory silhouette with saw-tooth roof + stack -->
+          <g id="ic-factory">
+            <path d="M0 120 L0 60 L30 80 L30 50 L60 70 L60 40 L90 40 L90 120 Z" fill="currentColor" opacity="0.13" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
+            <rect x="103" y="18" width="14" height="102" fill="currentColor" opacity="0.13" stroke="currentColor" stroke-width="2.5"/>
+            <circle class="steam-dot" cx="110" cy="4" r="4" fill="currentColor" opacity="0.2"/>
+            <circle class="steam-dot" cx="119" cy="-12" r="3.4" fill="currentColor" opacity="0.16"/>
+            <circle class="steam-dot" cx="105" cy="-24" r="2.8" fill="currentColor" opacity="0.12"/>
+          </g>
+
+          <!-- 12-tooth gear -->
+          <g id="ic-gear">
+            <circle cx="45" cy="45" r="28" fill="none" stroke="currentColor" stroke-width="3"/>
+            <circle cx="45" cy="45" r="9" fill="none" stroke="currentColor" stroke-width="2.5"/>
+            <g fill="currentColor">
+              <rect x="41" y="1" width="8" height="11"/>
+              <rect x="41" y="1" width="8" height="11" transform="rotate(30 45 45)"/>
+              <rect x="41" y="1" width="8" height="11" transform="rotate(60 45 45)"/>
+              <rect x="41" y="1" width="8" height="11" transform="rotate(90 45 45)"/>
+              <rect x="41" y="1" width="8" height="11" transform="rotate(120 45 45)"/>
+              <rect x="41" y="1" width="8" height="11" transform="rotate(150 45 45)"/>
+              <rect x="41" y="1" width="8" height="11" transform="rotate(180 45 45)"/>
+              <rect x="41" y="1" width="8" height="11" transform="rotate(210 45 45)"/>
+              <rect x="41" y="1" width="8" height="11" transform="rotate(240 45 45)"/>
+              <rect x="41" y="1" width="8" height="11" transform="rotate(270 45 45)"/>
+              <rect x="41" y="1" width="8" height="11" transform="rotate(300 45 45)"/>
+              <rect x="41" y="1" width="8" height="11" transform="rotate(330 45 45)"/>
+            </g>
+          </g>
+
+          <!-- invoice / PO document -->
+          <g id="ic-doc">
+            <rect x="0" y="0" width="70" height="90" rx="4" fill="currentColor" opacity="0.09" stroke="currentColor" stroke-width="2.5"/>
+            <path d="M50 0 L70 20 L50 20 Z" fill="currentColor" opacity="0.22"/>
+            <line x1="12" y1="34" x2="58" y2="34" stroke="currentColor" stroke-width="2.5"/>
+            <line x1="12" y1="48" x2="58" y2="48" stroke="currentColor" stroke-width="2.5"/>
+            <line x1="12" y1="62" x2="42" y2="62" stroke="currentColor" stroke-width="2.5"/>
+          </g>
+
+          <!-- approved document (PO / PI approval motif) -->
+          <g id="ic-doc-approved">
+            <use href="#ic-doc"/>
+            <circle cx="58" cy="76" r="16" fill="currentColor" opacity="0.85"/>
+            <path d="M50 76 l6 6 l12 -14" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+
+          <!-- dispatch / shipping arrow -->
+          <g id="ic-ship">
+            <rect x="0" y="30" width="46" height="34" rx="4" fill="currentColor" opacity="0.15" stroke="currentColor" stroke-width="2.5"/>
+            <line x1="0" y1="47" x2="46" y2="47" stroke="currentColor" stroke-width="2"/>
+            <line x1="23" y1="30" x2="23" y2="64" stroke="currentColor" stroke-width="2"/>
+            <path d="M60 47 H130" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+            <path d="M116 33 L134 47 L116 61" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+
+          <!-- dashboard / analytics panel -->
+          <g id="ic-panel">
+            <rect x="0" y="0" width="160" height="110" rx="8" fill="currentColor" opacity="0.06" stroke="currentColor" stroke-width="2.5"/>
+            <circle cx="16" cy="16" r="3" fill="currentColor" opacity="0.5"/>
+            <circle cx="28" cy="16" r="3" fill="currentColor" opacity="0.5"/>
+            <circle cx="40" cy="16" r="3" fill="currentColor" opacity="0.5"/>
+            <rect x="14" y="60" width="14" height="34" fill="currentColor" opacity="0.22"/>
+            <rect x="34" y="46" width="14" height="48" fill="currentColor" opacity="0.32"/>
+            <rect x="54" y="66" width="14" height="28" fill="currentColor" opacity="0.18"/>
+            <path d="M90 90 L105 68 L120 78 L146 40" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+
+          <!-- workflow connector node -->
+          <g id="ic-node"><circle r="4" fill="currentColor" opacity="0.4"/></g>
+        </defs>
+
+        <!-- workflow connectors linking the operational nodes -->
+        <g class="connector-line" fill="none" stroke="var(--steel)" stroke-width="1.6" opacity="0.4" stroke-linecap="round">
+          <path d="M170,150 C420,70 950,70 1400,190"/>
+          <path d="M110,480 C380,610 980,610 1330,730"/>
+          <path d="M150,170 C110,360 90,560 160,700"/>
+          <path d="M1400,210 C1430,410 1400,600 1330,730"/>
+        </g>
+        <use href="#ic-node" x="420" y="90" style="color:var(--steel)"/>
+        <use href="#ic-node" x="950" y="72" style="color:var(--steel)"/>
+        <use href="#ic-node" x="100" y="420" style="color:var(--steel)"/>
+        <use href="#ic-node" x="1400" y="470" style="color:var(--steel)"/>
+        <use href="#ic-node" x="700" y="610" style="color:var(--steel)"/>
+
+        <!-- top-left: warehouse shelving -->
+        <g transform="translate(90,90)" style="color:var(--blue)"><use href="#ic-shelf"/></g>
+        <g class="decor-secondary" transform="translate(255,58) scale(0.72)" style="color:var(--cyan)">
+          <g class="gear-slow"><use href="#ic-gear"/></g>
+        </g>
+
+        <!-- top-right: factory + gear -->
+        <g transform="translate(1360,150)" style="color:var(--steel)"><use href="#ic-factory"/></g>
+        <g class="decor-secondary" transform="translate(1300,255) scale(0.85)" style="color:var(--blue)">
+          <g class="gear-slow-rev"><use href="#ic-gear"/></g>
+        </g>
+
+        <!-- left-mid: pallet stack -->
+        <g class="decor-secondary" transform="translate(55,410)" style="color:var(--blue)"><use href="#ic-pallet"/></g>
+
+        <!-- right-mid: dashboard panel -->
+        <g transform="translate(1360,370)" style="color:var(--steel)"><use href="#ic-panel"/></g>
+
+        <!-- bottom-left: PO / invoice documents -->
+        <g transform="translate(120,660)" style="color:var(--cyan)"><use href="#ic-doc"/></g>
+        <g class="decor-secondary" transform="translate(205,700)" style="color:var(--blue)"><use href="#ic-doc-approved"/></g>
+
+        <!-- bottom-right: dispatch -->
+        <g transform="translate(1280,660)" style="color:var(--blue)"><use href="#ic-ship"/></g>
+        <g class="decor-secondary" transform="translate(1150,760) scale(0.6)" style="color:var(--steel)">
+          <g class="gear-slow"><use href="#ic-gear"/></g>
+        </g>
+      </svg>
+    </div>
 
     <div class="hero-content">
       <div class="hero-badge">

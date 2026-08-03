@@ -484,7 +484,7 @@
     }
 
     window.__erpAuthReady.then(async () => {
-      if (!isManager()) {
+      if (!isAdminRole()) {
         window.location.replace('index.html');
         return;
       }
