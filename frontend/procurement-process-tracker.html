@@ -222,6 +222,8 @@
     .badge-blocked .badge-dot { background: #b91c1c; }
     .badge-pending { background: rgba(71,85,105,0.07); color: var(--muted); border: 1px solid rgba(71,85,105,0.13); }
     .badge-pending .badge-dot { background: var(--muted); }
+    .badge-not-applicable { background: rgba(100,116,139,0.08); color: var(--muted); border: 1px solid rgba(100,116,139,0.18); }
+    .badge-not-applicable .badge-dot { background: var(--muted); }
 
     .btn-view-process {
       display: flex; align-items: center; gap: 6px;
@@ -266,6 +268,8 @@
     .timeline-item.st-in-progress .timeline-dot { background: var(--blue); border-color: var(--blue); color: #fff; box-shadow: 0 0 0 4px rgba(26,101,240,0.14); }
     .timeline-item.st-blocked .timeline-dot { background: #b91c1c; border-color: #b91c1c; color: #fff; }
     .timeline-item.st-pending .timeline-dot { background: #fff; border-color: var(--border-md); color: var(--muted); }
+    .timeline-item.st-not-applicable .timeline-dot { background: #fff; border-color: var(--border-md); color: var(--muted); }
+    .timeline-item.st-not-applicable .timeline-body { opacity: 0.78; }
 
     .timeline-body {
       flex: 1; background: #fff; border: 1px solid var(--border);
@@ -274,10 +278,12 @@
     }
     .timeline-item.st-in-progress .timeline-body { border-color: rgba(26,101,240,0.28); }
     .timeline-item.st-blocked .timeline-body { border-color: rgba(185,28,28,0.28); }
-    .timeline-main { min-width: 200px; }
+    .timeline-main { min-width: 220px; }
     .timeline-step-name { font-weight: 600; font-size: 0.85rem; color: var(--text); }
-    .timeline-step-note { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
-    .timeline-step-time { font-size: 0.72rem; color: #94a3b8; margin-top: 4px; }
+    .timeline-step-summary { font-size: 0.78rem; color: var(--text-2); margin-top: 5px; line-height: 1.5; }
+    .timeline-step-summary b { color: var(--text); font-weight: 600; }
+    .timeline-step-note { font-size: 0.78rem; color: var(--muted); margin-top: 5px; font-style: italic; }
+    .timeline-step-time { font-size: 0.72rem; color: #94a3b8; margin-top: 5px; }
     .timeline-side { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
     .btn-edit-step {
       width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--border-md);
@@ -298,21 +304,26 @@
     }
     .modal-overlay.is-open { display: flex; }
     .modal-box {
-      background: #fff; border-radius: 14px; width: 100%; max-width: 420px;
+      background: #fff; border-radius: 14px; width: 100%; max-width: 480px;
       box-shadow: var(--shadow-lg); overflow: hidden;
+      display: flex; flex-direction: column; max-height: 88vh;
     }
-    .modal-head { padding: 18px 22px; border-bottom: 1px solid var(--border); }
+    .modal-head { padding: 18px 22px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
     .modal-title { font-family: var(--font2); font-size: 1rem; font-weight: 700; color: var(--text); }
     .modal-sub { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
-    .modal-body { padding: 18px 22px; display: flex; flex-direction: column; gap: 14px; }
+    .modal-body { padding: 18px 22px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
+    .modal-field-row { display: flex; gap: 12px; }
+    .modal-field-row > div { flex: 1; min-width: 0; }
     .field-label { font-size: 0.74rem; font-weight: 600; color: var(--steel); margin-bottom: 6px; display: block; }
-    .field-input, .field-select {
+    .field-hint { font-size: 0.7rem; color: var(--muted); margin-top: 4px; }
+    .field-input, .field-select, .field-textarea {
       width: 100%; padding: 9px 12px; border: 1px solid var(--border-md); border-radius: 8px;
       font-family: var(--font); font-size: 0.85rem; color: var(--text); background: var(--bg3);
       outline: none;
     }
-    .field-input:focus, .field-select:focus { border-color: rgba(26,101,240,0.4); background: #fff; box-shadow: 0 0 0 3px rgba(26,101,240,0.07); }
-    .modal-foot { padding: 16px 22px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 10px; }
+    .field-textarea { resize: vertical; min-height: 56px; }
+    .field-input:focus, .field-select:focus, .field-textarea:focus { border-color: rgba(26,101,240,0.4); background: #fff; box-shadow: 0 0 0 3px rgba(26,101,240,0.07); }
+    .modal-foot { padding: 16px 22px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 10px; flex-shrink: 0; }
     .btn-cancel {
       padding: 9px 18px; border-radius: 8px; border: 1px solid var(--border-md);
       background: transparent; color: var(--steel); font-size: 0.82rem; font-weight: 600; cursor: pointer;
@@ -348,6 +359,7 @@
       .toolbar { flex-direction: column; align-items: flex-start; }
       .toolbar-right { margin-left: 0; }
       .timeline-body { flex-direction: column; }
+      .modal-field-row { flex-direction: column; gap: 14px; }
     }
   </style>
 </head>
@@ -428,30 +440,91 @@
         <div class="modal-sub" id="modal-step-name">—</div>
       </div>
       <div class="modal-body">
+        <div class="modal-field-row">
+          <div>
+            <label class="field-label">Responsible Person</label>
+            <input type="text" class="field-input" id="modal-responsible" list="responsible-person-options" placeholder="Select or type a name/role" />
+          </div>
+          <div>
+            <label class="field-label">Method</label>
+            <input type="text" class="field-input" id="modal-method" list="method-options" placeholder="Select or type a method" />
+          </div>
+        </div>
+
+        <div class="modal-field-row">
+          <div>
+            <label class="field-label">Target Time Value</label>
+            <input type="number" class="field-input" id="modal-target-value" placeholder="e.g., 2" min="0" step="1" />
+          </div>
+          <div>
+            <label class="field-label">Target Time Unit / Rule</label>
+            <select class="field-select" id="modal-target-unit-rule">
+              <option value="Minutes">Minutes</option>
+              <option value="Hours">Hours</option>
+              <option value="Days">Days</option>
+              <option value="Same as Delivery Date-Time">Same as Delivery Date-Time</option>
+              <option value="Whenever Needed">Whenever Needed</option>
+              <option value="As per Credit Terms">As per Credit Terms</option>
+              <option value="To Be Confirmed">To Be Confirmed</option>
+              <option value="Custom">Custom…</option>
+            </select>
+          </div>
+        </div>
+        <div id="modal-target-custom-wrap" style="display:none;">
+          <label class="field-label">Custom Target Time / Rule</label>
+          <input type="text" class="field-input" id="modal-target-custom" placeholder="Describe the custom target time or rule" />
+        </div>
+        <div class="field-hint">A numeric value and a text-based rule (e.g., "Whenever Needed") can be used independently, or a value can accompany a rule such as "To Be Confirmed".</div>
+
         <div>
           <label class="field-label">Status</label>
           <select class="field-select" id="modal-status">
-            <option value="completed">Completed</option>
-            <option value="in-progress">In Progress</option>
             <option value="pending">Pending</option>
+            <option value="in-progress">In Progress</option>
+            <option value="completed">Completed</option>
             <option value="blocked">Blocked</option>
+            <option value="not-applicable">Not Applicable</option>
           </select>
         </div>
         <div>
-          <label class="field-label">Note (optional)</label>
-          <input type="text" class="field-input" id="modal-note" placeholder="e.g., Awaiting supplier confirmation" />
+          <label class="field-label">Note / Remarks</label>
+          <textarea class="field-textarea" id="modal-note" rows="2" placeholder="Optional note or remarks"></textarea>
         </div>
         <div>
-          <label class="field-label">Timestamp (optional)</label>
-          <input type="text" class="field-input" id="modal-time" placeholder="e.g., 14 Jan 2026, 11:20 AM" />
+          <label class="field-label">Actual Completion / Update Time</label>
+          <input type="datetime-local" class="field-input" id="modal-actual-time" />
         </div>
       </div>
       <div class="modal-foot">
         <button class="btn-cancel" id="modal-cancel">Cancel</button>
-        <button class="btn-save" id="modal-save">Save (session only)</button>
+        <button class="btn-save" id="modal-save">Save Preview</button>
       </div>
     </div>
   </div>
+
+  <!-- Combobox suggestion lists — frontend suggestions only, not ERP users/roles/methods -->
+  <datalist id="responsible-person-options">
+    <option value="Purchase Executive"></option>
+    <option value="Custom Executive"></option>
+    <option value="Security Guard"></option>
+    <option value="Store Executive"></option>
+    <option value="Concerned Accountant"></option>
+    <option value="Tapendra Ji"></option>
+    <option value="Ashish Sir"></option>
+    <option value="Chairman Sir"></option>
+  </datalist>
+  <datalist id="method-options">
+    <option value="Tally / ERP / Excel"></option>
+    <option value="Email and entry on SEZ Portal"></option>
+    <option value="Phone Call and Email"></option>
+    <option value="Entry at Custom Gate"></option>
+    <option value="Google Form / PO Gate Record"></option>
+    <option value="Physical Handover"></option>
+    <option value="Manual Entry"></option>
+    <option value="Online Portal"></option>
+    <option value="Signature on Bill"></option>
+    <option value="Bank Portal"></option>
+  </datalist>
 
   <!-- ══ SCRIPTS ═══════════════════════════════════════════════ -->
   <script>
@@ -471,7 +544,35 @@
       'Process Payment',
     ];
 
-    function step(status, note, time) { return { status, note: note || '', time: time || '' }; }
+    // ── Baseline "process sheet" defaults for each step — a starting point only.
+    // Every field here is freely editable per sample process via the Update Step modal.
+    const STEP_META = [
+      { responsiblePerson: 'Purchase Executive',                  method: 'Tally / ERP / Excel',                targetValue: null, targetUnit: '',      targetRule: 'Whenever Needed' },
+      { responsiblePerson: 'Custom Executive',                    method: 'Email and entry on SEZ Portal',      targetValue: 2,    targetUnit: 'Days',  targetRule: '' },
+      { responsiblePerson: 'Purchase Executive',                  method: 'Phone Call and Email',               targetValue: 2,    targetUnit: 'Days',  targetRule: '' },
+      { responsiblePerson: 'Custom Executive',                    method: 'Entry at Custom Gate',               targetValue: null, targetUnit: '',      targetRule: 'Same as Delivery Date-Time' },
+      { responsiblePerson: 'Security Guard',                      method: 'Google Form / PO Gate Record',       targetValue: 2,    targetUnit: 'Hours', targetRule: '' },
+      { responsiblePerson: 'Security Guard',                      method: 'Physical Handover',                  targetValue: 1,    targetUnit: 'Days',  targetRule: '' },
+      { responsiblePerson: 'Store Executive',                     method: 'Manual Entry',                       targetValue: 2,    targetUnit: 'Hours', targetRule: '' },
+      { responsiblePerson: 'Custom Executive',                    method: 'Online Portal',                      targetValue: 25,   targetUnit: '',      targetRule: 'To Be Confirmed' },
+      { responsiblePerson: 'Store Executive',                     method: 'Physical Handover',                  targetValue: 2,    targetUnit: 'Hours', targetRule: '' },
+      { responsiblePerson: 'Concerned Accountant / Tapendra Ji',  method: 'Manual Entry',                       targetValue: 2,    targetUnit: 'Days',  targetRule: '' },
+      { responsiblePerson: 'Concerned Accountant / Tapendra Ji',  method: 'Signature on Bill',                  targetValue: 7,    targetUnit: 'Days',  targetRule: '' },
+      { responsiblePerson: 'Concerned Accountant / Tapendra Ji',  method: 'Bank Portal',                        targetValue: null, targetUnit: '',      targetRule: 'As per Credit Terms' },
+    ];
+
+    const STEP_DEFAULTS = STEP_NAMES.map((name, i) => ({
+      stepNumber: i + 1,
+      stepName: name,
+      ...STEP_META[i],
+    }));
+
+    // Per-process instance data — only what genuinely varies per sample PO.
+    function ov(status, note, actualTimestamp) { return { status, note: note || '', actualTimestamp: actualTimestamp || '' }; }
+
+    function buildSteps(overrides) {
+      return STEP_DEFAULTS.map((defaults, i) => ({ ...defaults, ...overrides[i] }));
+    }
 
     // ── Sample/demo procurement processes — obviously fictional, in-memory only.
     const PROCESSES = [
@@ -480,100 +581,100 @@
         po: 'PO-2026-00417',
         supplier: 'Vertex Polymers Pvt Ltd',
         poDate: '03 Jan 2026',
-        steps: [
-          step('completed', 'PO generated and issued', '03 Jan 2026, 10:12 AM'),
-          step('completed', 'Drawback paperwork submitted to supplier', '04 Jan 2026, 03:40 PM'),
-          step('completed', 'Supplier confirmed dispatch schedule', '07 Jan 2026, 11:05 AM'),
-          step('completed', 'Cleared at customs gate', '12 Jan 2026, 09:30 AM'),
-          step('completed', 'Verified at security gate', '12 Jan 2026, 10:15 AM'),
-          step('in-progress', 'Awaiting handover to store executive', ''),
-          step('pending', '', ''),
-          step('pending', '', ''),
-          step('pending', '', ''),
-          step('pending', '', ''),
-          step('pending', '', ''),
-          step('pending', '', ''),
-        ],
+        steps: buildSteps([
+          ov('completed', 'PO generated and issued', '2026-01-03T10:12'),
+          ov('completed', 'Drawback paperwork submitted to supplier', '2026-01-04T15:40'),
+          ov('completed', 'Supplier confirmed dispatch schedule', '2026-01-07T11:05'),
+          ov('completed', 'Cleared at customs gate', '2026-01-12T09:30'),
+          ov('completed', 'Verified at security gate', '2026-01-12T10:15'),
+          ov('in-progress', 'Awaiting handover to store executive'),
+          ov('pending'),
+          ov('pending'),
+          ov('pending'),
+          ov('pending'),
+          ov('pending'),
+          ov('pending'),
+        ]),
       },
       {
         id: 'demo-2',
         po: 'PO-2026-00398',
         supplier: 'Anchor Resins LLP',
         poDate: '22 Dec 2025',
-        steps: [
-          step('completed', 'PO generated and issued', '22 Dec 2025, 09:00 AM'),
-          step('completed', 'Drawback paperwork submitted', '23 Dec 2025, 02:15 PM'),
-          step('completed', 'Supplier follow-up complete', '27 Dec 2025, 04:00 PM'),
-          step('completed', 'Cleared at customs gate', '02 Jan 2026, 08:45 AM'),
-          step('completed', 'Verified at security gate', '02 Jan 2026, 09:20 AM'),
-          step('completed', 'Handed over to store executive', '02 Jan 2026, 11:00 AM'),
-          step('completed', 'Stock entry recorded in IMS', '02 Jan 2026, 01:30 PM'),
-          step('completed', 'SEZ online portal entry filed', '03 Jan 2026, 10:00 AM'),
-          step('completed', 'Invoice handed to accounts', '03 Jan 2026, 03:00 PM'),
-          step('completed', 'Entry recorded in Tally', '04 Jan 2026, 10:40 AM'),
-          step('completed', 'Bill approved', '05 Jan 2026, 09:15 AM'),
-          step('completed', 'Payment processed', '06 Jan 2026, 12:00 PM'),
-        ],
+        steps: buildSteps([
+          ov('completed', 'PO generated and issued', '2025-12-22T09:00'),
+          ov('completed', 'Drawback paperwork submitted', '2025-12-23T14:15'),
+          ov('completed', 'Supplier follow-up complete', '2025-12-27T16:00'),
+          ov('completed', 'Cleared at customs gate', '2026-01-02T08:45'),
+          ov('completed', 'Verified at security gate', '2026-01-02T09:20'),
+          ov('completed', 'Handed over to store executive', '2026-01-02T11:00'),
+          ov('completed', 'Stock entry recorded in IMS', '2026-01-02T13:30'),
+          ov('completed', 'SEZ online portal entry filed', '2026-01-03T10:00'),
+          ov('completed', 'Invoice handed to accounts', '2026-01-03T15:00'),
+          ov('completed', 'Entry recorded in Tally', '2026-01-04T10:40'),
+          ov('completed', 'Bill approved', '2026-01-05T09:15'),
+          ov('completed', 'Payment processed', '2026-01-06T12:00'),
+        ]),
       },
       {
         id: 'demo-3',
         po: 'PO-2026-00432',
         supplier: 'Crescent Trading Co.',
         poDate: '10 Jan 2026',
-        steps: [
-          step('completed', 'PO generated and issued', '10 Jan 2026, 09:50 AM'),
-          step('completed', 'Drawback paperwork submitted', '11 Jan 2026, 01:20 PM'),
-          step('completed', 'Supplier confirmed dispatch', '14 Jan 2026, 10:00 AM'),
-          step('blocked', 'Customs query raised — additional documentation requested', '18 Jan 2026, 04:10 PM'),
-          step('pending', '', ''),
-          step('pending', '', ''),
-          step('pending', '', ''),
-          step('pending', '', ''),
-          step('pending', '', ''),
-          step('pending', '', ''),
-          step('pending', '', ''),
-          step('pending', '', ''),
-        ],
+        steps: buildSteps([
+          ov('completed', 'PO generated and issued', '2026-01-10T09:50'),
+          ov('completed', 'Drawback paperwork submitted', '2026-01-11T13:20'),
+          ov('completed', 'Supplier confirmed dispatch', '2026-01-14T10:00'),
+          ov('blocked', 'Customs query raised — additional documentation requested', '2026-01-18T16:10'),
+          ov('pending'),
+          ov('pending'),
+          ov('pending'),
+          ov('pending'),
+          ov('pending'),
+          ov('pending'),
+          ov('pending'),
+          ov('pending'),
+        ]),
       },
       {
         id: 'demo-4',
         po: 'PO-2026-00405',
         supplier: 'Meridian Chem Supplies',
         poDate: '28 Dec 2025',
-        steps: [
-          step('completed', 'PO generated and issued', '28 Dec 2025, 10:00 AM'),
-          step('completed', 'Drawback paperwork submitted', '29 Dec 2025, 02:00 PM'),
-          step('completed', 'Supplier follow-up complete', '02 Jan 2026, 11:30 AM'),
-          step('completed', 'Cleared at customs gate', '07 Jan 2026, 08:15 AM'),
-          step('completed', 'Verified at security gate', '07 Jan 2026, 08:50 AM'),
-          step('completed', 'Handed over to store executive', '07 Jan 2026, 10:20 AM'),
-          step('completed', 'Stock entry recorded in IMS', '07 Jan 2026, 01:00 PM'),
-          step('completed', 'SEZ online portal entry filed', '08 Jan 2026, 09:40 AM'),
-          step('in-progress', 'Invoice with accounts team for review', ''),
-          step('pending', '', ''),
-          step('pending', '', ''),
-          step('pending', '', ''),
-        ],
+        steps: buildSteps([
+          ov('completed', 'PO generated and issued', '2025-12-28T10:00'),
+          ov('completed', 'Drawback paperwork submitted', '2025-12-29T14:00'),
+          ov('completed', 'Supplier follow-up complete', '2026-01-02T11:30'),
+          ov('completed', 'Cleared at customs gate', '2026-01-07T08:15'),
+          ov('completed', 'Verified at security gate', '2026-01-07T08:50'),
+          ov('completed', 'Handed over to store executive', '2026-01-07T10:20'),
+          ov('completed', 'Stock entry recorded in IMS', '2026-01-07T13:00'),
+          ov('completed', 'SEZ online portal entry filed', '2026-01-08T09:40'),
+          ov('in-progress', 'Invoice with accounts team for review'),
+          ov('pending'),
+          ov('pending'),
+          ov('pending'),
+        ]),
       },
       {
         id: 'demo-5',
         po: 'PO-2026-00440',
         supplier: 'Silverline Industrial Corp',
         poDate: '14 Jan 2026',
-        steps: [
-          step('completed', 'PO generated and issued', '14 Jan 2026, 09:05 AM'),
-          step('in-progress', 'Drawback paperwork being prepared', ''),
-          step('pending', '', ''),
-          step('pending', '', ''),
-          step('pending', '', ''),
-          step('pending', '', ''),
-          step('pending', '', ''),
-          step('pending', '', ''),
-          step('pending', '', ''),
-          step('pending', '', ''),
-          step('pending', '', ''),
-          step('pending', '', ''),
-        ],
+        steps: buildSteps([
+          ov('completed', 'PO generated and issued', '2026-01-14T09:05'),
+          ov('in-progress', 'Drawback paperwork being prepared'),
+          ov('pending'),
+          ov('pending'),
+          ov('pending'),
+          ov('pending'),
+          ov('pending'),
+          ov('pending'),
+          ov('pending'),
+          ov('pending'),
+          ov('pending'),
+          ov('pending'),
+        ]),
       },
     ];
 
@@ -584,13 +685,37 @@
 
     function deriveStatus(steps) {
       if (steps.some(s => s.status === 'blocked')) return 'blocked';
-      if (steps.every(s => s.status === 'completed')) return 'completed';
+      if (steps.every(s => s.status === 'completed' || s.status === 'not-applicable')) return 'completed';
       if (steps.some(s => s.status === 'in-progress')) return 'in-progress';
       return 'pending';
     }
     function progressPct(steps) {
       const done = steps.filter(s => s.status === 'completed').length;
       return Math.round((done / steps.length) * 100);
+    }
+    function pluralizeUnit(unit, n) {
+      if (unit === 'Minutes') return n === 1 ? 'Minute' : 'Minutes';
+      if (unit === 'Hours') return n === 1 ? 'Hour' : 'Hours';
+      if (unit === 'Days') return n === 1 ? 'Day' : 'Days';
+      return unit;
+    }
+    // Renders a step's target time as either a numeric duration or a text-based rule —
+    // never exposes raw fractional values, and never invents a unit that wasn't set.
+    function targetTimeDisplay(s) {
+      const hasValue = s.targetValue !== null && s.targetValue !== undefined && s.targetValue !== '';
+      if (s.targetUnit) {
+        return hasValue ? `${s.targetValue} ${pluralizeUnit(s.targetUnit, Number(s.targetValue))}` : s.targetUnit;
+      }
+      if (s.targetRule) {
+        return hasValue ? `${s.targetValue} — ${s.targetRule}` : s.targetRule;
+      }
+      return 'To Be Confirmed';
+    }
+    function formatDateTime(isoLocal) {
+      if (!isoLocal) return '';
+      const d = new Date(isoLocal);
+      if (isNaN(d.getTime())) return isoLocal;
+      return d.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true });
     }
     function currentStepLabel(process) {
       const idx = process.steps.findIndex(s => s.status === 'in-progress' || s.status === 'blocked');
@@ -603,10 +728,11 @@
     }
     function statusBadge(status) {
       const map = {
-        'completed':   ['badge-completed',   'Completed'],
-        'in-progress': ['badge-in-progress', 'In Progress'],
-        'blocked':     ['badge-blocked',     'Blocked'],
-        'pending':     ['badge-pending',     'Pending'],
+        'completed':      ['badge-completed',      'Completed'],
+        'in-progress':    ['badge-in-progress',     'In Progress'],
+        'blocked':        ['badge-blocked',         'Blocked'],
+        'pending':        ['badge-pending',         'Pending'],
+        'not-applicable': ['badge-not-applicable',  'Not Applicable'],
       };
       const [cls, label] = map[status] || map.pending;
       return `<span class="badge ${cls}"><span class="badge-dot"></span>${label}</span>`;
@@ -637,15 +763,17 @@
     function timelineHtml(process) {
       return process.steps.map((s, idx) => {
         const dotContent = s.status === 'completed' ? '✓' : (idx + 1);
+        const summary = `Responsible: <b>${s.responsiblePerson || '—'}</b> · Method: <b>${s.method || '—'}</b> · Target: <b>${targetTimeDisplay(s)}</b>`;
         return `
           <div class="timeline-item st-${s.status}">
             <div class="timeline-connector"></div>
             <div class="timeline-dot">${dotContent}</div>
             <div class="timeline-body">
               <div class="timeline-main">
-                <div class="timeline-step-name">${idx + 1}. ${STEP_NAMES[idx]}</div>
+                <div class="timeline-step-name">${idx + 1}. ${s.stepName}</div>
+                <div class="timeline-step-summary">${summary}</div>
                 ${s.note ? `<div class="timeline-step-note">${s.note}</div>` : ''}
-                ${s.time ? `<div class="timeline-step-time">🕒 ${s.time}</div>` : ''}
+                ${s.actualTimestamp ? `<div class="timeline-step-time">🕒 ${formatDateTime(s.actualTimestamp)}</div>` : ''}
               </div>
               <div class="timeline-side">
                 ${statusBadge(s.status)}
@@ -756,17 +884,48 @@
       renderList();
     });
 
-    // ── Update-step modal (visual demo only — edits live in memory and reset on refresh)
+    // ── Update-step modal (visual preview only — edits live in memory and reset on refresh)
+    const NAMED_RULES = ['Same as Delivery Date-Time', 'Whenever Needed', 'As per Credit Terms', 'To Be Confirmed'];
+    const DURATION_UNITS = ['Minutes', 'Hours', 'Days'];
+
+    function toggleCustomTargetField() {
+      const select = document.getElementById('modal-target-unit-rule');
+      document.getElementById('modal-target-custom-wrap').style.display = select.value === 'Custom' ? 'block' : 'none';
+    }
+    document.getElementById('modal-target-unit-rule').addEventListener('change', toggleCustomTargetField);
+
     let modalTarget = null;
     function openStepModal(processId, stepIdx) {
       const process = PROCESSES.find(p => p.id === processId);
       if (!process) return;
       modalTarget = { processId, stepIdx };
       const s = process.steps[stepIdx];
-      document.getElementById('modal-step-name').textContent = `${process.po} — Step ${stepIdx + 1}: ${STEP_NAMES[stepIdx]}`;
+
+      document.getElementById('modal-step-name').textContent = `${process.po} — Step ${stepIdx + 1}: ${s.stepName}`;
+      document.getElementById('modal-responsible').value = s.responsiblePerson || '';
+      document.getElementById('modal-method').value = s.method || '';
+      document.getElementById('modal-target-value').value = (s.targetValue === null || s.targetValue === undefined) ? '' : s.targetValue;
+
+      const unitRuleSelect = document.getElementById('modal-target-unit-rule');
+      const customInput = document.getElementById('modal-target-custom');
+      if (s.targetUnit && DURATION_UNITS.includes(s.targetUnit)) {
+        unitRuleSelect.value = s.targetUnit;
+        customInput.value = '';
+      } else if (s.targetRule && NAMED_RULES.includes(s.targetRule)) {
+        unitRuleSelect.value = s.targetRule;
+        customInput.value = '';
+      } else if (s.targetRule) {
+        unitRuleSelect.value = 'Custom';
+        customInput.value = s.targetRule;
+      } else {
+        unitRuleSelect.value = 'To Be Confirmed';
+        customInput.value = '';
+      }
+      toggleCustomTargetField();
+
       document.getElementById('modal-status').value = s.status;
-      document.getElementById('modal-note').value = s.note;
-      document.getElementById('modal-time').value = s.time;
+      document.getElementById('modal-note').value = s.note || '';
+      document.getElementById('modal-actual-time').value = s.actualTimestamp || '';
       document.getElementById('step-modal').classList.add('is-open');
     }
     function closeStepModal() {
@@ -780,13 +939,35 @@
     document.getElementById('modal-save').addEventListener('click', () => {
       if (!modalTarget) return;
       const process = PROCESSES.find(p => p.id === modalTarget.processId);
-      if (process) {
-        process.steps[modalTarget.stepIdx] = {
-          status: document.getElementById('modal-status').value,
-          note: document.getElementById('modal-note').value.trim(),
-          time: document.getElementById('modal-time').value.trim(),
-        };
+      if (!process) return;
+
+      const prev = process.steps[modalTarget.stepIdx];
+      const unitRuleValue = document.getElementById('modal-target-unit-rule').value;
+      const rawValue = document.getElementById('modal-target-value').value;
+      const targetValue = rawValue === '' ? null : Number(rawValue);
+
+      let targetUnit = '';
+      let targetRule = '';
+      if (DURATION_UNITS.includes(unitRuleValue)) {
+        targetUnit = unitRuleValue;
+      } else if (unitRuleValue === 'Custom') {
+        targetRule = document.getElementById('modal-target-custom').value.trim() || 'Custom';
+      } else {
+        targetRule = unitRuleValue;
       }
+
+      process.steps[modalTarget.stepIdx] = {
+        ...prev,
+        responsiblePerson: document.getElementById('modal-responsible').value.trim(),
+        method: document.getElementById('modal-method').value.trim(),
+        targetValue,
+        targetUnit,
+        targetRule,
+        status: document.getElementById('modal-status').value,
+        note: document.getElementById('modal-note').value.trim(),
+        actualTimestamp: document.getElementById('modal-actual-time').value,
+      };
+
       closeStepModal();
       renderStats();
       renderList();
