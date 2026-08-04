@@ -262,6 +262,10 @@
     body.is-owner-view .hero-brand {
       text-shadow: 0 2px 10px rgba(14,23,38,0.35), 0 1px 4px rgba(14,23,38,0.3);
     }
+    .hero-brand-logo {
+      height: 0.8em; width: auto; vertical-align: -0.1em;
+      margin-right: 0.18em; display: inline-block;
+    }
     body.is-owner-view .hero-headline {
       color: var(--text);
       text-shadow: 0 0 14px rgba(255,255,255,0.75), 0 0 4px rgba(255,255,255,0.6);
@@ -984,6 +988,18 @@
         const heroSection = document.querySelector('.hero');
         if (heroSection) heroSection.classList.add('is-owner-view');
         document.body.classList.add('is-owner-view');
+        // Skip for the demo tenant — this branding/copy is Satyam-specific and
+        // would override the white-labeled name applyTenantBranding() just set.
+        if (!user.is_demo) {
+          const heroBrand = document.querySelector('.hero-brand');
+          if (heroBrand) {
+            heroBrand.innerHTML = '<img src="images/logo.png" alt="" class="hero-brand-logo" />Satyam PlastFab Ltd';
+          }
+          const heroHeadline = document.querySelector('.hero-headline');
+          if (heroHeadline) {
+            heroHeadline.innerHTML = 'Billion dollar group<br/>SPL UNIT 1, 2 &amp; 3';
+          }
+        }
         const [poRes, piRes] = await Promise.all([
           authFetch(window.location.origin + '/api/step2/po-approvals/count'),
           authFetch(window.location.origin + '/api/pi-uploads'),

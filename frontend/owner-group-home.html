@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script>if(!localStorage.getItem('erp_token'))window.location.replace('login.html');</script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Group of Companies | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:        #f0f4fb;
+      --border:    rgba(14,23,38,0.08);
+      --border-md: rgba(14,23,38,0.13);
+      --blue:      #1a65f0;
+      --blue-dim:  #1450cc;
+      --blue-lt:   rgba(26,101,240,0.07);
+      --cyan:      #0891b2;
+      --steel:     #475569;
+      --orange:    #c96d1e;
+      --text:      #0e1726;
+      --muted:     #64748b;
+      --shadow-sm: 0 1px 3px rgba(14,23,38,0.06), 0 2px 8px rgba(14,23,38,0.04);
+      --shadow-md: 0 4px 12px rgba(14,23,38,0.08), 0 8px 24px rgba(14,23,38,0.05);
+      --shadow-lg: 0 8px 24px rgba(14,23,38,0.10), 0 16px 48px rgba(14,23,38,0.07);
+      --font:  'Inter', sans-serif;
+      --font2: 'Space Grotesk', sans-serif;
+    }
+    html { scroll-behavior: smooth; }
+    body { font-family: var(--font); background: var(--bg); color: var(--text); line-height: 1.6; overflow-x: hidden; }
+
+    .top-bar-actions {
+      position: fixed; top: 16px; right: 24px; z-index: 200;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .btn-logout {
+      padding: 9px 20px; border-radius: 8px; border: 1px solid var(--border-md);
+      font-size: 0.85rem; font-weight: 500; font-family: var(--font);
+      background: rgba(255,255,255,0.88); backdrop-filter: blur(20px);
+      color: var(--steel); cursor: pointer; transition: all 0.2s;
+    }
+    .btn-logout:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
+
+    /* ─── Hero (full-viewport gateway) ─────────────────────────────── */
+    .hero {
+      min-height: 100vh;
+      display: flex; align-items: center; justify-content: center;
+      text-align: center; padding: 100px 5% 70px;
+      position: relative; overflow: hidden;
+      background:
+        radial-gradient(ellipse 80% 60% at 50% 0%, rgba(26,101,240,0.08) 0%, transparent 60%),
+        linear-gradient(160deg, #eaf0ff 0%, #f5f7fc 50%, #e8f4fb 100%);
+    }
+    .hero-mesh {
+      position: absolute; inset: 0; z-index: 0;
+      background-image:
+        linear-gradient(rgba(26,101,240,0.045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(26,101,240,0.045) 1px, transparent 1px);
+      background-size: 64px 64px;
+      mask-image: radial-gradient(ellipse 75% 75% at 50% 50%, black 20%, transparent 100%);
+    }
+    /* Same northern-lights photo used on the main owner homepage. */
+    .hero-photo {
+      position: absolute; inset: 0; z-index: 1; pointer-events: none; overflow: hidden;
+    }
+    .hero-photo::before, .hero-photo::after { content: ''; position: absolute; display: block; }
+    .hero-photo::before {
+      inset: -40px;
+      background-image: url('images/owner-bg.jpg');
+      background-size: cover; background-position: center;
+      filter: blur(7px);
+    }
+    .hero-photo::after {
+      inset: 0;
+      background: linear-gradient(160deg, rgba(234,240,255,0.5) 0%, rgba(245,247,252,0.4) 50%, rgba(232,244,251,0.5) 100%);
+    }
+
+    .hero-content { position: relative; z-index: 2; max-width: 900px; }
+
+    .hero-badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 16px; border-radius: 100px;
+      border: 1px solid rgba(26,101,240,0.28); background: rgba(255,255,255,0.85);
+      box-shadow: 0 1px 6px rgba(14,23,38,0.08);
+      font-size: 0.75rem; font-weight: 600; color: var(--blue);
+      letter-spacing: 0.09em; text-transform: uppercase; margin-bottom: 28px;
+    }
+    .hero-badge-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 6px rgba(26,101,240,0.5); }
+
+    .hero-brand {
+      font-family: var(--font2);
+      font-size: clamp(2.2rem, 5.5vw, 4rem);
+      font-weight: 700; letter-spacing: -0.025em; line-height: 1.06;
+      margin-bottom: 16px;
+      background: linear-gradient(135deg, #0e1726 0%, #1a65f0 55%, #0891b2 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+      text-shadow: 0 2px 10px rgba(14,23,38,0.35), 0 1px 4px rgba(14,23,38,0.3);
+    }
+    .hero-brand-logo {
+      height: 0.8em; width: auto; vertical-align: -0.1em;
+      margin-right: 0.18em; display: inline-block;
+    }
+
+    .hero-headline {
+      font-size: clamp(1rem, 2.2vw, 1.25rem); font-weight: 500; color: var(--text);
+      line-height: 1.55; margin-bottom: 40px;
+      text-shadow: 0 0 14px rgba(255,255,255,0.75), 0 0 4px rgba(255,255,255,0.6);
+    }
+
+    /* ─── Company selector grid ─────────────────────────────────────── */
+    .company-grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px;
+      max-width: 720px; margin: 0 auto;
+    }
+    .company-card {
+      background: rgba(255,255,255,0.92); backdrop-filter: blur(6px);
+      border: 1px solid var(--border); border-radius: 16px;
+      padding: 26px 22px; position: relative; overflow: hidden;
+      box-shadow: var(--shadow-sm);
+      display: flex; flex-direction: column; align-items: flex-start; gap: 14px;
+      text-decoration: none; color: inherit;
+      transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+    }
+    a.company-card { cursor: pointer; }
+    a.company-card:hover {
+      transform: translateY(-3px); border-color: rgba(26,101,240,0.36);
+      box-shadow: var(--shadow-lg), 0 0 0 1px rgba(26,101,240,0.09);
+    }
+    .company-card.is-placeholder { cursor: default; opacity: 0.86; }
+    .company-avatar {
+      width: 48px; height: 48px; border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      font-family: var(--font2); font-size: 1.1rem; font-weight: 700; color: #fff;
+    }
+    .avatar-blue   { background: linear-gradient(135deg, var(--blue), var(--blue-dim)); }
+    .avatar-cyan   { background: linear-gradient(135deg, var(--cyan), #066f85); }
+    .avatar-orange { background: linear-gradient(135deg, var(--orange), #a2570f); }
+    .avatar-steel  { background: linear-gradient(135deg, var(--steel), #334155); }
+    .company-name { font-family: var(--font2); font-size: 1.02rem; font-weight: 700; color: var(--text); line-height: 1.3; text-align: left; }
+    .company-meta { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+    .company-arrow {
+      width: 28px; height: 28px; border-radius: 7px; flex-shrink: 0;
+      background: var(--blue-lt); border: 1px solid rgba(26,101,240,0.16);
+      display: flex; align-items: center; justify-content: center; color: var(--blue);
+      opacity: 0; transform: translateX(-4px); transition: opacity 0.22s, transform 0.22s;
+    }
+    a.company-card:hover .company-arrow { opacity: 1; transform: translateX(0); }
+    .company-tag {
+      padding: 3px 10px; border-radius: 100px; font-size: 0.66rem; font-weight: 700;
+      letter-spacing: 0.04em; text-transform: uppercase;
+      background: rgba(71,85,105,0.08); border: 1px solid rgba(71,85,105,0.18); color: var(--steel);
+    }
+    .gateway-note { margin-top: 22px; font-size: 0.8rem; color: var(--muted); text-shadow: 0 0 10px rgba(255,255,255,0.7); }
+
+    @media (max-width: 640px) {
+      .company-grid { grid-template-columns: 1fr; }
+      .hero { padding: 90px 6% 60px; }
+    }
+  </style>
+</head>
+<body>
+  <script src="js/auth.js"></script>
+
+  <div class="top-bar-actions">
+    <button type="button" class="btn-logout" onclick="logout()">Logout</button>
+  </div>
+
+  <section class="hero">
+    <div class="hero-mesh"></div>
+    <div class="hero-photo"></div>
+
+    <div class="hero-content">
+      <div class="hero-badge">
+        <span class="hero-badge-dot"></span>
+        Satyam Group · Owner Portal
+      </div>
+
+      <h1 class="hero-brand">
+        <img src="images/logo.png" alt="" class="hero-brand-logo" />Group of companies
+      </h1>
+
+      <p class="hero-headline">Select a company below to open its operations workspace.</p>
+
+      <div class="company-grid">
+        <a class="company-card" href="index.html">
+          <div class="company-avatar avatar-blue">S</div>
+          <div class="company-meta">
+            <div class="company-name">Satyam PlastFab Pvt Ltd.</div>
+            <div class="company-arrow">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+          </div>
+        </a>
+
+        <div class="company-card is-placeholder">
+          <div class="company-avatar avatar-cyan">S</div>
+          <div class="company-meta">
+            <div class="company-name">Satyam Polyplast</div>
+            <div class="company-tag">Coming Soon</div>
+          </div>
+        </div>
+
+        <div class="company-card is-placeholder">
+          <div class="company-avatar avatar-orange">M</div>
+          <div class="company-meta">
+            <div class="company-name">Mayra Polyproductos</div>
+            <div class="company-tag">Coming Soon</div>
+          </div>
+        </div>
+
+        <div class="company-card is-placeholder">
+          <div class="company-avatar avatar-steel">S</div>
+          <div class="company-meta">
+            <div class="company-name">Sun Associates</div>
+            <div class="company-tag">Coming Soon</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="gateway-note">Satyam PlastFab Pvt Ltd. is live — the other group companies are being onboarded.</div>
+    </div>
+  </section>
+</body>
+</html>

@@ -6,7 +6,7 @@
       if (localStorage.getItem('erp_token')) {
         var u = JSON.parse(localStorage.getItem('erp_user') || 'null');
         var rr = (u && u.role || '').toString().toLowerCase();
-        if (rr === 'owner') window.location.replace('index.html');
+        if (rr === 'owner') window.location.replace(u && u.is_demo ? 'index.html' : 'owner-group-home.html');
         else if (rr === 'marketing') window.location.replace('production-pi.html');
         else if (rr === 'production') window.location.replace('job-card.html');
         else window.location.replace('index.html');

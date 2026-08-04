@@ -96,6 +96,7 @@ const PAGE_GUARD_RULES = [
 
 /** Owner homepage module hub pages — not for other roles. */
 const OWNER_ONLY_PAGES = [
+  'owner-group-home.html',
   'owner-export.html',
   'owner-procurement-production.html',
   'owner-hr-mdo.html',
@@ -218,7 +219,9 @@ async function login(username, password) {
 
 function loginLandingHref(user) {
   const r = String(user && user.role != null ? user.role : '').trim().toLowerCase();
-  if (r === 'owner') return 'index.html';
+  // Demo tenant skips the group gateway — it hardcodes real Satyam Group
+  // company names that wouldn't make sense for a white-labeled demo account.
+  if (r === 'owner') return (user && user.is_demo) ? 'index.html' : 'owner-group-home.html';
   if (r === 'marketing') return 'production-pi.html';
   if (r === 'production') return 'job-card.html';
   if (r === 'production_manager') return 'index.html';
