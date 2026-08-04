@@ -273,6 +273,32 @@
       font-family: var(--font); font-size: 0.85rem; color: var(--text); background: var(--bg3); outline: none;
     }
     .me-field-input:focus, .me-field-select:focus { border-color: rgba(26,101,240,0.4); background: #fff; box-shadow: 0 0 0 3px rgba(26,101,240,0.07); }
+    /* Fields sourced from the linked PI / PO / Invoice rather than typed. Shown
+       read-only so it is obvious which values came from a document. */
+    .me-field-input[readonly], .me-field-select[disabled] {
+      background: rgba(14,23,38,0.035); color: var(--steel); cursor: not-allowed;
+    }
+    .me-field-hint { font-size: 0.71rem; color: var(--muted); margin-top: 5px; line-height: 1.4; }
+    .me-field-hint.warn { color: #b45309; font-weight: 600; }
+    .me-field-hint.err { color: var(--red); font-weight: 600; }
+    .me-auto { font-size: 0.63rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+      color: var(--blue); background: rgba(26,101,240,0.08); border: 1px solid rgba(26,101,240,0.2);
+      border-radius: 4px; padding: 1px 5px; margin-left: 6px; vertical-align: 1px; }
+    /* Linked Buyer PO / Final Invoice strip inside the modal. */
+    .me-linked { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; margin-top: 14px; }
+    .me-linked-card { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; background: var(--bg3); }
+    .me-linked-title { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+    .me-linked-value { font-size: 0.88rem; font-weight: 700; color: var(--text); word-break: break-word; }
+    .me-linked-meta { font-size: 0.75rem; color: var(--muted); margin-top: 3px; }
+    .me-linked-missing { color: var(--red); font-weight: 600; font-size: 0.83rem; }
+    .me-linked-actions { margin-top: 8px; }
+    .me-linked-link { font-size: 0.75rem; font-weight: 600; color: var(--blue); background: none; border: none; padding: 0; cursor: pointer; text-decoration: underline; }
+    .me-blocker { margin-top: 12px; padding: 10px 13px; border-radius: 9px; font-size: 0.8rem; line-height: 1.5;
+      background: rgba(185,28,28,0.06); border: 1px solid rgba(185,28,28,0.2); color: #991b1b; }
+    .me-error { margin: 0 24px 12px; padding: 10px 13px; border-radius: 9px; font-size: 0.82rem; display: none;
+      background: rgba(185,28,28,0.07); border: 1px solid rgba(185,28,28,0.25); color: #991b1b; }
+    .me-error.is-shown { display: block; }
+    @media (max-width: 720px) { .me-linked { grid-template-columns: 1fr; } }
 
     /* ─── Table Card ────────────────────────────────────────────── */
     .table-card {
@@ -570,6 +596,7 @@
   </style>
 </head>
 <body>
+  <script src="js/auth.js"></script>
 
   <!-- ══ NAV ══════════════════════════════════════════════════════ -->
   <nav>
@@ -704,34 +731,75 @@
 
   </div><!-- /page-wrap -->
 
-  <!-- ══ ADD ENTRY MODAL (frontend/session only — no API, no persistence) ══ -->
+  <!-- ══ ADD ENTRY MODAL ═══════════════════════════════════════════════════
+       Dependent flow: Party -> PI -> product line. Selecting a PI pulls its
+       linked Buyer PO and Final Invoice and auto-fills everything those
+       documents are the source of truth for; only fields with no confirmed
+       source stay manual. Saves a real row via POST /api/export-entries. -->
   <div class="modal-overlay" id="add-entry-modal">
     <div class="modal-box">
       <div class="modal-head">
         <div class="modal-title">Add Export Entry</div>
-        <div class="modal-sub">Preview only — this row is added to the table for your current session and is not saved anywhere.</div>
+        <div class="modal-sub">Pick the party and PI — the linked Buyer PO and Final Invoice fill the rest in.</div>
       </div>
+      <div class="me-error" id="me-error"></div>
       <div class="modal-body">
+        <div class="me-section">
+          <div class="me-section-title">Order</div>
+          <div class="me-field-grid">
+            <div>
+              <label class="me-field-label" for="me-partySelect">Party Name</label>
+              <select class="me-field-select" id="me-partySelect"><option value="">Loading parties…</option></select>
+            </div>
+            <div>
+              <label class="me-field-label" for="me-piSelect">PI No.</label>
+              <select class="me-field-select" id="me-piSelect" disabled><option value="">Select a party first</option></select>
+              <div class="me-field-hint" id="me-pi-hint"></div>
+            </div>
+            <div>
+              <label class="me-field-label" for="me-lineSelect">Product</label>
+              <select class="me-field-select" id="me-lineSelect" disabled><option value="">Select a PI first</option></select>
+              <div class="me-field-hint" id="me-line-hint"></div>
+            </div>
+          </div>
+          <div class="me-linked">
+            <div class="me-linked-card">
+              <div class="me-linked-title">Buyer PO</div>
+              <div id="me-po-box"><span class="me-linked-meta">Select a PI to see its linked Buyer PO.</span></div>
+            </div>
+            <div class="me-linked-card">
+              <div class="me-linked-title">Final Invoice</div>
+              <div id="me-invoice-box"><span class="me-linked-meta">Select a PI to see its linked Final Invoice.</span></div>
+            </div>
+          </div>
+          <div class="me-blocker" id="me-blocker" style="display:none;"></div>
+        </div>
+
         <div class="me-section">
           <div class="me-section-title">Billing</div>
           <div class="me-field-grid">
-            <div><label class="me-field-label">Party Name</label><input class="me-field-input" id="me-party" placeholder="Party name" /></div>
-            <div><label class="me-field-label">PI No.</label><input class="me-field-input" id="me-pi" placeholder="PI-2026-000" /></div>
-            <div><label class="me-field-label">PO Link</label><input class="me-field-input" id="me-po" placeholder="PO-XXX-0000" /></div>
-            <div><label class="me-field-label">Invoice No</label><input class="me-field-input" id="me-invoice" placeholder="SP/EXP/2526/000" /></div>
-            <div><label class="me-field-label">Invoice Date</label><input class="me-field-input" id="me-invDate" placeholder="e.g., 05 Jan 2026" /></div>
-            <div><label class="me-field-label">Sea Port</label><input class="me-field-input" id="me-seaPort" placeholder="e.g., JNPT, Mumbai" /></div>
+            <div><label class="me-field-label">Party Name<span class="me-auto">auto</span></label><input class="me-field-input" id="me-party" readonly /></div>
+            <div><label class="me-field-label">PI No.<span class="me-auto">auto</span></label><input class="me-field-input" id="me-pi" readonly /></div>
+            <div><label class="me-field-label">PO Number<span class="me-auto">auto</span></label><input class="me-field-input" id="me-po" readonly placeholder="PO not linked" /></div>
+            <div><label class="me-field-label">Invoice No<span class="me-auto">auto</span></label><input class="me-field-input" id="me-invoice" readonly placeholder="Invoice not linked" /></div>
+            <div><label class="me-field-label">Invoice Date<span class="me-auto">auto</span></label><input class="me-field-input" id="me-invDate" readonly /></div>
+            <div><label class="me-field-label">Sea Port / Port of Loading</label><input class="me-field-input" id="me-seaPort" placeholder="e.g., MUNDRA SEA PORT" /></div>
           </div>
         </div>
+
         <div class="me-section">
           <div class="me-section-title">Dispatch</div>
           <div class="me-field-grid">
-            <div><label class="me-field-label">Product Name</label><input class="me-field-input" id="me-product" placeholder="Product name" /></div>
-            <div><label class="me-field-label">Product Description</label><input class="me-field-input" id="me-description" placeholder="Description" /></div>
-            <div><label class="me-field-label">Order Qty (KG)</label><input type="number" class="me-field-input" id="me-orderQty" placeholder="0" /></div>
-            <div><label class="me-field-label">Dispatch Qty</label><input type="number" class="me-field-input" id="me-dispatchQty" placeholder="0" /></div>
-            <div><label class="me-field-label">Pending Qty</label><input type="number" class="me-field-input" id="me-pendingQty" placeholder="0" /></div>
-            <div><label class="me-field-label">Rate ($/KG)</label><input type="number" step="0.01" class="me-field-input" id="me-rate" placeholder="0.00" /></div>
+            <div><label class="me-field-label">Product Name<span class="me-auto">auto</span></label><input class="me-field-input" id="me-product" readonly /></div>
+            <div><label class="me-field-label">Product Description<span class="me-auto">auto</span></label><input class="me-field-input" id="me-description" readonly /></div>
+            <div><label class="me-field-label">Order Qty<span class="me-auto">auto</span></label><input type="number" class="me-field-input" id="me-orderQty" readonly /></div>
+            <div>
+              <label class="me-field-label" for="me-dispatchQty">Dispatch Qty</label>
+              <input type="number" step="0.001" min="0" class="me-field-input" id="me-dispatchQty" placeholder="0" />
+              <div class="me-field-hint" id="me-dispatch-hint"></div>
+            </div>
+            <div><label class="me-field-label">Pending Qty<span class="me-auto">auto</span></label><input type="number" class="me-field-input" id="me-pendingQty" readonly /></div>
+            <div><label class="me-field-label">Rate<span class="me-auto">auto</span></label><input type="number" step="0.01" class="me-field-input" id="me-rate" readonly /></div>
             <div><label class="me-field-label">B.L Number</label><input class="me-field-input" id="me-blNumber" placeholder="B.L number" /></div>
             <div><label class="me-field-label">ETD</label><input class="me-field-input" id="me-etd" placeholder="e.g., 12 Jan 2026" /></div>
             <div><label class="me-field-label">ETA</label><input class="me-field-input" id="me-eta" placeholder="e.g., 28 Jan 2026" /></div>
@@ -782,7 +850,7 @@
       </div>
       <div class="modal-foot">
         <button class="btn-cancel" id="me-cancel">Cancel</button>
-        <button class="btn-save" id="me-save">Save Entry</button>
+        <button class="btn-save" id="me-save" disabled>Save Entry</button>
       </div>
     </div>
   </div>
@@ -796,209 +864,66 @@
       document.getElementById('live-date').textContent = d.toLocaleDateString('en-IN', opts);
     })();
 
-    // ── Export data
-    const EXPORTS = [
-      {
-        party: 'Al Farooq Polymers LLC',
-        pi: 'PI-2026-001',
-        po: 'PO-AFP-8821',
-        invoice: 'SP/EXP/2526/001',
-        invDate: '05 Jan 2026',
-        seaPort: 'JNPT, Mumbai',
-        product: 'PPCP Natural',
-        description: 'Polypropylene Copolymer, Natural Grade',
-        orderQty: 22000, dispatchQty: 22000, pendingQty: 0,
-        rate: 1.08,
-        blNumber: 'APLU024587163',
-        etd: '12 Jan 2026', eta: '28 Jan 2026',
-        container: 'APHU8821456',
-        finalDocsSent: '10 Jan 2026',
-        courier: 'DHL Express',
-        docket: 'DHL-7748821456',
-        paymentReceived: 23760, balancePayment: 0,
-        paymentDate: '30 Jan 2026',
-        paymentStatus: 'received',
-        brcStatus: 'applied',
-        advanceLIC: '—',
-        rodtep: 'applicable',
-        unit: '1',
-      },
-      {
-        party: 'Gulf Plastic Industries',
-        pi: 'PI-2026-002',
-        po: 'PO-GPI-3340',
-        invoice: 'SP/EXP/2526/002',
-        invDate: '18 Jan 2026',
-        seaPort: 'Mundra Port',
-        product: 'HDPE Black 10050S',
-        description: 'High-Density Polyethylene, Black Pipe Grade',
-        orderQty: 18000, dispatchQty: 18000, pendingQty: 0,
-        rate: 1.12,
-        blNumber: 'MSCU038841294',
-        etd: '25 Jan 2026', eta: '15 Feb 2026',
-        container: 'MSCU5634791',
-        finalDocsSent: '22 Jan 2026',
-        courier: 'FedEx International',
-        docket: 'FX-9920033481',
-        paymentReceived: 12096, balancePayment: 8064,
-        paymentDate: '10 Feb 2026',
-        paymentStatus: 'partial',
-        brcStatus: 'in-process',
-        advanceLIC: 'LIC/2526/0082',
-        rodtep: 'applicable',
-        unit: '2',
-      },
-      {
-        party: 'Primex Polymers Nigeria',
-        pi: 'PI-2026-003',
-        po: 'PO-PPN-6612',
-        invoice: 'SP/EXP/2526/003',
-        invDate: '02 Feb 2026',
-        seaPort: 'JNPT, Mumbai',
-        product: 'LLDPE Film Grade',
-        description: 'Linear Low-Density Polyethylene, Blown Film Grade',
-        orderQty: 25000, dispatchQty: 25000, pendingQty: 0,
-        rate: 1.05,
-        blNumber: 'HLCU044182376',
-        etd: '10 Feb 2026', eta: '05 Mar 2026',
-        container: 'HLXU4491823',
-        finalDocsSent: '08 Feb 2026',
-        courier: 'Aramex',
-        docket: 'ARX-66120048812',
-        paymentReceived: 26250, balancePayment: 0,
-        paymentDate: '07 Mar 2026',
-        paymentStatus: 'received',
-        brcStatus: 'applied',
-        advanceLIC: '—',
-        rodtep: 'claimed',
-        unit: '3',
-      },
-      {
-        party: 'EuroPlas Trading GmbH',
-        pi: 'PI-2026-004',
-        po: 'PO-EPT-2204',
-        invoice: 'SP/EXP/2526/004',
-        invDate: '15 Feb 2026',
-        seaPort: 'Nhava Sheva',
-        product: 'ABS General Purpose',
-        description: 'Acrylonitrile Butadiene Styrene, GP Grade, Natural',
-        orderQty: 12000, dispatchQty: 12000, pendingQty: 0,
-        rate: 1.55,
-        blNumber: 'EVGU018822491',
-        etd: '22 Feb 2026', eta: '18 Mar 2026',
-        container: 'EVGU2218843',
-        finalDocsSent: '20 Feb 2026',
-        courier: 'DHL Express',
-        docket: 'DHL-8801945522',
-        paymentReceived: 18600, balancePayment: 0,
-        paymentDate: '20 Mar 2026',
-        paymentStatus: 'received',
-        brcStatus: 'applied',
-        advanceLIC: '—',
-        rodtep: 'not-applicable',
-        unit: '1',
-      },
-      {
-        party: 'Nairobi Plastics Ltd',
-        pi: 'PI-2026-005',
-        po: 'PO-NPL-9910',
-        invoice: 'SP/EXP/2526/005',
-        invDate: '01 Mar 2026',
-        seaPort: 'Mundra Port',
-        product: 'PP Homo Natural',
-        description: 'Polypropylene Homopolymer, Injection Moulding Grade',
-        orderQty: 30000, dispatchQty: 30000, pendingQty: 0,
-        rate: 0.99,
-        blNumber: 'COSCU028841193',
-        etd: '08 Mar 2026', eta: '28 Mar 2026',
-        container: 'CCKU8834921',
-        finalDocsSent: '06 Mar 2026',
-        courier: 'Blue Dart Intl',
-        docket: 'BD-449912003',
-        paymentReceived: 14850, balancePayment: 14850,
-        paymentDate: '—',
-        paymentStatus: 'partial',
-        brcStatus: 'not-applied',
-        advanceLIC: 'LIC/2526/0091',
-        rodtep: 'applicable',
-        unit: '2',
-      },
-      {
-        party: 'Siam Polymer Co., Ltd.',
-        pi: 'PI-2026-006',
-        po: 'PO-SPC-4401',
-        invoice: 'SP/EXP/2526/006',
-        invDate: '08 Mar 2026',
-        seaPort: 'Chennai Port',
-        product: 'PVC Compound',
-        description: 'PVC Flexible Compound, Cable Sheathing Grade',
-        orderQty: 16000, dispatchQty: 16000, pendingQty: 0,
-        rate: 1.22,
-        blNumber: 'OOLU031994200',
-        etd: '14 Mar 2026', eta: '30 Mar 2026',
-        container: 'OOLU9941234',
-        finalDocsSent: '12 Mar 2026',
-        courier: 'FedEx International',
-        docket: 'FX-7741009944',
-        paymentReceived: 19520, balancePayment: 0,
-        paymentDate: '18 Mar 2026',
-        paymentStatus: 'received',
-        brcStatus: 'in-process',
-        advanceLIC: '—',
-        rodtep: 'claimed',
-        unit: '3',
-      },
-      {
-        party: 'Al Wadi Industrial LLC',
-        pi: 'PI-2026-007',
-        po: 'PO-AWI-7703',
-        invoice: 'SP/EXP/2526/007',
-        invDate: '12 Mar 2026',
-        seaPort: 'JNPT, Mumbai',
-        product: 'HDPE Injection Grade',
-        description: 'High-Density Polyethylene, HI Grade, White',
-        orderQty: 20000, dispatchQty: 14000, pendingQty: 6000,
-        rate: 1.10,
-        blNumber: 'YMLU044512900',
-        etd: '19 Mar 2026', eta: '06 Apr 2026',
-        container: 'YMLU5512890',
-        finalDocsSent: '—',
-        courier: 'Aramex',
-        docket: '—',
-        paymentReceived: 0, balancePayment: 22000,
-        paymentDate: '—',
-        paymentStatus: 'pending',
-        brcStatus: 'not-applied',
-        advanceLIC: 'LIC/2526/0101',
-        rodtep: 'applicable',
-        unit: '1',
-      },
-      {
-        party: 'Plastika Kristi S.A.',
-        pi: 'PI-2026-008',
-        po: 'PO-PKS-1189',
-        invoice: 'SP/EXP/2526/008',
-        invDate: '17 Mar 2026',
-        seaPort: 'Nhava Sheva',
-        product: 'PP-R Pipe Grade',
-        description: 'PP-Random Copolymer, Hot/Cold Pipe System Grade',
-        orderQty: 10000, dispatchQty: 0, pendingQty: 10000,
-        rate: 1.18,
-        blNumber: '—',
-        etd: '25 Mar 2026', eta: '15 Apr 2026',
-        container: '—',
-        finalDocsSent: '—',
-        courier: '—',
-        docket: '—',
-        paymentReceived: 5900, balancePayment: 5900,
-        paymentDate: '17 Mar 2026',
-        paymentStatus: 'advance',
-        brcStatus: 'not-applied',
-        advanceLIC: '—',
-        rodtep: 'not-applicable',
-        unit: '2',
-      },
-    ];
+    /* ── Export data ────────────────────────────────────────────────────
+       Rows now come from the backend (GET /api/export-entries) instead of the
+       hardcoded sample array this page used to ship with. EXPORTS stays as the
+       in-memory view model the existing filter/render code reads, but it is
+       populated from the API and refreshed after every save. */
+    let EXPORTS = [];
+
+    const esc = (v) => String(v ?? '')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+    const DASH = '\u2014';
+    const txt = (v) => {
+      const s = String(v ?? '').trim();
+      return s === '' ? DASH : s;
+    };
+    const numOf = (v) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : 0;
+    };
+
+    /**
+     * Persisted row (snake_case, from the API) -> the camelCase shape
+     * renderRows/applyFilters already expect. Missing text becomes the table's
+     * existing em-dash sentinel so the chip/`!== DASH` checks keep working.
+     */
+    function apiRowToView(r) {
+      return {
+        id: r.id,
+        party: txt(r.party), pi: txt(r.pi), po: txt(r.po),
+        invoice: txt(r.invoice), invDate: txt(r.inv_date), seaPort: txt(r.sea_port),
+        product: txt(r.product), description: txt(r.description),
+        orderQty: numOf(r.order_qty), dispatchQty: numOf(r.dispatch_qty),
+        pendingQty: numOf(r.pending_qty), rate: numOf(r.rate),
+        blNumber: txt(r.bl_number), etd: txt(r.etd), eta: txt(r.eta),
+        container: txt(r.container), finalDocsSent: txt(r.final_docs_sent),
+        courier: txt(r.courier), docket: txt(r.docket),
+        paymentReceived: numOf(r.payment_received), balancePayment: numOf(r.balance_payment),
+        paymentDate: txt(r.payment_date), paymentStatus: r.payment_status || 'pending',
+        brcStatus: r.brc_status || 'not-applied', advanceLIC: txt(r.advance_lic),
+        rodtep: r.rodtep || 'applicable', unit: txt(r.unit),
+        piUploadId: r.pi_upload_id, invoiceUploadId: r.invoice_upload_id,
+        buyerPoUploadId: r.buyer_po_upload_id,
+      };
+    }
+
+    async function loadExportEntries() {
+      const tbody = document.getElementById('export-tbody');
+      try {
+        const res = await authFetch(window.location.origin + '/api/export-entries');
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        EXPORTS = (Array.isArray(data) ? data : []).map(apiRowToView);
+        applyFilters();
+      } catch (err) {
+        EXPORTS = [];
+        tbody.innerHTML = `<tr class="empty-row"><td colspan="30">Could not load export entries: ${esc(err.message)}</td></tr>`;
+        document.getElementById('visible-count').textContent = '0';
+      }
+    }
 
     // ── Helper: format number with commas (en-IN style)
     const fmt = (n) => new Intl.NumberFormat('en-IN').format(n);
@@ -1055,55 +980,64 @@
     function renderRows(data) {
       const tbody = document.getElementById('export-tbody');
       if (data.length === 0) {
-        tbody.innerHTML = `<tr class="empty-row"><td colspan="29">No matching export orders found.</td></tr>`;
+        // colspan covers the index column plus all 29 data columns (was 29).
+        tbody.innerHTML = `<tr class="empty-row"><td colspan="30">No export entries yet — use “+ Add Entry” to record a dispatch against an approved PI.</td></tr>`;
         return;
       }
+      // Values are user-entered and persisted now, so every interpolation is
+      // escaped and every number coerced: a null rate used to throw on
+      // .toFixed(), and unescaped text would have been stored XSS.
+      const money2 = (n) => new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(numOf(n));
       tbody.innerHTML = data.map((r, idx) => {
-        const invAmt = r.rate * r.dispatchQty;
-        const pendingDisplay = r.pendingQty > 0
-          ? `<span style="color:var(--red);font-weight:600;">${fmt(r.pendingQty)}</span>`
-          : `<span style="color:var(--muted);">—</span>`;
-        const blDisplay = r.blNumber !== '—'
-          ? `<span class="bl-chip">${r.blNumber}</span>`
-          : `<span class="td-muted">—</span>`;
-        const containerDisplay = r.container !== '—'
-          ? `<span class="container-chip">${r.container}</span>`
-          : `<span class="td-muted">—</span>`;
-        const balDisplay = r.balancePayment === 0
-          ? `<span class="amount-nil">—</span>`
-          : `<span class="amount-balance">$\u202f${new Intl.NumberFormat('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2}).format(r.balancePayment)}</span>`;
+        const rate = numOf(r.rate);
+        const invAmt = rate * numOf(r.dispatchQty);
+        const pendingDisplay = numOf(r.pendingQty) > 0
+          ? `<span style="color:var(--red);font-weight:600;">${fmt(numOf(r.pendingQty))}</span>`
+          : `<span style="color:var(--muted);">${DASH}</span>`;
+        const blDisplay = r.blNumber && r.blNumber !== DASH
+          ? `<span class="bl-chip">${esc(r.blNumber)}</span>`
+          : `<span class="td-muted">${DASH}</span>`;
+        const containerDisplay = r.container && r.container !== DASH
+          ? `<span class="container-chip">${esc(r.container)}</span>`
+          : `<span class="td-muted">${DASH}</span>`;
+        const balDisplay = numOf(r.balancePayment) === 0
+          ? `<span class="amount-nil">${DASH}</span>`
+          : `<span class="amount-balance">$ ${money2(r.balancePayment)}</span>`;
+        const docsCell = r.invoiceUploadId
+          ? `<span class="link-pill link-pill-docs" style="cursor:pointer;" title="Open the linked Final Invoice" onclick="openLinkedPdf('final-invoice', ${Number(r.invoiceUploadId)})">View Docs</span>`
+          : `<span class="td-muted">${DASH}</span>`;
 
         return `<tr class="${idx % 2 === 1 ? 'row-alt' : ''}">
           <td class="td-idx">${idx + 1}</td>
-          <td class="td-party">${r.party}</td>
-          <td class="pi-chip">${r.pi}</td>
+          <td class="td-party">${esc(r.party)}</td>
+          <td class="pi-chip">${esc(r.pi)}</td>
           <td>${linkPill(r.po)}</td>
-          <td class="inv-chip">${r.invoice}</td>
-          <td class="date-val">${r.invDate}</td>
-          <td>${linkPill('View Docs', 'link-pill-docs')}</td>
-          <td class="sep-billing" style="color:var(--steel);">${r.seaPort}</td>
-          <td style="font-weight:600;color:var(--text);">${r.product}</td>
-          <td style="color:var(--muted);font-size:0.77rem;max-width:220px;overflow:hidden;text-overflow:ellipsis;">${r.description}</td>
-          <td class="td-right td-num">${fmt(r.orderQty)}</td>
-          <td class="td-right td-num">${fmt(r.dispatchQty)}</td>
+          <td class="inv-chip">${esc(r.invoice)}</td>
+          <td class="date-val">${esc(r.invDate)}</td>
+          <td>${docsCell}</td>
+          <td class="sep-billing" style="color:var(--steel);">${esc(r.seaPort)}</td>
+          <td style="font-weight:600;color:var(--text);">${esc(r.product)}</td>
+          <td style="color:var(--muted);font-size:0.77rem;max-width:220px;overflow:hidden;text-overflow:ellipsis;">${esc(r.description)}</td>
+          <td class="td-right td-num">${fmt(numOf(r.orderQty))}</td>
+          <td class="td-right td-num">${fmt(numOf(r.dispatchQty))}</td>
           <td class="td-right">${pendingDisplay}</td>
-          <td class="td-right td-accent">$${r.rate.toFixed(2)}</td>
-          <td class="td-right"><span class="amount-usd">${new Intl.NumberFormat('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}).format(invAmt)}</span></td>
+          <td class="td-right td-accent">$${rate.toFixed(2)}</td>
+          <td class="td-right"><span class="amount-usd">${money2(invAmt)}</span></td>
           <td>${blDisplay}</td>
-          <td class="td-center date-val">${r.etd}</td>
-          <td class="td-center date-eta">${r.eta}</td>
+          <td class="td-center date-val">${esc(r.etd)}</td>
+          <td class="td-center date-eta">${esc(r.eta)}</td>
           <td>${containerDisplay}</td>
-          <td class="td-center date-val">${r.finalDocsSent}</td>
-          <td class="courier-name">${r.courier}</td>
-          <td class="sep-dispatch">${linkPill(r.docket !== '—' ? r.docket : null, 'link-pill-docket')}</td>
-          <td class="td-right td-num">${r.paymentReceived === 0 ? '<span class="amount-nil">—</span>' : '$\u202f' + new Intl.NumberFormat('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}).format(r.paymentReceived)}</td>
+          <td class="td-center date-val">${esc(r.finalDocsSent)}</td>
+          <td class="courier-name">${esc(r.courier)}</td>
+          <td class="sep-dispatch">${linkPill(r.docket !== DASH ? r.docket : null, 'link-pill-docket')}</td>
+          <td class="td-right td-num">${numOf(r.paymentReceived) === 0 ? `<span class="amount-nil">${DASH}</span>` : '$ ' + money2(r.paymentReceived)}</td>
           <td class="td-right">${balDisplay}</td>
-          <td class="td-center date-val">${r.paymentDate}</td>
+          <td class="td-center date-val">${esc(r.paymentDate)}</td>
           <td class="td-center">${paymentBadge(r.paymentStatus)}</td>
           <td class="td-center">${brcBadge(r.brcStatus)}</td>
-          <td style="color:var(--muted);font-size:0.78rem;">${r.advanceLIC}</td>
+          <td style="color:var(--muted);font-size:0.78rem;">${esc(r.advanceLIC)}</td>
           <td class="td-center">${rodtepBadge(r.rodtep)}</td>
-          <td class="td-center">${r.unit ? r.unit : '<span class="amount-nil">—</span>'}</td>
+          <td class="td-center">${r.unit && r.unit !== DASH ? esc(r.unit) : `<span class="amount-nil">${DASH}</span>`}</td>
         </tr>`;
       }).join('');
     }
@@ -1147,55 +1081,347 @@
       fade.style.opacity = atEnd ? '0' : '1';
     }, { passive: true });
 
-    // ── Add Entry modal (session-only — appends to the in-memory EXPORTS
-    // array; nothing is sent to a server and the row disappears on refresh)
+    /* ── Add Entry modal: dependent Party -> PI -> product-line flow ─────
+       Each step narrows the next. Selecting a PI pulls its linked Buyer PO and
+       Final Invoice; fields those documents are the source of truth for become
+       read-only and auto-filled. Only fields with no confirmed source (dispatch
+       qty, B.L, ETD/ETA, courier, payment) stay manual. */
     const addEntryModal = document.getElementById('add-entry-modal');
-    const meFieldIds = [
+    const ORIGIN = window.location.origin;
+
+    // Fields the user still types. Read-only auto-filled fields are read
+    // straight from their inputs at save time.
+    const meNumericFields = new Set([
+      'orderQty', 'dispatchQty', 'pendingQty', 'rate', 'paymentReceived', 'balancePayment',
+    ]);
+    const meAllFieldIds = [
       'party', 'pi', 'po', 'invoice', 'invDate', 'seaPort',
       'product', 'description', 'orderQty', 'dispatchQty', 'pendingQty', 'rate',
       'blNumber', 'etd', 'eta', 'container', 'finalDocsSent', 'courier', 'docket',
       'paymentReceived', 'balancePayment', 'paymentDate', 'paymentStatus',
       'brcStatus', 'advanceLIC', 'rodtep', 'unit',
     ];
-    const meNumericFields = new Set(['orderQty', 'dispatchQty', 'pendingQty', 'rate', 'paymentReceived', 'balancePayment']);
+
+    // Selection state for the current modal session.
+    let meCtx = { pis: [], pi: null, line: null, ctx: null };
+
+    const $me = (id) => document.getElementById('me-' + id);
+    function setVal(id, v) { const el = $me(id); if (el) el.value = v == null ? '' : v; }
+    function showMeError(msg) {
+      const box = document.getElementById('me-error');
+      box.textContent = msg || '';
+      box.classList.toggle('is-shown', !!msg);
+    }
+
+    async function loadExportParties() {
+      const sel = document.getElementById('me-partySelect');
+      try {
+        const res = await authFetch(ORIGIN + '/api/export-lookup/parties');
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        const rows = Array.isArray(data) ? data : [];
+        sel.innerHTML = '<option value="">Select a party…</option>' +
+          rows.map((r) => `<option value="${esc(r.value)}" data-id="${esc(r.id)}">${esc(r.value)}</option>`).join('');
+        if (!rows.length) sel.innerHTML = '<option value="">No parties available</option>';
+      } catch (err) {
+        sel.innerHTML = '<option value="">Could not load parties</option>';
+        showMeError(`Could not load parties: ${err.message}`);
+      }
+    }
+
+    async function onPartyChange() {
+      const party = document.getElementById('me-partySelect').value;
+      const piSel = document.getElementById('me-piSelect');
+      const hint = document.getElementById('me-pi-hint');
+      resetDependentFields();
+      showMeError('');
+      if (!party) {
+        piSel.disabled = true;
+        piSel.innerHTML = '<option value="">Select a party first</option>';
+        hint.textContent = '';
+        return;
+      }
+      piSel.disabled = true;
+      piSel.innerHTML = '<option value="">Loading PIs…</option>';
+      try {
+        const res = await authFetch(`${ORIGIN}/api/export-lookup/pis?party=${encodeURIComponent(party)}`);
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        meCtx.pis = Array.isArray(data) ? data : [];
+        if (!meCtx.pis.length) {
+          // Normal empty state, not an error.
+          piSel.innerHTML = '<option value="">No pending PIs for this party</option>';
+          hint.textContent = 'This party has no approved PIs with quantity left to dispatch.';
+          return;
+        }
+        piSel.innerHTML = '<option value="">Select a PI…</option>' + meCtx.pis.map((p) => {
+          const label = `${p.pi_no || 'PI'} — ${p.pi_date || 'no date'} — ${p.remaining_qty} remaining`;
+          return `<option value="${esc(p.id)}">${esc(label)}</option>`;
+        }).join('');
+        piSel.disabled = false;
+        hint.textContent = `${meCtx.pis.length} approved PI(s) with quantity remaining.`;
+      } catch (err) {
+        piSel.innerHTML = '<option value="">Could not load PIs</option>';
+        showMeError(`Could not load PIs: ${err.message}`);
+      }
+    }
+
+    async function onPiChange() {
+      const piId = Number(document.getElementById('me-piSelect').value || 0);
+      const lineSel = document.getElementById('me-lineSelect');
+      resetDependentFields();
+      showMeError('');
+      if (!piId) return;
+      lineSel.innerHTML = '<option value="">Loading products…</option>';
+      try {
+        const res = await authFetch(`${ORIGIN}/api/export-lookup/pi/${piId}`);
+        const ctx = await res.json();
+        if (!res.ok || ctx.error) throw new Error(ctx.error || `HTTP ${res.status}`);
+        meCtx.ctx = ctx;
+        meCtx.pi = ctx.pi;
+
+        renderLinkedDocs(ctx);
+
+        const lines = (ctx.lines || []).filter((l) => l.remaining_qty > 0);
+        if (!lines.length) {
+          lineSel.innerHTML = '<option value="">Every line on this PI is fully dispatched</option>';
+          lineSel.disabled = true;
+        } else {
+          lineSel.innerHTML = '<option value="">Select a product…</option>' + lines.map((l) =>
+            `<option value="${esc(l.id)}">${esc(l.product_name || 'Product')} — ${l.remaining_qty} ${esc(l.unit || '')} remaining</option>`
+          ).join('');
+          lineSel.disabled = false;
+        }
+
+        // Party / PI / PO / Invoice fields, from the confirmed relationship.
+        setVal('party', ctx.pi.party_name || '');
+        setVal('pi', ctx.pi.pi_no || '');
+        setVal('seaPort', (ctx.final_invoice && ctx.final_invoice.port_of_loading) || ctx.pi.port || '');
+        setVal('po', (ctx.buyer_po && ctx.buyer_po.po_no) || '');
+        setVal('invoice', (ctx.final_invoice && ctx.final_invoice.invoice_no) || '');
+        setVal('invDate', (ctx.final_invoice && ctx.final_invoice.invoice_date) || '');
+        setVal('container', (ctx.final_invoice && ctx.final_invoice.container_numbers) || '');
+        const unitSel = $me('unit');
+        const unitFromDoc = String((ctx.final_invoice && ctx.final_invoice.exporting_unit) || '').match(/[123]/);
+        if (unitSel && unitFromDoc) unitSel.value = unitFromDoc[0];
+
+        updateSaveState();
+      } catch (err) {
+        lineSel.innerHTML = '<option value="">Could not load products</option>';
+        showMeError(`Could not load PI details: ${err.message}`);
+      }
+    }
+
+    function renderLinkedDocs(ctx) {
+      const poBox = document.getElementById('me-po-box');
+      const invBox = document.getElementById('me-invoice-box');
+      const po = ctx.buyer_po;
+      const inv = ctx.final_invoice;
+
+      poBox.innerHTML = po
+        ? `<div class="me-linked-value">${esc(po.po_no || 'PO')}</div>
+           <div class="me-linked-meta">${esc(po.po_date || 'no date')} · ${esc(po.link_status)}</div>
+           <div class="me-linked-actions"><button type="button" class="me-linked-link"
+             onclick="openLinkedPdf('buyer-po', ${po.id})">Open PO</button></div>`
+        : '<div class="me-linked-missing">PO not linked</div>';
+
+      invBox.innerHTML = inv
+        ? `<div class="me-linked-value">${esc(inv.invoice_no || 'Invoice')}</div>
+           <div class="me-linked-meta">${esc(inv.invoice_date || 'no date')} · ${esc(inv.link_status)}</div>
+           <div class="me-linked-actions"><button type="button" class="me-linked-link"
+             onclick="openLinkedPdf('final-invoice', ${inv.id})">Open Invoice</button></div>`
+        : '<div class="me-linked-missing">Invoice not linked</div>';
+    }
+
+    async function openLinkedPdf(kind, docId) {
+      // Bearer-authenticated route — fetch the bytes and open a blob URL, since
+      // a plain window.open sends no Authorization header.
+      try {
+        const res = await authFetch(`${ORIGIN}/api/order-bundle/${kind}/${docId}/file`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const url = URL.createObjectURL(await res.blob());
+        window.open(url, '_blank', 'noopener');
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      } catch (err) {
+        showMeError(`Could not open document: ${err.message}`);
+      }
+    }
+    window.openLinkedPdf = openLinkedPdf;
+
+    function onLineChange() {
+      const lineId = Number(document.getElementById('me-lineSelect').value || 0);
+      const hint = document.getElementById('me-line-hint');
+      meCtx.line = (meCtx.ctx && (meCtx.ctx.lines || []).find((l) => Number(l.id) === lineId)) || null;
+      if (!meCtx.line) {
+        hint.textContent = '';
+        ['product', 'description', 'orderQty', 'rate', 'pendingQty'].forEach((k) => setVal(k, ''));
+        updateSaveState();
+        return;
+      }
+      const l = meCtx.line;
+      setVal('product', l.product_name || '');
+      setVal('description', l.description || '');
+      setVal('orderQty', l.order_qty);
+      setVal('rate', l.rate);
+      hint.textContent = `Ordered ${l.order_qty}${l.unit ? ' ' + l.unit : ''}, already dispatched ${l.dispatched_qty}, ${l.remaining_qty} remaining.`;
+      recomputePending();
+      updateSaveState();
+    }
+
+    /**
+     * Pending = order qty − previously confirmed dispatches − this dispatch.
+     * The previously-dispatched term is what makes repeat shipments correct;
+     * the server recomputes the same figure inside the write transaction, so
+     * this is a preview rather than the authority.
+     */
+    function recomputePending() {
+      const hint = document.getElementById('me-dispatch-hint');
+      const saveBtn = document.getElementById('me-save');
+      if (!meCtx.line) { setVal('pendingQty', ''); return; }
+      const l = meCtx.line;
+      const entered = Number($me('dispatchQty').value || 0);
+      const pending = l.order_qty - l.dispatched_qty - (Number.isFinite(entered) ? entered : 0);
+      setVal('pendingQty', Math.round(pending * 1000) / 1000);
+      if (entered > l.remaining_qty + 1e-9) {
+        hint.className = 'me-field-hint err';
+        hint.textContent = `Exceeds the ${l.remaining_qty} remaining on this line.`;
+        saveBtn.disabled = true;
+      } else if (entered > 0) {
+        hint.className = 'me-field-hint';
+        hint.textContent = `${Math.max(pending, 0)} will remain after this dispatch.`;
+        updateSaveState();
+      } else {
+        hint.className = 'me-field-hint';
+        hint.textContent = `Up to ${l.remaining_qty} may be dispatched.`;
+        updateSaveState();
+      }
+    }
+
+    /** An export row depends on invoice data, so a reviewed invoice is required. */
+    function updateSaveState() {
+      const saveBtn = document.getElementById('me-save');
+      const blocker = document.getElementById('me-blocker');
+      const ctx = meCtx.ctx;
+      const reasons = [];
+      if (!ctx || !meCtx.pi) reasons.push('Select a party and PI.');
+      else {
+        if (!ctx.final_invoice) reasons.push('No Final Invoice is linked to this PI — upload one on the PI Upload page before creating an export entry.');
+        if (!meCtx.line) reasons.push('Select a product line.');
+      }
+      const entered = Number(($me('dispatchQty') || {}).value || 0);
+      if (meCtx.line && !(entered > 0)) reasons.push('Enter a dispatch quantity.');
+      if (meCtx.line && entered > meCtx.line.remaining_qty + 1e-9) reasons.push('Dispatch quantity exceeds the remaining quantity.');
+
+      const blocking = reasons.filter((r) => r.startsWith('No Final Invoice'));
+      blocker.style.display = blocking.length ? 'block' : 'none';
+      blocker.textContent = blocking.join(' ');
+      saveBtn.disabled = reasons.length > 0;
+    }
+
+    function resetDependentFields() {
+      meCtx.pi = null; meCtx.line = null; meCtx.ctx = null;
+      const lineSel = document.getElementById('me-lineSelect');
+      lineSel.disabled = true;
+      lineSel.innerHTML = '<option value="">Select a PI first</option>';
+      document.getElementById('me-line-hint').textContent = '';
+      document.getElementById('me-dispatch-hint').textContent = '';
+      document.getElementById('me-po-box').innerHTML = '<span class="me-linked-meta">Select a PI to see its linked Buyer PO.</span>';
+      document.getElementById('me-invoice-box').innerHTML = '<span class="me-linked-meta">Select a PI to see its linked Final Invoice.</span>';
+      ['party', 'pi', 'po', 'invoice', 'invDate', 'seaPort', 'product', 'description',
+       'orderQty', 'dispatchQty', 'pendingQty', 'rate', 'container'].forEach((k) => setVal(k, ''));
+      updateSaveState();
+    }
 
     function openAddEntryModal() {
       addEntryModal.classList.add('is-open');
+      showMeError('');
+      loadExportParties();
     }
     function closeAddEntryModal() {
       addEntryModal.classList.remove('is-open');
-      meFieldIds.forEach((key) => {
-        const el = document.getElementById('me-' + key);
+      showMeError('');
+      meCtx = { pis: [], pi: null, line: null, ctx: null };
+      document.getElementById('me-partySelect').value = '';
+      const piSel = document.getElementById('me-piSelect');
+      piSel.disabled = true;
+      piSel.innerHTML = '<option value="">Select a party first</option>';
+      document.getElementById('me-pi-hint').textContent = '';
+      resetDependentFields();
+      meAllFieldIds.forEach((key) => {
+        const el = $me(key);
         if (el) el.value = el.tagName === 'SELECT' ? el.options[0].value : '';
       });
     }
+
     document.getElementById('btn-add-entry').addEventListener('click', openAddEntryModal);
     document.getElementById('me-cancel').addEventListener('click', closeAddEntryModal);
     addEntryModal.addEventListener('click', (e) => {
       if (e.target.id === 'add-entry-modal') closeAddEntryModal();
     });
-    document.getElementById('me-save').addEventListener('click', () => {
-      const row = {};
-      meFieldIds.forEach((key) => {
-        const el = document.getElementById('me-' + key);
-        if (!el) return;
-        const raw = el.value.trim();
-        if (meNumericFields.has(key)) {
-          row[key] = raw === '' ? 0 : Number(raw);
-        } else if (el.tagName === 'SELECT') {
-          row[key] = raw; // status dropdowns always have a value
-        } else {
-          row[key] = raw === '' ? '—' : raw; // matches this table's existing "no value" convention
-        }
-      });
-      EXPORTS.push(row);
-      closeAddEntryModal();
-      applyFilters();
+    document.getElementById('me-partySelect').addEventListener('change', onPartyChange);
+    document.getElementById('me-piSelect').addEventListener('change', onPiChange);
+    document.getElementById('me-lineSelect').addEventListener('change', onLineChange);
+    document.getElementById('me-dispatchQty').addEventListener('input', recomputePending);
+
+    document.getElementById('me-save').addEventListener('click', async () => {
+      const saveBtn = document.getElementById('me-save');
+      if (saveBtn.disabled) return;
+      showMeError('');
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Saving…';
+
+      const val = (k) => { const el = $me(k); return el ? el.value.trim() : ''; };
+      const num = (k) => { const v = val(k); return v === '' ? 0 : Number(v); };
+      const ctx = meCtx.ctx || {};
+      const payload = {
+        pi_upload_id: meCtx.pi ? meCtx.pi.id : null,
+        pi_line_id: meCtx.line ? meCtx.line.id : null,
+        buyer_po_upload_id: ctx.buyer_po ? ctx.buyer_po.id : null,
+        invoice_upload_id: ctx.final_invoice ? ctx.final_invoice.id : null,
+        invoice_line_id: meCtx.line ? meCtx.line.invoice_line_id : null,
+        party_name_id: meCtx.pi ? meCtx.pi.party_name_id : null,
+        party: val('party'), pi: val('pi'),
+        pi_date: meCtx.pi ? meCtx.pi.pi_date : null,
+        po: val('po'), invoice: val('invoice'), inv_date: val('invDate'),
+        sea_port: val('seaPort'), unit: val('unit'),
+        product: val('product'), description: val('description'),
+        order_qty: num('orderQty'), dispatch_qty: num('dispatchQty'), rate: num('rate'),
+        currency: meCtx.pi ? meCtx.pi.currency : null,
+        bl_number: val('blNumber'), etd: val('etd'), eta: val('eta'),
+        container: val('container'), final_docs_sent: val('finalDocsSent'),
+        courier: val('courier'), docket: val('docket'),
+        payment_received: num('paymentReceived'), balance_payment: num('balancePayment'),
+        payment_date: val('paymentDate'), payment_status: val('paymentStatus'),
+        brc_status: val('brcStatus'), advance_lic: val('advanceLIC'), rodtep: val('rodtep'),
+      };
+
+      try {
+        const res = await authFetch(ORIGIN + '/api/export-entries', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const json = await res.json();
+        if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
+        closeAddEntryModal();
+        await loadExportEntries();
+      } catch (err) {
+        // Server-side validation (over-dispatch, duplicate submit) surfaces here
+        // as a readable message rather than a raw status code.
+        showMeError(err.message);
+      } finally {
+        saveBtn.textContent = 'Save Entry';
+        saveBtn.disabled = false;
+        updateSaveState();
+      }
     });
 
-    // ── Initial render
-    applyFilters();
+    // ── Initial load (after auth resolves, so a rejected session
+    //    redirects to login rather than firing a doomed request)
+    (async () => {
+      try { await window.__erpAuthReady; } catch (_) {}
+      await loadExportEntries();
+    })();
   </script>
-  <script src="js/auth.js"></script>
 </body>
 </html>
