@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 400" width="1080" height="400" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif">
+<text x="78.0" y="26.0" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="11" font-weight="500" fill="#7C776F" text-anchor="start" letter-spacing="1.4">MANAGEMENT CASE · GROSS MARGIN AND REVENUE MIX</text>
+<line x1="78.0" y1="308.0" x2="780.0" y2="308.0" stroke="#EBE7E1" stroke-width="1" stroke-linecap="butt"/>
+<text x="64.0" y="312.0" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="12" font-weight="400" fill="#7C776F" text-anchor="end">40%</text>
+<line x1="78.0" y1="245.5" x2="780.0" y2="245.5" stroke="#EBE7E1" stroke-width="1" stroke-linecap="butt"/>
+<text x="64.0" y="249.5" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="12" font-weight="400" fill="#7C776F" text-anchor="end">55%</text>
+<line x1="78.0" y1="183.0" x2="780.0" y2="183.0" stroke="#EBE7E1" stroke-width="1" stroke-linecap="butt"/>
+<text x="64.0" y="187.0" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="12" font-weight="400" fill="#7C776F" text-anchor="end">70%</text>
+<line x1="78.0" y1="120.5" x2="780.0" y2="120.5" stroke="#EBE7E1" stroke-width="1" stroke-linecap="butt"/>
+<text x="64.0" y="124.5" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="12" font-weight="400" fill="#7C776F" text-anchor="end">85%</text>
+<line x1="78.0" y1="58.0" x2="780.0" y2="58.0" stroke="#EBE7E1" stroke-width="1" stroke-linecap="butt"/>
+<text x="64.0" y="62.0" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="12" font-weight="400" fill="#7C776F" text-anchor="end">100%</text>
+<polyline points="78.0,166.3 253.5,149.7 429.0,133.0 604.5,116.3 780.0,108.0" fill="none" stroke="#F08C00" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4"/>
+<circle cx="78.0" cy="166.3" r="4.2" fill="#FBFAF8" stroke="#F08C00" stroke-width="2.4"/>
+<circle cx="253.5" cy="149.7" r="4.2" fill="#FBFAF8" stroke="#F08C00" stroke-width="2.4"/>
+<circle cx="429.0" cy="133.0" r="4.2" fill="#FBFAF8" stroke="#F08C00" stroke-width="2.4"/>
+<circle cx="604.5" cy="116.3" r="4.2" fill="#FBFAF8" stroke="#F08C00" stroke-width="2.4"/>
+<circle cx="780.0" cy="108.0" r="4.2" fill="#FBFAF8" stroke="#F08C00" stroke-width="2.4"/>
+<path d="M 787.0 108.0 L 812.0 71.0" fill="none" stroke="#F08C00" stroke-width="1" opacity="0.45"/>
+<text x="826.0" y="76.0" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="17" font-weight="600" fill="#F08C00" text-anchor="start">88%</text>
+<text x="826.0" y="95.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="400" fill="#3D454F" text-anchor="start">Software gross margin</text>
+<polyline points="78.0,258.0 253.5,196.0 429.0,161.5 604.5,128.1 780.0,99.5" fill="none" stroke="#33628C" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="78.0" cy="258.0" r="4.2" fill="#FBFAF8" stroke="#33628C" stroke-width="2.4"/>
+<circle cx="253.5" cy="196.0" r="4.2" fill="#FBFAF8" stroke="#33628C" stroke-width="2.4"/>
+<circle cx="429.0" cy="161.5" r="4.2" fill="#FBFAF8" stroke="#33628C" stroke-width="2.4"/>
+<circle cx="604.5" cy="128.1" r="4.2" fill="#FBFAF8" stroke="#33628C" stroke-width="2.4"/>
+<circle cx="780.0" cy="99.5" r="4.2" fill="#FBFAF8" stroke="#33628C" stroke-width="2.4"/>
+<path d="M 787.0 99.5 L 812.0 115.0" fill="none" stroke="#33628C" stroke-width="1" opacity="0.45"/>
+<text x="826.0" y="120.0" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="17" font-weight="600" fill="#33628C" text-anchor="start">90%</text>
+<text x="826.0" y="139.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="400" fill="#3D454F" text-anchor="start">Recurring share of revenue</text>
+<polyline points="78.0,235.8 253.5,192.2 429.0,160.9 604.5,132.7 780.0,115.9" fill="none" stroke="#D9480F" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="78.0" cy="235.8" r="4.2" fill="#FBFAF8" stroke="#D9480F" stroke-width="2.4"/>
+<circle cx="253.5" cy="192.2" r="4.2" fill="#FBFAF8" stroke="#D9480F" stroke-width="2.4"/>
+<circle cx="429.0" cy="160.9" r="4.2" fill="#FBFAF8" stroke="#D9480F" stroke-width="2.4"/>
+<circle cx="604.5" cy="132.7" r="4.2" fill="#FBFAF8" stroke="#D9480F" stroke-width="2.4"/>
+<circle cx="780.0" cy="115.9" r="4.2" fill="#FBFAF8" stroke="#D9480F" stroke-width="2.4"/>
+<path d="M 787.0 115.9 L 812.0 159.0" fill="none" stroke="#D9480F" stroke-width="1" opacity="0.45"/>
+<text x="826.0" y="164.0" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="17" font-weight="600" fill="#D9480F" text-anchor="start">86%</text>
+<text x="826.0" y="183.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="400" fill="#3D454F" text-anchor="start">Blended gross margin</text>
+<text x="78.0" y="334.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="600" fill="#0A0E13" text-anchor="middle">Y1</text>
+<text x="78.0" y="353.0" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="11" font-weight="400" fill="#7C776F" text-anchor="middle">52% rec.</text>
+<text x="253.5" y="334.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="600" fill="#0A0E13" text-anchor="middle">Y2</text>
+<text x="253.5" y="353.0" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="11" font-weight="400" fill="#7C776F" text-anchor="middle">67% rec.</text>
+<text x="429.0" y="334.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="600" fill="#0A0E13" text-anchor="middle">Y3</text>
+<text x="429.0" y="353.0" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="11" font-weight="400" fill="#7C776F" text-anchor="middle">75% rec.</text>
+<text x="604.5" y="334.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="600" fill="#0A0E13" text-anchor="middle">Y4</text>
+<text x="604.5" y="353.0" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="11" font-weight="400" fill="#7C776F" text-anchor="middle">83% rec.</text>
+<text x="780.0" y="334.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="14" font-weight="600" fill="#0A0E13" text-anchor="middle">Y5</text>
+<text x="780.0" y="353.0" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="11" font-weight="400" fill="#7C776F" text-anchor="middle">90% rec.</text>
+<line x1="78.0" y1="308.0" x2="780.0" y2="308.0" stroke="#0A0E13" stroke-width="1.5" stroke-linecap="butt"/>
+<line x1="78.0" y1="362.0" x2="1046.0" y2="362.0" stroke="#EBE7E1" stroke-width="1" stroke-linecap="butt"/>
+<text x="78.0" y="384.0" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="11.5" font-weight="400" fill="#7C776F" text-anchor="start">Axis starts at 40%. Margin expands as implementation shrinks in the mix and delivery cost per plant falls.</text>
+</svg>

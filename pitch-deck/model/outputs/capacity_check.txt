@@ -1,0 +1,30 @@
+ForgeOS capacity reconciliation
+==========================================================================
+
+Does the customer plan fit inside the stated sales and delivery capacity?
+
+--- CONSERVATIVE ----------------------------------------------------------
+  Y1  new=   9.0  sales cap=  11.5 OK    direct impls=   9.0  delivery cap=  11.6 OK    CS cap=    13 customers OK
+  Y2  new=  22.0  sales cap=  30.8 OK    direct impls=  22.0  delivery cap=  24.5 OK    CS cap=    30 customers OK
+  Y3  new=  44.0  sales cap=  48.8 OK    direct impls=  39.6  delivery cap=  47.1 OK    CS cap=    63 customers OK
+  Y4  new=  76.0  sales cap=  85.5 OK    direct impls=  54.7  delivery cap=  65.2 OK    CS cap=   142 customers OK
+  Y5  new= 118.0  sales cap= 127.5 OK    direct impls=  64.9  delivery cap=  85.0 OK    CS cap=   243 customers OK
+
+--- MANAGEMENT ------------------------------------------------------------
+  Y1  new=  14.0  sales cap=  16.0 OK    direct impls=  14.0  delivery cap=  18.0 OK    CS cap=    20 customers OK
+  Y2  new=  36.0  sales cap=  48.0 OK    direct impls=  36.0  delivery cap=  40.0 OK    CS cap=    50 customers OK
+  Y3  new=  84.0  sales cap=  90.0 OK    direct impls=  75.6  delivery cap=  90.0 OK    CS cap=   120 customers OK
+  Y4  new= 168.0  sales cap= 186.0 OK    direct impls= 121.0  delivery cap= 144.0 OK    CS cap=   315 customers OK
+  Y5  new= 272.0  sales cap= 294.0 OK    direct impls= 149.6  delivery cap= 196.0 OK    CS cap=   560 customers OK
+
+--- UPSIDE ----------------------------------------------------------------
+  Y1  new=  18.0  sales cap=  18.3 OK    direct impls=  18.0  delivery cap=  23.2 OK    CS cap=    26 customers OK
+  Y2  new=  50.0  sales cap=  63.6 OK    direct impls=  50.0  delivery cap=  55.5 OK    CS cap=    70 customers OK
+  Y3  new= 112.0  sales cap= 118.0 OK    direct impls= 100.8  delivery cap= 120.0 OK    CS cap=   160 customers OK
+  Y4  new= 214.0  sales cap= 235.8 OK    direct impls= 154.1  delivery cap= 183.5 OK    CS cap=   401 customers OK
+  Y5  new= 358.0  sales cap= 387.0 OK    direct impls= 196.9  delivery cap= 258.0 OK    CS cap=   737 customers OK
+
+VERDICT: all scenarios are within stated capacity.
+
+Note: 'founder-led logos' are additive to AE capacity in Y1–Y4 and go to zero in Y5,
+so the Y5 plan is carried entirely by a repeatable sales team, not by the founders.

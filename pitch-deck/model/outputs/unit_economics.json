@@ -1,0 +1,41 @@
+{
+  "basis": "Management case, illustrative \u2014 not measured historical performance.",
+  "first_year_contract_value_lakh": {
+    "single_plant": 5.25,
+    "growth": 9.25,
+    "multi_plant": 18.5,
+    "blended_y3": 8.38
+  },
+  "recurring_acv_lakh": {
+    "new_logo_y3": 5.9,
+    "installed_base_y5": 12.02
+  },
+  "gross_margin": {
+    "blended_y1": 0.5734,
+    "blended_y3": 0.7531,
+    "blended_y5": 0.861,
+    "software_y5": 0.88,
+    "implementation_y5": 0.6896
+  },
+  "cac_derived_lakh_y3": 4.06,
+  "cac_derived_lakh_y5": 3.9,
+  "cac_payback_months_y3": 11.0,
+  "cac_payback_months_y5": 7.6,
+  "ltv_cac_y3": 5.47,
+  "ltv_cac_y5": 7.91,
+  "ltv_cac_with_expansion_y3": 7.68,
+  "ltv_cac_with_expansion_y5": 12.98,
+  "ltv_horizon_note": "Lifetime value is capped at a five-year horizon. An uncapped 1/churn life would imply a 15-20 year customer.",
+  "net_revenue_retention_y3": 1.17,
+  "net_revenue_retention_y5": 1.25,
+  "logo_retention_y5": 0.95,
+  "sales_cycle_months": [
+    2,
+    5
+  ],
+  "implementation_weeks": [
+    2,
+    6
+  ],
+  "magic_number_y4": 2.58
+}

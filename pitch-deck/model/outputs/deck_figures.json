@@ -1,0 +1,110 @@
+{
+  "note": "The exact figures quoted on deck slides. Regenerated on every model run.",
+  "market": {
+    "registered_factories_india": 260061,
+    "factories_under_20_workers": 124829,
+    "factories_20_to_99_workers": 83220,
+    "factories_50_to_99_workers_est": 41610,
+    "factories_100plus_workers": 52012,
+    "tam_factories": 93622,
+    "tam_acv_lakh": 6.0,
+    "tam_cr": 5617,
+    "tam_usd_bn": 0.65,
+    "sam_factories": 27000,
+    "sam_acv_lakh": 6.5,
+    "sam_cr": 1755,
+    "sam_usd_bn": 0.2,
+    "som_customers_y5": 547.2,
+    "som_revenue_cr_y5": 50.96,
+    "som_penetration_of_sam": 0.0203,
+    "derivation_note": "Factories with 20\u201399 workers are the residual ~32% (~83,000). The deck counts the upper half of that band (roughly 50\u201399 workers, ~41,000) as addressable, alongside all ~52,000 factories with 100+ workers. This split is an estimate \u2014 replace with the ASI Summary Results employment-size-class table before external use."
+  },
+  "unit_economics": {
+    "basis": "Management case, illustrative \u2014 not measured historical performance.",
+    "first_year_contract_value_lakh": {
+      "single_plant": 5.25,
+      "growth": 9.25,
+      "multi_plant": 18.5,
+      "blended_y3": 8.38
+    },
+    "recurring_acv_lakh": {
+      "new_logo_y3": 5.9,
+      "installed_base_y5": 12.02
+    },
+    "gross_margin": {
+      "blended_y1": 0.5734,
+      "blended_y3": 0.7531,
+      "blended_y5": 0.861,
+      "software_y5": 0.88,
+      "implementation_y5": 0.6896
+    },
+    "cac_derived_lakh_y3": 4.06,
+    "cac_derived_lakh_y5": 3.9,
+    "cac_payback_months_y3": 11.0,
+    "cac_payback_months_y5": 7.6,
+    "ltv_cac_y3": 5.47,
+    "ltv_cac_y5": 7.91,
+    "ltv_cac_with_expansion_y3": 7.68,
+    "ltv_cac_with_expansion_y5": 12.98,
+    "ltv_horizon_note": "Lifetime value is capped at a five-year horizon. An uncapped 1/churn life would imply a 15-20 year customer.",
+    "net_revenue_retention_y3": 1.17,
+    "net_revenue_retention_y5": 1.25,
+    "logo_retention_y5": 0.95,
+    "sales_cycle_months": [
+      2,
+      5
+    ],
+    "implementation_weeks": [
+      2,
+      6
+    ],
+    "magic_number_y4": 2.58
+  },
+  "land_and_expand_ladder": [
+    {
+      "label": "Year 1 \u2014 procurement + inventory",
+      "acv_lakh": 6.5
+    },
+    {
+      "label": "Year 2 \u2014 + production, dispatch",
+      "acv_lakh": 8.78
+    },
+    {
+      "label": "Year 3 \u2014 + second plant",
+      "acv_lakh": 13.6
+    },
+    {
+      "label": "Year 4 \u2014 + intelligence layer",
+      "acv_lakh": 17.41
+    },
+    {
+      "label": "Year 5 \u2014 + agent packages",
+      "acv_lakh": 23.5
+    }
+  ],
+  "management_case": {
+    "y5_revenue_cr": 50.96,
+    "y5_arr_cr": 65.8,
+    "y5_customers": 547.2,
+    "y5_recurring_pct": 0.9003,
+    "y5_blended_gm": 0.861,
+    "y5_ebitda_margin": 0.2027,
+    "y5_headcount": 134.0,
+    "first_ebitda_positive_year": "Y5"
+  },
+  "conservative_y5_revenue_cr": 21.88,
+  "upside_y5_revenue_cr": 74.1,
+  "product_facts": {
+    "operational_rows_migrated": 57113,
+    "stock_movements_migrated": 48015,
+    "master_items_migrated": 3770,
+    "roles_in_production": 7,
+    "api_endpoints": 90,
+    "product_pages": 49,
+    "lines_of_code": 56061,
+    "commits": 217,
+    "build_weeks": 19,
+    "ai_document_pipelines": 4,
+    "tenant_isolated_tables": 40
+  }
+}

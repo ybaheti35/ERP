@@ -1,0 +1,295 @@
+{
+  "_meta": {
+    "title": "ForgeOS deck — central assumption register",
+    "purpose": "Single source of truth for every commercial, traction and financial number used in the deck, the financial model and the charts. Change a value here and rebuild; nothing downstream hard-codes these.",
+    "created": "2026-08-05",
+    "currency": "INR",
+    "unit_convention": "Values suffixed _lakh are in ₹ lakh (1 lakh = 100,000). Values suffixed _cr are in ₹ crore (1 crore = 10,000,000). Percentages are decimals unless suffixed _pct.",
+    "fx_inr_per_usd": 87.0,
+    "fiscal_year_labels": ["Y1", "Y2", "Y3", "Y4", "Y5"],
+    "fiscal_year_start": "FY27",
+    "classification_legend": {
+      "VERIFIED": "observable in the repository or the running product",
+      "FOUNDER": "supplied by the founder, not independently verified here",
+      "EXTERNAL": "third-party published figure, cited in sources.md",
+      "DRAFT": "illustrative assumption invented for this draft — replace before external use"
+    }
+  },
+
+  "company": {
+    "name": "ForgeOS",
+    "one_liner": "The operating system for factories that have outgrown spreadsheets and cannot absorb SAP.",
+    "positioning_today": "Factory-first operational system of record",
+    "positioning_next": "System of intelligence — reconciliation, exceptions, forecasting",
+    "positioning_long_term": "Governed agentic operating system for manufacturing operations",
+    "deck_date": "August 2026"
+  },
+
+  "traction": {
+    "_classification": "Mixed — see per-field _class. Bracketed placeholders render literally in the deck so they are impossible to miss.",
+    "current_mrr_usd": { "value": 3000, "_class": "FOUNDER", "_note": "Deliberately NOT shown in the main deck. Used only to justify the phrase 'paid, in production'." },
+    "paying_manufacturers": { "value": "[X]", "_class": "DRAFT", "_note": "Repository evidences one anchor manufacturer group in production. Exact count of paying entities unknown." },
+    "active_factory_deployments": { "value": "[X]", "_class": "DRAFT" },
+    "plants_covered": { "value": "[X]", "_class": "DRAFT", "_note": "Repository shows Unit I / II / III ship-to entities plus an SEZ unit for the anchor customer." },
+    "named_user_accounts": { "value": "[X]", "_class": "DRAFT" },
+    "design_partners": { "value": "[X]", "_class": "DRAFT" },
+    "pilots": { "value": "[X]", "_class": "DRAFT" },
+    "signed_lois": { "value": "[X]", "_class": "DRAFT" },
+    "qualified_pipeline": { "value": "[X]", "_class": "DRAFT" },
+    "customer_quote": { "value": "[CUSTOMER QUOTE — plant head or promoter, one sentence on what changed]", "_class": "DRAFT" },
+    "customer_quote_attribution": { "value": "[NAME, ROLE, COMPANY]", "_class": "DRAFT" },
+
+    "operational_rows_migrated": { "value": 57113, "_class": "VERIFIED", "_note": "Row count of the pre-Supabase SQLite snapshot in data/db/. Live volume is at least this." },
+    "stock_movements_migrated": { "value": 48015, "_class": "VERIFIED", "_note": "inventory_out 35,899 + inventory_in 12,116" },
+    "master_items_migrated": { "value": 3770, "_class": "VERIFIED" },
+    "roles_in_production": { "value": 7, "_class": "VERIFIED" },
+    "api_endpoints": { "value": 90, "_class": "VERIFIED", "_note": "~90 distinct REST routes extracted from backend/*.py" },
+    "product_pages": { "value": 49, "_class": "VERIFIED" },
+    "lines_of_code": { "value": 56061, "_class": "VERIFIED" },
+    "commits": { "value": 217, "_class": "VERIFIED" },
+    "build_weeks": { "value": 19, "_class": "VERIFIED", "_note": "2026-03-26 to 2026-08-04" },
+    "ai_document_pipelines": { "value": 4, "_class": "VERIFIED", "_note": "supplier invoice, customer PI, buyer PO, export invoice + packing list" },
+    "tenant_isolated_tables": { "value": 40, "_class": "VERIFIED", "_note": "30 with company_id + 10 child tables scoped via parent FK" },
+
+    "implementation_weeks_low": { "value": 2, "_class": "DRAFT" },
+    "implementation_weeks_high": { "value": 6, "_class": "DRAFT" },
+    "workflow_adoption_pct": { "value": "[X]%", "_class": "DRAFT" }
+  },
+
+  "icp": {
+    "_classification": "INFERRED from the repository's anchor deployment; the numeric bands are DRAFT.",
+    "vertical_primary": "Plastics and polymer processing — woven sacks and packaging, masterbatch and compounding, films",
+    "vertical_adjacent": ["Specialty chemicals", "Industrial packaging", "Auto and engineering components", "Textiles processing"],
+    "employees_low": 50,
+    "employees_high": 500,
+    "turnover_cr_low": 25,
+    "turnover_cr_high": 500,
+    "plants_low": 1,
+    "plants_high": 4,
+    "geography_beachhead": ["Jaipur / Bhiwadi–Neemrana (Rajasthan)", "Ahmedabad / Vapi (Gujarat)", "Pune / Aurangabad (Maharashtra)", "Coimbatore / Hosur (Tamil Nadu)"],
+    "incumbent_stack": ["Tally or Busy for books", "Excel for everything operational", "WhatsApp for coordination", "Paper job cards and gate passes"],
+    "economic_buyer": "Promoter / Managing Director, or the second-generation family member running operations",
+    "day_to_day_users": ["Store keeper", "Purchase officer", "Production supervisor", "Export documentation executive", "Plant head"],
+    "buying_triggers": [
+      "Second plant or a new unit goes live and the spreadsheet stops reconciling",
+      "A generational handover puts a digitally-native family member in charge of operations",
+      "An export customer or auditor demands lot traceability",
+      "A material inventory write-off or a missed dispatch penalty"
+    ],
+    "entry_workflow": "Procurement and material receipt — PO, supplier invoice, inventory In",
+    "expansion_path": ["Production and job cards", "Store↔WIP", "Dispatch and export documentation", "Second and third plant", "Intelligence package", "Agent packages"]
+  },
+
+  "market": {
+    "_classification": "EXTERNAL base figures; DRAFT pricing and penetration.",
+    "registered_factories_india": { "value": 260061, "_class": "EXTERNAL", "_source": "MoSPI, Annual Survey of Industries 2023-24 (S1)" },
+    "share_100plus_workers": { "value": 0.20, "_class": "EXTERNAL", "_source": "Data For India analysis of ASI (S3)" },
+    "share_under_20_workers": { "value": 0.48, "_class": "EXTERNAL", "_source": "Data For India analysis of ASI (S3)" },
+    "icp_interpolation_note": "Factories with 20–99 workers are the residual ~32% (~83,000). The deck counts the upper half of that band (roughly 50–99 workers, ~41,000) as addressable, alongside all ~52,000 factories with 100+ workers. This split is an estimate — replace with the ASI Summary Results employment-size-class table before external use.",
+    "tam_factories": { "value": 93000, "_class": "EXTERNAL+DRAFT", "_note": "52,000 (100+ workers) + ~41,000 (50–99 workers)" },
+    "tam_acv_lakh": { "value": 6.0, "_class": "DRAFT", "_note": "Blended recurring ACV at maturity across the addressable band" },
+    "sam_factories": { "value": 27000, "_class": "DRAFT", "_note": "Process and discrete manufacturers in eight target verticals across six industrial-cluster states, at the ICP size band" },
+    "sam_acv_lakh": { "value": 6.5, "_class": "DRAFT" },
+    "som_factories_y5": { "value": 547, "_class": "DRAFT", "_note": "Must equal financial model management-case ending customers in Y5" },
+    "som_penetration_of_sam": { "value": 0.020, "_class": "DRAFT" }
+  },
+
+  "pricing": {
+    "_classification": "Anchored on the prior deck's published tiers (FOUNDER); tier economics DRAFT.",
+    "tiers": [
+      {
+        "key": "single_plant",
+        "label": "Single plant",
+        "profile": "One unit, 50–150 people, one or two workflows at go-live",
+        "onboarding_lakh": 1.75,
+        "recurring_acv_lakh": 3.5,
+        "delivery_cost_lakh_y1": 1.10,
+        "delivery_weeks": 3
+      },
+      {
+        "key": "growth",
+        "label": "Growth manufacturer",
+        "profile": "One or two units, 150–350 people, full operational spine",
+        "onboarding_lakh": 2.75,
+        "recurring_acv_lakh": 6.5,
+        "delivery_cost_lakh_y1": 1.60,
+        "delivery_weeks": 5
+      },
+      {
+        "key": "multi_plant",
+        "label": "Multi-plant group",
+        "profile": "Three or more units or a group of companies, exports, 350+ people",
+        "onboarding_lakh": 4.5,
+        "recurring_acv_lakh": 14.0,
+        "delivery_cost_lakh_y1": 3.20,
+        "delivery_weeks": 8
+      }
+    ],
+    "intelligence_package_uplift_pct": { "value": 0.28, "_class": "DRAFT", "_note": "Uplift on base subscription when the intelligence layer is attached" },
+    "agent_package_uplift_pct": { "value": 0.35, "_class": "DRAFT", "_note": "Incremental uplift once agent packages ship (Y4+)" }
+  },
+
+  "customer_mix": {
+    "_classification": "DRAFT — mix shifts up-market as references and templates accumulate.",
+    "by_year": {
+      "Y1": { "single_plant": 0.65, "growth": 0.35, "multi_plant": 0.00 },
+      "Y2": { "single_plant": 0.55, "growth": 0.40, "multi_plant": 0.05 },
+      "Y3": { "single_plant": 0.45, "growth": 0.45, "multi_plant": 0.10 },
+      "Y4": { "single_plant": 0.35, "growth": 0.50, "multi_plant": 0.15 },
+      "Y5": { "single_plant": 0.28, "growth": 0.52, "multi_plant": 0.20 }
+    }
+  },
+
+  "unit_economics": {
+    "_classification": "DRAFT — target economics at scale, not measured history.",
+    "cac_lakh": { "Y1": 1.20, "Y2": 1.80, "Y3": 2.40, "Y4": 2.80, "Y5": 3.10 },
+    "sales_cycle_months_low": 2,
+    "sales_cycle_months_high": 5,
+    "logo_churn_pct": { "Y1": 0.10, "Y2": 0.08, "Y3": 0.07, "Y4": 0.06, "Y5": 0.05 },
+    "gross_expansion_pct": { "Y1": 0.12, "Y2": 0.18, "Y3": 0.24, "Y4": 0.28, "Y5": 0.30 },
+    "software_cogs_pct": { "Y1": 0.26, "Y2": 0.22, "Y3": 0.18, "Y4": 0.14, "Y5": 0.12 },
+    "delivery_cost_learning_curve": { "Y1": 1.00, "Y2": 0.86, "Y3": 0.74, "Y4": 0.64, "Y5": 0.56 },
+    "partner_delivered_share": { "Y1": 0.00, "Y2": 0.00, "Y3": 0.10, "Y4": 0.28, "Y5": 0.45 },
+    "partner_override_pct": { "value": 0.25, "_class": "DRAFT", "_note": "ForgeOS books 25% of onboarding value on partner-delivered implementations, at ~90% margin" },
+    "target_ltv_cac": { "value": 4.5, "_class": "DRAFT" },
+    "target_cac_payback_months": { "value": 11, "_class": "DRAFT" }
+  },
+
+  "capacity": {
+    "_classification": "DRAFT — used to sanity-check that the customer plan is deliverable.",
+    "new_logos_per_ae_per_year": { "Y1": 8, "Y2": 10, "Y3": 12, "Y4": 13, "Y5": 14 },
+    "founder_led_logos": { "Y1": 8, "Y2": 8, "Y3": 6, "Y4": 4, "Y5": 0 },
+    "implementations_per_delivery_fte_per_year": { "Y1": 6, "Y2": 8, "Y3": 10, "Y4": 12, "Y5": 14 },
+    "customers_per_csm": { "Y1": 20, "Y2": 25, "Y3": 30, "Y4": 35, "Y5": 40 }
+  },
+
+  "plan": {
+    "_classification": "DRAFT — the customer acquisition plan for each scenario. Everything else is derived.",
+    "new_customers": {
+      "conservative":  { "Y1": 9,  "Y2": 22, "Y3": 44,  "Y4": 76,  "Y5": 118 },
+      "management":    { "Y1": 14, "Y2": 36, "Y3": 84,  "Y4": 168, "Y5": 272 },
+      "upside":        { "Y1": 18, "Y2": 50, "Y3": 112, "Y4": 214, "Y5": 358 }
+    },
+    "intelligence_attach": {
+      "conservative":  { "Y1": 0.00, "Y2": 0.10, "Y3": 0.22, "Y4": 0.32, "Y5": 0.40 },
+      "management":    { "Y1": 0.00, "Y2": 0.15, "Y3": 0.32, "Y4": 0.48, "Y5": 0.60 },
+      "upside":        { "Y1": 0.05, "Y2": 0.22, "Y3": 0.44, "Y4": 0.62, "Y5": 0.75 }
+    },
+    "agent_attach": {
+      "conservative":  { "Y1": 0.00, "Y2": 0.00, "Y3": 0.00, "Y4": 0.06, "Y5": 0.14 },
+      "management":    { "Y1": 0.00, "Y2": 0.00, "Y3": 0.04, "Y4": 0.14, "Y5": 0.28 },
+      "upside":        { "Y1": 0.00, "Y2": 0.00, "Y3": 0.08, "Y4": 0.24, "Y5": 0.42 }
+    }
+  },
+
+  "opex": {
+    "_classification": "DRAFT — fully-loaded annual cost per head, ₹ lakh.",
+    "cost_per_head_lakh": {
+      "engineering": 26.0,
+      "ai_research": 34.0,
+      "sales_ae": 22.0,
+      "sales_sdr": 11.0,
+      "delivery": 14.0,
+      "customer_success": 15.0,
+      "g_and_a": 18.0
+    },
+    "headcount": {
+      "management": {
+        "engineering":      { "Y1": 4,  "Y2": 8,  "Y3": 16, "Y4": 26, "Y5": 42 },
+        "ai_research":      { "Y1": 1,  "Y2": 2,  "Y3": 5,  "Y4": 9,  "Y5": 16 },
+        "sales_ae":         { "Y1": 1,  "Y2": 4,  "Y3": 7,  "Y4": 14, "Y5": 21 },
+        "sales_sdr":        { "Y1": 1,  "Y2": 3,  "Y3": 7,  "Y4": 12, "Y5": 18 },
+        "delivery":         { "Y1": 3,  "Y2": 5,  "Y3": 9,  "Y4": 12, "Y5": 14 },
+        "customer_success": { "Y1": 1,  "Y2": 2,  "Y3": 4,  "Y4": 9,  "Y5": 14 },
+        "g_and_a":          { "Y1": 1,  "Y2": 2,  "Y3": 4,  "Y4": 6,  "Y5": 9 }
+      },
+      "_scenario_scaling": "Conservative and upside scale sales, delivery and CS headcount with their customer plan; engineering and G&A scale at 0.85x / 1.15x of the management case."
+    },
+    "marketing_program_lakh": { "Y1": 12, "Y2": 40, "Y3": 110, "Y4": 220, "Y5": 400 },
+    "other_opex_lakh": { "Y1": 18, "Y2": 38, "Y3": 78, "Y4": 145, "Y5": 240 }
+  },
+
+  "ask": {
+    "_classification": "DRAFT placeholders — replace with the real round before any external use.",
+    "raise_amount": "[RAISE AMOUNT]",
+    "raise_currency": "USD",
+    "runway_months": "[RUNWAY]",
+    "use_of_funds_pct": {
+      "product_and_ai": 0.40,
+      "go_to_market": 0.30,
+      "implementation_and_success": 0.20,
+      "g_and_a_and_buffer": 0.10
+    },
+    "milestones_18_month": {
+      "customers": "[CUSTOMER MILESTONE]",
+      "arr": "[REVENUE MILESTONE]",
+      "product": "[PRODUCT MILESTONE]",
+      "hires": "[KEY HIRES]",
+      "expansion": "[EXPANSION TARGET]"
+    }
+  },
+
+  "team": {
+    "_classification": "DRAFT placeholders — the deck must not invent founder history.",
+    "members": [
+      {
+        "name": "[FOUNDER NAME]",
+        "role": "[ROLE]",
+        "photo": "[PHOTO]",
+        "credential": "[ONE-LINE RELEVANT CREDENTIAL]",
+        "responsibility": "[TECHNICAL OR COMMERCIAL RESPONSIBILITY]",
+        "why_uniquely_positioned": "[WHY THIS FOUNDER IS UNIQUELY POSITIONED]"
+      },
+      {
+        "name": "[FOUNDER NAME]",
+        "role": "[ROLE]",
+        "photo": "[PHOTO]",
+        "credential": "[ONE-LINE RELEVANT CREDENTIAL]",
+        "responsibility": "[TECHNICAL OR COMMERCIAL RESPONSIBILITY]",
+        "why_uniquely_positioned": "[WHY THIS FOUNDER IS UNIQUELY POSITIONED]"
+      },
+      {
+        "name": "[FOUNDER NAME]",
+        "role": "[ROLE]",
+        "photo": "[PHOTO]",
+        "credential": "[ONE-LINE RELEVANT CREDENTIAL]",
+        "responsibility": "[TECHNICAL OR COMMERCIAL RESPONSIBILITY]",
+        "why_uniquely_positioned": "[WHY THIS FOUNDER IS UNIQUELY POSITIONED]"
+      }
+    ],
+    "advisors_label": "[ADVISORS / DESIGN PARTNERS]"
+  },
+
+  "roadmap_dates": {
+    "_classification": "DRAFT",
+    "phase_1_connect": "Shipped — in production today",
+    "phase_2_understand": "H2 2026 → H1 2027",
+    "phase_3_recommend": "2027",
+    "phase_4_act": "2028+"
+  },
+
+  "design": {
+    "palette": {
+      "ink": "#0A0E13",
+      "ink_2": "#141A22",
+      "ink_3": "#1E2732",
+      "paper": "#FBFAF8",
+      "paper_2": "#F2EFEA",
+      "rule_light": "#DDD8D0",
+      "rule_dark": "#2A343F",
+      "ember": "#D9480F",
+      "ember_bright": "#F08C00",
+      "steel": "#33628C",
+      "steel_light": "#7FA6C4",
+      "sage": "#4E7A5B",
+      "muted": "#7C776F",
+      "muted_dark": "#8B95A1"
+    },
+    "fonts": {
+      "display": "IBM Plex Sans",
+      "mono": "IBM Plex Mono",
+      "licence": "SIL Open Font Licence 1.1 — loaded from Google Fonts at render time, not redistributed in this repository."
+    },
+    "slide_px": { "w": 1920, "h": 1080 }
+  }
+}

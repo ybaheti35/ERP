@@ -1,0 +1,313 @@
+{
+  "generated_from": "pitch-deck/model/forgeos_model.py",
+  "assumptions": "pitch-deck/data/deck_assumptions.json",
+  "years": [
+    "Y1",
+    "Y2",
+    "Y3",
+    "Y4",
+    "Y5"
+  ],
+  "scenarios": {
+    "conservative": {
+      "total_revenue_cr": [
+        0.39,
+        1.53,
+        4.23,
+        10.02,
+        21.88
+      ],
+      "ending_customers": [
+        9.0,
+        30.3,
+        72.2,
+        143.8,
+        254.6
+      ],
+      "ending_arr_cr": [
+        0.41,
+        1.65,
+        4.8,
+        12.05,
+        27.3
+      ],
+      "subscription_revenue_cr": [
+        0.2,
+        1.03,
+        3.22,
+        8.43,
+        19.68
+      ],
+      "implementation_revenue_cr": [
+        0.19,
+        0.5,
+        1.01,
+        1.6,
+        2.21
+      ],
+      "recurring_revenue_pct": [
+        0.52,
+        0.6712,
+        0.7618,
+        0.8405,
+        0.8992
+      ],
+      "blended_gross_margin": [
+        0.5734,
+        0.6786,
+        0.7559,
+        0.8227,
+        0.8608
+      ],
+      "software_gross_margin": [
+        0.74,
+        0.78,
+        0.82,
+        0.86,
+        0.88
+      ],
+      "implementation_gross_margin": [
+        0.3929,
+        0.4718,
+        0.5508,
+        0.6264,
+        0.6896
+      ],
+      "ebitda_cr": [
+        -1.81,
+        -3.31,
+        -5.45,
+        -6.16,
+        -4.42
+      ],
+      "ebitda_margin": [
+        -4.606,
+        -2.1608,
+        -1.2889,
+        -0.6147,
+        -0.2022
+      ],
+      "net_revenue_retention": [
+        0.0,
+        1.1,
+        1.17,
+        1.22,
+        1.25
+      ],
+      "blended_ending_acv_lakh": [
+        4.55,
+        5.43,
+        6.65,
+        8.38,
+        10.72
+      ],
+      "headcount_total": [
+        8.9,
+        18.8,
+        35.4,
+        56.1,
+        86.0
+      ]
+    },
+    "management": {
+      "total_revenue_cr": [
+        0.61,
+        2.49,
+        7.74,
+        21.0,
+        50.96
+      ],
+      "ending_customers": [
+        14.0,
+        48.9,
+        129.5,
+        289.7,
+        547.2
+      ],
+      "ending_arr_cr": [
+        0.64,
+        2.69,
+        8.94,
+        25.98,
+        65.77
+      ],
+      "subscription_revenue_cr": [
+        0.32,
+        1.66,
+        5.82,
+        17.46,
+        45.88
+      ],
+      "implementation_revenue_cr": [
+        0.29,
+        0.82,
+        1.92,
+        3.53,
+        5.08
+      ],
+      "recurring_revenue_pct": [
+        0.52,
+        0.6689,
+        0.7515,
+        0.8317,
+        0.9003
+      ],
+      "blended_gross_margin": [
+        0.5734,
+        0.6779,
+        0.7531,
+        0.8207,
+        0.861
+      ],
+      "software_gross_margin": [
+        0.74,
+        0.78,
+        0.82,
+        0.86,
+        0.88
+      ],
+      "implementation_gross_margin": [
+        0.3929,
+        0.4718,
+        0.5508,
+        0.6264,
+        0.6896
+      ],
+      "ebitda_cr": [
+        -2.23,
+        -3.99,
+        -5.94,
+        -3.46,
+        10.33
+      ],
+      "ebitda_margin": [
+        -3.6413,
+        -1.6039,
+        -0.7678,
+        -0.1648,
+        0.2027
+      ],
+      "net_revenue_retention": [
+        0.0,
+        1.1,
+        1.17,
+        1.22,
+        1.25
+      ],
+      "blended_ending_acv_lakh": [
+        4.55,
+        5.5,
+        6.91,
+        8.97,
+        12.02
+      ],
+      "headcount_total": [
+        12.0,
+        26.0,
+        52.0,
+        88.0,
+        134.0
+      ]
+    },
+    "upside": {
+      "total_revenue_cr": [
+        0.79,
+        3.43,
+        10.76,
+        29.38,
+        74.1
+      ],
+      "ending_customers": [
+        18.0,
+        66.6,
+        173.9,
+        377.5,
+        716.6
+      ],
+      "ending_arr_cr": [
+        0.83,
+        3.74,
+        12.65,
+        37.1,
+        97.72
+      ],
+      "subscription_revenue_cr": [
+        0.41,
+        2.29,
+        8.2,
+        24.88,
+        67.41
+      ],
+      "implementation_revenue_cr": [
+        0.38,
+        1.14,
+        2.56,
+        4.5,
+        6.69
+      ],
+      "recurring_revenue_pct": [
+        0.5235,
+        0.6666,
+        0.7617,
+        0.8468,
+        0.9097
+      ],
+      "blended_gross_margin": [
+        0.5746,
+        0.6772,
+        0.7558,
+        0.8242,
+        0.8628
+      ],
+      "software_gross_margin": [
+        0.74,
+        0.78,
+        0.82,
+        0.86,
+        0.88
+      ],
+      "implementation_gross_margin": [
+        0.3929,
+        0.4718,
+        0.5508,
+        0.6264,
+        0.6896
+      ],
+      "ebitda_cr": [
+        -2.61,
+        -4.68,
+        -6.12,
+        -0.44,
+        23.45
+      ],
+      "ebitda_margin": [
+        -3.2875,
+        -1.3646,
+        -0.5688,
+        -0.0149,
+        0.3164
+      ],
+      "net_revenue_retention": [
+        0.0,
+        1.1,
+        1.17,
+        1.22,
+        1.25
+      ],
+      "blended_ending_acv_lakh": [
+        4.61,
+        5.62,
+        7.27,
+        9.83,
+        13.64
+      ],
+      "headcount_total": [
+        14.6,
+        33.2,
+        64.7,
+        107.0,
+        165.2
+      ]
+    }
+  }
+}

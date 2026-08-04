@@ -1,0 +1,19 @@
+{
+  "registered_factories_india": 260061,
+  "factories_under_20_workers": 124829,
+  "factories_20_to_99_workers": 83220,
+  "factories_50_to_99_workers_est": 41610,
+  "factories_100plus_workers": 52012,
+  "tam_factories": 93622,
+  "tam_acv_lakh": 6.0,
+  "tam_cr": 5617,
+  "tam_usd_bn": 0.65,
+  "sam_factories": 27000,
+  "sam_acv_lakh": 6.5,
+  "sam_cr": 1755,
+  "sam_usd_bn": 0.2,
+  "som_customers_y5": 547.2,
+  "som_revenue_cr_y5": 50.96,
+  "som_penetration_of_sam": 0.0203,
+  "derivation_note": "Factories with 20\u201399 workers are the residual ~32% (~83,000). The deck counts the upper half of that band (roughly 50\u201399 workers, ~41,000) as addressable, alongside all ~52,000 factories with 100+ workers. This split is an estimate \u2014 replace with the ASI Summary Results employment-size-class table before external use."
+}

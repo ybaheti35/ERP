@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 700" width="720" height="700" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif">
+<defs><marker id="fw" markerWidth="10" markerHeight="10" refX="7" refY="3.4" orient="auto"><path d="M0,0 L7,3.4 L0,6.8 Z" fill="#D9480F"/></marker></defs>
+<circle cx="360.0" cy="352.0" r="236" fill="none" stroke="#EBE7E1" stroke-width="1.2"/>
+<path d="M 440.7 130.2 A 236 236 0 0 1 529.8 188.1" fill="none" stroke="#D9480F" stroke-width="2.2" marker-end="url(#fw)" opacity="0.9"/>
+<path d="M 592.4 311.0 A 236 236 0 0 1 586.9 417.1" fill="none" stroke="#D9480F" stroke-width="2.2" marker-end="url(#fw)" opacity="0.9"/>
+<path d="M 511.7 532.8 A 236 236 0 0 1 417.1 581.0" fill="none" stroke="#D9480F" stroke-width="2.2" marker-end="url(#fw)" opacity="0.9"/>
+<path d="M 279.3 573.8 A 236 236 0 0 1 190.2 515.9" fill="none" stroke="#D9480F" stroke-width="2.2" marker-end="url(#fw)" opacity="0.9"/>
+<path d="M 127.6 393.0 A 236 236 0 0 1 133.1 286.9" fill="none" stroke="#D9480F" stroke-width="2.2" marker-end="url(#fw)" opacity="0.9"/>
+<path d="M 208.3 171.2 A 236 236 0 0 1 302.9 123.0" fill="none" stroke="#D9480F" stroke-width="2.2" marker-end="url(#fw)" opacity="0.9"/>
+<rect x="244.0" y="85.0" width="232.0" height="62.0" fill="#FFFFFF" rx="4" stroke="#DDD8D0" stroke-width="1"/>
+<text x="360.0" y="113.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="600" fill="#0A0E13" text-anchor="middle">More factory</text>
+<text x="360.0" y="134.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="600" fill="#0A0E13" text-anchor="middle">deployments</text>
+<rect x="448.4" y="203.0" width="232.0" height="62.0" fill="#FFFFFF" rx="4" stroke="#DDD8D0" stroke-width="1"/>
+<text x="564.4" y="231.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="600" fill="#0A0E13" text-anchor="middle">More reusable</text>
+<text x="564.4" y="252.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="600" fill="#0A0E13" text-anchor="middle">workflow templates</text>
+<rect x="448.4" y="439.0" width="232.0" height="62.0" fill="#FFFFFF" rx="4" stroke="#DDD8D0" stroke-width="1"/>
+<text x="564.4" y="467.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="600" fill="#0A0E13" text-anchor="middle">Faster, cheaper</text>
+<text x="564.4" y="488.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="600" fill="#0A0E13" text-anchor="middle">implementations</text>
+<rect x="244.0" y="557.0" width="232.0" height="62.0" fill="#FFFFFF" rx="4" stroke="#DDD8D0" stroke-width="1"/>
+<text x="360.0" y="585.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="600" fill="#0A0E13" text-anchor="middle">More structured</text>
+<text x="360.0" y="606.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="600" fill="#0A0E13" text-anchor="middle">operational context</text>
+<rect x="39.6" y="439.0" width="232.0" height="62.0" fill="#FFFFFF" rx="4" stroke="#DDD8D0" stroke-width="1"/>
+<text x="155.6" y="467.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="600" fill="#0A0E13" text-anchor="middle">Better exception</text>
+<text x="155.6" y="488.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="600" fill="#0A0E13" text-anchor="middle">models and agents</text>
+<rect x="39.6" y="203.0" width="232.0" height="62.0" fill="#FFFFFF" rx="4" stroke="#DDD8D0" stroke-width="1"/>
+<text x="155.6" y="231.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="600" fill="#0A0E13" text-anchor="middle">Higher customer ROI,</text>
+<text x="155.6" y="252.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="600" fill="#0A0E13" text-anchor="middle">retention and referrals</text>
+<text x="360.0" y="318.0" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="13" font-weight="400" fill="#7C776F" text-anchor="middle" letter-spacing="2.4">THE LOOP</text>
+<text x="360.0" y="358.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="27" font-weight="600" fill="#D9480F" text-anchor="middle">Cost to deploy  ↓</text>
+<text x="360.0" y="394.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="27" font-weight="600" fill="#D9480F" text-anchor="middle">Value per deploy  ↑</text>
+</svg>

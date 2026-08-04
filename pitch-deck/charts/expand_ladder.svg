@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 400" width="1080" height="400" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif">
+<text x="46.0" y="26.0" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="11" font-weight="500" fill="#7C776F" text-anchor="start" letter-spacing="1.4">ONE GROWTH-TIER CUSTOMER · RECURRING ACV, ₹ LAKH</text>
+<rect x="46.0" y="250.8" width="168.0" height="49.2" fill="#D3E1EC" rx="3"/>
+<text x="130.0" y="234.8" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="21" font-weight="600" fill="#0A0E13" text-anchor="middle">₹6.5L</text>
+<text x="130.0" y="326.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="13.5" font-weight="600" fill="#0A0E13" text-anchor="middle">Year 1</text>
+<text x="130.0" y="346.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="400" fill="#7C776F" text-anchor="middle">procurement + inventory</text>
+<rect x="244.0" y="233.5" width="168.0" height="66.5" fill="#33628C" rx="3"/>
+<text x="328.0" y="217.5" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="21" font-weight="600" fill="#0A0E13" text-anchor="middle">₹8.8L</text>
+<text x="328.0" y="326.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="13.5" font-weight="600" fill="#0A0E13" text-anchor="middle">Year 2</text>
+<text x="328.0" y="346.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="400" fill="#7C776F" text-anchor="middle">+ production, dispatch</text>
+<text x="229.0" y="189.5" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="15" font-weight="600" fill="#D9480F" text-anchor="middle">+</text>
+<rect x="442.0" y="197.0" width="168.0" height="103.0" fill="#33628C" rx="3"/>
+<text x="526.0" y="181.0" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="21" font-weight="600" fill="#0A0E13" text-anchor="middle">₹13.6L</text>
+<text x="526.0" y="326.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="13.5" font-weight="600" fill="#0A0E13" text-anchor="middle">Year 3</text>
+<text x="526.0" y="346.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="400" fill="#7C776F" text-anchor="middle">+ second plant</text>
+<text x="427.0" y="153.0" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="15" font-weight="600" fill="#D9480F" text-anchor="middle">+</text>
+<rect x="640.0" y="168.2" width="168.0" height="131.8" fill="#D9480F" rx="3"/>
+<text x="724.0" y="152.2" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="21" font-weight="600" fill="#0A0E13" text-anchor="middle">₹17.4L</text>
+<text x="724.0" y="326.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="13.5" font-weight="600" fill="#0A0E13" text-anchor="middle">Year 4</text>
+<text x="724.0" y="346.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="400" fill="#7C776F" text-anchor="middle">+ intelligence layer</text>
+<text x="625.0" y="124.2" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="15" font-weight="600" fill="#D9480F" text-anchor="middle">+</text>
+<rect x="838.0" y="122.0" width="168.0" height="178.0" fill="#D9480F" rx="3"/>
+<text x="922.0" y="106.0" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="21" font-weight="600" fill="#0A0E13" text-anchor="middle">₹23.5L</text>
+<text x="922.0" y="326.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="13.5" font-weight="600" fill="#0A0E13" text-anchor="middle">Year 5</text>
+<text x="922.0" y="346.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="400" fill="#7C776F" text-anchor="middle">+ agent packages</text>
+<text x="823.0" y="78.0" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="15" font-weight="600" fill="#D9480F" text-anchor="middle">+</text>
+<line x1="46.0" y1="300.0" x2="1006.0" y2="300.0" stroke="#0A0E13" stroke-width="1.5" stroke-linecap="butt"/>
+<text x="1046.0" y="34.0" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="34" font-weight="600" fill="#D9480F" text-anchor="end">3.6×</text>
+<text x="1046.0" y="56.0" font-family="'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="400" fill="#7C776F" text-anchor="end">account growth without a new sale</text>
+<line x1="46.0" y1="362.0" x2="1046.0" y2="362.0" stroke="#EBE7E1" stroke-width="1" stroke-linecap="butt"/>
+<text x="46.0" y="384.0" font-family="'IBM Plex Mono', 'SF Mono', Menlo, monospace" font-size="11.5" font-weight="400" fill="#7C776F" text-anchor="start">Illustrative. Each step is an existing customer buying more surface area, not a new logo.</text>
+</svg>

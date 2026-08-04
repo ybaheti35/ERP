@@ -27,3 +27,10 @@ uploads/
 exports/
 
 .claude/
+# Pitch deck: track sources and the built PDF/model; skip the heavy regenerables
+!pitch-deck/**/*.pdf
+!pitch-deck/**/*.xlsx
+!pitch-deck/**/*.csv
+pitch-deck/build/preview/
+pitch-deck/build/*.pptx
+pitch-deck/node_modules

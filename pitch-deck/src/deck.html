@@ -1,0 +1,1728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ForgeOS — Investor Deck (Internal Draft)</title>
+<link rel="stylesheet" href="deck.css">
+<style>
+  /* Slide-local layout. Kept here so deck.css stays a pure design system. */
+
+  /* Cover */
+  .cover-grid { display: grid; grid-template-columns: 1fr 800px; gap: 80px; align-items: center; height: 100%; }
+  .cover-shot { position: relative; }
+  .cover-shot .frame {
+    border: 1px solid var(--rule-dark); border-radius: 10px; overflow: hidden;
+    background: #fff; box-shadow: 0 40px 90px -40px rgba(0,0,0,.75);
+  }
+  .cover-shot .frame img { display: block; width: 100%; }
+  .cover-proof { display: flex; gap: 56px; margin-top: 54px; }
+  .cover-proof .item { border-left: 2px solid var(--ember); padding-left: 16px; }
+
+  /* Problem */
+  .frag { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .frag .sys {
+    border: 1px solid var(--rule); border-radius: 5px; background: #fff;
+    padding: 16px 18px; position: relative;
+  }
+  .frag .sys .n { font-family: var(--mono); font-size: 12px; color: var(--muted); letter-spacing: .1em; }
+  .frag .sys .t { font-size: 18px; font-weight: 600; margin-top: 6px; }
+  .frag .sys .d { font-size: 14.5px; color: var(--muted); margin-top: 5px; line-height: 1.4; }
+
+  .consq { display: flex; flex-direction: column; gap: 22px; }
+  .consq .c { display: grid; grid-template-columns: 132px 1fr; gap: 24px; align-items: start; }
+
+  /* Three-way trade-off */
+  .tradeoff { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .tradeoff .opt { border-top: 3px solid var(--rule); padding-top: 18px; }
+  .tradeoff .opt.us { border-top-color: var(--ember); }
+  .tradeoff .opt h4 { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
+  .tradeoff .opt .who { font-family: var(--mono); font-size: 12.5px; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+  .tradeoff .opt .pro, .tradeoff .opt .con { font-size: 16px; line-height: 1.45; margin-top: 14px; }
+  .tradeoff .opt .pro { color: #3D454F; }
+  .tradeoff .opt .con { color: var(--ember); }
+
+  /* Spine diagram */
+  .spine { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; }
+  .spine .stg {
+    border: 1px solid var(--rule); border-radius: 5px; background: #fff;
+    padding: 20px 16px 22px; position: relative; min-height: 244px;
+  }
+  .spine .stg .i { font-family: var(--mono); font-size: 11.5px; color: var(--ember); letter-spacing: .1em; }
+  .spine .stg .t { font-size: 17.5px; font-weight: 600; margin-top: 11px; line-height: 1.22; }
+  .spine .stg .d { font-size: 14px; color: var(--muted); margin-top: 11px; line-height: 1.45; }
+  .spine .arw { position: absolute; right: -12px; top: 46px; z-index: 2; color: var(--rule); }
+  .ledger {
+    margin-top: 14px; border: 1px dashed var(--steel-mid); border-radius: 5px;
+    background: var(--steel-pale); padding: 22px 26px;
+    display: flex; align-items: center; gap: 24px;
+  }
+
+  /* Product in action */
+  .pia { display: grid; grid-template-columns: 1.34fr 1fr; gap: 40px; height: 100%; min-height: 0; }
+  .pia > .col { min-height: 0; }
+  .pia-right { display: grid; grid-template-rows: 1fr 1fr; gap: 20px; min-height: 0; }
+  .pia-right > .col { min-height: 0; }
+  #s5 .pia-right .shot { flex: 0 1 auto; min-height: 0; }
+  #s5 .pia-right .shot img { max-height: 250px; object-fit: cover; object-position: top; }
+  #s5 .callout { font-size: 15.5px; }
+  #s5 .shot-cap { margin-top: 9px; }
+
+  /* AI loop */
+  .loop { display: grid; grid-template-columns: repeat(7, 1fr); gap: 7px; }
+  .loop .n {
+    border: 1px solid var(--rule); border-radius: 5px; background: #fff;
+    padding: 18px 16px 36px; min-height: 300px; position: relative;
+  }
+  .loop .n.human { border-color: var(--ember); background: #FFF9F4; }
+  .loop .n .s { font-family: var(--mono); font-size: 11px; letter-spacing: .1em; color: var(--muted); }
+  .loop .n .t { font-size: 16.5px; font-weight: 600; margin-top: 10px; line-height: 1.24; }
+  .loop .n .d { font-size: 13.5px; color: var(--muted); margin-top: 10px; line-height: 1.45; }
+  .loop .n .m { position: absolute; bottom: 13px; left: 14px; font-family: var(--mono); font-size: 10.5px;
+                letter-spacing: .08em; text-transform: uppercase; }
+  .loop .n .m.ship { color: #35603F; }
+  .loop .n .m.next { color: var(--steel); }
+
+  /* Ontology */
+  .onto { display: flex; flex-direction: column; gap: 9px; }
+  .onto .lyr {
+    display: grid; grid-template-columns: 240px 1fr; gap: 30px; align-items: center;
+    border: 1px solid var(--rule-dark); border-radius: 5px;
+    background: var(--ink-2); padding: 15px 24px;
+  }
+  .onto .lyr.core { background: rgba(217,72,15,.13); border-color: rgba(240,140,0,.55); }
+  .onto .lyr .lab { display: flex; align-items: baseline; gap: 12px; }
+  .onto .lyr .lab .num { font-family: var(--mono); font-size: 12px; color: var(--ember-br); }
+  .onto .lyr .lab .nm { font-size: 19px; font-weight: 600; }
+  .onto .lyr .items { display: flex; flex-wrap: wrap; gap: 7px; }
+  .onto .lyr .items span {
+    font-family: var(--mono); font-size: 12.5px; color: #B4BCC6;
+    border: 1px solid var(--rule-dark); border-radius: 3px; padding: 4px 9px;
+  }
+  .onto .lyr.core .items span { color: #F3D9C4; border-color: rgba(240,140,0,.4); }
+
+  /* Flywheel */
+  .fly { display: grid; grid-template-columns: 660px 1fr; gap: 60px; height: 100%; min-height: 0; align-items: stretch; }
+  #s8 .chart img { max-height: 640px; object-fit: contain; }
+  #s8 .fly > .col { justify-content: space-between; }
+  #s8 .moat .m .t { font-size: 17.5px; }
+  #s8 .moat .m .d { font-size: 15.5px; }
+  .moat { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 30px; }
+  .moat .m { border-left: 2px solid var(--rule); padding-left: 15px; }
+  .moat .m.hard { border-left-color: var(--ember); }
+  .moat .m .t { font-size: 17px; font-weight: 600; }
+  .moat .m .d { font-size: 15px; color: var(--muted); line-height: 1.45; margin-top: 4px; }
+
+  /* Validation */
+  .val { display: grid; grid-template-columns: 1.25fr 1fr; gap: 52px; height: 100%; }
+  .quote {
+    border-left: 3px solid var(--ember); padding: 4px 0 4px 26px;
+    font-size: 25px; line-height: 1.42; font-weight: 400; color: var(--ink);
+  }
+
+  /* Wedge */
+  .wedge { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 30px; height: 100%; min-height: 0; }
+  .wedge > .col { min-height: 0; }
+  .deff { display: grid; grid-template-columns: 158px 1fr; gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--rule-soft); }
+  .deff .l { font-family: var(--mono); font-size: 12.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); padding-top: 3px; }
+  .deff .v { font-size: 16.5px; line-height: 1.4; }
+
+  /* Why now */
+  .now { display: grid; grid-template-columns: repeat(3, 1fr); gap: 30px; height: 100%; }
+  .now .t3 { border-top: 3px solid var(--ember); padding-top: 22px; display: flex; flex-direction: column; }
+
+  /* Model / GTM */
+  .stages { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .stages .st { border-top: 2px solid var(--rule); padding-top: 18px; position: relative; }
+  .stages .st.on { border-top-color: var(--ember); }
+  .stages .st .w { font-family: var(--mono); font-size: 12px; letter-spacing: .1em; color: var(--muted); text-transform: uppercase; }
+  .stages .st .h { font-size: 21px; font-weight: 600; margin-top: 8px; }
+  .stages .st .sub { font-size: 15px; color: var(--muted); margin-top: 4px; }
+
+  /* Roadmap */
+  .phases { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .phases .p {
+    border: 1px solid var(--rule-dark); border-radius: 6px; background: var(--ink-2);
+    padding: 24px 24px 26px; display: flex; flex-direction: column;
+  }
+  .phases .p.now { border-color: rgba(240,140,0,.55); background: rgba(217,72,15,.10); }
+  .phases .p h4 { font-size: 25px; font-weight: 600; margin: 10px 0 4px; }
+
+  /* Financial */
+  .fin { display: grid; grid-template-columns: 1.12fr 1fr; gap: 44px; flex: 0 0 auto; }
+  #s17 .chart img { max-height: 336px; object-fit: contain; object-position: left top; }
+  #s17 .slide-body { justify-content: space-between; }
+  #s17 .tile { padding: 18px 20px 16px; }
+  #s17 .tile .note { font-size: 14px; margin-top: 8px; }
+  #s17 .stat.lg { font-size: 44px; }
+  #s17 .card { padding: 22px 24px; }
+  #s17 .card .body { font-size: 17.5px; line-height: 1.5; }
+
+  /* Team */
+  .team { display: grid; grid-template-columns: repeat(3, 1fr); gap: 34px; }
+  .team .p { display: flex; flex-direction: column; }
+  .team .p .avatar {
+    height: 224px; border: 1px dashed var(--rule); border-radius: 6px;
+    background: var(--paper-2); display: flex; align-items: center; justify-content: center;
+    font-family: var(--mono); font-size: 14px; color: var(--muted); letter-spacing: .1em;
+  }
+
+  /* Ask */
+  .ask { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; height: 100%; }
+  .uof { display: flex; flex-direction: column; gap: 14px; margin-top: 8px; }
+  .uof .u { display: grid; grid-template-columns: 74px 1fr 300px; gap: 18px; align-items: center; }
+  .uof .bar { height: 9px; background: rgba(240,140,0,.22); border-radius: 2px; overflow: hidden; }
+  .uof .bar i { display: block; height: 100%; background: var(--ember-br); }
+
+  /* Appendix */
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; }
+  .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; }
+  .stack .lyr { display: grid; grid-template-columns: 230px 1fr; gap: 26px; padding: 15px 0; border-bottom: 1px solid var(--rule-soft); }
+  .stack .lyr .n { font-size: 17.5px; font-weight: 600; }
+  .stack .lyr .n small { display: block; font-family: var(--mono); font-size: 12px; color: var(--muted); font-weight: 400; margin-top: 3px; letter-spacing: .06em; }
+  .stack .lyr .v { font-size: 16.5px; line-height: 1.5; color: #3D454F; }
+
+  /* ── Per-slide density overrides ─────────────────────────────────────────
+     Each block below exists to keep one dense slide inside the frame.
+     Adjust these rather than the shared design system in deck.css.        */
+  #s9 .tile .note { font-size: 14.5px; }
+  #s9 .card { padding: 22px 26px; }
+  #s9 .quote { font-size: 23px; }
+  #s9 table.grid td { padding: 11px 14px 11px 0; }
+
+  #s10 .card { padding: 22px 24px; }
+  #s10 .lede { font-size: 21px; }
+  #s10 .body { font-size: 17px; line-height: 1.5; }
+  #s10 ul.ticks li { font-size: 16.5px; margin-bottom: 10px; }
+
+  #s12 .card.accent { padding: 20px 24px; }
+  #s12 .slide-body > .grow:first-child { display: flex; align-items: center; }
+  #s12 .chart { width: 100%; }
+
+  #s14 .card { padding: 18px 20px; }
+  #s14 ul.ticks li { font-size: 17.5px; margin-bottom: 10px; }
+  #s14 table.grid.dense td { padding: 7px 10px 7px 0; font-size: 15px; }
+
+  #s19 ul.ticks li { font-size: 17px; margin-bottom: 10px; }
+  #s19 .stat.md { font-size: 32px; }
+
+  #sA3 .card { padding: 14px 16px; }
+  #sA3 .small { font-size: 14.5px; line-height: 1.4; }
+  #sA3 .k { font-size: 11.5px; }
+  #fin-table td { padding: 3px 12px 3px 0; font-size: 13.8px; }
+
+  #sA4 table.grid.dense td { padding: 6.5px 10px 6.5px 0; font-size: 14.5px; }
+  #sA4 table.grid.dense th { font-size: 11px; padding-bottom: 8px; }
+  #sA4 .tiny { font-size: 12.5px; }
+  #sA4 .card { padding: 20px 22px; }
+
+  /* Appendix P&L: the tallest table in the deck */
+  #fin-table td { padding: 3.5px 12px 3.5px 0; font-size: 14px; }
+  #fin-table td[style] { padding-top: 11px; }
+  #fin-table th { padding-bottom: 8px; }
+</style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     1 · COVER
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section class="slide dark" id="s1">
+  <div class="cover-grid">
+    <div>
+      <div class="wordmark">
+        <svg class="mark" viewBox="0 0 44 44" fill="none">
+          <rect x="1" y="1" width="42" height="42" rx="5" stroke="#F08C00" stroke-width="1.5" opacity=".55"/>
+          <circle cx="13" cy="13" r="3.4" fill="#F08C00"/>
+          <circle cx="31" cy="13" r="3.4" fill="#FBFAF8" opacity=".85"/>
+          <circle cx="13" cy="31" r="3.4" fill="#FBFAF8" opacity=".85"/>
+          <circle cx="31" cy="31" r="3.4" fill="#D9480F"/>
+          <path d="M13 13 L31 13 L13 31 L31 31" stroke="#FBFAF8" stroke-width="1.4" opacity=".5" fill="none"/>
+        </svg>
+        <div class="name">Forge<b>OS</b></div>
+      </div>
+
+      <h1 class="title" style="font-size:76px; margin-top:56px; max-width:1000px;">
+        For manufacturers stuck between<br>spreadsheets and <em>SAP</em>.
+      </h1>
+
+      <p class="deck" style="font-size:25px; max-width:900px; margin-top:32px; color:#A9B2BC;">
+        ForgeOS connects procurement, inventory, production, dispatch and invoicing
+        into one operational record — and never asks a factory to replace Tally on day one.
+      </p>
+
+      <div class="cover-proof">
+        <div class="item">
+          <div class="stat md ember">In production</div>
+          <div class="small" style="margin-top:8px;">Running a multi-unit<br>polymer manufacturer today</div>
+        </div>
+        <div class="item">
+          <div class="stat md ember">Paid</div>
+          <div class="small" style="margin-top:8px;">Commercial contract,<br>not a pilot</div>
+        </div>
+        <div class="item">
+          <div class="stat md ember">48,000+</div>
+          <div class="small" style="margin-top:8px;">Stock movements already<br>migrated onto the platform</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="cover-shot">
+      <div class="frame"><img src="../assets/screenshots/zone-plan.png" alt="ForgeOS warehouse zone placement"></div>
+      <div class="frame" style="margin-top:22px;"><img src="../assets/screenshots/export-tracker-narrow.png" alt="ForgeOS export dispatch tracker"></div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="src">Internal draft · August 2026 · Figures marked in the appendix are illustrative and pending replacement</div>
+    <div class="pg">FORGEOS</div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     2 · THE OPERATING GAP
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section class="slide" id="s2">
+  <div class="slide-head">
+    <div class="eyebrow">The problem</div>
+    <h1 class="title">Factories don't lack software.<br>They lack <em>one version of the truth</em>.</h1>
+  </div>
+
+  <div class="slide-body" style="gap:64px; align-items:stretch;">
+    <div class="grow col" style="flex:1.05; justify-content:space-between;">
+      <div class="k" style="margin-bottom:16px;">A 220-person polymer plant, Tuesday morning</div>
+      <div class="frag">
+        <div class="sys"><div class="n">01</div><div class="t">Store register</div><div class="d">Handwritten. The only record of what physically moved off the rack.</div></div>
+        <div class="sys"><div class="n">02</div><div class="t">Stock workbook</div><div class="d">One person owns it. Nobody else can safely edit it.</div></div>
+        <div class="sys"><div class="n">03</div><div class="t">Tally</div><div class="d">Financially correct, operationally blind. Booked days later.</div></div>
+        <div class="sys"><div class="n">04</div><div class="t">WhatsApp groups</div><div class="d">Where dispatch decisions actually get made and then lost.</div></div>
+        <div class="sys"><div class="n">05</div><div class="t">Paper job cards</div><div class="d">Machine, operator, batch. Filed in a drawer, never queried.</div></div>
+        <div class="sys"><div class="n">06</div><div class="t">Export folder</div><div class="d">PI, buyer PO, invoice, packing list — matched by eye.</div></div>
+      </div>
+
+      <div class="card accent" style="margin-top:34px; background:var(--paper-2); border-color:var(--rule);">
+        <div class="lede">Six records of the same day. None of them agree, and no one is wrong.</div>
+        <div class="body" style="margin-top:10px;">
+          Each system is locally correct. The cost is entirely in the seams between them —
+          and the seams are staffed by people, from memory.
+        </div>
+      </div>
+    </div>
+
+    <div class="grow col" style="flex:.9;">
+      <div class="k" style="margin-bottom:22px;">What that actually costs</div>
+      <div class="consq" style="flex:1; justify-content:space-evenly;">
+        <div class="c">
+          <div><div class="stat lg ember">3</div><div class="tiny" style="margin-top:6px;">conflicting stock<br>positions</div></div>
+          <div>
+            <div class="lede">Nobody can answer "what do we have?"</div>
+            <div class="body" style="margin-top:8px;">The register, the workbook and Tally disagree. Purchasing over-orders to be safe; working capital sits on the floor as insurance.</div>
+          </div>
+        </div>
+        <div class="c">
+          <div><div class="stat lg ember">3×</div><div class="tiny" style="margin-top:6px;">re-keying of<br>every document</div></div>
+          <div>
+            <div class="lede">Every document is typed three times</div>
+            <div class="body" style="margin-top:8px;">A supplier invoice is keyed into the workbook, keyed into Tally, then reconciled against the PO by eye. Each pass introduces a new number to defend.</div>
+          </div>
+        </div>
+        <div class="c">
+          <div><div class="stat lg ember">Days</div><div class="tiny" style="margin-top:6px;">before the owner<br>sees anything</div></div>
+          <div>
+            <div class="lede">Management runs on a lagging photograph</div>
+            <div class="body" style="margin-top:8px;">Consumption, yield and dispatch status arrive as a WhatsApp summary after the fact. By the time a problem is visible, the material is already gone.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="src">Composite of the workflows ForgeOS replaced at its anchor deployment. Quantities are illustrative of the pattern, not audited.</div>
+    <div class="pg">02</div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     3 · THE TRADE-OFF
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section class="slide tint" id="s3">
+  <div class="slide-head">
+    <div class="eyebrow">Why nothing has fixed this</div>
+    <h1 class="title">Every existing option forces a choice between<br><em>factory depth</em> and <em>ever going live</em>.</h1>
+  </div>
+
+  <div class="slide-body" style="gap:56px;">
+    <div class="grow col" style="flex:.92; justify-content:space-between;">
+      <div class="tradeoff" style="grid-template-columns:1fr; height:100%; align-content:space-between;">
+        <div class="opt">
+          <div class="who">Today's incumbent</div>
+          <h4>Excel + WhatsApp + paper + Tally</h4>
+          <div class="pro">Free, flexible, already trusted, understood by every person on the floor.</div>
+          <div class="con">No shared context. The plant's operating knowledge lives in four heads and one workbook.</div>
+        </div>
+        <div class="opt">
+          <div class="who">Lightweight SaaS</div>
+          <h4>Zoho and horizontal business suites</h4>
+          <div class="pro">Easy to buy, easy to start, competent at accounting-adjacent workflows.</div>
+          <div class="con">Shallow on the shop floor. No WIP, no job cards, no batch lineage, no dispatch-to-invoice chain.</div>
+        </div>
+        <div class="opt">
+          <div class="who">Real ERP</div>
+          <h4>ERPNext, Odoo, SAP Business One, Dynamics</h4>
+          <div class="pro">Genuinely deep. Everything an operations team could want is in there somewhere.</div>
+          <div class="con">₹11–13 lakh for a partner-led open-source rollout; ₹14–75 lakh for SAP B1. Months of process redesign before a single storekeeper benefits.</div>
+        </div>
+        <div class="opt us">
+          <div class="who">ForgeOS</div>
+          <h4>Factory depth, delivered in weeks, alongside Tally</h4>
+          <div class="pro">Productised deployment on templates from real plants. Books stay where they are. One workflow can go live before the next is scoped.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grow col" style="flex:1.08; justify-content:center;">
+      <div class="chart"><img src="../charts/positioning_map.svg" alt="Competitive positioning map"></div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="src">Cost ranges: SAP partner published guidance and ERPNext partner published guidance, 2025–26 — see sources.md S6, S7. Positioning is the founders' assessment of buyer experience in an ICP-sized plant.</div>
+    <div class="pg">03</div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     4 · THE SOLUTION
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section class="slide" id="s4">
+  <div class="slide-head">
+    <div class="eyebrow">The solution</div>
+    <h1 class="title">ForgeOS runs the entire order-to-cash spine<br>as <em>one connected record</em>.</h1>
+    <p class="deck">Every stage below is live in production today. Each one writes to the same operational model, so a material lot received on Monday is the same object a job card consumes on Wednesday and an export invoice bills on Friday.</p>
+  </div>
+
+  <div class="slide-body col" style="margin-top:36px; justify-content:space-between;">
+    <div class="spine">
+      <div class="stg"><div class="i">01</div><div class="t">Customer order</div><div class="d">Pro forma invoice uploaded, extracted, approved by the owner.</div></div>
+      <div class="stg"><div class="i">02</div><div class="t">Procurement</div><div class="d">PO raised against supplier and ship-to masters, approved, PDF issued.</div></div>
+      <div class="stg"><div class="i">03</div><div class="t">Material receipt</div><div class="d">Supplier invoice read, supplier resolved, lines matched to the open PO.</div></div>
+      <div class="stg"><div class="i">04</div><div class="t">Inventory</div><div class="d">Stock computed from opening + in − out. Grade, batch, pack and price carried.</div></div>
+      <div class="stg"><div class="i">05</div><div class="t">Store → WIP</div><div class="d">Three-step transfer with bag-count validation and a discrepancy state.</div></div>
+      <div class="stg"><div class="i">06</div><div class="t">Production</div><div class="d">Job cards by machine and operator. Materials consumed, goods produced.</div></div>
+      <div class="stg"><div class="i">07</div><div class="t">Dispatch</div><div class="d">Pallets placed by zone, containers stuffed, shipment documented.</div></div>
+      <div class="stg"><div class="i">08</div><div class="t">Invoice &amp; payment</div><div class="d">Commercial invoice, packing list, payment status, BRC and RODTEP.</div></div>
+    </div>
+
+    <div class="ledger">
+      <div class="k" style="color:var(--steel); white-space:nowrap;">One shared record</div>
+      <div class="body" style="color:#25415C;">
+        Orders · suppliers · materials · lots · batches · machines · job cards · pallets · documents · approvals · exceptions · payments —
+        modelled once, with tenant isolation, role permissions and audit history on every write.
+      </div>
+    </div>
+
+    <div class="row" style="gap:32px;">
+      <div class="card grow accent" style="padding:30px 32px;">
+        <div class="k">Factory-first, not accounting-first</div>
+        <div class="body" style="margin-top:10px;">The system starts at the material and the machine. Tally keeps the books; ForgeOS runs the floor. No day-one migration, no finance-team veto.</div>
+      </div>
+      <div class="card grow accent" style="padding:30px 32px;">
+        <div class="k">Productised, not bespoke</div>
+        <div class="body" style="margin-top:10px;">Seven roles, six permission actions and per-customer configuration are already in the product — so a new plant is configured, not rebuilt.</div>
+      </div>
+      <div class="card grow accent" style="padding:30px 32px;">
+        <div class="k">Built on the real thing</div>
+        <div class="body" style="margin-top:10px;">Every workflow above was designed against an operating plant's actual documents, not a requirements document.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="src">All eight stages verified in the repository: 90 API endpoints, 49 product screens, 40 tenant-isolated tables.</div>
+    <div class="pg">04</div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     5 · PRODUCT IN ACTION
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section class="slide tint" id="s5">
+  <div class="slide-head">
+    <div class="eyebrow">Product</div>
+    <h1 class="title sm">One supplier invoice becomes stock, a warehouse position,<br>and eventually a shipped export order.</h1>
+  </div>
+
+  <div class="slide-body">
+    <div class="pia">
+      <div class="col">
+        <div class="shot"><img src="../assets/screenshots/invoice-extract.png" alt="Incoming supplier invoices with AI extraction and PO linkage"></div>
+        <div class="shot-cap">Inbound operations · incoming supplier invoices</div>
+        <div class="row" style="gap:26px; margin-top:22px;">
+          <div class="callout grow"><span class="n">1</span><span>A PDF — or a phone photo taken at the gate — is read end-to-end: header, dates, totals and every goods line.</span></div>
+          <div class="callout grow"><span class="n">2</span><span>The supplier is resolved against the party master and the lines are attributed to the open PO on the badge.</span></div>
+          <div class="callout grow"><span class="n">3</span><span>Nothing reaches inventory until a human approves it.</span></div>
+        </div>
+
+        <div class="card accent" style="margin-top:auto; background:#fff;">
+          <div class="body">The same read → resolve → match → propose → approve path runs for customer pro forma invoices, buyer purchase orders and export invoices. One mechanism, four document types.</div>
+        </div>
+      </div>
+
+      <div class="pia-right">
+        <div class="col">
+          <div class="shot"><img src="../assets/screenshots/inventory.png" alt="Computed inventory across categories and grades"></div>
+          <div class="shot-cap">Inventory · computed, never hand-maintained</div>
+          <div class="callout" style="margin-top:12px;"><span class="n">4</span><span>Stock is derived from opening balance plus receipts minus dispatches, so it cannot silently drift from the movements that caused it.</span></div>
+        </div>
+        <div class="col">
+          <div class="shot"><img src="../assets/screenshots/export-tracker.png" alt="Export dispatch and payment tracking"></div>
+          <div class="shot-cap">Sales · export dispatch, documents and payment status</div>
+          <div class="callout" style="margin-top:14px;"><span class="n">5</span><span>Each dispatch row is tied to the exact PI line it fulfils, so remaining quantity is real even when one order carries the same product twice.</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="src">Live product screens captured from the isolated ForgeOS demo tenant. All data shown is synthetic; no customer information appears in this deck.</div>
+    <div class="pg">05</div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     6 · THE GOVERNED AI LOOP
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section class="slide" id="s6">
+  <div class="slide-head">
+    <div class="eyebrow">Intelligence today</div>
+    <h1 class="title">The hard part of AI in a factory isn't extraction.<br>It's the <em>approval loop</em> — and ours is already running.</h1>
+    <p class="deck">One supplier invoice, from photograph to posted inventory. Every step below exists in production; the two marked <span style="color:var(--steel); font-weight:600;">next</span> are the immediate roadmap.</p>
+  </div>
+
+  <div class="slide-body col" style="margin-top:36px;">
+    <div class="loop">
+      <div class="n">
+        <div class="s">STEP 01</div><div class="t">Read the document</div>
+        <div class="d">PDF pages rendered to images, or a phone photo taken at the gate. All pages go to the model at once so a total on page 1 reconciles with a line on page 3.</div>
+        <div class="m ship">● Live</div>
+      </div>
+      <div class="n">
+        <div class="s">STEP 02</div><div class="t">Extract, never invent</div>
+        <div class="d">Every field is nullable. The extractor is instructed to return nothing rather than guess, and falls back to a text layer if vision fails.</div>
+        <div class="m ship">● Live</div>
+      </div>
+      <div class="n">
+        <div class="s">STEP 03</div><div class="t">Resolve the entity</div>
+        <div class="d">"SHREE POLY (I) PVT. LTD." is ranked against the party master. Outcome is matched, ambiguous, unmatched, or contradicts the PO. It never creates a master.</div>
+        <div class="m ship">● Live</div>
+      </div>
+      <div class="n">
+        <div class="s">STEP 04</div><div class="t">Match to the order</div>
+        <div class="d">Exact PO number first, then supplier plus product-description similarity. Produces ordered vs delivered vs remaining, per line.</div>
+        <div class="m ship">● Live</div>
+      </div>
+      <div class="n human">
+        <div class="s">STEP 05</div><div class="t">Propose, don't post</div>
+        <div class="d">Each invoice line becomes a <em style="font-style:normal;font-weight:600;">pending suggestion</em>. A human approves, edits or rejects. Approval writes a real stock receipt through the same path as manual entry.</div>
+        <div class="m ship">● Live · human in the loop</div>
+      </div>
+      <div class="n">
+        <div class="s">STEP 06</div><div class="t">Detect drift afterwards</div>
+        <div class="d">If the source invoice later changes or is deleted, the posted row is flagged — needs review, source deleted, entry missing — with six recorded resolutions.</div>
+        <div class="m ship">● Live</div>
+      </div>
+      <div class="n">
+        <div class="s">STEP 07</div><div class="t">Explain and act</div>
+        <div class="d">Rank the queue by financial exposure, explain each recommendation in plain language, and auto-clear the clean majority within a permission boundary.</div>
+        <div class="m next">○ Next</div>
+      </div>
+    </div>
+
+    <div class="row" style="gap:26px; margin-top:auto; padding-top:34px;">
+      <div class="card grow">
+        <div class="k">Already generalised</div>
+        <div class="body" style="margin-top:10px;">Four document pipelines run this pattern today: supplier invoice, customer pro forma invoice, buyer purchase order, and export invoice with its packing list.</div>
+      </div>
+      <div class="card grow">
+        <div class="k">Machine output stays separable</div>
+        <div class="body" style="margin-top:10px;">Extracted values are stored twice — what the document said, and what a reviewer corrected. Replaced documents are superseded, never deleted, so the original reading stays auditable.</div>
+      </div>
+      <div class="card grow">
+        <div class="k">The same loop runs on the floor</div>
+        <div class="body" style="margin-top:10px;">Saving a job-card entry proposes WIP consumption and finished-goods output. Approval posts them. Suggest → review → post → audit is the platform's native grammar.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="src">Supplier name in step 03 is illustrative. Every mechanism described is implemented in the codebase today.</div>
+    <div class="pg">06</div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     7 · THE FACTORY ONTOLOGY
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section class="slide dark" id="s7">
+  <div class="slide-head">
+    <div class="eyebrow">Architecture</div>
+    <h1 class="title">A shared factory ontology gives every future agent<br>the <em>same operational context</em>.</h1>
+    <p class="deck" style="max-width:1400px;">Generic AI sees a folder of disconnected files. ForgeOS knows that <em style="font-style:normal;color:#F08C00;">this</em> lot of polymer arrived on <em style="font-style:normal;color:#F08C00;">that</em> invoice against <em style="font-style:normal;color:#F08C00;">this</em> purchase order, moved to WIP on <em style="font-style:normal;color:#F08C00;">that</em> transfer, was consumed by <em style="font-style:normal;color:#F08C00;">this</em> job card on <em style="font-style:normal;color:#F08C00;">that</em> machine, and shipped on <em style="font-style:normal;color:#F08C00;">this</em> container against <em style="font-style:normal;color:#F08C00;">that</em> buyer's order.</p>
+  </div>
+
+  <div class="slide-body col" style="margin-top:34px;">
+    <div class="onto">
+      <div class="lyr">
+        <div class="lab"><span class="num">06</span><span class="nm">Control &amp; trust</span></div>
+        <div class="items">
+          <span>Tenant isolation enforced in Postgres</span><span>7 roles × 6 actions</span><span>Owner-only approvals</span>
+          <span>Audit history</span><span>Reversible actions</span><span>Demo actions never reach the outside world</span>
+        </div>
+      </div>
+      <div class="lyr">
+        <div class="lab"><span class="num">05</span><span class="nm">Governed action</span></div>
+        <div class="items">
+          <span>Suggest an entry</span><span>Reconcile a record</span><span>Flag a discrepancy</span><span>Route an approval</span>
+          <span>Generate a document</span><span>Escalate an exception</span>
+        </div>
+      </div>
+      <div class="lyr">
+        <div class="lab"><span class="num">04</span><span class="nm">Agents <span style="font-family:var(--mono);font-size:11px;color:#8E99A6;">· future</span></span></div>
+        <div class="items">
+          <span>Procurement</span><span>Inventory exception</span><span>Production planning</span><span>Dispatch</span>
+          <span>Compliance documentation</span><span>Collections</span><span>Owner copilot</span>
+        </div>
+      </div>
+      <div class="lyr">
+        <div class="lab"><span class="num">03</span><span class="nm">Intelligence</span></div>
+        <div class="items">
+          <span>Document understanding</span><span>Entity resolution</span><span>Order matching</span><span>Drift detection</span>
+          <span>Forecasting <span style="opacity:.6">· next</span></span><span>Natural-language querying <span style="opacity:.6">· next</span></span>
+        </div>
+      </div>
+      <div class="lyr core">
+        <div class="lab"><span class="num">02</span><span class="nm">Factory ontology</span></div>
+        <div class="items">
+          <span>Customers</span><span>Suppliers</span><span>Plants &amp; units</span><span>Materials</span><span>Lots &amp; batches</span>
+          <span>Purchase orders</span><span>Customer orders</span><span>Machines</span><span>Job cards</span><span>Operators</span>
+          <span>Pallets &amp; zones</span><span>Transfers</span><span>Documents</span><span>Dispatches</span><span>Invoices</span>
+          <span>Approvals</span><span>Exceptions</span><span>Payments</span>
+        </div>
+      </div>
+      <div class="lyr">
+        <div class="lab"><span class="num">01</span><span class="nm">Factory inputs</span></div>
+        <div class="items">
+          <span>Scanned documents</span><span>Phone photographs</span><span>Spreadsheets</span><span>Human entry on the floor</span>
+          <span>Existing accounting systems</span><span>Machine and sensor data <span style="opacity:.6">· future</span></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="row" style="gap:30px; margin-top:32px;">
+      <div class="grow" style="border-left:2px solid var(--ember-br); padding-left:20px;">
+        <div class="lede" style="color:var(--paper);">The ontology is the product</div>
+        <div class="body" style="margin-top:8px;">Two-thirds of the codebase is the reconciliation logic that keeps these objects consistent with each other. That is the part a competitor cannot prompt their way to.</div>
+      </div>
+      <div class="grow" style="border-left:2px solid var(--rule-dark); padding-left:20px;">
+        <div class="lede" style="color:var(--paper);">Every deployment widens it</div>
+        <div class="body" style="margin-top:8px;">Each new factory contributes document formats, naming conventions and exception patterns that become reusable structure for the next one.</div>
+      </div>
+      <div class="grow" style="border-left:2px solid var(--rule-dark); padding-left:20px;">
+        <div class="lede" style="color:var(--paper);">Agents inherit the guardrails</div>
+        <div class="body" style="margin-top:8px;">Because permissions, approvals and audit already wrap every write, an agent added tomorrow is governed by the same machinery a storekeeper is.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="src">Layers 1, 2, 5 and 6 are in production. Layer 3 is partly shipped. Layer 4 is roadmap and is marked as such throughout this deck.</div>
+    <div class="pg">07</div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     8 · COMPOUNDING ADVANTAGE
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section class="slide tint" id="s8">
+  <div class="slide-head">
+    <div class="eyebrow">Defensibility</div>
+    <h1 class="title">Every deployment makes the next one cheaper<br>and every agent <em>more useful</em>.</h1>
+  </div>
+
+  <div class="slide-body">
+    <div class="fly">
+      <div class="chart col" style="justify-content:center;"><img src="../charts/flywheel.svg" alt="ForgeOS compounding flywheel"></div>
+
+      <div class="col" style="justify-content:center;">
+        <div class="k" style="margin-bottom:20px;">What actually accumulates</div>
+        <div class="moat">
+          <div class="m hard"><div class="t">Factory ontology</div><div class="d">A semantic model of how orders, lots, machines, documents and money relate — not a schema, a set of invariants.</div></div>
+          <div class="m hard"><div class="t">Vertical workflow templates</div><div class="d">Plastics, then chemicals, then packaging. Each vertical's exception patterns ship as configuration.</div></div>
+          <div class="m hard"><div class="t">Document mappings</div><div class="d">Every supplier's invoice layout and every buyer's PO format read once becomes a permanent capability.</div></div>
+          <div class="m hard"><div class="t">Implementation playbook</div><div class="d">Delivery cost per plant falls by nearly half over the plan without cutting scope.</div></div>
+          <div class="m"><div class="t">Operational data history</div><div class="d">Years of movements, yields and exceptions per customer — the training substrate for forecasting.</div></div>
+          <div class="m"><div class="t">Switching cost</div><div class="d">Once job cards, transfers and dispatch documents run through ForgeOS, leaving means going back to paper.</div></div>
+          <div class="m"><div class="t">Coexistence with Tally</div><div class="d">Not replacing the ledger removes the single largest reason ERP deals die.</div></div>
+          <div class="m"><div class="t">Cluster distribution</div><div class="d">Reference customers are physically walkable neighbours of the next twenty prospects.</div></div>
+        </div>
+        <div class="card accent" style="margin-top:26px;">
+          <div class="body">A moat is not a feature list. What compounds here is that <strong>the cost of the next deployment falls while the value of the accumulated context rises</strong> — and both are measurable in the model.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="src">Delivery-cost learning curve and template reuse are modelled explicitly in pitch-deck/model — see the appendix.</div>
+    <div class="pg">08</div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     9 · COMMERCIAL VALIDATION
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section class="slide" id="s9">
+  <div class="slide-head">
+    <div class="eyebrow">Traction</div>
+    <h1 class="title">A manufacturer is already paying ForgeOS<br>to run the floor — <em>not to pilot it</em>.</h1>
+  </div>
+
+  <div class="slide-body">
+    <div class="val">
+      <div class="col">
+        <div class="k" style="margin-bottom:18px;">Verified in the running system</div>
+        <div class="tiles" style="grid-template-columns:repeat(3,1fr);">
+          <div class="tile"><div class="k">Operational rows migrated</div><div class="stat lg">57,113</div><div class="note">Years of history carried onto the platform, not a fresh start.</div></div>
+          <div class="tile"><div class="k">Stock movements</div><div class="stat lg">48,015</div><div class="note">Receipts and issues now reconciled by the system, not a workbook.</div></div>
+          <div class="tile"><div class="k">Master items</div><div class="stat lg">3,770</div><div class="note">Live item master with grade, unit and raw-material pricing.</div></div>
+          <div class="tile"><div class="k">Workflows in production</div><div class="stat lg">8</div><div class="note">Order, procurement, receipt, inventory, WIP, production, dispatch, invoicing.</div></div>
+          <div class="tile"><div class="k">Roles deployed</div><div class="stat lg">7</div><div class="note">Owner, manager, staff, marketing, production, production manager, inventory.</div></div>
+          <div class="tile"><div class="k">AI document pipelines</div><div class="stat lg">4</div><div class="note">Supplier invoice, customer PI, buyer PO, export invoice with packing list.</div></div>
+        </div>
+
+        <div class="k" style="margin:30px 0 14px;">Commercial position</div>
+        <table class="grid">
+          <tr><td class="lab" style="width:330px;">Paying manufacturers</td><td><span class="ph">[X]</span> — contracted and invoiced, in production</td></tr>
+          <tr><td class="lab">Active factory deployments</td><td><span class="ph">[X]</span> across <span class="ph">[X]</span> plants, used daily in normal operations</td></tr>
+          <tr><td class="lab">Named users on the floor</td><td><span class="ph">[X]</span> across seven distinct operational roles</td></tr>
+          <tr><td class="lab">Design partners / signed LOIs</td><td><span class="ph">[X]</span> and <span class="ph">[X]</span> — counted separately, neither counted as revenue</td></tr>
+          <tr><td class="lab">Qualified pipeline</td><td><span class="ph">[X]</span> prospects with a named buyer and a live buying trigger</td></tr>
+        </table>
+      </div>
+
+      <div class="col" style="justify-content:space-between;">
+        <div>
+          <div class="k" style="margin-bottom:18px;">What the deployment proves</div>
+          <ul class="ticks">
+            <li><strong>Willingness to pay is established.</strong> A manufacturer chose to fund this rather than hire two more people to keep the workbook alive.</li>
+            <li><strong>Adoption reached the floor.</strong> Storekeepers, purchase officers, production supervisors and export documentation staff all use it — not just the promoter.</li>
+            <li><strong>Scope expanded inside the account.</strong> The deployment began with procurement and receiving and now covers WIP transfers, job cards, dispatch and export documentation.</li>
+            <li><strong>Multi-entity from day one.</strong> Separate units, an SEZ operation and group reporting are already modelled — which is what makes the multi-plant tier real rather than aspirational.</li>
+          </ul>
+        </div>
+
+        <div>
+          <div class="quote">&ldquo;<span class="ph">[CUSTOMER QUOTE — one sentence on what changed on the floor]</span>&rdquo;</div>
+          <div class="tiny" style="margin-top:14px; padding-left:29px;"><span class="ph">[NAME, ROLE, COMPANY]</span></div>
+        </div>
+
+        <div class="card" style="background:var(--paper-2); border-color:var(--rule);">
+          <div class="body"><strong>19 weeks. 217 commits. 56,000 lines.</strong> The product above was built and put into production between March and August 2026 — against a live plant's real documents, not a specification.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="src">Counts marked <span class="ph">[X]</span> are pending confirmation from the founders and are listed in open-questions.md. Row and workflow counts are measured directly from the system.</div>
+    <div class="pg">09</div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     10 · THE WEDGE
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section class="slide tint" id="s10">
+  <div class="slide-head">
+    <div class="eyebrow">Go-to-market wedge</div>
+    <h1 class="title">We start with plastics processors — the segment whose<br>complexity <em>already broke the spreadsheet</em>.</h1>
+    <p class="deck">Polymer converting has batch lineage, grade-driven storage, multi-stage WIP, and export documentation, all inside companies too small for SAP. It is the hardest version of the problem that a 150-person plant will actually pay to solve.</p>
+  </div>
+
+  <div class="slide-body">
+    <div class="wedge">
+      <div class="col">
+        <div class="k" style="margin-bottom:12px;">Who the first hundred customers are</div>
+        <div class="deff"><div class="l">Vertical</div><div class="v">Plastics and polymer processing — woven sacks and packaging, masterbatch and compounding, films</div></div>
+        <div class="deff"><div class="l">Size</div><div class="v">50–500 employees · ₹25–500 crore turnover</div></div>
+        <div class="deff"><div class="l">Plants</div><div class="v">One to four units, often as a group of related companies</div></div>
+        <div class="deff"><div class="l">Existing stack</div><div class="v">Tally or Busy for books · Excel for operations · WhatsApp · paper on the floor</div></div>
+        <div class="deff"><div class="l">Geography</div><div class="v">Jaipur–Bhiwadi · Ahmedabad–Vapi · Pune–Aurangabad · Coimbatore–Hosur</div></div>
+        <div class="deff" style="border-bottom:none;"><div class="l">Complexity marker</div><div class="v">Grades and batches that must be traceable, and at least one export customer</div></div>
+      </div>
+
+      <div class="col">
+        <div class="k" style="margin-bottom:12px;">Who buys and who uses</div>
+        <div class="deff"><div class="l">Economic buyer</div><div class="v">Promoter or Managing Director — often the second-generation family member now running operations</div></div>
+        <div class="deff"><div class="l">Daily users</div><div class="v">Store keeper · purchase officer · production supervisor · export documentation · plant head</div></div>
+        <div class="deff" style="border-bottom:none;"><div class="l">Most urgent pain</div><div class="v">Material that cannot be located, reconciled or explained — and the working capital tied up in over-ordering to compensate for it</div></div>
+
+        <div class="k" style="margin:26px 0 12px;">What triggers the purchase</div>
+        <ul class="ticks">
+          <li>A second unit goes live and the workbook stops reconciling across plants</li>
+          <li>A generational handover puts a digitally-native family member in charge</li>
+          <li>An export buyer or auditor demands lot-level traceability</li>
+          <li>A write-off, a stock-out or a dispatch penalty makes the cost visible</li>
+        </ul>
+      </div>
+
+      <div class="col">
+        <div class="k" style="margin-bottom:12px;">Land, then expand</div>
+        <div class="card accent" style="margin-bottom:16px;">
+          <div class="k" style="color:var(--ember);">Land</div>
+          <div class="lede" style="margin-top:6px;">Procurement and material receipt</div>
+          <div class="body" style="margin-top:8px;">The narrowest workflow with the fastest visible payback: purchase orders, supplier invoices read automatically, and stock that finally reconciles.</div>
+          <div class="rule" style="margin:14px 0 12px;"></div>
+          <div class="body"><strong>Why ForgeOS wins here first:</strong> the product was built inside exactly this kind of plant, so the vocabulary and the document formats are already right. The first meeting is a demo, not a workshop.</div>
+        </div>
+        <div class="card" style="margin-top:auto; padding:24px 26px;">
+          <div class="k">Expand, in this order</div>
+          <ul class="ticks" style="margin-top:12px; font-size:17px;">
+            <li class="steel">Production and job cards</li>
+            <li class="steel">Store ↔ WIP material control</li>
+            <li class="steel">Dispatch and export documentation</li>
+            <li class="steel">Second and third plant</li>
+            <li>Intelligence layer, then agent packages</li>
+          </ul>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="src">Segment inferred from the anchor deployment's product master, warehouse zoning and export workflows. Size bands are working assumptions — see assumptions.md.</div>
+    <div class="pg">10</div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     11 · WHY NOW
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section class="slide" id="s11">
+  <div class="slide-head">
+    <div class="eyebrow">Timing</div>
+    <h1 class="title">The need is decades old. What changed is that<br>the deployment cost <em>finally collapsed</em>.</h1>
+  </div>
+
+  <div class="slide-body">
+    <div class="now">
+      <div class="t3">
+        <div class="k">01 · The market got bigger and more complex</div>
+        <div class="stat xl ember" style="margin:22px 0 6px;">11.9%</div>
+        <div class="lede">manufacturing GVA growth in a single year</div>
+        <div class="body" style="margin-top:16px;">
+          India has 260,061 registered factories. Employment grew 5.9% and output 5.8% in 2023-24, with roughly 5.7 million jobs added over the decade.
+          Growth of that shape means more SKUs, more suppliers, more plants and more coordination — the exact load that breaks a shared workbook.
+        </div>
+        <div class="body" style="margin-top:14px;">One in five registered factories now employs 100 or more people, against one in ten in 2001. The middle of the market is getting structurally more complex.</div>
+      </div>
+
+      <div class="t3">
+        <div class="k">02 · Compliance already forced the data to be digital</div>
+        <div class="stat xl ember" style="margin:22px 0 6px;">₹5 cr</div>
+        <div class="lede">turnover threshold for mandatory GST e-invoicing</div>
+        <div class="body" style="margin-top:16px;">
+          Every plausible ForgeOS customer is already inside the digital compliance perimeter, and since April 2025 larger filers must report within 30 days of invoice date.
+        </div>
+        <div class="body" style="margin-top:14px;">
+          The consequence matters more than the rule: these factories are now <strong>obliged</strong> to produce structured, timely transaction data. Operational software stopped being a philosophical upgrade and became the cheapest way to stay compliant.
+        </div>
+      </div>
+
+      <div class="t3">
+        <div class="k">03 · AI removed the reason ERP projects failed</div>
+        <div class="stat xl ember" style="margin:22px 0 6px;">Weeks</div>
+        <div class="lede">from kickoff to a working deployment</div>
+        <div class="body" style="margin-top:16px;">
+          ERP rollouts in this segment did not fail on features. They failed on data entry — someone had to type years of masters, open orders and stock positions into a new system, and nobody ever finished.
+        </div>
+        <div class="body" style="margin-top:14px;">
+          Document understanding removes that step. A factory's existing paper becomes its migration path. That single change turns a six-month project into a several-week one, and it is what makes a ₹3–14 lakh contract deliverable at a profit.
+        </div>
+        <div class="card accent" style="margin-top:auto;">
+          <div class="body"><strong>The window:</strong> whoever accumulates the operational ontology for this segment first will have the context every later entrant's agents will need — and no way to buy it.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="src">MoSPI, Annual Survey of Industries 2023-24 (S1, S2) · Data For India analysis of ASI (S3) · CBIC Notification 10/2023-Central Tax (S8). Full citations in sources.md.</div>
+    <div class="pg">11</div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     12 · MARKET
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section class="slide tint" id="s12">
+  <div class="slide-head">
+    <div class="eyebrow">Market</div>
+    <h1 class="title sm">93,000 Indian factories are too complex for spreadsheets<br>and <em>too small for SAP</em>.</h1>
+    <p class="deck" style="margin-top:14px;">Built from the government's factory census, not from the 63 million MSME headline. Micro-enterprises without a shop floor are excluded because they cannot use — or buy — this product.</p>
+  </div>
+
+  <div class="slide-body" style="gap:52px;">
+    <div class="grow" style="flex:1.5;">
+      <div class="chart"><img src="../charts/market_funnel.svg" alt="Bottom-up market sizing"></div>
+    </div>
+
+    <div class="grow col" style="flex:.85;">
+      <div class="k" style="margin-bottom:16px;">How the number is built</div>
+      <table class="grid dense">
+        <tr><td class="lab">Registered factories (ASI frame)</td><td class="num">260,061</td></tr>
+        <tr><td>less: under 20 workers</td><td class="num">−124,829</td></tr>
+        <tr><td>less: lower half of the 20–99 band</td><td class="num">−41,610</td></tr>
+        <tr class="total"><td class="lab">Addressable factories</td><td class="num">93,622</td></tr>
+        <tr><td class="lab" style="padding-top:14px;">× blended recurring ACV</td><td class="num" style="padding-top:14px;">₹6.0 L</td></tr>
+        <tr class="total"><td class="lab">Total addressable</td><td class="num">₹5,617 cr</td></tr>
+      </table>
+
+      <div class="k" style="margin:26px 0 12px;">Serviceable today</div>
+      <div class="body">
+        <strong>27,000 factories</strong> — plastics, chemicals, packaging, components and textiles processing across six cluster states, at the ICP size band, with the workflow shape ForgeOS already models.
+      </div>
+      <div class="stat md steel" style="margin-top:12px;">₹1,755 cr</div>
+      <div class="small" style="margin-top:6px;">annual recurring value at a ₹6.5 lakh blended ACV</div>
+
+      <div class="card accent" style="margin-top:auto;">
+        <div class="k" style="color:var(--ember);">Year 5, management plan</div>
+        <div class="row" style="align-items:baseline; gap:16px; margin-top:10px;">
+          <div class="stat md ember">547</div>
+          <div class="body">customers · <strong>2.0%</strong> of the serviceable market</div>
+        </div>
+        <div class="small" style="margin-top:8px;">
+          Not winning the category — two factories in every hundred we can already serve.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="src">MoSPI, Annual Survey of Industries 2023-24 (S1); size-band split derived from Data For India's ASI analysis (S3) and flagged as an estimate in assumptions.md. ACVs are draft assumptions.</div>
+    <div class="pg">12</div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     13 · BUSINESS MODEL
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section class="slide" id="s13">
+  <div class="slide-head">
+    <div class="eyebrow">Business model</div>
+    <h1 class="title">ForgeOS lands with one workflow and expands into<br>the <em>operating system of the factory</em>.</h1>
+  </div>
+
+  <div class="slide-body col">
+    <div class="row" style="gap:44px;">
+      <div class="grow col" style="flex:1;">
+        <div class="k" style="margin-bottom:16px;">Two revenue lines, deliberately</div>
+        <table class="grid">
+          <tr><td class="lab" style="width:230px;">One-time onboarding</td><td>Data migration, master setup, workflow configuration and floor training. Priced ₹1.75–4.5 lakh by complexity. Buys the wedge; it is not the business.</td></tr>
+          <tr><td class="lab">Annual subscription</td><td>The recurring platform contract, priced by plant count, workflow coverage and users. This is the compounding line.</td></tr>
+          <tr><td class="lab">Intelligence package</td><td>Reconciliation, exception detection, forecasting and natural-language reporting. Prices at roughly <strong>+28%</strong> on the base subscription.</td></tr>
+          <tr><td class="lab">Agent packages</td><td>Future. Procurement, inventory, dispatch and collections agents, licensed per agent. A further <strong>+35%</strong> once shipped.</td></tr>
+          <tr><td class="lab">Partner-delivered</td><td>From Year 3, certified partners run implementations and ForgeOS books a 25% override at near-software margin.</td></tr>
+        </table>
+
+        <div class="k" style="margin:30px 0 14px;">Three tiers, one product</div>
+        <table class="grid dense">
+          <tr><th>Tier</th><th>Profile</th><th class="num">Onboarding</th><th class="num">Recurring ACV</th></tr>
+          <tr><td class="lab">Single plant</td><td>One unit, 50–150 people, one or two workflows at go-live</td><td class="num">₹1.75 L</td><td class="num">₹3.5 L</td></tr>
+          <tr><td class="lab">Growth manufacturer</td><td>One or two units, 150–350 people, full operational spine</td><td class="num">₹2.75 L</td><td class="num">₹6.5 L</td></tr>
+          <tr><td class="lab">Multi-plant group</td><td>Three or more units or a group of companies, exports, 350+ people</td><td class="num">₹4.5 L</td><td class="num">₹14.0 L</td></tr>
+        </table>
+      </div>
+
+      <div class="grow col" style="flex:1.05;">
+        <div class="k" style="margin-bottom:16px;">What one customer becomes</div>
+        <div class="chart"><img src="../charts/expand_ladder.svg" alt="Land and expand ACV ladder"></div>
+        <div class="row" style="gap:22px; margin-top:24px;">
+          <div class="card grow accent">
+            <div class="k" style="color:var(--ember);">Expansion is structural, not upsell theatre</div>
+            <div class="body" style="margin-top:10px;">
+              Each step is a workflow the factory already runs on paper. ForgeOS does not need to invent new value to expand — it needs to absorb the next process the plant is already performing.
+            </div>
+          </div>
+          <div class="card grow">
+            <div class="k">Net revenue retention</div>
+            <div class="row" style="align-items:baseline; gap:12px; margin-top:10px;">
+              <div class="stat md ember">125%</div>
+              <div class="small">by Year 5</div>
+            </div>
+            <div class="body" style="margin-top:10px;">Driven by plant count, workflow coverage and the intelligence layer — modelled, not asserted.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="src">Tier prices anchored on the founders' existing published pricing. Uplifts, attach rates and the expansion path are draft assumptions — see assumptions.md.</div>
+    <div class="pg">13</div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     14 · UNIT ECONOMICS
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section class="slide tint" id="s14">
+  <div class="slide-head">
+    <div class="eyebrow">Target unit economics · illustrative, not measured history</div>
+    <h1 class="title">Implementation buys the wedge.<br>Software <em>compounds the margin</em>.</h1>
+  </div>
+
+  <div class="slide-body col">
+    <div class="tiles" style="grid-template-columns:repeat(6,1fr);">
+      <div class="tile"><div class="k">First-year contract value</div><div class="stat md">₹8.4 L</div><div class="note">Blended onboarding plus first-year subscription, Year 3 mix.</div></div>
+      <div class="tile"><div class="k">Recurring ACV, installed base</div><div class="stat md">₹12.0 L</div><div class="note">Year 5 average across all customers, after expansion.</div></div>
+      <div class="tile"><div class="k">Blended gross margin</div><div class="stat md ember">86%</div><div class="note">Year 5. Software alone reaches 88%.</div></div>
+      <div class="tile"><div class="k">CAC payback</div><div class="stat md ember">11 mo</div><div class="note">Year 3, on gross-margin ACV. Falls to under 8 months by Year 5.</div></div>
+      <div class="tile"><div class="k">Net revenue retention</div><div class="stat md ember">125%</div><div class="note">Year 5. 117% by Year 3.</div></div>
+      <div class="tile"><div class="k">LTV / CAC</div><div class="stat md">5.5×</div><div class="note">Year 3, on a five-year capped horizon. 7.7× crediting expansion.</div></div>
+    </div>
+
+    <div class="row" style="gap:50px; margin-top:38px; flex:1; min-height:0;">
+      <div class="grow col" style="flex:1.18;">
+        <div class="chart"><img src="../charts/margin_mix.svg" alt="Gross margin expansion and revenue mix"></div>
+      </div>
+
+      <div class="grow col" style="flex:.82;">
+        <div class="k" style="margin-bottom:14px;">Why the margin moves</div>
+        <ul class="ticks" style="margin-bottom:0;">
+          <li><strong>Implementation shrinks as a share of revenue</strong> — from 48% in Year 1 to 10% in Year 5 — while still growing in absolute terms.</li>
+          <li><strong>Delivery cost per plant falls 44%</strong> across the plan as workflow templates, document mappings and migration tooling become reusable.</li>
+          <li><strong>Partners take 45% of delivery by Year 5</strong>, converting a labour line into a 90%-margin override.</li>
+          <li><strong>Infrastructure and inference cost halves</strong> per rupee of subscription, 26% to 12%, as the base amortises fixed cost.</li>
+        </ul>
+
+        <div class="card" style="margin-top:auto; border-style:dashed;">
+          <div class="k">Sanity check</div>
+          <table class="grid dense" style="margin-top:8px;">
+            <tr><td>Sales cycle · implementation</td><td class="num">2–5 mo · 2–6 wk</td></tr>
+            <tr><td>CAC, derived from modelled S&amp;M spend</td><td class="num">₹4.06 L</td></tr>
+            <tr><td>Logo retention Y5 · gross margin Y1</td><td class="num">95% · 57%</td></tr>
+          </table>
+          <div class="tiny" style="margin-top:10px;">CAC is derived from the model's own S&amp;M spend divided by new logos. Lifetime value is capped at five years — an uncapped 1/churn life would imply a 20-year customer.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="src">Every figure computed by pitch-deck/model/forgeos_model.py from pitch-deck/data/deck_assumptions.json. These are target economics at scale, not measured historical performance.</div>
+    <div class="pg">14</div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     15 · GO TO MARKET
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section class="slide" id="s15">
+  <div class="slide-head">
+    <div class="eyebrow">Go-to-market</div>
+    <h1 class="title">Industrial clusters make this a market you can<br><em>physically walk</em>.</h1>
+    <p class="deck">Indian manufacturing is geographically concentrated by design. A reference customer in Bagru is a twenty-minute drive from thirty more polymer converters with the same suppliers, the same buyers and the same broken workbook.</p>
+  </div>
+
+  <div class="slide-body col" style="margin-top:38px;">
+    <div class="stages">
+      <div class="st on">
+        <div class="w">Stage 1 · now → Year 1</div>
+        <div class="h">Own one vertical</div>
+        <div class="sub">Plastics processing, two clusters</div>
+        <ul class="ticks" style="margin-top:18px;">
+          <li>Founder-led sales into the anchor customer's own supplier and buyer network</li>
+          <li>Deploy shoulder-to-shoulder; every implementation hardens a template</li>
+          <li>Publish two hard case studies with before-and-after operational numbers</li>
+          <li>Target: a repeatable three-week go-live</li>
+        </ul>
+      </div>
+      <div class="st">
+        <div class="w">Stage 2 · Years 1–2</div>
+        <div class="h">Make it repeatable</div>
+        <div class="sub">Cluster density in Rajasthan and Gujarat</div>
+        <ul class="ticks" style="margin-top:18px;">
+          <li>First account executives working named cluster territories</li>
+          <li>Land with procurement and receiving; expand on a fixed sequence</li>
+          <li>Industry associations and plastics trade bodies for cluster credibility</li>
+          <li>Referrals: factory owners in a cluster talk to each other constantly</li>
+        </ul>
+      </div>
+      <div class="st">
+        <div class="w">Stage 3 · Years 3–4</div>
+        <div class="h">Add channel and verticals</div>
+        <div class="sub">Chemicals, packaging, components</div>
+        <ul class="ticks" style="margin-top:18px;">
+          <li>Certify implementation partners; delivery stops being a hiring constraint</li>
+          <li>Tally partners and plant-side consultants as an introduction channel</li>
+          <li>Multi-plant and group contracts become the centre of gravity</li>
+          <li>Intelligence package launches into the installed base</li>
+        </ul>
+      </div>
+      <div class="st">
+        <div class="w">Stage 4 · Year 5+</div>
+        <div class="h">Partner-led scale</div>
+        <div class="sub">National, then export-adjacent geographies</div>
+        <ul class="ticks" style="margin-top:18px;">
+          <li>Partners deliver 45% of implementations</li>
+          <li>Agent packages monetise the accumulated operational context</li>
+          <li>Supplier and buyer portals extend ForgeOS beyond the plant boundary</li>
+          <li>Adjacent geographies with the same Tally-and-Excel substrate</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="row" style="gap:24px; margin-top:auto; padding-top:30px;">
+      <div class="card grow" style="padding:22px 24px;">
+        <div class="k">Why the channel is real, not hopeful</div>
+        <div class="body" style="margin-top:9px; font-size:17.5px;">Tally reports <strong>28,000+ partners</strong> serving <strong>2.5 million+ businesses</strong>. They already sit inside the buying centre and sell to this exact customer, with no operational product to offer. ForgeOS coexists with Tally rather than displacing it — the one thing they can add without cannibalising themselves.</div>
+      </div>
+      <div class="card grow" style="padding:22px 24px;">
+        <div class="k">Why the sales motion is credible</div>
+        <div class="body" style="margin-top:9px; font-size:17.5px;">One account executive is modelled at <strong>12–14 new logos a year</strong> on a 2–5 month cycle — roughly one deal a month against a ₹6–14 lakh contract. Founder-led selling is additive through Year 4 and zero in Year 5, so the plan is carried by a team.</div>
+      </div>
+      <div class="card grow accent" style="padding:22px 24px;">
+        <div class="k" style="color:var(--ember);">The unlock</div>
+        <div class="body" style="margin-top:9px; font-size:17.5px;">Each cluster win makes the next cheaper: same suppliers, so the same invoice layouts are already mapped; same buyers, so the same export documents are already modelled; same machinery, so the same job-card structure. <strong>Density compounds delivery speed, not just pipeline.</strong></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="src">Tally figures from Tally Solutions' published About page (S4). Sales productivity and partner mix are draft assumptions reconciled against the capacity check in pitch-deck/model/outputs/capacity_check.txt.</div>
+    <div class="pg">15</div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     16 · ROADMAP AND AGENTIC VISION
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section class="slide dark" id="s16">
+  <div class="slide-head">
+    <div class="eyebrow">Roadmap</div>
+    <h1 class="title">Connect → understand → recommend → <em>act</em>.</h1>
+    <p class="deck">ERP is the wedge, not the ambition. The operational record ForgeOS is building today is the precondition for software that can safely run parts of a factory tomorrow.</p>
+  </div>
+
+  <div class="slide-body col" style="margin-top:36px;">
+    <div class="phases" style="flex:1; min-height:0;">
+      <div class="p now">
+        <div class="row" style="gap:10px;"><span class="chip live">● Shipped</span><span class="chip future">In production</span></div>
+        <h4>01 · Connect</h4>
+        <div class="k" style="color:var(--ember-br);">System of record</div>
+        <div class="body" style="margin-top:16px;">Eight workflows on one operational model. Multi-tenant, role-governed, audited. Four document pipelines that turn a factory's existing paper into structured records.</div>
+        <div style="margin-top:auto; padding-top:20px;">
+          <div class="k">Commercial effect</div>
+          <div class="body" style="margin-top:6px;">₹3.5–14 L recurring ACV. Establishes the account and the data.</div>
+        </div>
+      </div>
+
+      <div class="p">
+        <div class="row" style="gap:10px;"><span class="chip next">○ H2 2026 → H1 2027</span></div>
+        <h4>02 · Understand</h4>
+        <div class="k" style="color:var(--steel-mid);">System of intelligence</div>
+        <div class="body" style="margin-top:16px;">Exception detection across procurement and inventory. Consumption and yield forecasting. Working-capital and ageing insight. Ask the plant a question in plain language and get an answer grounded in its own records.</div>
+        <div style="margin-top:auto; padding-top:20px;">
+          <div class="k">Commercial effect</div>
+          <div class="body" style="margin-top:6px;">+28% on the subscription. Lifts NRR from 110% to 122%.</div>
+        </div>
+      </div>
+
+      <div class="p">
+        <div class="row" style="gap:10px;"><span class="chip next">○ 2027</span></div>
+        <h4>03 · Recommend</h4>
+        <div class="k" style="color:var(--steel-mid);">Agents that propose</div>
+        <div class="body" style="margin-top:16px;">Agents that draft the reorder before the storekeeper notices the gap, re-sequence a production plan when a material slips, flag the dispatch that will miss its window, and chase the invoice that has aged past terms — each as a proposal a human approves.</div>
+        <div style="margin-top:auto; padding-top:20px;">
+          <div class="k">Commercial effect</div>
+          <div class="body" style="margin-top:6px;">Licensed per agent. Expansion without a new sale.</div>
+        </div>
+      </div>
+
+      <div class="p">
+        <div class="row" style="gap:10px;"><span class="chip future">○ 2028+</span></div>
+        <h4>04 · Act</h4>
+        <div class="k" style="color:var(--muted-dk);">Governed autonomy</div>
+        <div class="body" style="margin-top:16px;">Agents that execute inside an explicit permission boundary — clearing routine exceptions, issuing documents, coordinating across departments, and escalating anything outside policy. Every action reversible, attributed and audited.</div>
+        <div style="margin-top:auto; padding-top:20px;">
+          <div class="k">Commercial effect</div>
+          <div class="body" style="margin-top:6px;">+35% package. Pricing shifts from seats toward work performed.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row" style="gap:34px; margin-top:34px;">
+      <div class="grow" style="border-left:2px solid var(--ember-br); padding-left:20px;">
+        <div class="lede" style="color:var(--paper);">Why ForgeOS can build this and a chatbot cannot</div>
+        <div class="body" style="margin-top:8px;">An agent that reorders material must know what is on the floor, what is committed, what is in transit, what the supplier historically ships late, and who is allowed to approve it. That is not a prompt. It is the ontology on the previous slide.</div>
+      </div>
+      <div class="grow" style="border-left:2px solid var(--rule-dark); padding-left:20px;">
+        <div class="lede" style="color:var(--paper);">The governance is already built</div>
+        <div class="body" style="margin-top:8px;">Suggest → review → approve → audit, with drift detection, is running in production today for documents. Extending it to agents is an increment, not an architecture change.</div>
+      </div>
+      <div class="grow" style="border-left:2px solid var(--rule-dark); padding-left:20px;">
+        <div class="lede" style="color:var(--paper);">Phase 4 is a claim about direction</div>
+        <div class="body" style="margin-top:8px;">Nothing in phases 3 and 4 exists yet. They are stated as roadmap so the phase-1 evidence can be read for what it is: a real product, and a credible starting position.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="src">Phase 1 is verified in the codebase. Phases 2–4 are roadmap. Dates are planning assumptions and are listed in assumptions.md.</div>
+    <div class="pg">16</div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     17 · FINANCIAL OPPORTUNITY
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section class="slide" id="s17">
+  <div class="slide-head">
+    <div class="eyebrow">Five-year plan · illustrative model</div>
+    <h1 class="title">From implementation-led revenue to a<br><em>high-margin recurring platform</em>.</h1>
+  </div>
+
+  <div class="slide-body col">
+    <div class="fin">
+      <div class="col">
+        <div class="k" style="margin-bottom:10px;">Management case · revenue by line</div>
+        <div class="chart"><img src="../charts/revenue_build.svg" alt="Revenue build by line, management case"></div>
+      </div>
+      <div class="col">
+        <div class="k" style="margin-bottom:10px;">Three rates of execution</div>
+        <div class="chart"><img src="../charts/scenarios.svg" alt="Revenue under three scenarios"></div>
+      </div>
+    </div>
+
+    <div class="row" style="gap:18px;">
+      <div class="tile grow"><div class="k">Year 5 revenue · management</div><div class="stat lg ember">₹51 cr</div><div class="note">₹22 cr conservative · ₹74 cr upside</div></div>
+      <div class="tile grow"><div class="k">Year 5 exit ARR</div><div class="stat lg">₹66 cr</div><div class="note">Contracted recurring at the end of Year 5</div></div>
+      <div class="tile grow"><div class="k">Customers</div><div class="stat lg">547</div><div class="note">2.0% of the serviceable market</div></div>
+      <div class="tile grow"><div class="k">Recurring share</div><div class="stat lg">90%</div><div class="note">Up from 52% in Year 1</div></div>
+      <div class="tile grow"><div class="k">Blended gross margin</div><div class="stat lg">86%</div><div class="note">57% in Year 1</div></div>
+      <div class="tile grow"><div class="k">First profitable year</div><div class="stat lg">Y5</div><div class="note">20% operating margin while still growing 140%</div></div>
+    </div>
+
+    <div class="row" style="gap:24px;">
+      <div class="card grow accent">
+        <div class="body"><strong>The shape is the point.</strong> Year 1 is nearly half implementation revenue at 57% margin. Year 5 is 90% recurring at 86% margin. The same customers, the same product — the mix does the work.</div>
+      </div>
+      <div class="card grow">
+        <div class="body"><strong>The plan is capacity-checked.</strong> Every year's new-logo count fits inside the modelled sales and delivery headcount at stated productivity. The reconciliation is in the appendix.</div>
+      </div>
+      <div class="card grow">
+        <div class="body"><strong>Scenarios differ only in execution.</strong> Pricing, churn, margin structure and cost per head are identical across all three. Only new-logo pace and intelligence attach rate move.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="src">Illustrative five-year model, not a forecast of historical performance. Generated by pitch-deck/model/forgeos_model.py; all inputs in pitch-deck/data/deck_assumptions.json.</div>
+    <div class="pg">17</div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     18 · TEAM
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section class="slide tint" id="s18">
+  <div class="slide-head">
+    <div class="eyebrow">Team</div>
+    <h1 class="title sm"><span class="ph">[ONE LINE ON WHY THIS TEAM WINS THIS MARKET]</span></h1>
+    <p class="deck">Replace the headline above with the team's single strongest claim, then fill the three profiles. Nothing on this slide has been written for you — inventing founder history is the fastest way to lose a room.</p>
+  </div>
+
+  <div class="slide-body col">
+    <div class="team">
+      <div class="p">
+        <div class="avatar">[ PHOTO ]</div>
+        <div style="margin-top:22px;">
+          <div style="font-size:27px; font-weight:600;"><span class="ph">[FOUNDER NAME]</span></div>
+          <div class="k" style="margin-top:8px;"><span class="ph">[ROLE]</span></div>
+          <div class="body" style="margin-top:16px;"><span class="ph">[ONE-LINE RELEVANT CREDENTIAL]</span></div>
+          <div class="rule" style="margin:18px 0;"></div>
+          <div class="k">Owns</div>
+          <div class="body" style="margin-top:6px;"><span class="ph">[TECHNICAL OR COMMERCIAL RESPONSIBILITY]</span></div>
+          <div class="k" style="margin-top:16px;">Why this founder</div>
+          <div class="body" style="margin-top:6px;"><span class="ph">[WHY THIS FOUNDER IS UNIQUELY POSITIONED]</span></div>
+        </div>
+      </div>
+      <div class="p">
+        <div class="avatar">[ PHOTO ]</div>
+        <div style="margin-top:22px;">
+          <div style="font-size:27px; font-weight:600;"><span class="ph">[FOUNDER NAME]</span></div>
+          <div class="k" style="margin-top:8px;"><span class="ph">[ROLE]</span></div>
+          <div class="body" style="margin-top:16px;"><span class="ph">[ONE-LINE RELEVANT CREDENTIAL]</span></div>
+          <div class="rule" style="margin:18px 0;"></div>
+          <div class="k">Owns</div>
+          <div class="body" style="margin-top:6px;"><span class="ph">[TECHNICAL OR COMMERCIAL RESPONSIBILITY]</span></div>
+          <div class="k" style="margin-top:16px;">Why this founder</div>
+          <div class="body" style="margin-top:6px;"><span class="ph">[WHY THIS FOUNDER IS UNIQUELY POSITIONED]</span></div>
+        </div>
+      </div>
+      <div class="p">
+        <div class="avatar">[ PHOTO ]</div>
+        <div style="margin-top:22px;">
+          <div style="font-size:27px; font-weight:600;"><span class="ph">[FOUNDER NAME]</span></div>
+          <div class="k" style="margin-top:8px;"><span class="ph">[ROLE]</span></div>
+          <div class="body" style="margin-top:16px;"><span class="ph">[ONE-LINE RELEVANT CREDENTIAL]</span></div>
+          <div class="rule" style="margin:18px 0;"></div>
+          <div class="k">Owns</div>
+          <div class="body" style="margin-top:6px;"><span class="ph">[TECHNICAL OR COMMERCIAL RESPONSIBILITY]</span></div>
+          <div class="k" style="margin-top:16px;">Why this founder</div>
+          <div class="body" style="margin-top:6px;"><span class="ph">[WHY THIS FOUNDER IS UNIQUELY POSITIONED]</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row" style="gap:26px; margin-top:auto; padding-top:30px;">
+      <div class="card grow" style="border-style:dashed;">
+        <div class="k">Advisors &amp; design partners</div>
+        <div class="body" style="margin-top:10px;"><span class="ph">[ADVISORS / DESIGN PARTNERS]</span></div>
+      </div>
+      <div class="card grow" style="border-style:dashed;">
+        <div class="k">Evidence of founder–market fit</div>
+        <div class="body" style="margin-top:10px;"><span class="ph">[WHAT THE TEAM HAS ALREADY PROVEN — deployment, retention, or domain access]</span></div>
+      </div>
+      <div class="card grow" style="border-style:dashed;">
+        <div class="k">Hiring next</div>
+        <div class="body" style="margin-top:10px;"><span class="ph">[FIRST THREE CRITICAL HIRES]</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="src">This slide is intentionally unpopulated. Nothing about the team has been inferred or invented — fill from team.members in pitch-deck/data/deck_assumptions.json.</div>
+    <div class="pg">18</div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     19 · THE ASK
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section class="slide dark" id="s19">
+  <div class="slide-head">
+    <div class="eyebrow">The ask</div>
+    <h1 class="title sm">Raising <span class="ph headline">[RAISE AMOUNT]</span> to turn one proven<br>deployment into a <em>repeatable category position</em>.</h1>
+  </div>
+
+  <div class="slide-body">
+    <div class="ask">
+      <div class="col">
+        <div class="k" style="margin-bottom:8px;">Use of funds</div>
+        <div class="uof">
+          <div class="u">
+            <div class="stat sm ember">40%</div>
+            <div class="bar"><i style="width:40%"></i></div>
+            <div><div style="font-size:18px; font-weight:600;">Product &amp; AI</div><div class="small">Intelligence layer, then the first agents</div></div>
+          </div>
+          <div class="u">
+            <div class="stat sm ember">30%</div>
+            <div class="bar"><i style="width:30%"></i></div>
+            <div><div style="font-size:18px; font-weight:600;">Go-to-market</div><div class="small">Cluster territories, first AEs, two case studies</div></div>
+          </div>
+          <div class="u">
+            <div class="stat sm ember">20%</div>
+            <div class="bar"><i style="width:20%"></i></div>
+            <div><div style="font-size:18px; font-weight:600;">Implementation &amp; success</div><div class="small">Templated delivery, partner certification programme</div></div>
+          </div>
+          <div class="u">
+            <div class="stat sm ember">10%</div>
+            <div class="bar"><i style="width:10%"></i></div>
+            <div><div style="font-size:18px; font-weight:600;">G&amp;A and buffer</div><div class="small">Finance, compliance, contingency</div></div>
+          </div>
+        </div>
+
+        <div class="rule" style="margin:26px 0 22px;"></div>
+
+        <div class="row" style="gap:44px;">
+          <div><div class="k">Runway</div><div class="stat md" style="margin-top:10px;"><span class="ph">[RUNWAY]</span></div></div>
+          <div><div class="k">Key hires</div><div class="body" style="margin-top:10px;"><span class="ph">[KEY HIRES]</span></div></div>
+        </div>
+
+        <div class="rule" style="margin:26px 0 22px;"></div>
+
+        <div class="k" style="margin-bottom:12px;">Where the money goes first</div>
+        <ul class="ticks">
+          <li>Ship the intelligence layer into the installed base, so expansion compounds before the next cohort lands</li>
+          <li>Two published case studies with before-and-after operational numbers</li>
+          <li>Delivery down to a repeatable three-week go-live — the constraint on everything downstream</li>
+        </ul>
+      </div>
+
+      <div class="col">
+        <div class="k" style="margin-bottom:18px;">What this buys in 18 months</div>
+        <table class="grid">
+          <tr><td class="lab" style="width:220px; color:var(--paper);">Customers</td><td><span class="ph">[CUSTOMER MILESTONE]</span> paying manufacturers across two industrial clusters</td></tr>
+          <tr><td class="lab" style="color:var(--paper);">Revenue</td><td><span class="ph">[REVENUE MILESTONE]</span> in contracted recurring revenue</td></tr>
+          <tr><td class="lab" style="color:var(--paper);">Product</td><td><span class="ph">[PRODUCT MILESTONE]</span> — the intelligence layer live across the installed base</td></tr>
+          <tr><td class="lab" style="color:var(--paper);">Delivery</td><td>A three-week templated go-live, proven across <span class="ph">[X]</span> plants</td></tr>
+          <tr><td class="lab" style="color:var(--paper);">Expansion</td><td><span class="ph">[EXPANSION TARGET]</span> — second vertical entered, first certified partners live</td></tr>
+        </table>
+
+        <div style="margin-top:auto;">
+          <div class="rule" style="margin-bottom:30px;"></div>
+          <div style="font-size:38px; line-height:1.24; font-weight:500; letter-spacing:-0.015em;">
+            Every factory that runs on ForgeOS makes the operational model sharper,
+            the next deployment cheaper, and the agents that come after
+            <em style="font-style:normal; color:var(--ember-br);">more useful than anyone else can build</em>.
+          </div>
+          <div class="wordmark" style="margin-top:40px;">
+            <svg class="mark" viewBox="0 0 44 44" fill="none">
+              <rect x="1" y="1" width="42" height="42" rx="5" stroke="#F08C00" stroke-width="1.5" opacity=".55"/>
+              <circle cx="13" cy="13" r="3.4" fill="#F08C00"/>
+              <circle cx="31" cy="13" r="3.4" fill="#FBFAF8" opacity=".85"/>
+              <circle cx="13" cy="31" r="3.4" fill="#FBFAF8" opacity=".85"/>
+              <circle cx="31" cy="31" r="3.4" fill="#D9480F"/>
+              <path d="M13 13 L31 13 L13 31 L31 31" stroke="#FBFAF8" stroke-width="1.4" opacity=".5" fill="none"/>
+            </svg>
+            <div class="name">Forge<b>OS</b></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="src">Round size, runway and milestones are placeholders pending the founders' fundraising decision — see ask in pitch-deck/data/deck_assumptions.json.</div>
+    <div class="pg">19</div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     APPENDIX DIVIDER
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section class="slide dark-2 divider" id="sA">
+  <div class="num">APPENDIX</div>
+  <h2>Method, model<br>and evidence.</h2>
+  <div class="row" style="gap:56px; margin-top:56px;">
+    <div><div class="k">A1</div><div class="lede" style="color:var(--paper); margin-top:6px;">Technology stack</div></div>
+    <div><div class="k">A2</div><div class="lede" style="color:var(--paper); margin-top:6px;">Security &amp; tenancy</div></div>
+    <div><div class="k">A3</div><div class="lede" style="color:var(--paper); margin-top:6px;">Financial model detail</div></div>
+    <div><div class="k">A4</div><div class="lede" style="color:var(--paper); margin-top:6px;">Customers, NRR &amp; capacity</div></div>
+    <div><div class="k">A5</div><div class="lede" style="color:var(--paper); margin-top:6px;">Sources &amp; assumptions</div></div>
+  </div>
+  <div class="footer"><div class="src"></div><div class="pg">A</div></div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     A1 · TECH STACK
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section class="slide" id="sA1">
+  <div class="slide-head">
+    <div class="eyebrow neutral">Appendix A1</div>
+    <h1 class="title xs">Technology stack</h1>
+    <p class="deck">Deliberately boring where boring is correct, and deep where the problem is genuinely hard. Organised by what each layer buys the business.</p>
+  </div>
+
+  <div class="slide-body">
+    <div class="two" style="width:100%;">
+      <div class="stack">
+        <div class="lyr"><div class="n">Experience<small>WHAT USERS TOUCH</small></div><div class="v">Static HTML, CSS and JavaScript across 49 screens — no framework and no build step. A pre-paint auth gate removes role and branding flash. Permissions are mirrored client-side purely for visibility; every decision is re-made on the server.<br><em style="color:var(--muted);font-style:normal;">Buys: pages that load instantly on a ten-year-old shop-floor PC.</em></div></div>
+        <div class="lyr"><div class="n">Application<small>WORKFLOW LOGIC</small></div><div class="v">Python 3.13 on a threaded standard-library HTTP server. ~90 REST endpoints across 12 functional areas. Idempotent schema migrations run once per process so old and new code coexist during a deploy.<br><em style="color:var(--muted);font-style:normal;">Buys: ship several times a day without a migration window.</em></div></div>
+        <div class="lyr"><div class="n">Intelligence<small>DOCUMENTS AND MATCHING</small></div><div class="v">Anthropic Claude vision behind a single shared extraction module, with four document-specific prompt and normalisation layers. Deterministic matchers for supplier resolution and PO reconciliation, with explicit thresholds and margins.<br><em style="color:var(--muted);font-style:normal;">Buys: one place to upgrade the model; matching stays inspectable.</em></div></div>
+        <div class="lyr" style="border-bottom:none;"><div class="n">Documents<small>INPUT AND OUTPUT</small></div><div class="v">pypdfium2 and Pillow render pages at ~180 DPI; pdfplumber is the text fallback. Outbound purchase orders are produced from an Excel template through headless LibreOffice, so the printed PO matches the format the plant already uses.<br><em style="color:var(--muted);font-style:normal;">Buys: no arguments with the buyer about the paperwork.</em></div></div>
+      </div>
+
+      <div class="stack">
+        <div class="lyr"><div class="n">Data &amp; ontology<small>THE OPERATIONAL MODEL</small></div><div class="v">Supabase Postgres via psycopg 3 with a purpose-built connection pool. 40 tenant-scoped tables — 30 carrying company_id directly, 10 more scoped through their parent's foreign key.<br><em style="color:var(--muted);font-style:normal;">Buys: the ontology is enforced by the database, not by convention.</em></div></div>
+        <div class="lyr"><div class="n">Integration<small>COEXISTENCE</small></div><div class="v">CSV import and export throughout, so a factory's existing workbooks and its accounting system stay usable during and after rollout. Per-customer company configuration is environment-driven rather than forked.<br><em style="color:var(--muted);font-style:normal;">Buys: no day-one migration, therefore no finance-team veto.</em></div></div>
+        <div class="lyr"><div class="n">Governance<small>PERMISSIONS AND AUDIT</small></div><div class="v">Seven roles × six actions, resolved through a single route-to-permission table that fails closed on anything unrecognised. Owner-only approval gates. Approval history, supersession chains and drift states on documents.<br><em style="color:var(--muted);font-style:normal;">Buys: the guardrails agents will need already exist.</em></div></div>
+        <div class="lyr" style="border-bottom:none;"><div class="n">Delivery<small>RUNTIME</small></div><div class="v">Docker on a slim Python base with LibreOffice for document generation; the same process serves the API and the static front end. Deployed on managed infrastructure with no bespoke orchestration.<br><em style="color:var(--muted);font-style:normal;">Buys: a two-person team can operate it.</em></div></div>
+
+        <div class="card accent" style="margin-top:26px;">
+          <div class="k" style="color:var(--ember);">Deliberate simplicity</div>
+          <div class="body" style="margin-top:10px;">There is no frontend framework, no message queue, no microservice mesh and no Kubernetes. The complexity budget was spent entirely on the reconciliation logic — which is the part that is actually hard and the part that competitors cannot skip.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="src">Verified by direct inspection of the repository on 5 August 2026.</div>
+    <div class="pg">A1</div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     A2 · SECURITY & TENANCY
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section class="slide tint" id="sA2">
+  <div class="slide-head">
+    <div class="eyebrow neutral">Appendix A2</div>
+    <h1 class="title xs">Multi-tenancy is enforced in the database, not in the application</h1>
+    <p class="deck">Most early B2B products isolate tenants with a WHERE clause and hope every future query remembers it. ForgeOS assumes that query will eventually be written wrong.</p>
+  </div>
+
+  <div class="slide-body">
+    <div class="two" style="width:100%;">
+      <div class="col">
+        <div class="k" style="margin-bottom:16px;">Five independent layers</div>
+        <table class="grid">
+          <tr><td class="lab" style="width:250px;">Row-level security</td><td>Every tenant table has RLS <strong>enabled and forced</strong>. Forcing it means even the table owner is subject to the policy — the usual escape hatch is closed.</td></tr>
+          <tr><td class="lab">Session-derived tenant</td><td>The tenant is read from the bearer session only. A company identifier supplied by the client is ignored. The code comment is explicit: <em>never trust a company_id from the frontend</em>.</td></tr>
+          <tr><td class="lab">Insert trigger</td><td>A BEFORE INSERT trigger stamps the tenant from the session, so a query that forgets the column cannot create an orphan row.</td></tr>
+          <tr><td class="lab">Explicit predicate</td><td>Application queries carry their own tenant predicate as defence in depth, because the managed platform's superuser role can bypass RLS.</td></tr>
+          <tr><td class="lab">Pool hygiene</td><td>The tenant setting is re-applied every time a pooled connection is acquired, so a recycled session cannot inherit a previous tenant or a bypass flag.</td></tr>
+        </table>
+
+        <div class="card accent" style="margin-top:26px;">
+          <div class="body">Isolation was designed before the second customer existed. That is why onboarding customer two is a configuration exercise rather than a re-platforming exercise — and why a demo environment can run safely on production code.</div>
+        </div>
+      </div>
+
+      <div class="col">
+        <div class="k" style="margin-bottom:16px;">Role model in production</div>
+        <table class="grid dense">
+          <tr><th>Role</th><th>Scope</th></tr>
+          <tr><td class="lab">Owner</td><td>Everything, plus sole authority to approve purchase orders and customer orders</td></tr>
+          <tr><td class="lab">Manager</td><td>Full operational access; no approval authority</td></tr>
+          <tr><td class="lab">Inventory</td><td>Full store and WIP inventory plus receiving — explicitly blocked from creating or editing purchase orders</td></tr>
+          <tr><td class="lab">Production manager</td><td>WIP-scoped inventory, job cards, transfer requests — explicitly denied the store invoice-matching queue</td></tr>
+          <tr><td class="lab">Production</td><td>Production sheet and read-only job cards</td></tr>
+          <tr><td class="lab">Marketing</td><td>Order sheet only</td></tr>
+          <tr><td class="lab">Staff</td><td>Broad operational access, no masters and no approvals</td></tr>
+        </table>
+
+        <div class="k" style="margin:30px 0 14px;">Governance primitives already shipped</div>
+        <ul class="ticks">
+          <li>Purchase-order approval history, with reject and delete recorded separately</li>
+          <li>Document supersession — a replaced document is retained and remains downloadable</li>
+          <li>Raw extracted values kept separate from human-corrected values, permanently</li>
+          <li>Six named resolutions for a posted row that has drifted from its source document</li>
+          <li>Transfer discrepancies escalate to a manager rather than silently balancing</li>
+          <li>Demo tenants are blocked from any action that would reach the outside world</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="src">All mechanisms verified in backend/tenancy.py, backend/permissions.py and the workflow modules.</div>
+    <div class="pg">A2</div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     A3 · FINANCIAL MODEL DETAIL
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section class="slide" id="sA3">
+  <div class="slide-head">
+    <div class="eyebrow neutral">Appendix A3</div>
+    <h1 class="title xs">Management case — full five-year build</h1>
+
+  </div>
+
+  <div class="slide-body col" style="margin-top:34px;">
+    <table class="grid dense" id="fin-table">
+      <tr><th style="width:340px;">Driver</th><th class="num">Year 1</th><th class="num">Year 2</th><th class="num">Year 3</th><th class="num">Year 4</th><th class="num">Year 5</th></tr>
+      <tr><td class="lab">Beginning customers</td><td class="num">0</td><td class="num">14</td><td class="num">49</td><td class="num">130</td><td class="num">290</td></tr>
+      <tr><td>New customers</td><td class="num">14</td><td class="num">36</td><td class="num">84</td><td class="num">168</td><td class="num">272</td></tr>
+      <tr><td>Churned customers</td><td class="num">0</td><td class="num">1</td><td class="num">3</td><td class="num">8</td><td class="num">15</td></tr>
+      <tr><td class="lab">Ending customers</td><td class="num">14</td><td class="num">49</td><td class="num">130</td><td class="num">290</td><td class="num">547</td></tr>
+      <tr><td>New-logo recurring ACV</td><td class="num">4.55</td><td class="num">5.13</td><td class="num">5.90</td><td class="num">6.85</td><td class="num">7.56</td></tr>
+      <tr><td>Blended ACV, installed base</td><td class="num">4.55</td><td class="num">5.49</td><td class="num">6.88</td><td class="num">8.07</td><td class="num">12.02</td></tr>
+      <tr><td class="lab">Ending ARR</td><td class="num">64</td><td class="num">269</td><td class="num">894</td><td class="num">2,598</td><td class="num">6,577</td></tr>
+      <tr><td>Net revenue retention</td><td class="num">—</td><td class="num">110%</td><td class="num">117%</td><td class="num">122%</td><td class="num">125%</td></tr>
+      <tr><td class="lab" style="padding-top:18px;">Subscription revenue</td><td class="num" style="padding-top:18px;">32</td><td class="num" style="padding-top:18px;">166</td><td class="num" style="padding-top:18px;">582</td><td class="num" style="padding-top:18px;">1,746</td><td class="num" style="padding-top:18px;">4,588</td></tr>
+      <tr><td>Implementation revenue</td><td class="num">29</td><td class="num">82</td><td class="num">192</td><td class="num">353</td><td class="num">508</td></tr>
+      <tr class="total"><td class="lab">Total revenue</td><td class="num">61</td><td class="num">249</td><td class="num">774</td><td class="num">2,100</td><td class="num">5,096</td></tr>
+      <tr><td>Recurring share of revenue</td><td class="num">52%</td><td class="num">67%</td><td class="num">75%</td><td class="num">83%</td><td class="num">90%</td></tr>
+      <tr><td style="padding-top:18px;">Software gross margin</td><td class="num" style="padding-top:18px;">74%</td><td class="num" style="padding-top:18px;">78%</td><td class="num" style="padding-top:18px;">82%</td><td class="num" style="padding-top:18px;">86%</td><td class="num" style="padding-top:18px;">88%</td></tr>
+      <tr><td>Implementation gross margin</td><td class="num">38%</td><td class="num">47%</td><td class="num">55%</td><td class="num">63%</td><td class="num">69%</td></tr>
+      <tr class="total"><td class="lab">Blended gross margin</td><td class="num">57%</td><td class="num">68%</td><td class="num">75%</td><td class="num">82%</td><td class="num">86%</td></tr>
+      <tr><td style="padding-top:18px;">Sales &amp; marketing</td><td class="num" style="padding-top:18px;">45</td><td class="num" style="padding-top:18px;">156</td><td class="num" style="padding-top:18px;">341</td><td class="num" style="padding-top:18px;">660</td><td class="num" style="padding-top:18px;">1,060</td></tr>
+      <tr><td>Research &amp; development</td><td class="num">138</td><td class="num">276</td><td class="num">586</td><td class="num">982</td><td class="num">1,636</td></tr>
+      <tr><td>Customer success &amp; delivery bench</td><td class="num">39</td><td class="num">57</td><td class="num">105</td><td class="num">183</td><td class="num">280</td></tr>
+      <tr><td>General &amp; administrative</td><td class="num">36</td><td class="num">74</td><td class="num">150</td><td class="num">253</td><td class="num">402</td></tr>
+      <tr class="total"><td class="lab">Operating result (EBITDA)</td><td class="num">(223)</td><td class="num">(399)</td><td class="num">(594)</td><td class="num">(346)</td><td class="num">1,033</td></tr>
+      <tr><td>Operating margin</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">(16%)</td><td class="num">20%</td></tr>
+      <tr><td>Headcount, end of year</td><td class="num">12</td><td class="num">26</td><td class="num">52</td><td class="num">88</td><td class="num">134</td></tr>
+      <tr><td>Partner-delivered share of implementations</td><td class="num">0%</td><td class="num">0%</td><td class="num">10%</td><td class="num">28%</td><td class="num">45%</td></tr>
+    </table>
+
+    <div class="row" style="gap:24px; margin-top:auto; padding-top:20px;">
+      <div class="card grow" style="padding:18px 20px;"><div class="k">Peak funding need</div><div class="small" style="margin-top:6px; color:#3D454F;">Cumulative operating loss across Years 1–4 is roughly <strong>₹15.6 crore</strong> before the business turns in Year 5.</div></div>
+      <div class="card grow" style="padding:18px 20px;"><div class="k">Revenue recognition</div><div class="small" style="margin-top:6px; color:#3D454F;">Half-year convention on everything added or lost in-year; the opening base is recognised in full, so ending ARR runs ahead of recognised revenue.</div></div>
+      <div class="card grow" style="padding:18px 20px;"><div class="k">Not modelled</div><div class="small" style="margin-top:6px; color:#3D454F;">Working capital, taxes, depreciation, financing cost and FX. An operating model, not a three-statement forecast.</div></div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="src">₹ lakh unless stated. Illustrative — not a forecast, not audited, not historical. Conservative and upside cases are in pitch-deck/model/outputs/ as CSV.</div>
+    <div class="pg">A3</div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     A4 · CUSTOMERS, NRR, CAPACITY
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section class="slide tint" id="sA4">
+  <div class="slide-head">
+    <div class="eyebrow neutral">Appendix A4</div>
+    <h1 class="title xs">Customer growth, retention and the capacity that has to deliver it</h1>
+  </div>
+
+  <div class="slide-body">
+    <div class="two" style="width:100%; gap:52px;">
+      <div class="col">
+        <div class="chart"><img src="../charts/customers_nrr.svg" alt="Customer growth and net revenue retention"></div>
+
+        <div class="k" style="margin:auto 0 12px;">Retention assumptions</div>
+        <table class="grid dense">
+          <tr><th>Year</th><th class="num">Y1</th><th class="num">Y2</th><th class="num">Y3</th><th class="num">Y4</th><th class="num">Y5</th></tr>
+          <tr><td>Annual logo churn</td><td class="num">10%</td><td class="num">8%</td><td class="num">7%</td><td class="num">6%</td><td class="num">5%</td></tr>
+          <tr><td>Gross expansion on the base</td><td class="num">12%</td><td class="num">18%</td><td class="num">24%</td><td class="num">28%</td><td class="num">30%</td></tr>
+          <tr><td>Intelligence attach rate</td><td class="num">0%</td><td class="num">15%</td><td class="num">32%</td><td class="num">48%</td><td class="num">60%</td></tr>
+          <tr style="border-bottom:none;"><td>Agent package attach rate</td><td class="num">0%</td><td class="num">0%</td><td class="num">4%</td><td class="num">14%</td><td class="num">28%</td></tr>
+        </table>
+      </div>
+
+      <div class="col">
+        <div class="k" style="margin-bottom:14px;">Capacity reconciliation — management case</div>
+        <table class="grid dense">
+          <tr><th>Year</th><th class="num">New logos</th><th class="num">Sales capacity</th><th class="num">Direct implementations</th><th class="num">Delivery capacity</th></tr>
+          <tr><td class="lab">Y1</td><td class="num">14</td><td class="num">16</td><td class="num">14</td><td class="num">18</td></tr>
+          <tr><td class="lab">Y2</td><td class="num">36</td><td class="num">48</td><td class="num">36</td><td class="num">40</td></tr>
+          <tr><td class="lab">Y3</td><td class="num">84</td><td class="num">90</td><td class="num">76</td><td class="num">90</td></tr>
+          <tr><td class="lab">Y4</td><td class="num">168</td><td class="num">186</td><td class="num">121</td><td class="num">144</td></tr>
+          <tr><td class="lab">Y5</td><td class="num">272</td><td class="num">294</td><td class="num">150</td><td class="num">196</td></tr>
+        </table>
+        <div class="tiny" style="margin-top:12px;">
+          Sales capacity = account executives × 12–14 logos each, plus founder-led deals which fall to zero in Year 5.
+          Delivery capacity = implementation staff × 6–14 deployments each, rising as templates mature. Partners absorb the balance from Year 3.
+        </div>
+
+        <div class="k" style="margin:30px 0 14px;">Headcount plan</div>
+        <table class="grid dense">
+          <tr><th>Function</th><th class="num">Y1</th><th class="num">Y2</th><th class="num">Y3</th><th class="num">Y4</th><th class="num">Y5</th></tr>
+          <tr><td>Engineering</td><td class="num">4</td><td class="num">8</td><td class="num">16</td><td class="num">26</td><td class="num">42</td></tr>
+          <tr><td>AI / applied research</td><td class="num">1</td><td class="num">2</td><td class="num">5</td><td class="num">9</td><td class="num">16</td></tr>
+          <tr><td>Account executives</td><td class="num">1</td><td class="num">4</td><td class="num">7</td><td class="num">14</td><td class="num">21</td></tr>
+          <tr><td>Sales development</td><td class="num">1</td><td class="num">3</td><td class="num">7</td><td class="num">12</td><td class="num">18</td></tr>
+          <tr><td>Implementation</td><td class="num">3</td><td class="num">5</td><td class="num">9</td><td class="num">12</td><td class="num">14</td></tr>
+          <tr><td>Customer success</td><td class="num">1</td><td class="num">2</td><td class="num">4</td><td class="num">9</td><td class="num">14</td></tr>
+          <tr><td>G&amp;A</td><td class="num">1</td><td class="num">2</td><td class="num">4</td><td class="num">6</td><td class="num">9</td></tr>
+          <tr class="total"><td class="lab">Total</td><td class="num">12</td><td class="num">26</td><td class="num">52</td><td class="num">88</td><td class="num">134</td></tr>
+        </table>
+
+        <div class="card accent" style="margin-top:24px;">
+          <div class="body">The plan is constrained by delivery, not demand. That is the honest bottleneck for an operational product in this segment — and it is precisely what the templating and partner strategy exist to relieve.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="src">Reconciliation output: pitch-deck/model/outputs/capacity_check.txt. All three scenarios pass at the stated productivity assumptions.</div>
+    <div class="pg">A4</div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     A5 · SOURCES AND ASSUMPTIONS
+     ═══════════════════════════════════════════════════════════════════════ -->
+<section class="slide" id="sA5">
+  <div class="slide-head">
+    <div class="eyebrow neutral">Appendix A5</div>
+    <h1 class="title xs">Sources, and what in this deck is not yet a fact</h1>
+  </div>
+
+  <div class="slide-body">
+    <div class="two" style="width:100%; gap:52px;">
+      <div class="col">
+        <div class="k" style="margin-bottom:16px;">External sources</div>
+        <table class="grid dense">
+          <tr><th style="width:44px;">#</th><th>Source</th><th>Used for</th></tr>
+          <tr><td class="lab">S1</td><td>MoSPI · Annual Survey of Industries 2023-24</td><td>260,061 registered factories — the market denominator</td></tr>
+          <tr><td class="lab">S2</td><td>MoSPI · ASI 2023-24 headline results</td><td>11.89% GVA growth, 5.92% employment growth, 5.7m jobs added over a decade</td></tr>
+          <tr><td class="lab">S3</td><td>Data For India · analysis of ASI microdata</td><td>Factory size distribution — one in five factories at 100+ workers</td></tr>
+          <tr><td class="lab">S4</td><td>Tally Solutions · About Us</td><td>2.5m+ businesses, 28,000+ partners — the channel thesis</td></tr>
+          <tr><td class="lab">S5</td><td>Odoo S.A. · pricing page</td><td>₹725–1,420 per user per month; MRP requires the paid tier</td></tr>
+          <tr><td class="lab">S6</td><td>SAP implementation partners</td><td>₹14–75 lakh mid-market SAP B1 implementation range</td></tr>
+          <tr><td class="lab">S7</td><td>Frappe / ERPNext partners</td><td>₹11–13 lakh partner-led manufacturing rollout</td></tr>
+          <tr><td class="lab">S8</td><td>CBIC · Notification 10/2023-Central Tax</td><td>₹5 crore e-invoicing threshold; 30-day reporting from April 2025</td></tr>
+        </table>
+        <div class="tiny" style="margin-top:14px;">Full citations with URLs, access dates and scope notes are in pitch-deck/sources.md. S6 and S7 are partner-published rather than vendor-published and are presented as ranges.</div>
+
+        <div class="k" style="margin:28px 0 12px;">Deliberately not used</div>
+        <ul class="ticks">
+          <li class="muted">"63 million Indian MSMEs" as a market — over 95% have no shop floor</li>
+          <li class="muted">Aggregated market-research toplines with undefined scope</li>
+          <li class="muted">Any figure that could not be traced to a primary publication</li>
+        </ul>
+      </div>
+
+      <div class="col">
+        <div class="k" style="margin-bottom:16px;">What is verified versus what is drafted</div>
+        <table class="grid dense">
+          <tr><th>Category</th><th>Status</th></tr>
+          <tr><td class="lab">Product capabilities, workflows, roles, architecture</td><td style="color:#35603F;">Verified in the codebase</td></tr>
+          <tr><td class="lab">Row counts, endpoint counts, screen counts, commit history</td><td style="color:#35603F;">Measured directly</td></tr>
+          <tr><td class="lab">Screenshots</td><td style="color:#35603F;">Captured from the isolated demo tenant; all data synthetic</td></tr>
+          <tr><td class="lab">Market denominators and tailwinds</td><td style="color:var(--steel);">Externally sourced, cited</td></tr>
+          <tr><td class="lab">Pricing tiers</td><td style="color:var(--steel);">Founder's existing published pricing</td></tr>
+          <tr><td class="lab">Customer, plant, user and pipeline counts</td><td style="color:var(--ember);">Placeholders — pending founder confirmation</td></tr>
+          <tr><td class="lab">All unit economics and the five-year model</td><td style="color:var(--ember);">Illustrative draft assumptions</td></tr>
+          <tr><td class="lab">Round size, runway, milestones</td><td style="color:var(--ember);">Placeholders</td></tr>
+          <tr><td class="lab">Team</td><td style="color:var(--ember);">Intentionally blank — nothing inferred</td></tr>
+        </table>
+
+        <div class="card accent" style="margin-top:26px;">
+          <div class="k" style="color:var(--ember);">Before this deck goes outside the company</div>
+          <ul class="ticks" style="margin-top:14px;">
+            <li>Replace every <span class="ph">[X]</span> — the full list is in pitch-deck/open-questions.md</li>
+            <li>Swap the size-band estimate for the ASI Summary Results employment-size table</li>
+            <li>Have the founders sanity-check pricing, churn and sales productivity against live deals</li>
+            <li>Populate the team slide and the ask</li>
+          </ul>
+          <div class="body" style="margin-top:16px;">Every draft value lives in a single file — <strong>pitch-deck/data/deck_assumptions.json</strong>. Change it there, re-run the model and the charts, and the deck rebuilds with the new numbers.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="src">This appendix exists so that no reader has to guess which numbers are real. All sources accessed 5 August 2026.</div>
+    <div class="pg">A5</div>
+  </div>
+</section>
+
+</body>
+</html>
