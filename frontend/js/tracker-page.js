@@ -19,7 +19,7 @@
     return String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
-  const INPUT_TYPE_MAP = { number: 'number', date: 'date', url: 'url', email: 'email' };
+  const INPUT_TYPE_MAP = { number: 'number', date: 'date', url: 'url', email: 'email', 'datetime-local': 'datetime-local' };
 
   function fieldInputHtml(col) {
     const id = 'tpf_' + col.key;
@@ -77,6 +77,7 @@
       columns,
       sections = null,
       wideModal = false,
+      fullscreenModal = false,
       stickyFirstColumn = false,
     } = config;
 
@@ -116,7 +117,7 @@
         </div>
       </div>
       <div class="modal-overlay" id="tpModal">
-        <div class="modal-box ${wideModal ? 'modal-wide' : ''}">
+        <div class="modal-box ${wideModal ? 'modal-wide' : ''} ${fullscreenModal ? 'modal-fullscreen' : ''}">
           <div class="modal-head">
             <div class="modal-title">${esc(addLabel)}</div>
             <div class="modal-sub">${esc(title)} — session preview only, nothing is saved to a server</div>

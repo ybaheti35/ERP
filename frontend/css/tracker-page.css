@@ -141,6 +141,7 @@ nav {
   box-shadow: var(--shadow-lg); overflow: hidden; display: flex; flex-direction: column; max-height: 88vh;
 }
 .modal-box.modal-wide { max-width: min(1180px, 96vw); }
+.modal-box.modal-fullscreen { max-width: 96vw; width: 96vw; max-height: 94vh; }
 .modal-head { padding: 18px 24px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
 .modal-title { font-family: var(--font2); font-size: 1.05rem; font-weight: 700; color: var(--text); }
 .modal-sub { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }

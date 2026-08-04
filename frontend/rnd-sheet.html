@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script>if(!localStorage.getItem('erp_token'))window.location.replace('login.html');</script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>R&amp;D Sheet | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tracker-page.css" />
+</head>
+<body>
+  <div id="tp-root"></div>
+  <script src="js/tracker-page.js"></script>
+  <script>
+    TrackerPage.init({
+      title: 'R&D Sheet',
+      backHref: 'owner-procurement-production.html',
+      backLabel: 'Back to Procurement and Production',
+      moduleTag: 'Procurement Module',
+      wideModal: true,
+      columns: [
+        { key: 'srNo', label: 'SR NO.', type: 'number' },
+        { key: 'date', label: 'DATE', type: 'date' },
+        { key: 'raiCmrNo', label: 'RAI CMR NO.', type: 'text' },
+        { key: 'statusOfSampleRcd', label: 'Status of Sample Rcd.', type: 'text' },
+        { key: 'colour', label: 'COLOUR', type: 'text' },
+        { key: 'application', label: 'APPLICATION', type: 'text' },
+        { key: 'baseResinRequiredInMb', label: 'BASE RESIN REQUIRED IN MB', type: 'text' },
+        { key: 'heatStability', label: 'HEAT STABILITY (°C)', type: 'number' },
+        { key: 'lightFastness', label: 'LIGHT FASTNESS', type: 'text' },
+        { key: 'fda', label: 'FDA', type: 'text' },
+        { key: 'ldrPercent', label: 'LDR%', type: 'number' },
+        { key: 'qtyOfSamReq', label: 'QTY OF SAM. REQ', type: 'number' },
+        { key: 'polymerToBeUsed', label: 'POLYMER TO BE USED', type: 'text' },
+        { key: 'matchingToBeDone', label: 'MATCHING TO BE DONE', type: 'text' },
+        { key: 'costingParameter', label: 'Costing Parameter', type: 'text' },
+        { key: 'priority', label: 'Priority', type: 'select', options: ['Low', 'Medium', 'High', 'Urgent'] },
+        { key: 'status', label: 'STATUS', type: 'select', options: ['Pending', 'In Progress', 'Completed', 'On Hold'] },
+        { key: 'statusDate', label: 'STATUS DATE', type: 'date' },
+        { key: 'remark', label: 'REMARK', type: 'text' },
+        { key: 'code', label: 'CODE', type: 'text' },
+        { key: 'addFormulation', label: 'ADD Formulation', type: 'text', placeholder: 'Link or reference (not connected yet)' },
+      ],
+    });
+  </script>
+  <script src="js/auth.js"></script>
+</body>
+</html>

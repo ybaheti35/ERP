@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script>if(!localStorage.getItem('erp_token'))window.location.replace('login.html');</script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Container Stuffing Form Response | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tracker-page.css" />
+</head>
+<body>
+  <div id="tp-root"></div>
+  <script src="js/tracker-page.js"></script>
+  <script>
+    TrackerPage.init({
+      title: 'Container Stuffing Form Response',
+      subtitle: 'Preview build — sample data only. No files are uploaded or stored; only the selected file name is kept for this session.',
+      backHref: 'owner-procurement-production.html',
+      backLabel: 'Back to Procurement and Production',
+      moduleTag: 'Production Module',
+      fullscreenModal: true,
+      stickyFirstColumn: true,
+      columns: [
+        { key: 'timestamp', label: 'Timestamp', type: 'datetime-local' },
+        { key: 'date', label: 'Date', type: 'date' },
+        { key: 'typeOfFinishedGoods', label: 'Type of Finished Goods', type: 'text' },
+        { key: 'checkedContainerCondition', label: 'Checked the Container Condition', type: 'select', options: ['Yes', 'No'] },
+        { key: 'checkedDoorHandle', label: 'Checked the Door Handle', type: 'select', options: ['Yes', 'No'] },
+        { key: 'checkedLeakage', label: 'Checked if There Any Leakage', type: 'select', options: ['Yes', 'No'] },
+        { key: 'containerImages', label: 'Container Images (At Least 3 Images)', type: 'file' },
+        { key: 'palletPictureMain', label: 'Upload Picture of Pallets With Stickers', type: 'file' },
+        { key: 'palletPicture2', label: 'Upload Picture 2 of Pallets With Stickers', type: 'file' },
+        { key: 'doorClosingImage', label: 'Door Closing Image', type: 'file' },
+        { key: 'containerSealedProperly', label: 'Container Sealed Properly', type: 'select', options: ['Yes', 'No'] },
+        { key: 'sealedContainerImage', label: 'Sealed Container Image', type: 'file' },
+        { key: 'containerFumigated', label: 'Container Fumigated?', type: 'select', options: ['Yes', 'No'] },
+        { key: 'containerFumigationImage', label: 'Container Fumigation Image', type: 'file' },
+        { key: 'containerVehicleSealImage1', label: 'Upload Images of Container, Vehicle & Seal No.', type: 'file' },
+        { key: 'containerVehicleSealImage2', label: 'Upload Images of Container, Vehicle & Seal No.', type: 'file' },
+        { key: 'allImagesPdf', label: 'Upload PDF With All Images', type: 'file' },
+        { key: 'totalCapacityOfContainer', label: 'Total Capacity of Container', type: 'number' },
+        { key: 'palletPicture1', label: 'Upload Picture 1 of Pallets With Stickers', type: 'file' },
+        { key: 'containerVehicleSealImage3', label: 'Upload Images of Container, Vehicle & Seal No.', type: 'file' },
+        { key: 'containerVehicleSealImage4', label: 'Upload Images of Container, Vehicle & Seal No.', type: 'file' },
+      ],
+      sections: [
+        { title: 'Basic Details', keys: ['timestamp', 'date', 'typeOfFinishedGoods', 'totalCapacityOfContainer'] },
+        { title: 'Container Inspection', keys: ['checkedContainerCondition', 'checkedDoorHandle', 'checkedLeakage', 'containerSealedProperly', 'containerFumigated'] },
+        { title: 'Pallet Images', keys: ['palletPictureMain', 'palletPicture1', 'palletPicture2'] },
+        { title: 'Container and Seal Evidence', keys: ['containerImages', 'doorClosingImage', 'sealedContainerImage', 'containerFumigationImage', 'containerVehicleSealImage1', 'containerVehicleSealImage2', 'containerVehicleSealImage3', 'containerVehicleSealImage4', 'allImagesPdf'] },
+      ],
+    });
+  </script>
+  <script src="js/auth.js"></script>
+</body>
+</html>
