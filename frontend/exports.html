@@ -103,6 +103,16 @@
       max-width: 1600px;
       margin: 0 auto;
     }
+    /* Large desktop monitors: use much more of the available width instead
+       of leaving it empty on either side. Laptop-width screens are
+       untouched since this only kicks in above 1440px. */
+    @media (min-width: 1440px) {
+      .page-wrap { max-width: 92vw; padding: 104px 2vw 80px; }
+    }
+    @media (min-width: 1920px) {
+      .page-wrap { max-width: 1840px; }
+      .table-card { min-height: 60vh; }
+    }
 
     /* ─── Page Header ───────────────────────────────────────────── */
     .page-header {
@@ -215,6 +225,54 @@
       transform: translateY(-1px);
       box-shadow: 0 4px 14px rgba(26,101,240,0.35);
     }
+    .btn-add-entry {
+      display: flex; align-items: center; gap: 6px;
+      padding: 8px 16px; border-radius: 8px;
+      background: var(--white); color: var(--blue); font-size: 0.8rem; font-weight: 600;
+      border: 1px solid rgba(26,101,240,0.28); cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-add-entry:hover { background: var(--blue-lt); border-color: var(--blue); }
+
+    /* ─── Add Entry Modal ───────────────────────────────────────── */
+    .modal-overlay {
+      display: none; position: fixed; inset: 0; z-index: 500;
+      background: rgba(14,23,38,0.45); backdrop-filter: blur(2px);
+      align-items: center; justify-content: center; padding: 20px;
+    }
+    .modal-overlay.is-open { display: flex; }
+    .modal-box {
+      background: #fff; border-radius: 14px; width: 100%; max-width: min(1180px, 96vw);
+      box-shadow: var(--shadow-lg); overflow: hidden; display: flex; flex-direction: column; max-height: 88vh;
+    }
+    .modal-head { padding: 18px 24px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .modal-title { font-family: var(--font2); font-size: 1.05rem; font-weight: 700; color: var(--text); }
+    .modal-sub { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    .modal-body { padding: 20px 24px; overflow-y: auto; }
+    .modal-foot { padding: 16px 24px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 10px; flex-shrink: 0; }
+    .btn-cancel {
+      padding: 9px 18px; border-radius: 8px; border: 1px solid var(--border-md);
+      background: transparent; color: var(--steel); font-size: 0.82rem; font-weight: 600; cursor: pointer;
+    }
+    .btn-save {
+      padding: 9px 18px; border-radius: 8px; border: none;
+      background: linear-gradient(135deg, var(--blue), var(--blue-dim)); color: #fff;
+      font-size: 0.82rem; font-weight: 600; cursor: pointer; box-shadow: 0 2px 8px rgba(26,101,240,0.25);
+    }
+    .me-section { margin-bottom: 22px; }
+    .me-section:last-child { margin-bottom: 0; }
+    .me-section-title {
+      font-family: var(--font2); font-size: 0.82rem; font-weight: 700; color: var(--blue);
+      text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 12px;
+      padding-bottom: 8px; border-bottom: 1px solid var(--border);
+    }
+    .me-field-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+    .me-field-label { font-size: 0.72rem; font-weight: 600; color: var(--steel); margin-bottom: 6px; display: block; }
+    .me-field-input, .me-field-select {
+      width: 100%; padding: 9px 12px; border: 1px solid var(--border-md); border-radius: 8px;
+      font-family: var(--font); font-size: 0.85rem; color: var(--text); background: var(--bg3); outline: none;
+    }
+    .me-field-input:focus, .me-field-select:focus { border-color: rgba(26,101,240,0.4); background: #fff; box-shadow: 0 0 0 3px rgba(26,101,240,0.07); }
 
     /* ─── Table Card ────────────────────────────────────────────── */
     .table-card {
@@ -572,6 +630,7 @@
       </div>
       <div class="toolbar-right">
         <div class="toolbar-count">Showing <span id="visible-count">8</span> orders</div>
+        <button class="btn-add-entry" id="btn-add-entry" type="button">+ Add Entry</button>
         <button class="btn-export-csv" onclick="alert('CSV export — connect your backend here.')">
           ↓ Export CSV
         </button>
@@ -589,7 +648,7 @@
                 <th class="grp-index th-idx" rowspan="2">#</th>
                 <th class="grp-billing" colspan="7">BILLING RELATED (KIRTI JI)</th>
                 <th class="grp-dispatch" colspan="14">DISPATCH RELATED</th>
-                <th class="grp-payment" colspan="7">PAYMENT RELATED</th>
+                <th class="grp-payment" colspan="8">PAYMENT RELATED</th>
               </tr>
               <!-- Column header row -->
               <tr class="col-row">
@@ -624,6 +683,7 @@
                 <th class="th-center">BRC Applied</th>
                 <th>Advance LIC No.</th>
                 <th class="th-center">MEIS/RODTEP</th>
+                <th class="th-center">Unit</th>
               </tr>
             </thead>
             <tbody id="export-tbody">
@@ -643,6 +703,89 @@
     </div>
 
   </div><!-- /page-wrap -->
+
+  <!-- ══ ADD ENTRY MODAL (frontend/session only — no API, no persistence) ══ -->
+  <div class="modal-overlay" id="add-entry-modal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <div class="modal-title">Add Export Entry</div>
+        <div class="modal-sub">Preview only — this row is added to the table for your current session and is not saved anywhere.</div>
+      </div>
+      <div class="modal-body">
+        <div class="me-section">
+          <div class="me-section-title">Billing</div>
+          <div class="me-field-grid">
+            <div><label class="me-field-label">Party Name</label><input class="me-field-input" id="me-party" placeholder="Party name" /></div>
+            <div><label class="me-field-label">PI No.</label><input class="me-field-input" id="me-pi" placeholder="PI-2026-000" /></div>
+            <div><label class="me-field-label">PO Link</label><input class="me-field-input" id="me-po" placeholder="PO-XXX-0000" /></div>
+            <div><label class="me-field-label">Invoice No</label><input class="me-field-input" id="me-invoice" placeholder="SP/EXP/2526/000" /></div>
+            <div><label class="me-field-label">Invoice Date</label><input class="me-field-input" id="me-invDate" placeholder="e.g., 05 Jan 2026" /></div>
+            <div><label class="me-field-label">Sea Port</label><input class="me-field-input" id="me-seaPort" placeholder="e.g., JNPT, Mumbai" /></div>
+          </div>
+        </div>
+        <div class="me-section">
+          <div class="me-section-title">Dispatch</div>
+          <div class="me-field-grid">
+            <div><label class="me-field-label">Product Name</label><input class="me-field-input" id="me-product" placeholder="Product name" /></div>
+            <div><label class="me-field-label">Product Description</label><input class="me-field-input" id="me-description" placeholder="Description" /></div>
+            <div><label class="me-field-label">Order Qty (KG)</label><input type="number" class="me-field-input" id="me-orderQty" placeholder="0" /></div>
+            <div><label class="me-field-label">Dispatch Qty</label><input type="number" class="me-field-input" id="me-dispatchQty" placeholder="0" /></div>
+            <div><label class="me-field-label">Pending Qty</label><input type="number" class="me-field-input" id="me-pendingQty" placeholder="0" /></div>
+            <div><label class="me-field-label">Rate ($/KG)</label><input type="number" step="0.01" class="me-field-input" id="me-rate" placeholder="0.00" /></div>
+            <div><label class="me-field-label">B.L Number</label><input class="me-field-input" id="me-blNumber" placeholder="B.L number" /></div>
+            <div><label class="me-field-label">ETD</label><input class="me-field-input" id="me-etd" placeholder="e.g., 12 Jan 2026" /></div>
+            <div><label class="me-field-label">ETA</label><input class="me-field-input" id="me-eta" placeholder="e.g., 28 Jan 2026" /></div>
+            <div><label class="me-field-label">Container No.</label><input class="me-field-input" id="me-container" placeholder="Container no." /></div>
+            <div><label class="me-field-label">Final Docs Sent</label><input class="me-field-input" id="me-finalDocsSent" placeholder="e.g., 10 Jan 2026" /></div>
+            <div><label class="me-field-label">Courier Name</label><input class="me-field-input" id="me-courier" placeholder="Courier name" /></div>
+            <div><label class="me-field-label">Docket No.</label><input class="me-field-input" id="me-docket" placeholder="Docket no." /></div>
+          </div>
+        </div>
+        <div class="me-section">
+          <div class="me-section-title">Payment</div>
+          <div class="me-field-grid">
+            <div><label class="me-field-label">Payment Received</label><input type="number" step="0.01" class="me-field-input" id="me-paymentReceived" placeholder="0.00" /></div>
+            <div><label class="me-field-label">Balance Payment</label><input type="number" step="0.01" class="me-field-input" id="me-balancePayment" placeholder="0.00" /></div>
+            <div><label class="me-field-label">Payment Received Date</label><input class="me-field-input" id="me-paymentDate" placeholder="e.g., 30 Jan 2026" /></div>
+            <div><label class="me-field-label">Payment Status</label>
+              <select class="me-field-select" id="me-paymentStatus">
+                <option value="received">Received</option>
+                <option value="partial">Partial</option>
+                <option value="pending">Pending</option>
+                <option value="advance">Advance Paid</option>
+              </select>
+            </div>
+            <div><label class="me-field-label">BRC Applied</label>
+              <select class="me-field-select" id="me-brcStatus">
+                <option value="applied">Applied</option>
+                <option value="in-process">In Process</option>
+                <option value="not-applied">Not Applied</option>
+              </select>
+            </div>
+            <div><label class="me-field-label">Advance LIC No.</label><input class="me-field-input" id="me-advanceLIC" placeholder="e.g., LIC/2526/0000 or —" /></div>
+            <div><label class="me-field-label">MEIS/RODTEP</label>
+              <select class="me-field-select" id="me-rodtep">
+                <option value="applicable">Applicable</option>
+                <option value="not-applicable">Not Applicable</option>
+                <option value="claimed">Claimed</option>
+              </select>
+            </div>
+            <div><label class="me-field-label">Unit</label>
+              <select class="me-field-select" id="me-unit">
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn-cancel" id="me-cancel">Cancel</button>
+        <button class="btn-save" id="me-save">Save Entry</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ══ SCRIPTS ═══════════════════════════════════════════════ -->
   <script>
@@ -678,6 +821,7 @@
         brcStatus: 'applied',
         advanceLIC: '—',
         rodtep: 'applicable',
+        unit: '1',
       },
       {
         party: 'Gulf Plastic Industries',
@@ -702,6 +846,7 @@
         brcStatus: 'in-process',
         advanceLIC: 'LIC/2526/0082',
         rodtep: 'applicable',
+        unit: '2',
       },
       {
         party: 'Primex Polymers Nigeria',
@@ -726,6 +871,7 @@
         brcStatus: 'applied',
         advanceLIC: '—',
         rodtep: 'claimed',
+        unit: '3',
       },
       {
         party: 'EuroPlas Trading GmbH',
@@ -750,6 +896,7 @@
         brcStatus: 'applied',
         advanceLIC: '—',
         rodtep: 'not-applicable',
+        unit: '1',
       },
       {
         party: 'Nairobi Plastics Ltd',
@@ -774,6 +921,7 @@
         brcStatus: 'not-applied',
         advanceLIC: 'LIC/2526/0091',
         rodtep: 'applicable',
+        unit: '2',
       },
       {
         party: 'Siam Polymer Co., Ltd.',
@@ -798,6 +946,7 @@
         brcStatus: 'in-process',
         advanceLIC: '—',
         rodtep: 'claimed',
+        unit: '3',
       },
       {
         party: 'Al Wadi Industrial LLC',
@@ -822,6 +971,7 @@
         brcStatus: 'not-applied',
         advanceLIC: 'LIC/2526/0101',
         rodtep: 'applicable',
+        unit: '1',
       },
       {
         party: 'Plastika Kristi S.A.',
@@ -846,6 +996,7 @@
         brcStatus: 'not-applied',
         advanceLIC: '—',
         rodtep: 'not-applicable',
+        unit: '2',
       },
     ];
 
@@ -904,7 +1055,7 @@
     function renderRows(data) {
       const tbody = document.getElementById('export-tbody');
       if (data.length === 0) {
-        tbody.innerHTML = `<tr class="empty-row"><td colspan="28">No matching export orders found.</td></tr>`;
+        tbody.innerHTML = `<tr class="empty-row"><td colspan="29">No matching export orders found.</td></tr>`;
         return;
       }
       tbody.innerHTML = data.map((r, idx) => {
@@ -952,6 +1103,7 @@
           <td class="td-center">${brcBadge(r.brcStatus)}</td>
           <td style="color:var(--muted);font-size:0.78rem;">${r.advanceLIC}</td>
           <td class="td-center">${rodtepBadge(r.rodtep)}</td>
+          <td class="td-center">${r.unit ? r.unit : '<span class="amount-nil">—</span>'}</td>
         </tr>`;
       }).join('');
     }
@@ -994,6 +1146,52 @@
       const atEnd = scrollWrap.scrollLeft + scrollWrap.clientWidth >= scrollWrap.scrollWidth - 8;
       fade.style.opacity = atEnd ? '0' : '1';
     }, { passive: true });
+
+    // ── Add Entry modal (session-only — appends to the in-memory EXPORTS
+    // array; nothing is sent to a server and the row disappears on refresh)
+    const addEntryModal = document.getElementById('add-entry-modal');
+    const meFieldIds = [
+      'party', 'pi', 'po', 'invoice', 'invDate', 'seaPort',
+      'product', 'description', 'orderQty', 'dispatchQty', 'pendingQty', 'rate',
+      'blNumber', 'etd', 'eta', 'container', 'finalDocsSent', 'courier', 'docket',
+      'paymentReceived', 'balancePayment', 'paymentDate', 'paymentStatus',
+      'brcStatus', 'advanceLIC', 'rodtep', 'unit',
+    ];
+    const meNumericFields = new Set(['orderQty', 'dispatchQty', 'pendingQty', 'rate', 'paymentReceived', 'balancePayment']);
+
+    function openAddEntryModal() {
+      addEntryModal.classList.add('is-open');
+    }
+    function closeAddEntryModal() {
+      addEntryModal.classList.remove('is-open');
+      meFieldIds.forEach((key) => {
+        const el = document.getElementById('me-' + key);
+        if (el) el.value = el.tagName === 'SELECT' ? el.options[0].value : '';
+      });
+    }
+    document.getElementById('btn-add-entry').addEventListener('click', openAddEntryModal);
+    document.getElementById('me-cancel').addEventListener('click', closeAddEntryModal);
+    addEntryModal.addEventListener('click', (e) => {
+      if (e.target.id === 'add-entry-modal') closeAddEntryModal();
+    });
+    document.getElementById('me-save').addEventListener('click', () => {
+      const row = {};
+      meFieldIds.forEach((key) => {
+        const el = document.getElementById('me-' + key);
+        if (!el) return;
+        const raw = el.value.trim();
+        if (meNumericFields.has(key)) {
+          row[key] = raw === '' ? 0 : Number(raw);
+        } else if (el.tagName === 'SELECT') {
+          row[key] = raw; // status dropdowns always have a value
+        } else {
+          row[key] = raw === '' ? '—' : raw; // matches this table's existing "no value" convention
+        }
+      });
+      EXPORTS.push(row);
+      closeAddEntryModal();
+      applyFilters();
+    });
 
     // ── Initial render
     applyFilters();

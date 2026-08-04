@@ -22,6 +22,7 @@
       --orange:    #c96d1e;
       --text:      #0e1726;
       --muted:     #64748b;
+      --pink:      #fdeef2;
       --shadow-sm: 0 1px 3px rgba(14,23,38,0.06), 0 2px 8px rgba(14,23,38,0.04);
       --shadow-md: 0 4px 12px rgba(14,23,38,0.08), 0 8px 24px rgba(14,23,38,0.05);
       --shadow-lg: 0 8px 24px rgba(14,23,38,0.10), 0 16px 48px rgba(14,23,38,0.07);
@@ -29,7 +30,7 @@
       --font2: 'Space Grotesk', sans-serif;
     }
     html { scroll-behavior: smooth; }
-    body { font-family: var(--font); background: var(--bg); color: var(--text); line-height: 1.6; overflow-x: hidden; }
+    body { font-family: var(--font); background: #ffffff; color: var(--text); line-height: 1.6; overflow-x: hidden; }
 
     .top-bar-actions {
       position: fixed; top: 16px; right: 24px; z-index: 200;
@@ -38,65 +39,61 @@
     .btn-logout {
       padding: 9px 20px; border-radius: 8px; border: 1px solid var(--border-md);
       font-size: 0.85rem; font-weight: 500; font-family: var(--font);
-      background: rgba(255,255,255,0.88); backdrop-filter: blur(20px);
+      background: rgba(255,255,255,0.92); backdrop-filter: blur(20px);
+      box-shadow: var(--shadow-sm);
       color: var(--steel); cursor: pointer; transition: all 0.2s;
     }
     .btn-logout:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
 
-    /* ─── Hero (full-viewport gateway, plain white background) ──────── */
-    .hero {
-      min-height: 100vh;
-      display: flex; align-items: center; justify-content: center;
-      padding: 100px 5% 70px;
-      position: relative;
-      background: #ffffff;
-    }
+    /* Shared wide container every section's content sits inside, so the
+       branding, cards, and status line all line up on the same left edge. */
+    .content-container { max-width: 1320px; margin: 0 auto; padding: 0 5%; }
 
-    /* Left-aligned content column, centered on the page as a block so it
-       isn't glued to the browser edge, matching the company-grid width. */
-    .hero-content { position: relative; z-index: 2; max-width: 760px; width: 100%; margin: 0 auto; text-align: left; }
+    /* ─── Section 1: Branding (white) ───────────────────────────────── */
+    .branding-section { background: #ffffff; padding: 110px 0 64px; }
 
     .hero-badge {
       display: inline-flex; align-items: center; gap: 8px;
       padding: 6px 16px; border-radius: 100px;
-      border: 1px solid rgba(26,101,240,0.28); background: rgba(255,255,255,0.85);
-      box-shadow: 0 1px 6px rgba(14,23,38,0.08);
-      font-size: 0.75rem; font-weight: 600; color: var(--blue);
-      letter-spacing: 0.09em; text-transform: uppercase; margin-bottom: 28px;
+      border: 1px solid rgba(26,101,240,0.28); background: rgba(26,101,240,0.06);
+      font-size: 0.78rem; font-weight: 600; color: var(--blue);
+      letter-spacing: 0.09em; text-transform: uppercase; margin-bottom: 32px;
     }
     .hero-badge-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 6px rgba(26,101,240,0.5); }
 
     /* Logo + two-line title lockup. Deliberately NOT named .hero-brand —
        auth.js's applyTenantBranding() generically rewrites any .hero-brand
        element's textContent to the current tenant's company name once
-       /api/me resolves, which is exactly what was clobbering this page's
-       fixed group-level branding back to "Satyam Plastfab" ~1s after load.
-       This page always shows the parent group brand, not a per-tenant name,
-       so it must stay outside that generic selector rather than fight it. */
-    .brand-lockup { display: flex; align-items: center; gap: 18px; margin-bottom: 40px; }
-    .brand-lockup-logo { height: clamp(2.6rem, 6.5vw, 4.2rem); width: auto; flex-shrink: 0; }
-    .brand-lockup-text { display: flex; flex-direction: column; gap: 4px; }
+       /api/me resolves, which previously clobbered this page's fixed
+       group-level branding back to "Satyam Plastfab" ~1s after load. This
+       page always shows the parent group brand, not a per-tenant name, so
+       it must stay outside that generic selector rather than fight it. */
+    .brand-lockup { display: flex; align-items: center; gap: 28px; }
+    .brand-lockup-logo { height: clamp(4rem, 9vw, 7.2rem); width: auto; flex-shrink: 0; }
+    .brand-lockup-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
     .brand-lockup-title {
       font-family: var(--font2);
-      font-size: clamp(2rem, 5vw, 3.4rem);
-      font-weight: 700; letter-spacing: -0.02em; line-height: 1.08;
+      font-size: clamp(2.8rem, 6.5vw, 5.5rem);
+      font-weight: 700; letter-spacing: -0.02em; line-height: 1.05;
+      white-space: nowrap;
       background: linear-gradient(135deg, #0e1726 0%, #1a65f0 55%, #0891b2 100%);
       -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
     }
     .brand-lockup-subtitle {
-      font-size: clamp(0.95rem, 1.8vw, 1.15rem); font-weight: 500; color: var(--text);
+      font-size: clamp(1.2rem, 2.4vw, 1.75rem); font-weight: 700; color: var(--text);
     }
 
-    /* ─── Company selector grid ─────────────────────────────────────── */
+    /* ─── Section 2: Company cards (pink, full width) ───────────────── */
+    .cards-section { background: var(--pink); padding: 64px 0 72px; }
     .company-grid {
-      display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px;
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px;
     }
     .company-card {
-      background: rgba(255,255,255,0.92); backdrop-filter: blur(6px);
+      background: #ffffff;
       border: 1px solid var(--border); border-radius: 16px;
-      padding: 26px 22px; position: relative; overflow: hidden;
+      padding: 28px 26px; position: relative; overflow: hidden;
       box-shadow: var(--shadow-sm);
-      display: flex; flex-direction: column; align-items: flex-start; gap: 14px;
+      display: flex; flex-direction: column; align-items: flex-start; gap: 16px;
       text-decoration: none; color: inherit;
       transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
     }
@@ -105,17 +102,17 @@
       transform: translateY(-3px); border-color: rgba(26,101,240,0.36);
       box-shadow: var(--shadow-lg), 0 0 0 1px rgba(26,101,240,0.09);
     }
-    .company-card.is-placeholder { cursor: default; opacity: 0.86; }
+    .company-card.is-placeholder { cursor: default; opacity: 0.88; }
     .company-avatar {
-      width: 48px; height: 48px; border-radius: 12px;
+      width: 50px; height: 50px; border-radius: 12px;
       display: flex; align-items: center; justify-content: center;
-      font-family: var(--font2); font-size: 1.1rem; font-weight: 700; color: #fff;
+      font-family: var(--font2); font-size: 1.15rem; font-weight: 700; color: #fff;
     }
     .avatar-blue   { background: linear-gradient(135deg, var(--blue), var(--blue-dim)); }
     .avatar-cyan   { background: linear-gradient(135deg, var(--cyan), #066f85); }
     .avatar-orange { background: linear-gradient(135deg, var(--orange), #a2570f); }
     .avatar-steel  { background: linear-gradient(135deg, var(--steel), #334155); }
-    .company-name { font-family: var(--font2); font-size: 1.02rem; font-weight: 700; color: var(--text); line-height: 1.3; text-align: left; }
+    .company-name { font-family: var(--font2); font-size: 1.08rem; font-weight: 700; color: var(--text); line-height: 1.3; text-align: left; }
     .company-meta { display: flex; align-items: center; justify-content: space-between; width: 100%; }
     .company-arrow {
       width: 28px; height: 28px; border-radius: 7px; flex-shrink: 0;
@@ -129,15 +126,23 @@
       letter-spacing: 0.04em; text-transform: uppercase;
       background: rgba(71,85,105,0.08); border: 1px solid rgba(71,85,105,0.18); color: var(--steel);
     }
-    .gateway-note { margin-top: 22px; font-size: 0.8rem; color: var(--muted); }
 
+    /* ─── Section 3: Status (white, full width) ─────────────────────── */
+    .status-section { background: #ffffff; padding: 32px 0 56px; }
+    .gateway-note { font-size: 0.85rem; color: var(--muted); }
+
+    @media (max-width: 900px) {
+      .brand-lockup-title { white-space: normal; }
+    }
     @media (max-width: 640px) {
       .company-grid { grid-template-columns: 1fr; }
-      .hero { padding: 90px 6% 60px; }
-      .brand-lockup { gap: 14px; }
+      .branding-section { padding: 92px 0 48px; }
+      .cards-section { padding: 48px 0 56px; }
+      .brand-lockup { gap: 16px; }
     }
     @media (max-width: 420px) {
-      .brand-lockup { flex-direction: column; align-items: flex-start; gap: 10px; }
+      .brand-lockup { flex-direction: column; align-items: flex-start; gap: 12px; }
+      .brand-lockup-logo { height: clamp(3rem, 16vw, 4.5rem); }
     }
   </style>
 </head>
@@ -148,8 +153,8 @@
     <button type="button" class="btn-logout" onclick="logout()">Logout</button>
   </div>
 
-  <section class="hero">
-    <div class="hero-content">
+  <section class="branding-section">
+    <div class="content-container">
       <div class="hero-badge">
         <span class="hero-badge-dot"></span>
         Satyam Group · Owner Portal
@@ -162,7 +167,11 @@
           <div class="brand-lockup-subtitle">A Billion Dollar Group Company</div>
         </div>
       </div>
+    </div>
+  </section>
 
+  <section class="cards-section">
+    <div class="content-container">
       <div class="company-grid">
         <a class="company-card" href="index.html">
           <div class="company-avatar avatar-blue">S</div>
@@ -198,7 +207,11 @@
           </div>
         </div>
       </div>
+    </div>
+  </section>
 
+  <section class="status-section">
+    <div class="content-container">
       <div class="gateway-note">Satyam PlastFab Ltd. is live — the other group companies are being onboarded.</div>
     </div>
   </section>
