@@ -2572,17 +2572,21 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             # can render all three bundle stages from one request. Summaries
             # only — the full extraction is fetched lazily on Show Details.
             try:
-                bundles = order_docs.bundles_for_pis([int(r['id']) for r in rows])
+                ids = [int(r['id']) for r in rows]
+                bundles = order_docs.bundles_for_pis(ids)
+                dispatch = export_entries.dispatch_summary_for_pis(ids)
                 for r in rows:
                     b = bundles.get(int(r['id'])) or {}
                     r['buyer_po'] = b.get('buyer_po')
                     r['final_invoice'] = b.get('final_invoice')
+                    r['dispatch'] = dispatch.get(int(r['id']))
             except Exception as bundle_exc:
                 # A bundle-side failure must not blank the PI list itself.
                 print(f'[pi-uploads] bundle attach failed: {bundle_exc}', flush=True)
                 for r in rows:
                     r.setdefault('buyer_po', None)
                     r.setdefault('final_invoice', None)
+                    r.setdefault('dispatch', None)
             self.send_json(rows)
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)

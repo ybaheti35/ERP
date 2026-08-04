@@ -89,8 +89,70 @@
     .toast { position:fixed; top:18px; left:50%; transform:translateX(-50%); z-index:1000; display:none; padding:10px 16px; border-radius:10px; box-shadow:var(--shadow-md); font-size:.86rem; font-weight:600; }
     .toast.success { background:var(--green-lt); border:1px solid var(--green-border); color:var(--green); }
     .toast.error { background:var(--red-lt); border:1px solid var(--red-border); color:var(--red); }
+    /* ── Order bundle rail: PI → Buyer PO → Final Invoice ──────────────────
+       Three connected columns on desktop, stacked on narrow screens. Each
+       stage shows a status chip and a COMPACT summary only; the full
+       extraction lives behind "Show Details" so the card stays scannable. */
+    .bundle-rail {
+      display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:0;
+      border-top:1px solid var(--border); background:rgba(248,250,253,.5);
+    }
+    .bundle-stage { padding:14px 16px; border-right:1px solid var(--border); position:relative; display:flex; flex-direction:column; gap:10px; }
+    .bundle-stage:last-child { border-right:none; }
+    /* Chevron sitting on the divider, so the three stages read as a flow. */
+    .bundle-stage:not(:last-child)::after {
+      content:''; position:absolute; right:-6px; top:22px; width:11px; height:11px;
+      border-top:2px solid var(--border-md); border-right:2px solid var(--border-md);
+      transform:rotate(45deg); background:transparent; z-index:1;
+    }
+    .bundle-stage-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .bundle-stage-name { font-family:var(--font2); font-size:.76rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--steel); }
+    .bundle-stage-step { width:18px; height:18px; border-radius:50%; background:var(--blue-lt); border:1px solid rgba(26,101,240,.22); color:var(--blue); font-size:.62rem; font-weight:800; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+    .bundle-summary { display:flex; flex-direction:column; gap:4px; }
+    .bundle-row { display:flex; gap:8px; font-size:.79rem; line-height:1.4; }
+    .bundle-row .k { color:var(--muted); min-width:74px; flex-shrink:0; }
+    .bundle-row .v { color:var(--text-2); font-weight:600; word-break:break-word; }
+    .bundle-empty { font-size:.8rem; color:var(--muted); font-style:italic; }
+    .bundle-actions { display:flex; gap:6px; flex-wrap:wrap; margin-top:auto; padding-top:4px; }
+    .btn-mini { padding:5px 10px; border-radius:7px; border:1px solid var(--border-md); background:var(--white); color:var(--steel); font:inherit; font-size:.74rem; font-weight:600; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; }
+    .btn-mini:hover { border-color:var(--blue); color:var(--blue); background:var(--blue-lt); }
+    .btn-mini.primary { background:var(--blue); border-color:var(--blue); color:#fff; }
+    .btn-mini.primary:hover { background:var(--blue-dim); color:#fff; }
+    .btn-mini[disabled] { opacity:.5; cursor:not-allowed; }
+    .state-linked { background:var(--green-lt); border:1px solid var(--green-border); color:var(--green); }
+    .state-review { background:var(--amber-lt); border:1px solid var(--amber-border); color:var(--amber); }
+    .state-mismatch { background:var(--red-lt); border:1px solid var(--red-border); color:var(--red); }
+    .state-missing { background:rgba(71,85,105,.08); border:1px solid rgba(71,85,105,.18); color:var(--steel); }
+    .state-sm { font-size:.65rem; padding:3px 8px; }
+    /* Overall bundle readiness, shown on the card header next to the PI no. */
+    .readiness { display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:999px; font-size:.7rem; font-weight:700; letter-spacing:.03em; }
+    .readiness-dot { width:6px; height:6px; border-radius:50%; background:currentColor; }
+    .rd-blocked { background:rgba(71,85,105,.08); border:1px solid rgba(71,85,105,.2); color:var(--steel); }
+    .rd-attention { background:var(--amber-lt); border:1px solid var(--amber-border); color:var(--amber); }
+    .rd-ready { background:rgba(26,101,240,.08); border:1px solid rgba(26,101,240,.25); color:var(--blue); }
+    .rd-done { background:var(--green-lt); border:1px solid var(--green-border); color:var(--green); }
+    .link-note { font-size:.74rem; color:var(--muted); line-height:1.45; }
+
+    /* ── Document detail modal (full reviewed extraction) ── */
+    .doc-modal { position:fixed; inset:0; z-index:1200; display:none; align-items:flex-start; justify-content:center; background:rgba(14,23,38,.45); padding:40px 16px; overflow-y:auto; }
+    .doc-modal.is-open { display:flex; }
+    .doc-modal-box { background:var(--white); border-radius:16px; box-shadow:var(--shadow-md); width:min(1080px, 96vw); max-height:none; overflow:hidden; }
+    .doc-modal-head { display:flex; align-items:center; gap:12px; padding:16px 22px; border-bottom:1px solid var(--border); position:sticky; top:0; background:var(--white); z-index:2; }
+    .doc-modal-title { font-family:var(--font2); font-weight:700; font-size:1.02rem; }
+    .doc-modal-close { margin-left:auto; border:none; background:transparent; font-size:1.5rem; line-height:1; color:var(--muted); cursor:pointer; padding:0 4px; }
+    .doc-modal-close:hover { color:var(--text); }
+    .doc-modal-body { padding:20px 22px 26px; }
+    .doc-section { margin-bottom:20px; }
+    .doc-section:last-child { margin-bottom:0; }
+    .doc-section-title { font-size:.7rem; font-weight:700; letter-spacing:.09em; text-transform:uppercase; color:var(--blue); margin-bottom:10px; padding-bottom:6px; border-bottom:1px solid var(--border); }
+    .doc-grid { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; }
+    .doc-item { background:rgba(248,250,253,.7); border:1px solid var(--border); border-radius:10px; padding:9px 12px; }
+    .doc-item-label { font-size:.66rem; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); }
+    .doc-item-value { margin-top:3px; font-size:.85rem; color:var(--text-2); font-weight:600; word-break:break-word; }
+
+    @media (max-width: 1024px) { .bundle-rail { grid-template-columns:1fr; } .bundle-stage { border-right:none; border-bottom:1px solid var(--border); } .bundle-stage:last-child { border-bottom:none; } .bundle-stage:not(:last-child)::after { display:none; } .doc-grid { grid-template-columns:1fr 1fr; } }
     @media (max-width: 960px) { .grid { grid-template-columns:1fr 1fr; } .pi-summary-grid { grid-template-columns:1fr 1fr; } }
-    @media (max-width: 720px) { .grid { grid-template-columns:1fr; } .pi-summary-grid { grid-template-columns:1fr; } .pi-main { min-width:100%; } .pi-total { margin-left:0; } .pi-actions { margin-left:0; width:100%; } }
+    @media (max-width: 720px) { .grid { grid-template-columns:1fr; } .pi-summary-grid { grid-template-columns:1fr; } .pi-main { min-width:100%; } .pi-total { margin-left:0; } .pi-actions { margin-left:0; width:100%; } .doc-grid { grid-template-columns:1fr; } }
   </style>
 </head>
 <body>
@@ -140,9 +202,23 @@
   <datalist id="productList"></datalist>
   <div id="toast" class="toast"></div>
 
+  <!-- One shared file input for Buyer PO / Final Invoice uploads; the target PI
+       and document kind ride on data-* attributes set by pickBundleFile(). -->
+  <input type="file" id="bundleFileInput" accept=".pdf" style="display:none" />
+
+  <div class="doc-modal" id="docModal">
+    <div class="doc-modal-box">
+      <div class="doc-modal-head">
+        <span class="doc-modal-title" id="docModalTitle">Document details</span>
+        <button type="button" class="doc-modal-close" onclick="closeDocModal()" aria-label="Close">&times;</button>
+      </div>
+      <div class="doc-modal-body" id="docModalBody"></div>
+    </div>
+  </div>
+
   <script>
     const BASE = window.location.origin;
-    const state = { rows: [], openIds: new Set(), editingIds: new Set(), search: '', status: 'all', parties: [], products: [], savingId: null, approvingId: null, deletingId: null, uploading: false, uploadName: '' };
+    const state = { rows: [], openIds: new Set(), editingIds: new Set(), search: '', status: 'all', parties: [], products: [], savingId: null, approvingId: null, deletingId: null, uploading: false, uploadName: '', bundleUploading: '' };
 
     function esc(v) { return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
     function fmtDate(v) {
@@ -221,6 +297,339 @@
     function selectValue(id, val, opts) {
       return `<select id="${id}">${opts.map(opt => `<option value="${esc(opt)}" ${String(val||'') === opt ? 'selected' : ''}>${esc(opt)}</option>`).join('')}</select>`;
     }
+    /* ── Order bundle: PI → Buyer PO → Final Invoice ────────────────────── */
+
+    /**
+     * Open a stored PDF in a new tab.
+     *
+     * These routes are Bearer-authenticated, so a plain <a href> navigation
+     * sends no Authorization header and comes back 401. Fetch the bytes with
+     * authFetch and hand the browser an object URL instead.
+     */
+    async function openDocPdf(url, label) {
+      try {
+        const res = await authFetch(url);
+        if (!res.ok) {
+          let msg = `HTTP ${res.status}`;
+          try { msg = (await res.json()).error || msg; } catch (_) {}
+          throw new Error(msg);
+        }
+        const blobUrl = URL.createObjectURL(await res.blob());
+        window.open(blobUrl, '_blank', 'noopener');
+        // Give the new tab time to claim the blob before revoking it.
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+      } catch (err) {
+        showToast(`Could not open ${label}: ${err.message}`, 'error');
+      }
+    }
+    window.openDocPdf = openDocPdf;
+
+    function linkChip(doc, missingLabel) {
+      if (!doc) return `<span class="state state-sm state-missing">${missingLabel}</span>`;
+      if (doc.extraction_status === 'failed') return '<span class="state state-sm state-mismatch">Extraction failed</span>';
+      if (doc.link_status === 'linked') return '<span class="state state-sm state-linked">Linked</span>';
+      if (doc.link_status === 'mismatch') return '<span class="state state-sm state-mismatch">Mismatch — confirm</span>';
+      return '<span class="state state-sm state-review">Uploaded — review</span>';
+    }
+
+    /**
+     * Overall bundle readiness. Order matters: the earliest unmet prerequisite
+     * wins, so the chip always names the next thing a user has to do.
+     */
+    function readinessFor(row) {
+      const d = row.dispatch || {};
+      if (d.state === 'full') return ['rd-done', 'Fully Dispatched'];
+      if (statusValue(row) !== 'approved') return ['rd-blocked', 'Awaiting PI approval'];
+      if (!row.buyer_po) return ['rd-blocked', 'Awaiting Buyer PO'];
+      if (!row.final_invoice) return ['rd-blocked', 'Awaiting Final Invoice'];
+      if (row.final_invoice.link_status !== 'linked' || row.buyer_po.link_status !== 'linked') {
+        return ['rd-attention', 'Invoice review required'];
+      }
+      if (d.state === 'partial') return ['rd-attention', 'Partially Dispatched'];
+      return ['rd-ready', 'Ready for Export Entry'];
+    }
+
+    function bundleRow(k, v) {
+      return `<div class="bundle-row"><span class="k">${esc(k)}</span><span class="v">${esc(v || '—')}</span></div>`;
+    }
+
+    function buyerPoStage(row) {
+      const po = row.buyer_po;
+      const canWrite = canEditDraft(row) || isOwnerUser();
+      const uploadLabel = po ? 'Replace Buyer PO' : 'Upload Buyer PO';
+      const uploadBtn = canWrite
+        ? `<button type="button" class="btn-mini ${po ? '' : 'primary'}" onclick="pickBundleFile(${row.id},'buyer-po')">${uploadLabel}</button>`
+        : '';
+      if (!po) {
+        return `
+          <div class="bundle-stage">
+            <div class="bundle-stage-head">
+              <span class="bundle-stage-step">2</span>
+              <span class="bundle-stage-name">Buyer PO</span>
+              ${linkChip(null, 'PO not uploaded')}
+            </div>
+            <div class="bundle-empty">No buyer PO has been uploaded against this PI yet.</div>
+            <div class="bundle-actions">${uploadBtn}</div>
+          </div>`;
+      }
+      const needsConfirm = po.link_status !== 'linked';
+      return `
+        <div class="bundle-stage">
+          <div class="bundle-stage-head">
+            <span class="bundle-stage-step">2</span>
+            <span class="bundle-stage-name">Buyer PO</span>
+            ${linkChip(po, 'PO not uploaded')}
+          </div>
+          <div class="bundle-summary">
+            ${bundleRow('PO No.', po.po_no)}
+            ${bundleRow('PO Date', fmtDate(po.po_date))}
+            ${bundleRow('Buyer', po.party_name)}
+            ${bundleRow('Ref PI', po.referenced_pi_no)}
+            ${bundleRow('Items', po.line_count)}
+          </div>
+          <div class="bundle-actions">
+            <button type="button" class="btn-mini" onclick="openDocPdf('${BASE}/api/order-bundle/buyer-po/${po.id}/file','Buyer PO')">Open Buyer PO</button>
+            <button type="button" class="btn-mini" onclick="showDocDetails('buyer-po',${po.id})">Show Details</button>
+            ${needsConfirm && canWrite ? `<button type="button" class="btn-mini primary" onclick="confirmDocLink('buyer-po',${po.id})">Confirm link</button>` : ''}
+            ${uploadBtn}
+          </div>
+        </div>`;
+    }
+
+    function finalInvoiceStage(row) {
+      const inv = row.final_invoice;
+      const canWrite = canEditDraft(row) || isOwnerUser();
+      const uploadLabel = inv ? 'Replace Invoice' : 'Upload Final Invoice';
+      const uploadBtn = canWrite
+        ? `<button type="button" class="btn-mini ${inv ? '' : 'primary'}" onclick="pickBundleFile(${row.id},'final-invoice')">${uploadLabel}</button>`
+        : '';
+      if (!inv) {
+        return `
+          <div class="bundle-stage">
+            <div class="bundle-stage-head">
+              <span class="bundle-stage-step">3</span>
+              <span class="bundle-stage-name">Final Invoice</span>
+              ${linkChip(null, 'Invoice not uploaded')}
+            </div>
+            <div class="bundle-empty">No final invoice has been uploaded against this PI yet.</div>
+            <div class="bundle-actions">${uploadBtn}</div>
+          </div>`;
+      }
+      const needsConfirm = inv.link_status !== 'linked';
+      return `
+        <div class="bundle-stage">
+          <div class="bundle-stage-head">
+            <span class="bundle-stage-step">3</span>
+            <span class="bundle-stage-name">Final Invoice</span>
+            ${linkChip(inv, 'Invoice not uploaded')}
+          </div>
+          <div class="bundle-summary">
+            ${bundleRow('Invoice No.', inv.invoice_no)}
+            ${bundleRow('Inv. Date', fmtDate(inv.invoice_date))}
+            ${bundleRow('Linked PI', inv.referenced_pi_no)}
+            ${bundleRow('Buyer', inv.party_name)}
+            ${bundleRow('Port', inv.port_of_loading)}
+            ${bundleRow('Total', inv.total_amount != null ? fmtMoney(inv.total_amount, inv.currency || 'USD') : '—')}
+            ${bundleRow('Items', inv.line_count)}
+          </div>
+          <div class="bundle-actions">
+            <button type="button" class="btn-mini" onclick="openDocPdf('${BASE}/api/order-bundle/final-invoice/${inv.id}/file','invoice')">Open Invoice</button>
+            <button type="button" class="btn-mini" onclick="showDocDetails('final-invoice',${inv.id})">Show Details</button>
+            ${needsConfirm && canWrite ? `<button type="button" class="btn-mini primary" onclick="confirmDocLink('final-invoice',${inv.id})">Confirm link</button>` : ''}
+            ${uploadBtn}
+          </div>
+        </div>`;
+    }
+
+    function piStage(row) {
+      const d = row.dispatch || {};
+      return `
+        <div class="bundle-stage">
+          <div class="bundle-stage-head">
+            <span class="bundle-stage-step">1</span>
+            <span class="bundle-stage-name">Pro Forma Invoice</span>
+            <span class="${statusClass(row)} state-sm">${statusLabel(row)}</span>
+          </div>
+          <div class="bundle-summary">
+            ${bundleRow('PI No.', row.pi_no || row.pi_no_raw)}
+            ${bundleRow('PI Date', fmtDate(row.pi_date || row.pi_date_raw))}
+            ${bundleRow('Buyer', row.party_name || row.buyer_raw_name)}
+            ${bundleRow('Port', row.port || row.port_of_discharge_raw || row.port_of_loading_raw)}
+            ${bundleRow('Items', (row.lines || []).length)}
+            ${d.ordered ? bundleRow('Dispatched', `${d.dispatched} / ${d.ordered}`) : ''}
+          </div>
+          <div class="bundle-actions">
+            <button type="button" class="btn-mini" onclick="openDocPdf('${BASE}/api/pi-uploads/${row.id}/file','PI')">Open PI PDF</button>
+            <button type="button" class="btn-mini" onclick="toggleRow(${row.id})">${state.openIds.has(row.id) ? 'Hide Details' : 'Show Details'}</button>
+          </div>
+        </div>`;
+    }
+
+    function bundleRail(row) {
+      return `<div class="bundle-rail">${piStage(row)}${buyerPoStage(row)}${finalInvoiceStage(row)}</div>`;
+    }
+
+    /* ── Bundle document upload / link actions ── */
+
+    function pickBundleFile(piId, kind) {
+      const input = document.getElementById('bundleFileInput');
+      input.value = '';
+      input.dataset.piId = String(piId);
+      input.dataset.kind = kind;
+      input.click();
+    }
+    window.pickBundleFile = pickBundleFile;
+
+    async function uploadBundleFile(piId, kind, file) {
+      const label = kind === 'buyer-po' ? 'Buyer PO' : 'Final Invoice';
+      state.bundleUploading = `${label} — ${file.name}`;
+      render();
+      try {
+        const fd = new FormData();
+        fd.append('file', file);
+        const res = await authFetch(`${BASE}/api/order-bundle/pi/${piId}/${kind}`, { method: 'POST', body: fd });
+        const json = await res.json();
+        if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
+        const doc = json.buyer_po || json.final_invoice || {};
+        if (doc.link_status === 'mismatch') {
+          showToast(`${label} uploaded, but it does not reconcile with this PI — review required.`, 'error');
+        } else if (doc.link_status === 'review') {
+          showToast(`${label} uploaded — confirm the link to this PI.`, 'success');
+        } else {
+          showToast(`${label} uploaded and linked.`, 'success');
+        }
+        await loadRows();
+      } catch (err) {
+        showToast(`${label} upload failed: ${err.message}`, 'error');
+      } finally {
+        state.bundleUploading = '';
+        render();
+      }
+    }
+
+    async function confirmDocLink(kind, docId) {
+      const label = kind === 'buyer-po' ? 'Buyer PO' : 'Final Invoice';
+      try {
+        const res = await authFetch(`${BASE}/api/order-bundle/${kind}/${docId}/confirm-link`, { method: 'POST' });
+        const json = await res.json();
+        if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
+        showToast(`${label} linked to this PI.`, 'success');
+        await loadRows();
+      } catch (err) {
+        showToast(`Could not confirm link: ${err.message}`, 'error');
+      }
+    }
+    window.confirmDocLink = confirmDocLink;
+
+    /* ── Show Details modal: the complete reviewed extraction ── */
+
+    function docItem(label, value) {
+      return `<div class="doc-item"><div class="doc-item-label">${esc(label)}</div><div class="doc-item-value">${esc(value == null || value === '' ? '—' : value)}</div></div>`;
+    }
+    function docSection(title, items) {
+      const filled = items.filter(Boolean).join('');
+      return filled ? `<div class="doc-section"><div class="doc-section-title">${esc(title)}</div><div class="doc-grid">${filled}</div></div>` : '';
+    }
+    function docLinesTable(title, headers, rows) {
+      if (!rows.length) return '';
+      return `
+        <div class="doc-section">
+          <div class="doc-section-title">${esc(title)}</div>
+          <div class="table-card"><div class="table-scroll"><table>
+            <thead><tr>${headers.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>
+            <tbody>${rows.map(cells => `<tr>${cells.map(c => `<td>${esc(c == null || c === '' ? '—' : c)}</td>`).join('')}</tr>`).join('')}</tbody>
+          </table></div></div>
+        </div>`;
+    }
+
+    async function showDocDetails(kind, docId) {
+      const overlay = document.getElementById('docModal');
+      const titleEl = document.getElementById('docModalTitle');
+      const bodyEl = document.getElementById('docModalBody');
+      titleEl.textContent = kind === 'buyer-po' ? 'Buyer PO — extracted details' : 'Final Invoice — extracted details';
+      bodyEl.innerHTML = '<div class="empty">Loading…</div>';
+      overlay.classList.add('is-open');
+      try {
+        const res = await authFetch(`${BASE}/api/order-bundle/${kind}/${docId}`);
+        const doc = await res.json();
+        if (!res.ok || doc.error) throw new Error(doc.error || `HTTP ${res.status}`);
+        bodyEl.innerHTML = kind === 'buyer-po' ? buyerPoDetailHtml(doc) : finalInvoiceDetailHtml(doc);
+      } catch (err) {
+        bodyEl.innerHTML = `<div class="error">Could not load details: ${esc(err.message)}</div>`;
+      }
+    }
+    window.showDocDetails = showDocDetails;
+
+    function linkReasonsHtml(doc) {
+      const reasons = doc.link_reasons || [];
+      const warns = doc.warnings || [];
+      const all = reasons.concat(warns);
+      if (!all.length) return '';
+      const cls = doc.link_status === 'mismatch' ? 'warn' : 'link-note';
+      return `<div class="doc-section"><div class="doc-section-title">Link check</div>
+        <div class="${cls}">${all.map(r => esc(r)).join('<br>')}</div></div>`;
+    }
+
+    function buyerPoDetailHtml(doc) {
+      return [
+        linkReasonsHtml(doc),
+        docSection('Document Details', [
+          docItem('PO Number', doc.po_no), docItem('PO Date', fmtDate(doc.po_date)),
+          docItem('Referenced PI', doc.referenced_pi_no), docItem('Currency', doc.currency),
+          docItem('Total Order Value', doc.total_value), docItem('Source File', doc.source_file_name),
+        ]),
+        docSection('Buyer and Delivery', [
+          docItem('Buyer / Party', doc.party_name), docItem('Buyer Address', doc.buyer_raw_address),
+          docItem('Destination Port', doc.port), docItem('Delivery Terms', doc.delivery_terms),
+          docItem('Payment Terms', doc.payment_terms), docItem('Uploaded By', doc.uploaded_by_username),
+        ]),
+        docLinesTable('Ordered Products',
+          ['#', 'Description', 'HS Code', 'Qty', 'Unit', 'Rate', 'Amount'],
+          (doc.lines || []).map((l, i) => [i + 1, l.product_description, l.hs_code, l.quantity, l.unit, l.rate, l.amount])),
+      ].join('');
+    }
+
+    function finalInvoiceDetailHtml(doc) {
+      return [
+        linkReasonsHtml(doc),
+        docSection('Document Details', [
+          docItem('Invoice Number', doc.invoice_no), docItem('Invoice Date', fmtDate(doc.invoice_date)),
+          docItem('Linked PI No.', doc.referenced_pi_no), docItem('Linked PI Date', fmtDate(doc.referenced_pi_date)),
+          docItem('Buyer PO No.', doc.referenced_po_no), docItem('Exporting Unit', doc.exporting_unit),
+        ]),
+        docSection('Buyer and Address Details', [
+          docItem('Party / Buyer', doc.party_name), docItem('Consignee', doc.consignee_name),
+          docItem('Consignee Address', doc.consignee_address), docItem('Notify Party', doc.notify_party),
+          docItem('Buyer Address', doc.buyer_address), docItem('Country', doc.country),
+        ]),
+        docSection('Shipment Details', [
+          docItem('Shipment Type', doc.shipment_type), docItem('Pre-carriage By', doc.pre_carriage_by),
+          docItem('Vessel / Flight', doc.vessel_or_flight), docItem('Place of Receipt', doc.place_of_receipt),
+          docItem('Port of Loading', doc.port_of_loading), docItem('Port of Discharge', doc.port_of_discharge),
+          docItem('Final Destination', doc.final_destination), docItem('Country of Origin', doc.country_of_origin),
+          docItem('Delivery Terms', doc.delivery_terms), docItem('Payment Terms', doc.payment_terms),
+        ]),
+        docLinesTable('Product Lines',
+          ['#', 'Product', 'Description', 'HS Code', 'Qty', 'Unit', 'Rate', 'Amount', 'Packing'],
+          (doc.lines || []).map((l, i) => [i + 1, l.product_name, l.product_description, l.hs_code,
+            l.quantity, l.unit, l.rate, l.amount, l.packing_details])),
+        docSection('Container and Packing Information', [
+          docItem('Container No(s).', doc.container_numbers), docItem('Line Seal No(s).', doc.line_seal_numbers),
+          docItem('Unit Seal No(s).', doc.unit_seal_numbers), docItem('Truck No(s).', doc.truck_numbers),
+          docItem('Pallet / Bag Marks', doc.pallet_marks), docItem('No. of Bags', doc.number_of_bags),
+          docItem('No. of Pallets', doc.number_of_pallets), docItem('Net Weight', doc.net_weight),
+          docItem('Gross Weight', doc.gross_weight),
+        ]),
+        docSection('Totals', [
+          docItem('Subtotal', doc.subtotal), docItem('Total Invoice Amount', doc.total_amount),
+          docItem('Currency', doc.currency), docItem('Amount in Words', doc.amount_in_words),
+        ]),
+      ].join('');
+    }
+
+    function closeDocModal() { document.getElementById('docModal').classList.remove('is-open'); }
+    window.closeDocModal = closeDocModal;
+
     function buildCard(row) {
       const isOpen = state.openIds.has(row.id);
       const owner = isOwnerUser();
@@ -236,6 +645,7 @@
         ? `<button type="button" class="btn-danger" onclick="deleteRow(${row.id})" ${state.deletingId === row.id ? 'disabled' : ''}>${state.deletingId === row.id ? 'Deleting...' : 'Delete PI'}</button>`
         : '';
       const itemCount = (row.lines || []).length;
+      const readiness = readinessFor(row);
       const lineSummaryRows = (row.lines || []).map((line, idx) => `
         <tr>
           <td>${idx + 1}</td>
@@ -267,6 +677,7 @@
               <div class="pi-top">
                 <span class="pi-no">${esc(row.pi_no || row.pi_no_raw || 'Draft PI')}</span>
                 <span class="${statusClass(row)}">${statusLabel(row)}</span>
+                <span class="readiness ${readiness[0]}"><span class="readiness-dot"></span>${esc(readiness[1])}</span>
                 <span class="pi-buyer">${esc(row.party_name || row.buyer_raw_name || 'Unknown buyer')}</span>
                 <span class="pi-total">${fmtMoney(totalFor(row), row.currency || row.currency_raw || 'USD')}</span>
               </div>
@@ -282,13 +693,14 @@
               </div>
             </div>
             <div class="pi-actions">
-              <a class="btn-ghost" href="${BASE}/api/pi-uploads/${row.id}/file" target="_blank" rel="noopener">Open PDF</a>
+              <button type="button" class="btn-ghost" onclick="openDocPdf('${BASE}/api/pi-uploads/${row.id}/file','PI')">Open PDF</button>
               ${reviewLink}
               ${editBtn}
               ${approveBtn}
               ${deleteBtn}
             </div>
           </div>
+          ${bundleRail(row)}
           <div class="pi-body">
             ${warnings.length ? `<div class="warn">${warnings.join('<br>')}</div>` : ''}
             <div class="table-card">
@@ -371,7 +783,25 @@
           </div>
         </div>
       ` : '';
-      list.innerHTML = processingCard + rows.map(buildCard).join('');
+      // Bundle extraction is a blocking vision call like the PI upload, so give
+      // it the same visible in-progress card rather than a silent wait.
+      const bundleCard = state.bundleUploading ? `
+        <div class="card pi-card">
+          <div class="pi-head">
+            <div class="pi-main">
+              <div class="pi-top">
+                <span class="pi-no">${esc(state.bundleUploading)}</span>
+                <span class="state state-processing">Processing</span>
+                <span class="pi-buyer">Extracting document</span>
+              </div>
+              <div class="pi-meta">
+                <span><b>Status</b> PDF uploaded and being read now</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      ` : '';
+      list.innerHTML = processingCard + bundleCard + rows.map(buildCard).join('');
     }
     async function loadLookups() {
       try {
@@ -548,6 +978,20 @@
       if (!file) return;
       try { await uploadFile(file); } catch (err) { showToast(`Upload failed: ${err.message}`, 'error'); }
       e.target.value = '';
+    });
+    document.getElementById('bundleFileInput').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      const piId = Number(e.target.dataset.piId || 0);
+      const kind = e.target.dataset.kind || '';
+      e.target.value = '';
+      if (!file || !piId || !kind) return;
+      await uploadBundleFile(piId, kind, file);
+    });
+    document.getElementById('docModal').addEventListener('click', (e) => {
+      if (e.target.id === 'docModal') closeDocModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeDocModal();
     });
     (async () => {
       await loadLookups();

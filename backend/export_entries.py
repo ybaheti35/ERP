@@ -269,6 +269,62 @@ def _dispatched_by_line(cur, pi_ids: list[int]) -> dict[int, float]:
     return {int(r["pi_line_id"]): _num(r["qty"]) for r in (cur.fetchall() or [])}
 
 
+def dispatch_summary_for_pis(pi_ids: list[int]) -> dict[int, dict]:
+    """
+    Ordered vs dispatched totals per PI, for the readiness chip on each PI card.
+
+    Returns {pi_id: {ordered, dispatched, entry_count, state}} where state is
+    none | partial | full.
+    """
+    ensure_schema()
+    if not pi_ids:
+        return {}
+    pi_ids = [int(p) for p in pi_ids]
+    con = _get_conn()
+    try:
+        cur = con.cursor()
+        cur.execute(
+            """
+            SELECT upload_id, COALESCE(SUM(quantity), 0) AS qty
+            FROM customer_pi_upload_lines WHERE upload_id = ANY(%s)
+            GROUP BY upload_id
+            """,
+            (pi_ids,),
+        )
+        ordered = {int(r["upload_id"]): _num(r["qty"]) for r in (cur.fetchall() or [])}
+
+        cur.execute(
+            f"""
+            SELECT pi_upload_id, COALESCE(SUM(dispatch_qty), 0) AS qty, COUNT(*) AS n
+            FROM export_entries
+            WHERE pi_upload_id = ANY(%s) AND {_TENANT_PRED}
+            GROUP BY pi_upload_id
+            """,
+            (pi_ids,),
+        )
+        sent = {int(r["pi_upload_id"]): (_num(r["qty"]), int(r["n"])) for r in (cur.fetchall() or [])}
+    finally:
+        con.close()
+
+    out = {}
+    for pid in pi_ids:
+        total = ordered.get(pid, 0.0)
+        done, count = sent.get(pid, (0.0, 0))
+        if count == 0 or done <= 0:
+            state = "none"
+        elif total > 0 and done >= total - 1e-9:
+            state = "full"
+        else:
+            state = "partial"
+        out[pid] = {
+            "ordered": round(total, 6),
+            "dispatched": round(done, 6),
+            "entry_count": count,
+            "state": state,
+        }
+    return out
+
+
 def pi_dispatch_context(pi_upload_id: int) -> dict:
     """
     Everything the Add Entry modal needs once a PI is chosen: the PI header, its
