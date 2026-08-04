@@ -326,7 +326,7 @@
 
       <div class="action-bar">
         <!-- Create -->
-        <button class="btn-primary" onclick="openCreate()">
+        <button class="btn-primary" id="btnCreatePo" onclick="openCreate()">
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
             <path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
           </svg>
@@ -1490,6 +1490,11 @@
         : '';
 
       const isOpen = window._poUiState.openPoIds.has(po.id);
+      const canWritePO = !window.canWritePurchaseOrders || window.canWritePurchaseOrders();
+      const poEditDeleteButtons = canWritePO
+        ? `<button class="btn-sm btn-edit" onclick="openEdit(${po.id})">Edit</button>
+              <button class="btn-sm btn-del" onclick="deletePO(${po.id})">Delete</button>`
+        : '';
       return `
         <div class="po-section au ${isOpen ? 'open' : ''}" style="animation-delay:${idx * 0.04}s">
           <div class="po-header ${isOpen ? '' : 'collapsed'}">
@@ -1513,8 +1518,7 @@
                 </svg>
                 PDF
               </button>
-              <button class="btn-sm btn-edit" onclick="openEdit(${po.id})">Edit</button>
-              <button class="btn-sm btn-del" onclick="deletePO(${po.id})">Delete</button>
+              ${poEditDeleteButtons}
               <button class="btn-sm btn-toggle" onclick="togglePo(${po.id})" title="Show/Hide line items">
                 <span class="po-toggle-chev">▶</span>
               </button>
@@ -1666,6 +1670,22 @@
     }
 
     load();
+
+    /* Inventory role: can view/reference POs everywhere on this page but
+       must never create/edit/delete/import one — hide the write affordances
+       (backend enforces the same restriction on the underlying endpoints). */
+    (async () => {
+      try {
+        await window.__erpAuthReady;
+        if (window.canWritePurchaseOrders && window.canWritePurchaseOrders()) return;
+        const createBtn = document.getElementById('btnCreatePo');
+        const uploadBtn = document.getElementById('uploadBtn');
+        const fileInput = document.getElementById('poFileInput');
+        if (createBtn) createBtn.style.display = 'none';
+        if (uploadBtn) uploadBtn.style.display = 'none';
+        if (fileInput) fileInput.style.display = 'none';
+      } catch (_) {}
+    })();
 
     /* ── Upload PDF ── */
     async function uploadPO(input) {

@@ -407,10 +407,15 @@ def can_use_location_action(role: Optional[str], action: str) -> bool:
     Managers always allowed; other roles currently allowed for compatibility
     except actions explicitly reserved for managers in FUTURE_MANAGER_ONLY.
     """
-    from permissions import normalize_role, ROLE_MANAGER, ROLE_PRODUCTION_MANAGER
+    from permissions import normalize_role, ROLE_MANAGER, ROLE_PRODUCTION_MANAGER, ROLE_INVENTORY
 
     normalized = normalize_role(role)
     if normalized == ROLE_MANAGER:
+        return True
+    # Inventory keeps full Store+WIP functionality (unlike Production Manager,
+    # which is WIP-only) — grant it every reserved action below, matching
+    # manager-level operational access to Transfers/In/Out.
+    if normalized == ROLE_INVENTORY:
         return True
     # Production Manager is allocated WIP In/Out specifically (allowed here), but
     # not the broader Store/transfer actions below (still manager-only for them).

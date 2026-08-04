@@ -46,7 +46,16 @@ CORS_HEADERS = {
 SESSIONS = {}
 
 ERP_ALLOWED_USER_ROLES = frozenset(
-    {"owner", "manager", "staff", "employee", "marketing", "production", "production_manager"}
+    {
+        "owner",
+        "manager",
+        "staff",
+        "employee",
+        "marketing",
+        "production",
+        "production_manager",
+        "inventory",
+    }
 )
 
 _ERP_USERS_ROLE_CONSTRAINT_ATTEMPTED = False
@@ -61,7 +70,7 @@ def _ensure_erp_users_role_constraint(cur):
         cur.execute("ALTER TABLE erp_users DROP CONSTRAINT IF EXISTS erp_users_role_check")
         cur.execute(
             """ALTER TABLE erp_users ADD CONSTRAINT erp_users_role_check
-               CHECK (role IN ('owner','manager','staff','employee','marketing','production','production_manager'))"""
+               CHECK (role IN ('owner','manager','staff','employee','marketing','production','production_manager','inventory'))"""
         )
     except Exception as exc:
         print(f"[erp_users] role constraint migrate: {exc}", flush=True)
@@ -6601,6 +6610,34 @@ def _seed_production_manager_user():
     finally:
         con.close()
 
+def _seed_inventory_user():
+    """
+    Ensure the default Inventory login exists for the Satyam tenant.
+    Idempotent: reuses the existing user by username if already present and never
+    touches its password — only inserts when no such user exists yet.
+    """
+    import tenancy
+    ids = tenancy.ensure_tenant_schema()
+    satyam_id = ids["satyam_id"]
+    con = tenancy._raw_conn()
+    try:
+        tenancy.enable_tenant_bypass(con)
+        cur = con.cursor()
+        _ensure_erp_users_role_constraint(cur)
+        cur.execute("SELECT id FROM erp_users WHERE username = %s", ("DayaShankar",))
+        if not cur.fetchone():
+            cur.execute(
+                """
+                INSERT INTO erp_users
+                    (username, password_hash, full_name, role, is_active, company_id, created_at, updated_at)
+                VALUES (%s, %s, %s, 'inventory', TRUE, %s, NOW(), NOW())
+                """,
+                ("DayaShankar", "Inventory", "Daya Shankar", satyam_id),
+            )
+        con.commit()
+    finally:
+        con.close()
+
 po_db.ensure_po_tables()
 invoice_db.ensure_invoice_tables()
 invoice_in_suggestions.ensure_invoice_in_suggestions_table()
@@ -6618,6 +6655,10 @@ try:
     _seed_production_manager_user()
 except Exception as _pm_seed_exc:
     print(f'[startup] production_manager seed ERROR: {_pm_seed_exc}', flush=True)
+try:
+    _seed_inventory_user()
+except Exception as _inv_seed_exc:
+    print(f'[startup] inventory seed ERROR: {_inv_seed_exc}', flush=True)
 os.makedirs(UPLOADS_DIR, exist_ok=True)
 
 print()

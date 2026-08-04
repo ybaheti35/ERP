@@ -118,9 +118,12 @@
         radial-gradient(ellipse 80% 60% at 50% 0%, rgba(26,101,240,0.08) 0%, transparent 60%),
         linear-gradient(160deg, #eaf0ff 0%, #f5f7fc 50%, #e8f4fb 100%);
     }
-    /* Owner homepage: minimal hero height so the module grid sits right
-       under it — top padding only clears the fixed nav, bottom is removed. */
-    .hero.is-owner-view { min-height: 0; padding: 76px 5% 32px; background: #ffffff; }
+    /* Shared branded hero (every role): minimal hero height so the module
+       grid sits right under it — top padding only clears the fixed nav,
+       bottom is removed. Applied by the universal branding IIFE below, not
+       just for the owner role (that IIFE additionally adds .is-owner-view
+       to the modules-section only, for the pink 2-column owner grid). */
+    .hero.is-brand-hero { min-height: 0; padding: 76px 5% 32px; background: #ffffff; }
 
     /* Subtle grid overlay */
     .hero-mesh {
@@ -245,28 +248,28 @@
       animation: fade-up 0.55s ease 0.22s both;
     }
 
-    /* Owner homepage: the masterbatch photo behind the hero can land any
-       color behind this text, so give these a solid-ish backing (badge,
-       manage-users pill) or a soft light halo (headline/brand) that holds
-       up regardless of what's behind it. */
-    body.is-owner-view .hero-badge {
+    /* Shared branded hero (every role): solid-ish backing on the badge and
+       manage-users pill, soft halo on headline/brand — a leftover from when
+       these sat over a busy photo, harmless (and still cheap insurance)
+       now that the hero background is plain white for everyone. */
+    body.is-brand-hero .hero-badge {
       background: rgba(255,255,255,0.85);
       border-color: rgba(26,101,240,0.32);
       box-shadow: 0 1px 6px rgba(14,23,38,0.08);
     }
-    body.is-owner-view .btn-manage-users {
+    body.is-brand-hero .btn-manage-users {
       background: rgba(255,255,255,0.9);
       border-color: rgba(26,101,240,0.35);
       box-shadow: 0 1px 6px rgba(14,23,38,0.1);
     }
-    body.is-owner-view .hero-brand {
+    body.is-brand-hero .hero-brand {
       text-shadow: 0 2px 10px rgba(14,23,38,0.35), 0 1px 4px rgba(14,23,38,0.3);
     }
     .hero-brand-logo {
       height: 0.8em; width: auto; vertical-align: -0.1em;
       margin-right: 0.18em; display: inline-block;
     }
-    body.is-owner-view .hero-headline {
+    body.is-brand-hero .hero-headline {
       color: var(--text);
       text-shadow: 0 0 14px rgba(255,255,255,0.75), 0 0 4px rgba(255,255,255,0.6);
     }
@@ -809,6 +812,37 @@
 
       </div>
 
+      <!-- Inventory homepage — IMS SEZ + Receiving and Processing only -->
+      <div class="modules-grid" id="modulesGridInventory" style="display:none;">
+
+        <a class="feature-card clickable reveal" href="ims-inventory.html">
+          <div class="feature-icon icon-blue">
+            <div class="feature-icon-inner"></div>
+            📦
+          </div>
+          <div class="feature-title">IMS SEZ</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </a>
+
+        <a class="feature-card clickable reveal reveal-delay-1" href="step2.html">
+          <div class="feature-icon icon-cyan">
+            <div class="feature-icon-inner"></div>
+            📄
+          </div>
+          <div class="feature-title">Receiving and Processing</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </a>
+
+      </div>
+
       <!-- Owner homepage — eight top-level modules -->
       <div class="modules-grid" id="modulesGridOwner" style="display:none;">
 
@@ -956,6 +990,40 @@
       }
     }, { passive: true });
 
+    // Shared branded hero — every role gets the same Satyam logo/title/subtitle
+    // treatment the owner homepage used to have exclusively. Only the module
+    // grid below the hero (and, for the owner, the Approvals card) differs
+    // per role — see the role-specific IIFEs that follow.
+    (async () => {
+      try {
+        const user = await window.__erpAuthReady;
+        if (!user) return;
+        const heroIllustration = document.querySelector('.hero-illustration');
+        const heroMesh = document.querySelector('.hero-mesh');
+        const heroGlows = document.querySelectorAll('.hero-glow');
+        const heroMasterbatch = document.getElementById('heroMasterbatch');
+        if (heroIllustration) heroIllustration.style.display = 'none';
+        if (heroMesh) heroMesh.style.display = 'none';
+        heroGlows.forEach((g) => { g.style.display = 'none'; });
+        if (heroMasterbatch) heroMasterbatch.style.display = 'none';
+        const heroSection = document.querySelector('.hero');
+        if (heroSection) heroSection.classList.add('is-brand-hero');
+        document.body.classList.add('is-brand-hero');
+        // Skip for the demo tenant — this branding/copy is Satyam-specific and
+        // would override the white-labeled name applyTenantBranding() just set.
+        if (!user.is_demo) {
+          const heroBrand = document.querySelector('.hero-brand');
+          if (heroBrand) {
+            heroBrand.innerHTML = '<img src="images/logo.png" alt="" class="hero-brand-logo" />Satyam PlastFab Ltd';
+          }
+          const heroHeadline = document.querySelector('.hero-headline');
+          if (heroHeadline) {
+            heroHeadline.innerHTML = 'A Billion Dollar Group Company<br/>All Reports for SPL UNIT 1, 2 &amp; 3';
+          }
+        }
+      } catch (_) {}
+    })();
+
     (async () => {
       try {
         const user = await window.__erpAuthReady;
@@ -970,36 +1038,25 @@
     (async () => {
       try {
         const user = await window.__erpAuthReady;
+        if (!user || !window.currentUserRole || window.currentUserRole() !== 'inventory') return;
+        const defaultGrid = document.getElementById('modulesGridDefault');
+        const invGrid = document.getElementById('modulesGridInventory');
+        if (defaultGrid) defaultGrid.style.display = 'none';
+        if (invGrid) invGrid.style.display = 'grid';
+      } catch (_) {}
+    })();
+
+    (async () => {
+      try {
+        const user = await window.__erpAuthReady;
         if (!user || !window.isOwner || !window.isOwner()) return;
         const defaultGrid = document.getElementById('modulesGridDefault');
         const ownerGrid = document.getElementById('modulesGridOwner');
         if (defaultGrid) defaultGrid.style.display = 'none';
         if (ownerGrid) ownerGrid.style.display = 'grid';
-        const heroIllustration = document.querySelector('.hero-illustration');
-        const heroMesh = document.querySelector('.hero-mesh');
-        const heroGlows = document.querySelectorAll('.hero-glow');
-        const heroMasterbatch = document.getElementById('heroMasterbatch');
-        if (heroIllustration) heroIllustration.style.display = 'none';
-        if (heroMesh) heroMesh.style.display = 'none';
-        heroGlows.forEach((g) => { g.style.display = 'none'; });
-        if (heroMasterbatch) heroMasterbatch.style.display = 'none';
         const modulesSection = document.querySelector('.modules-section');
         if (modulesSection) modulesSection.classList.add('is-owner-view');
-        const heroSection = document.querySelector('.hero');
-        if (heroSection) heroSection.classList.add('is-owner-view');
         document.body.classList.add('is-owner-view');
-        // Skip for the demo tenant — this branding/copy is Satyam-specific and
-        // would override the white-labeled name applyTenantBranding() just set.
-        if (!user.is_demo) {
-          const heroBrand = document.querySelector('.hero-brand');
-          if (heroBrand) {
-            heroBrand.innerHTML = '<img src="images/logo.png" alt="" class="hero-brand-logo" />Satyam PlastFab Ltd';
-          }
-          const heroHeadline = document.querySelector('.hero-headline');
-          if (heroHeadline) {
-            heroHeadline.innerHTML = 'A Billion Dollar Group Company<br/>All Reports for SPL UNIT 1, 2 &amp; 3';
-          }
-        }
         const [poRes, piRes] = await Promise.all([
           authFetch(window.location.origin + '/api/step2/po-approvals/count'),
           authFetch(window.location.origin + '/api/pi-uploads'),

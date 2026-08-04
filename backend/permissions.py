@@ -21,6 +21,7 @@ ROLE_STAFF = "staff"
 ROLE_MARKETING = "marketing"
 ROLE_PRODUCTION = "production"
 ROLE_PRODUCTION_MANAGER = "production_manager"
+ROLE_INVENTORY = "inventory"
 
 ACTIONS = frozenset({"view", "add", "edit", "delete", "export", "confirm"})
 
@@ -99,9 +100,59 @@ PRODUCTION_MANAGER_MATRIX: dict[str, frozenset[str]] = {
     "production_sheet": frozenset({"view"}),
 }
 
+# Inventory: full Store+WIP IMS access (Master, Inventory, In, Out, Transfers,
+# Stock History, RM, Dropdown, Finished Goods) except Grade Wise Stock and
+# Month Wise Consumption (omitted below — matrix.get() misses deny by
+# default), plus full Receiving & Processing access (Incoming Invoices,
+# Remaining PO Quantities, Palletization, Zone Placement). Not added to
+# WIP_ONLY_ROLES — this role keeps both Store and WIP scope, unlike
+# production_manager. Purchase Order create/edit/delete/PDF-import is denied
+# separately in ensure_api_permission's PO-write block below, since the route
+# table has no module finer-grained than "receiving_processing" to split PO
+# writes from invoice/palletization/zone writes.
+INVENTORY_MATRIX: dict[str, frozenset[str]] = {
+    "ims_master": frozenset(ACTIONS),
+    "ims_inventory": frozenset(ACTIONS),
+    "ims_in": frozenset(ACTIONS),
+    "ims_out": frozenset(ACTIONS),
+    "ims_transfers": frozenset(ACTIONS),
+    "ims_stock_history": frozenset(ACTIONS),
+    "ims_rm": frozenset(ACTIONS),
+    "ims_dropdown": frozenset(ACTIONS),
+    "ims_finished_goods": frozenset(ACTIONS),
+    "receiving_processing": frozenset(ACTIONS),
+    "zone_placement": frozenset(ACTIONS),
+    "orders": frozenset(ACTIONS),
+    "invoices": frozenset(ACTIONS),
+    "palletization": frozenset(ACTIONS),
+}
+
 # Roles restricted to WIP-only inventory movements — checked by api_server's IMS
 # In/Out handlers to force/validate location scope on every read and write.
 WIP_ONLY_ROLES = frozenset({ROLE_PRODUCTION_MANAGER})
+
+# Purchase Order write endpoints the Inventory role must never reach — it can
+# view/reference existing POs (and use them within invoices, remaining-quantity,
+# palletization and zone-placement workflows via the receiving_processing grant
+# above) but cannot create, edit, delete, or PDF-import one.
+_PO_WRITE_EXACT_POST_PATHS = frozenset(
+    {"/api/step2/upload-po", "/api/step2/po", "/api/step2/store-pos"}
+)
+_PO_WRITE_BY_ID_RE = re.compile(r"^/api/step2/po/\d+$")
+_PO_DELETE_ALIAS_RE = re.compile(r"^/api/step2/po/\d+/delete$")
+
+
+def _is_blocked_po_write(role: str, method: str, path: str) -> bool:
+    if role != ROLE_INVENTORY:
+        return False
+    m = method.upper()
+    if m == "POST" and path in _PO_WRITE_EXACT_POST_PATHS:
+        return True
+    if m in ("PUT", "DELETE") and _PO_WRITE_BY_ID_RE.match(path):
+        return True
+    if m == "POST" and _PO_DELETE_ALIAS_RE.match(path):
+        return True
+    return False
 
 
 def is_wip_scoped_role(role: Optional[str]) -> bool:
@@ -124,6 +175,8 @@ def normalize_role(role: Optional[str]) -> str:
         return ROLE_PRODUCTION
     if r == ROLE_PRODUCTION_MANAGER:
         return ROLE_PRODUCTION_MANAGER
+    if r == ROLE_INVENTORY:
+        return ROLE_INVENTORY
     return ROLE_STAFF
 
 
@@ -134,6 +187,8 @@ def _matrix_for_role(role_normalized: str) -> dict[str, frozenset[str]]:
         return PRODUCTION_MATRIX
     if role_normalized == ROLE_PRODUCTION_MANAGER:
         return PRODUCTION_MANAGER_MATRIX
+    if role_normalized == ROLE_INVENTORY:
+        return INVENTORY_MATRIX
     return STAFF_MATRIX
 
 
@@ -527,6 +582,12 @@ def ensure_api_permission(handler, method: str, path: str, sessions: dict) -> bo
     # plain IMS In, but it's a Store-only workflow — deny it explicitly for the
     # WIP-only role rather than widening its ims_in grant to cover it.
     if role == ROLE_PRODUCTION_MANAGER and path_clean.startswith("/api/ims/in-suggestions"):
+        handler.send_json({"ok": False, "error": "Forbidden"}, status=403)
+        return False
+    # Inventory may reference existing POs everywhere (view, PDF, use within
+    # invoices/palletization/zone placement) but never create/edit/delete/
+    # import one — see _is_blocked_po_write for the exact endpoint list.
+    if _is_blocked_po_write(role, method, path_clean):
         handler.send_json({"ok": False, "error": "Forbidden"}, status=403)
         return False
     if role in (ROLE_OWNER, ROLE_MANAGER):

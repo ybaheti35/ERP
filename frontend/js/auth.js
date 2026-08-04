@@ -55,6 +55,27 @@ const PRODUCTION_MANAGER_MATRIX = {
   production_sheet: ['view'],
 };
 
+/**
+ * Inventory: full Store+WIP IMS access except Grade Wise Stock and Month Wise
+ * Consumption (omitted below), plus full Receiving & Processing access.
+ * Mirrors backend INVENTORY_MATRIX. PO create/edit/delete/upload is hidden
+ * separately via canWritePurchaseOrders() — this role's receiving_processing
+ * grant intentionally stays coarse (same module covers invoices/palletization/
+ * zone placement too), the finer PO-write split is backend-enforced.
+ */
+const INVENTORY_MATRIX = {
+  ims_master: PERMS_ALL,
+  ims_inventory: PERMS_ALL,
+  ims_in: PERMS_ALL,
+  ims_out: PERMS_ALL,
+  ims_transfers: PERMS_ALL,
+  ims_stock_history: PERMS_ALL,
+  ims_rm: PERMS_ALL,
+  ims_dropdown: PERMS_ALL,
+  ims_finished_goods: PERMS_ALL,
+  receiving_processing: PERMS_ALL,
+};
+
 /** Production module nav tabs → permission module */
 const PRODUCTION_TAB_MODULE = {
   'production-pi.html': 'production_pi',
@@ -121,6 +142,7 @@ function normalizeRole(role) {
   if (r === 'marketing') return 'marketing';
   if (r === 'production') return 'production';
   if (r === 'production_manager') return 'production_manager';
+  if (r === 'inventory') return 'inventory';
   return 'staff';
 }
 
@@ -149,6 +171,7 @@ function matrixForRole(role) {
   if (role === 'marketing') return MARKETING_MATRIX;
   if (role === 'production') return PRODUCTION_MATRIX;
   if (role === 'production_manager') return PRODUCTION_MANAGER_MATRIX;
+  if (role === 'inventory') return INVENTORY_MATRIX;
   return STAFF_MATRIX;
 }
 
@@ -160,6 +183,18 @@ function can(module, action) {
   const allowed = matrix[module];
   if (!allowed || !allowed.length) return false;
   return allowed.includes(action);
+}
+
+/**
+ * PO create/edit/delete/upload gating. The Inventory role gets full
+ * receiving_processing access (invoices, remaining PO quantities,
+ * palletization, zone placement) but must never write a Purchase Order
+ * itself — only view/reference existing ones. Backend enforces this too
+ * (see permissions._is_blocked_po_write); this just hides the buttons.
+ */
+function canWritePurchaseOrders() {
+  if (currentUserRole() === 'inventory') return false;
+  return can('receiving_processing', 'add');
 }
 
 function getAuthHeaders() {
@@ -225,6 +260,7 @@ function loginLandingHref(user) {
   if (r === 'marketing') return 'production-pi.html';
   if (r === 'production') return 'job-card.html';
   if (r === 'production_manager') return 'index.html';
+  if (r === 'inventory') return 'index.html';
   return 'index.html';
 }
 
@@ -484,6 +520,7 @@ window.isManager = isManager;
 window.isOwner = isOwner;
 window.isAdminRole = isAdminRole;
 window.can = can;
+window.canWritePurchaseOrders = canWritePurchaseOrders;
 window.loginLandingHref = loginLandingHref;
 window.applyPermissionVisibility = applyPermissionVisibility;
 window.enforcePagePermission = enforcePagePermission;
