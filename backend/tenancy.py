@@ -68,6 +68,9 @@ TENANT_TABLES = (
     "production_pi_details",
     "production_sheet",
     "production_job_cards",
+    "buyer_po_uploads",
+    "final_invoice_uploads",
+    "export_entries",
 )
 
 # Child tables scoped via parent FK (no company_id column required).
@@ -85,6 +88,17 @@ CHILD_RLS = (
     (
         "invoice_line_items",
         "EXISTS (SELECT 1 FROM invoice_headers i WHERE i.id = invoice_line_items.invoice_id "
+        "AND erp_tenant_ok(i.company_id))",
+    ),
+    (
+        "buyer_po_upload_lines",
+        "EXISTS (SELECT 1 FROM buyer_po_uploads p WHERE p.id = buyer_po_upload_lines.po_upload_id "
+        "AND erp_tenant_ok(p.company_id))",
+    ),
+    (
+        "final_invoice_upload_lines",
+        "EXISTS (SELECT 1 FROM final_invoice_uploads i "
+        "WHERE i.id = final_invoice_upload_lines.invoice_upload_id "
         "AND erp_tenant_ok(i.company_id))",
     ),
     (
@@ -680,6 +694,11 @@ def delete_demo_tenant_data(con=None) -> int:
             return 0
         demo_id = int(row["id"])
         ordered = [
+            "export_entries",
+            "final_invoice_upload_lines",
+            "final_invoice_uploads",
+            "buyer_po_upload_lines",
+            "buyer_po_uploads",
             "production_wip_suggestions",
             "production_job_card_entry_machine_rms",
             "production_job_card_entry_machines",
@@ -740,6 +759,20 @@ def delete_demo_tenant_data(con=None) -> int:
                 cur.execute(
                     "DELETE FROM ims_transfer_lines WHERE transfer_id IN "
                     "(SELECT id FROM ims_transfers WHERE company_id=%s)",
+                    (demo_id,),
+                )
+                deleted += cur.rowcount or 0
+            elif table == "buyer_po_upload_lines":
+                cur.execute(
+                    "DELETE FROM buyer_po_upload_lines WHERE po_upload_id IN "
+                    "(SELECT id FROM buyer_po_uploads WHERE company_id=%s)",
+                    (demo_id,),
+                )
+                deleted += cur.rowcount or 0
+            elif table == "final_invoice_upload_lines":
+                cur.execute(
+                    "DELETE FROM final_invoice_upload_lines WHERE invoice_upload_id IN "
+                    "(SELECT id FROM final_invoice_uploads WHERE company_id=%s)",
                     (demo_id,),
                 )
                 deleted += cur.rowcount or 0

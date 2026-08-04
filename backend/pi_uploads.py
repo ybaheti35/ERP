@@ -664,30 +664,68 @@ def update_upload(upload_id: int, data: dict, actor: dict | None) -> dict:
                 data.get("payment_terms"), data.get("lead_time"), upload_id,
             ),
         )
-        cur.execute("DELETE FROM customer_pi_upload_lines WHERE upload_id=%s", (upload_id,))
-        for idx, line in enumerate(data.get("lines") or [], start=1):
+        # Update lines in place rather than DELETE-then-reinsert.
+        #
+        # These ids are referenced downstream as stable identity — export entries
+        # record the exact PI line they dispatch against (export_entries.pi_line_id),
+        # and production_pi_details/production_sheet stamp source_pi_upload_line_id
+        # at approval. Recreating the rows on every draft edit reassigned every id
+        # and silently turned those references into dangling pointers.
+        #
+        # Incoming lines are positional (the client sends an ordered array and no
+        # ids), so position is the match key: slot N updates the existing row at
+        # line_no N, extra slots insert, and removed trailing slots delete.
+        cur.execute(
+            "SELECT id FROM customer_pi_upload_lines WHERE upload_id=%s ORDER BY line_no ASC NULLS LAST, id ASC",
+            (upload_id,),
+        )
+        existing_line_ids = [int(r["id"]) for r in (cur.fetchall() or [])]
+        incoming = data.get("lines") or []
+
+        for idx, line in enumerate(incoming, start=1):
             matched_product_id = line.get("matched_product_id")
             product_name = line.get("product_name")
             if not matched_product_id and product_name:
                 matched_product_id, product_name_match = _match_product(cur, product_name)
                 if product_name_match:
                     product_name = product_name_match
+            values = (
+                line.get("raw_product_description"), line.get("raw_quantity"), line.get("raw_unit"),
+                line.get("raw_rate"), line.get("raw_amount"), line.get("raw_packing_info"), line.get("raw_label_text"),
+                product_name, matched_product_id, line.get("quantity"), line.get("unit"),
+                line.get("rate"), line.get("amount"), line.get("packing_info"), line.get("packing_type"), line.get("label"),
+            )
+            if idx <= len(existing_line_ids):
+                cur.execute(
+                    """
+                    UPDATE customer_pi_upload_lines SET
+                        line_no=%s, raw_product_description=%s, raw_quantity=%s, raw_unit=%s,
+                        raw_rate=%s, raw_amount=%s, raw_packing_info=%s, raw_label_text=%s,
+                        product_name=%s, matched_product_id=%s, quantity=%s, unit=%s,
+                        rate=%s, amount=%s, packing_info=%s, packing_type=%s, label=%s,
+                        updated_at=NOW()
+                    WHERE id=%s
+                    """,
+                    (idx,) + values + (existing_line_ids[idx - 1],),
+                )
+            else:
+                cur.execute(
+                    """
+                    INSERT INTO customer_pi_upload_lines (
+                        upload_id, line_no, raw_product_description, raw_quantity, raw_unit,
+                        raw_rate, raw_amount, raw_packing_info, raw_label_text,
+                        product_name, matched_product_id, quantity, unit, rate, amount,
+                        packing_info, packing_type, label
+                    ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                    """,
+                    (upload_id, idx) + values,
+                )
+
+        stale_ids = existing_line_ids[len(incoming):]
+        if stale_ids:
             cur.execute(
-                """
-                INSERT INTO customer_pi_upload_lines (
-                    upload_id, line_no, raw_product_description, raw_quantity, raw_unit,
-                    raw_rate, raw_amount, raw_packing_info, raw_label_text,
-                    product_name, matched_product_id, quantity, unit, rate, amount,
-                    packing_info, packing_type, label
-                ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-                """,
-                (
-                    upload_id, idx,
-                    line.get("raw_product_description"), line.get("raw_quantity"), line.get("raw_unit"),
-                    line.get("raw_rate"), line.get("raw_amount"), line.get("raw_packing_info"), line.get("raw_label_text"),
-                    product_name, matched_product_id, line.get("quantity"), line.get("unit"),
-                    line.get("rate"), line.get("amount"), line.get("packing_info"), line.get("packing_type"), line.get("label"),
-                ),
+                "DELETE FROM customer_pi_upload_lines WHERE upload_id=%s AND id = ANY(%s)",
+                (upload_id, stale_ids),
             )
         _history(cur, upload_id, "edited", actor)
         con.commit()

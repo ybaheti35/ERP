@@ -32,6 +32,11 @@ import ims_transfers
 import production_wip_suggestions
 import pi_uploads
 import pi_upload_parser
+import order_docs
+import buyer_po_parser
+import final_invoice_parser
+import export_entries
+import vision_extract
 
 from paths import FRONTEND_DIR, UPLOADS_DIR, PROJECT_ROOT
 DIR  = FRONTEND_DIR
@@ -818,6 +823,22 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_pi_upload_file(int(m.group(1)))
         elif (m := re.match(r'^/api/pi-uploads/(\d+)$', path)):
             self._get_pi_upload_detail(int(m.group(1)))
+        elif (m := re.match(r'^/api/order-bundle/(buyer-po|final-invoice)/(\d+)/file$', path)):
+            self._get_bundle_doc_file(
+                order_docs.DOC_BUYER_PO if m.group(1) == 'buyer-po' else order_docs.DOC_FINAL_INVOICE,
+                int(m.group(2)))
+        elif (m := re.match(r'^/api/order-bundle/(buyer-po|final-invoice)/(\d+)$', path)):
+            self._get_bundle_doc(
+                order_docs.DOC_BUYER_PO if m.group(1) == 'buyer-po' else order_docs.DOC_FINAL_INVOICE,
+                int(m.group(2)))
+        elif path == '/api/export-entries':
+            self._get_export_entries()
+        elif path == '/api/export-lookup/parties':
+            self._get_export_lookup_parties()
+        elif path == '/api/export-lookup/pis':
+            self._get_export_lookup_pis()
+        elif (m := re.match(r'^/api/export-lookup/pi/(\d+)$', path)):
+            self._get_export_lookup_pi_context(int(m.group(1)))
         elif (m := re.match(r'^/api/production-sheet/(\d+)/allocation$', path)):
             self._get_production_sheet_allocation(int(m.group(1)))
         elif path == '/api/production-sheet':
@@ -917,6 +938,16 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_pi_upload_reject(int(m.group(1)))
         elif (m := re.match(r'^/api/pi-uploads/(\d+)/delete$', path)):
             self._post_pi_upload_delete(int(m.group(1)))
+        elif (m := re.match(r'^/api/order-bundle/pi/(\d+)/buyer-po$', path)):
+            self._post_bundle_buyer_po(int(m.group(1)))
+        elif (m := re.match(r'^/api/order-bundle/pi/(\d+)/final-invoice$', path)):
+            self._post_bundle_final_invoice(int(m.group(1)))
+        elif (m := re.match(r'^/api/order-bundle/(buyer-po|final-invoice)/(\d+)/confirm-link$', path)):
+            self._post_bundle_confirm_link(
+                order_docs.DOC_BUYER_PO if m.group(1) == 'buyer-po' else order_docs.DOC_FINAL_INVOICE,
+                int(m.group(2)))
+        elif path == '/api/export-entries':
+            self._post_export_entry()
         elif path == '/api/step2/supplier-details':
             self._post_supplier_details()
         elif path == '/api/step2/ship-to-details':
@@ -1058,6 +1089,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 self._put_pi_upload(item_id)
             except (ValueError, IndexError):
                 self._send_error(400)
+        elif (m := re.match(r'^/api/export-entries/(\d+)$', path)):
+            self._put_export_entry(int(m.group(1)))
         elif path.startswith('/api/production-sheet/'):
             try:
                 item_id = int(path.split('/')[-1])
@@ -1099,7 +1132,9 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             if not permissions.ensure_api_permission(self, 'DELETE', path, SESSIONS):
                 return
 
-        if path.startswith('/api/ims/dropdown/') and len(path.split('/')) == 6:
+        if (m := re.match(r'^/api/export-entries/(\d+)$', path)):
+            self._delete_export_entry(int(m.group(1)))
+        elif path.startswith('/api/ims/dropdown/') and len(path.split('/')) == 6:
             try:
                 item_id = int(path.split('/')[-1])
                 self._delete_dropdown_item(item_id)
@@ -2532,7 +2567,23 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     # ------------------------------------------------------------------
     def _get_pi_uploads(self):
         try:
-            self.send_json(pi_uploads.list_uploads())
+            rows = pi_uploads.list_uploads()
+            # Attach the linked Buyer PO / Final Invoice summary so the PI cards
+            # can render all three bundle stages from one request. Summaries
+            # only — the full extraction is fetched lazily on Show Details.
+            try:
+                bundles = order_docs.bundles_for_pis([int(r['id']) for r in rows])
+                for r in rows:
+                    b = bundles.get(int(r['id'])) or {}
+                    r['buyer_po'] = b.get('buyer_po')
+                    r['final_invoice'] = b.get('final_invoice')
+            except Exception as bundle_exc:
+                # A bundle-side failure must not blank the PI list itself.
+                print(f'[pi-uploads] bundle attach failed: {bundle_exc}', flush=True)
+                for r in rows:
+                    r.setdefault('buyer_po', None)
+                    r.setdefault('final_invoice', None)
+            self.send_json(rows)
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 
@@ -2618,6 +2669,201 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'ok': True, 'upload': detail})
         except ValueError as exc:
             self.send_json({'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    # ── Order bundle: Buyer PO + Final Invoice linked to a customer PI ──────
+
+    def _read_bundle_upload(self, kind_label: str):
+        """
+        Shared multipart read for a bundle document upload.
+
+        Returns (original_name, save_name, save_path) or None when a JSON error
+        response has already been sent. Filename convention embeds the parent PI
+        and the document kind, following the invoice-attachment precedent, so an
+        orphaned file on disk is still identifiable.
+        """
+        ct = self.headers.get('Content-Type', '')
+        if 'multipart/form-data' not in ct:
+            self.send_json({'error': 'Expected multipart/form-data'}, status=400)
+            return None
+        boundary = None
+        for part in ct.split(';'):
+            part = part.strip()
+            if part.lower().startswith('boundary='):
+                boundary = part[9:].strip('"')
+                break
+        if not boundary:
+            self.send_json({'error': 'Missing boundary in Content-Type'}, status=400)
+            return None
+        length = int(self.headers.get('Content-Length', 0))
+        parts = _parse_multipart(self.rfile.read(length), boundary)
+        if 'file' not in parts:
+            self.send_json({'error': 'No "file" field in upload'}, status=400)
+            return None
+        original_name, file_bytes = parts['file']
+        original_name = original_name or f'{kind_label}.pdf'
+        os.makedirs(UPLOADS_DIR, exist_ok=True)
+        ext = self._sniff_attachment_ext(file_bytes, original_name)
+        if ext != '.pdf':
+            self.send_json({'error': f'Upload a {kind_label} PDF file.'}, status=400)
+            return None
+        stamp = datetime.now().strftime('%Y%m%d%H%M%S')
+        base = re.sub(r'[^\w.\-]+', '_', os.path.splitext(os.path.basename(original_name))[0]).strip('._') or kind_label
+        save_name = f'{stamp}_{kind_label}_{base}{ext}'
+        save_path = os.path.join(UPLOADS_DIR, save_name)
+        with open(save_path, 'wb') as fh:
+            fh.write(file_bytes)
+        return original_name, save_name, save_path
+
+    def _post_bundle_buyer_po(self, pi_upload_id: int):
+        try:
+            read = self._read_bundle_upload('buyerpo')
+            if read is None:
+                return
+            original_name, save_name, save_path = read
+            parsed = buyer_po_parser.parse_buyer_po_file(save_path)
+            detail = order_docs.create_buyer_po(
+                pi_upload_id, original_name, save_name,
+                vision_extract.pdf_text(save_path), parsed, self._get_session_user(),
+            )
+            self.send_json({'ok': True, 'buyer_po': detail})
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=400)
+        except Exception as exc:
+            traceback.print_exc()
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_bundle_final_invoice(self, pi_upload_id: int):
+        try:
+            read = self._read_bundle_upload('finalinvoice')
+            if read is None:
+                return
+            original_name, save_name, save_path = read
+            parsed = final_invoice_parser.parse_final_invoice_file(save_path)
+            detail = order_docs.create_final_invoice(
+                pi_upload_id, original_name, save_name,
+                vision_extract.pdf_text(save_path), parsed, self._get_session_user(),
+            )
+            self.send_json({'ok': True, 'final_invoice': detail})
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=400)
+        except Exception as exc:
+            traceback.print_exc()
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_bundle_doc(self, kind: str, doc_id: int):
+        try:
+            doc = (order_docs.get_buyer_po(doc_id) if kind == order_docs.DOC_BUYER_PO
+                   else order_docs.get_final_invoice(doc_id))
+            if not doc:
+                self.send_json({'error': 'Document not found'}, status=404)
+                return
+            self.send_json(doc)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_bundle_doc_file(self, kind: str, doc_id: int):
+        try:
+            doc = (order_docs.get_buyer_po(doc_id) if kind == order_docs.DOC_BUYER_PO
+                   else order_docs.get_final_invoice(doc_id))
+            if not doc:
+                self.send_json({'error': 'Document not found'}, status=404)
+                return
+            path = self._resolve_upload_path(doc.get('source_saved_name'))
+            if not path or not os.path.isfile(path):
+                self.send_json({'error': 'Source PDF not found'}, status=404)
+                return
+            with open(path, 'rb') as fh:
+                payload = fh.read()
+            name = os.path.basename(doc.get('source_file_name') or doc.get('source_saved_name') or 'document.pdf')
+            self.send_bytes(payload, content_type='application/pdf',
+                            disposition=f'inline; filename="{name}"')
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_bundle_confirm_link(self, kind: str, doc_id: int):
+        try:
+            self.send_json({'ok': True, 'document': order_docs.confirm_link(
+                kind, doc_id, self._get_session_user())})
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    # ── SPL export entries ─────────────────────────────────────────────────
+
+    def _get_export_entries(self):
+        try:
+            self.send_json(export_entries.list_entries())
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_export_entry(self):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            raw = self.rfile.read(length) if length > 0 else b''
+            if not raw:
+                self.send_json({'error': 'Request body is required'}, status=400)
+                return
+            entry = export_entries.create_entry(json.loads(raw), self._get_session_user())
+            self.send_json({'ok': True, 'entry': entry})
+        except ValueError as exc:
+            # User-facing validation (over-dispatch, duplicate, bad enum) — a
+            # readable 400, never a raw traceback.
+            self.send_json({'error': str(exc)}, status=400)
+        except Exception as exc:
+            traceback.print_exc()
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _put_export_entry(self, entry_id: int):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            raw = self.rfile.read(length) if length > 0 else b''
+            if not raw:
+                self.send_json({'error': 'Request body is required'}, status=400)
+                return
+            entry = export_entries.update_entry(entry_id, json.loads(raw), self._get_session_user())
+            self.send_json({'ok': True, 'entry': entry})
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _delete_export_entry(self, entry_id: int):
+        try:
+            if not export_entries.delete_entry(entry_id):
+                self.send_json({'error': 'Export entry not found'}, status=404)
+                return
+            self.send_json({'ok': True})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_export_lookup_parties(self):
+        try:
+            self.send_json(export_entries.list_export_parties())
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_export_lookup_pis(self):
+        try:
+            from urllib.parse import parse_qs, urlparse
+            qs = parse_qs(urlparse(self.path).query)
+            party = (qs.get('party', [''])[0] or '').strip()
+            if not party:
+                self.send_json([])
+                return
+            self.send_json(export_entries.list_open_pis_for_party(party))
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_export_lookup_pi_context(self, pi_upload_id: int):
+        try:
+            ctx = export_entries.pi_dispatch_context(pi_upload_id)
+            if not ctx:
+                self.send_json({'error': 'PI not found'}, status=404)
+                return
+            self.send_json(ctx)
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 
@@ -6643,6 +6889,14 @@ invoice_db.ensure_invoice_tables()
 invoice_in_suggestions.ensure_invoice_in_suggestions_table()
 zone_placement.ensure_zone_tables()
 ims_locations.ensure_location_schema()
+try:
+    order_docs.ensure_schema()
+except Exception as _bundle_exc:
+    print(f'[startup] order bundle schema ERROR: {_bundle_exc}', flush=True)
+try:
+    export_entries.ensure_schema()
+except Exception as _export_exc:
+    print(f'[startup] export entries schema ERROR: {_export_exc}', flush=True)
 try:
     import tenancy as _tenancy
     _tenancy.ensure_tenant_schema()

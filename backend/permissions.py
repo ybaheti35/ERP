@@ -278,6 +278,38 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
             return ("production_pi", "edit")
         return ("production_pi", "view")
 
+    # ── Order bundle: Buyer PO + Final Invoice hung off a customer PI ──
+    # These are the outbound/export bundle documents, gated with the PI Upload
+    # module (production_pi) they belong to — not receiving_processing, which is
+    # the unrelated inbound supplier workflow.
+    if path.startswith("/api/order-bundle/"):
+        # Reading a linked document (detail or PDF) only needs PI view rights, so
+        # export-side users can see the paperwork without being able to replace it.
+        if m == "GET":
+            return ("production_pi", "view")
+        if path.endswith("/confirm-link"):
+            return ("production_pi", "edit")
+        if m == "POST":
+            return ("production_pi", "edit")
+        return ("production_pi", "edit")
+
+    # ── SPL export entries ──
+    # "exports" existed in both permission matrices but no route ever returned
+    # it, so the key was inert. These are its first real routes.
+    if path.startswith("/api/export-entries"):
+        if m == "DELETE":
+            return ("exports", "delete")
+        if m == "POST":
+            return ("exports", "add")
+        if m == "PUT":
+            return ("exports", "edit")
+        return ("exports", "view")
+
+    # Dependent lookups behind the Add Entry flow (party list, open PIs for a
+    # party, per-PI dispatch context). Read-only, scoped to export viewers.
+    if path.startswith("/api/export-lookup/"):
+        return ("lookup_export_entry", "view")
+
     if path.startswith("/api/production-sheet"):
         if m == "DELETE":
             return ("production_sheet", "delete")
@@ -492,6 +524,11 @@ def _resolve_staff(route_module: str, route_action: str, role: str) -> bool:
 
     if route_module == "lookup_handover_order_sheet":
         return staff_has(role, "production_pi", "view")
+
+    if route_module == "lookup_export_entry":
+        # Anyone who can see the export tracker, or the PI bundle that feeds it,
+        # may read the dependent dropdown data.
+        return staff_has(role, "exports", "view") or staff_has(role, "production_pi", "view")
 
     if route_module == "lookup_dropdown":
         return (
