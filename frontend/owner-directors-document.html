@@ -40,7 +40,14 @@
     .btn-ghost:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
     .page-shell {
       padding-top: 68px; min-height: 100vh;
-      background: radial-gradient(ellipse 70% 35% at 50% 0%, rgba(26,101,240,0.06) 0%, transparent 55%);
+      background-image:
+        radial-gradient(ellipse 70% 35% at 50% 0%, rgba(26,101,240,0.06) 0%, transparent 55%),
+        linear-gradient(180deg, rgba(240,244,251,0.93) 0%, rgba(240,244,251,0.95) 100%),
+        url('images/owner-bg.jpg');
+      background-size: auto, auto, cover;
+      background-position: center, center, center top;
+      background-repeat: no-repeat, no-repeat, no-repeat;
+      background-attachment: scroll, scroll, fixed;
     }
     .wrap { max-width: 1200px; margin: 0 auto; padding: 28px 5% 80px; }
     .breadcrumb { display: flex; gap: 8px; font-size: 0.78rem; color: var(--muted); margin-bottom: 18px; }
