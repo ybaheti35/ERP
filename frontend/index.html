@@ -120,7 +120,7 @@
     }
     /* Owner homepage: minimal hero height so the module grid sits right
        under it — top padding only clears the fixed nav, bottom is removed. */
-    .hero.is-owner-view { min-height: 0; padding: 76px 5% 32px; }
+    .hero.is-owner-view { min-height: 0; padding: 76px 5% 32px; background: #ffffff; }
 
     /* Subtle grid overlay */
     .hero-mesh {
@@ -982,7 +982,7 @@
         if (heroIllustration) heroIllustration.style.display = 'none';
         if (heroMesh) heroMesh.style.display = 'none';
         heroGlows.forEach((g) => { g.style.display = 'none'; });
-        if (heroMasterbatch) heroMasterbatch.style.display = 'block';
+        if (heroMasterbatch) heroMasterbatch.style.display = 'none';
         const modulesSection = document.querySelector('.modules-section');
         if (modulesSection) modulesSection.classList.add('is-owner-view');
         const heroSection = document.querySelector('.hero');
@@ -997,7 +997,7 @@
           }
           const heroHeadline = document.querySelector('.hero-headline');
           if (heroHeadline) {
-            heroHeadline.innerHTML = 'Billion dollar group<br/>SPL UNIT 1, 2 &amp; 3';
+            heroHeadline.innerHTML = 'A billion dollar group company<br/>All Reports for SPL UNIT 1, 2 &amp; 3';
           }
         }
         const [poRes, piRes] = await Promise.all([
