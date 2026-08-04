@@ -133,6 +133,19 @@ function pageBasename() {
   return parts[parts.length - 1] || '';
 }
 
+/**
+ * Set once we start navigating away (rejected session, or a page guard bouncing
+ * this role elsewhere). The auth gate reads it to decide whether revealing the
+ * page is correct — while a redirect is in flight the loading shell must STAY
+ * up, otherwise the user sees a frame of the page they aren't allowed on.
+ */
+let _authRedirecting = false;
+
+function navigateAway(href) {
+  _authRedirecting = true;
+  window.location.replace(href);
+}
+
 function normalizeRole(role) {
   if (!role) return 'staff';
   const r = String(role).trim().toLowerCase();
@@ -228,7 +241,7 @@ async function authFetch(url, options = {}) {
   const res = await fetch(url, opts);
   if (res.status === 401) {
     clearAuthStorage();
-    window.location.replace('login.html');
+    navigateAway('login.html');
     throw new Error('Unauthorized');
   }
   return res;
@@ -274,14 +287,14 @@ async function logout() {
   localStorage.removeItem(_TOKEN_KEY);
   localStorage.removeItem(_USER_KEY);
   localStorage.removeItem(_AUTH_KEY);
-  window.location.replace('login.html');
+  navigateAway('login.html');
 }
 
 async function checkAuth() {
   const token = localStorage.getItem(_TOKEN_KEY);
   if (!token) {
     clearAuthStorage();
-    window.location.replace('login.html');
+    navigateAway('login.html');
     return null;
   }
   try {
@@ -289,7 +302,7 @@ async function checkAuth() {
     const json = await res.json();
     if (!json.ok) {
       clearAuthStorage();
-      window.location.replace('login.html');
+      navigateAway('login.html');
       return null;
     }
     localStorage.setItem(_USER_KEY, JSON.stringify(json.user));
@@ -306,43 +319,43 @@ function enforcePagePermission() {
 
   if (role === 'marketing') {
     if (base !== 'production-pi.html') {
-      window.location.replace('production-pi.html');
+      navigateAway('production-pi.html');
     }
     return;
   }
   if (role === 'production') {
     if (base === 'production-sheet.html') {
-      window.location.replace('job-card.html');
+      navigateAway('job-card.html');
       return;
     }
     if (base !== 'job-card.html' && base !== 'production-pi.html') {
-      window.location.replace('job-card.html');
+      navigateAway('job-card.html');
     }
     return;
   }
 
   if (OWNER_ONLY_PAGES.includes(base)) {
     if (!isOwner()) {
-      window.location.replace('index.html');
+      navigateAway('index.html');
     }
     return;
   }
 
   if (base === 'production-sheet.html') {
-    window.location.replace('job-card.html');
+    navigateAway('job-card.html');
     return;
   }
 
   if (base === 'job-card.html') {
     if (can('job_card', 'view') || can('production_sheet', 'view')) return;
-    window.location.replace('production-pi.html');
+    navigateAway('production-pi.html');
     return;
   }
 
   const rule = PAGE_GUARD_RULES.find((r) => r.file === base);
   if (!rule) return;
   if (can(rule.module, 'view')) return;
-  window.location.replace(rule.redirect);
+  navigateAway(rule.redirect);
 }
 
 function applyPermissionVisibility() {
@@ -502,13 +515,33 @@ function applyTenantBranding(user) {
 
 window.__erpAuthReady = (async () => {
   if (location.pathname.endsWith('login.html')) return null;
-  const u = await checkAuth();
-  if (!u) return null;
-  enforcePagePermission();
-  applyPermissionVisibility();
-  ensureDemoBanner(u);
-  applyTenantBranding(u);
-  return u;
+  const gate = window.erpAuthGate;
+  try {
+    const u = await checkAuth();
+    if (!u) {
+      // checkAuth bounces to login on a rejected session — keep the shell up so
+      // no protected content flashes on the way out. It can also return null
+      // WITHOUT redirecting (offline, no cached user); reveal in that case so
+      // the shell never becomes a dead end.
+      if (!_authRedirecting && gate) gate.forceReveal();
+      return null;
+    }
+    enforcePagePermission();
+    // Guard bounced this role elsewhere — leave the page hidden until the new
+    // document takes over, rather than briefly painting data they can't see.
+    if (_authRedirecting) return u;
+    applyPermissionVisibility();
+    ensureDemoBanner(u);
+    applyTenantBranding(u);
+    // Pages doing their own role-dependent rendering hold the gate (see
+    // erpAuthGate.hold); the shell lifts once they release too.
+    if (gate) gate.authResolved();
+    return u;
+  } catch (err) {
+    // An unexpected failure must never strand the user behind the shell.
+    if (gate) gate.forceReveal();
+    return null;
+  }
 })();
 
 window.ensureDemoBanner = ensureDemoBanner;

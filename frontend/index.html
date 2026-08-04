@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <script>if(!localStorage.getItem('erp_token'))window.location.replace('login.html');</script>
+  <script src="js/auth-gate.js"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Satyam PlastFab Limited — Operations</title>
@@ -483,6 +483,13 @@
 </head>
 <body>
   <script src="js/auth.js"></script>
+  <script>
+    // This page swaps the hero branding and the whole module grid based on
+    // role, so hold the auth gate: the loading shell must stay up until that
+    // render is committed, not merely until /api/me resolves. Released at the
+    // end of the role-render pass at the bottom of this file.
+    if (window.erpAuthGate) window.erpAuthGate.hold();
+  </script>
 
   <div class="top-bar-left">
     <a href="users.html" id="btnManageUsers" class="btn-manage-users">Manage Users</a>
@@ -990,14 +997,25 @@
       }
     }, { passive: true });
 
-    // Shared branded hero — every role gets the same Satyam logo/title/subtitle
-    // treatment the owner homepage used to have exclusively. Only the module
-    // grid below the hero (and, for the owner, the Approvals card) differs
-    // per role — see the role-specific IIFEs that follow.
+    /**
+     * Single role-render pass. Everything that depends on the authenticated
+     * role happens here, synchronously in one go once /api/me resolves, and
+     * the auth gate is released only after the correct view is committed to
+     * the DOM — so there is never a frame showing the northern-lights hero,
+     * the default grid, or the owner cards to the wrong role.
+     *
+     * The Approvals pending COUNT is fetched after the reveal on purpose: the
+     * card itself is shown/hidden synchronously (no layout flash), only its
+     * label updates late, which is a normal loading state rather than a flash
+     * of the wrong role's UI.
+     */
     (async () => {
       try {
         const user = await window.__erpAuthReady;
         if (!user) return;
+        const role = window.currentUserRole ? window.currentUserRole() : '';
+
+        // ── Shared branded hero (every role) ──
         const heroIllustration = document.querySelector('.hero-illustration');
         const heroMesh = document.querySelector('.hero-mesh');
         const heroGlows = document.querySelectorAll('.hero-glow');
@@ -1021,42 +1039,39 @@
             heroHeadline.innerHTML = 'A Billion Dollar Group Company<br/>All Reports for SPL UNIT 1, 2 &amp; 3';
           }
         }
-      } catch (_) {}
-    })();
 
-    (async () => {
-      try {
-        const user = await window.__erpAuthReady;
-        if (!user || !window.currentUserRole || window.currentUserRole() !== 'production_manager') return;
-        const defaultGrid = document.getElementById('modulesGridDefault');
-        const pmGrid = document.getElementById('modulesGridProdMgr');
-        if (defaultGrid) defaultGrid.style.display = 'none';
-        if (pmGrid) pmGrid.style.display = 'grid';
-      } catch (_) {}
-    })();
+        // ── Role-specific module grid ──
+        const GRID_FOR_ROLE = {
+          production_manager: 'modulesGridProdMgr',
+          inventory: 'modulesGridInventory',
+          owner: 'modulesGridOwner',
+        };
+        const roleGridId = GRID_FOR_ROLE[role];
+        if (roleGridId) {
+          const defaultGrid = document.getElementById('modulesGridDefault');
+          const roleGrid = document.getElementById(roleGridId);
+          if (defaultGrid) defaultGrid.style.display = 'none';
+          if (roleGrid) roleGrid.style.display = 'grid';
+        }
 
-    (async () => {
-      try {
-        const user = await window.__erpAuthReady;
-        if (!user || !window.currentUserRole || window.currentUserRole() !== 'inventory') return;
-        const defaultGrid = document.getElementById('modulesGridDefault');
-        const invGrid = document.getElementById('modulesGridInventory');
-        if (defaultGrid) defaultGrid.style.display = 'none';
-        if (invGrid) invGrid.style.display = 'grid';
-      } catch (_) {}
-    })();
+        const isOwnerView = role === 'owner';
+        if (isOwnerView) {
+          const modulesSection = document.querySelector('.modules-section');
+          if (modulesSection) modulesSection.classList.add('is-owner-view');
+          document.body.classList.add('is-owner-view');
+          // Swap hero actions synchronously so the Explore/Open buttons never
+          // paint before the Approvals card replaces them.
+          const cta = document.getElementById('ownerApprovalsCta');
+          const defaultActions = document.getElementById('heroActionsDefault');
+          if (cta) cta.style.display = 'block';
+          if (defaultActions) defaultActions.style.display = 'none';
+        }
 
-    (async () => {
-      try {
-        const user = await window.__erpAuthReady;
-        if (!user || !window.isOwner || !window.isOwner()) return;
-        const defaultGrid = document.getElementById('modulesGridDefault');
-        const ownerGrid = document.getElementById('modulesGridOwner');
-        if (defaultGrid) defaultGrid.style.display = 'none';
-        if (ownerGrid) ownerGrid.style.display = 'grid';
-        const modulesSection = document.querySelector('.modules-section');
-        if (modulesSection) modulesSection.classList.add('is-owner-view');
-        document.body.classList.add('is-owner-view');
+        // Correct view is committed — safe to lift the loading shell.
+        if (window.erpAuthGate) window.erpAuthGate.release();
+
+        if (!isOwnerView) return;
+
         const [poRes, piRes] = await Promise.all([
           authFetch(window.location.origin + '/api/step2/po-approvals/count'),
           authFetch(window.location.origin + '/api/pi-uploads'),
@@ -1068,13 +1083,15 @@
           ? piData.filter((row) => String((row && row.approval_status) || '').toLowerCase() !== 'approved' && String((row && row.extraction_status) || '').toLowerCase() !== 'failed').length
           : 0;
         const count = poCount + piCount;
-        const cta = document.getElementById('ownerApprovalsCta');
         const copy = document.getElementById('ownerApprovalsCount');
-        const defaultActions = document.getElementById('heroActionsDefault');
-        if (cta) cta.style.display = 'block';
-        if (defaultActions) defaultActions.style.display = 'none';
         if (copy) copy.textContent = `Approvals — ${count} pending (${poCount} POs, ${piCount} PIs)`;
-      } catch (_) {}
+      } catch (_) {
+        // Swallowed: a failed approvals count must not block the page.
+      } finally {
+        // Idempotent safety net — if anything above threw before the reveal,
+        // the shell still lifts instead of stranding the user on a blank page.
+        if (window.erpAuthGate) window.erpAuthGate.release();
+      }
     })();
   </script>
 
