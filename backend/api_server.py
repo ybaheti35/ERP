@@ -698,6 +698,30 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         super().__init__(*args, directory=DIR, **kwargs)
 
     # ------------------------------------------------------------------
+    # Caching
+    # ------------------------------------------------------------------
+    def end_headers(self):
+        """
+        Force revalidation of the app shell on every request.
+
+        SimpleHTTPRequestHandler sends only Last-Modified and no Cache-Control.
+        With no explicit directive a browser falls back to HEURISTIC caching
+        (roughly 10% of the document's age), so after a deploy users kept
+        running the previous HTML/JS/CSS until the heuristic expired or they
+        hard-reloaded — which surfaced as "the fix isn't live" on an app that
+        had in fact already shipped.
+
+        'no-cache' does not mean "don't store": the browser still caches and
+        still gets a cheap 304 via Last-Modified, it just has to ask first.
+        Applied to the page/script/style shell only — uploaded PDFs and images
+        are content-addressed by name and keep the default behaviour.
+        """
+        path = self.path.split('?')[0]
+        if path.startswith('/api/') or path.endswith(('.html', '.js', '.css')) or path.endswith('/'):
+            self.send_header('Cache-Control', 'no-cache, must-revalidate')
+        super().end_headers()
+
+    # ------------------------------------------------------------------
     # CORS preflight
     # ------------------------------------------------------------------
     def do_OPTIONS(self):
