@@ -1,0 +1,236 @@
+/* ==========================================================================
+   ForgeOS — lean deck ("Uber template" style)
+   16:9, 1920 × 1080. Alternating dark/white full-bleed slides, icon +
+   bold-keyword bullets, split image-style panels. Deliberately fewer,
+   punchier slides than deck.html — see pitch-deck/README.md.
+   ========================================================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=IBM+Plex+Mono:wght@500;600&display=swap');
+
+:root {
+  --dark:       #0B0C10;
+  --dark-2:     #16181F;
+  --white:      #FFFFFF;
+  --off:        #F5F6FA;
+  --line:       #E4E6EE;
+  --line-dark:  #2A2D38;
+  --ink:        #101218;
+  --ink-soft:   #52576B;
+  --paper-ink:  #E9EAF2;
+  --paper-soft: #9599AE;
+  --blue:       #3A5CFF;
+  --blue-soft:  #C8D2FF;
+  --blue-pale:  #EEF1FF;
+
+  --sans: 'Inter', -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  --mono: 'IBM Plex Mono', 'SF Mono', Menlo, monospace;
+
+  --pad-x: 100px;
+  --pad-y: 72px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+body { font-family: var(--sans); background: #55595e; }
+
+.slide {
+  position: relative;
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  padding: var(--pad-y) var(--pad-x);
+  display: flex;
+  flex-direction: column;
+  margin: 0 auto 26px;
+  page-break-after: always;
+  break-after: page;
+}
+.slide.light { background: var(--white); color: var(--ink); }
+.slide.tint  { background: var(--off);   color: var(--ink); }
+.slide.dark  { background: var(--dark);  color: var(--paper-ink); }
+
+/* ── Kicker / heading ─────────────────────────────────────────────────── */
+.kicker {
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 2.2px;
+  text-transform: uppercase;
+  color: var(--blue);
+  margin-bottom: 18px;
+}
+.slide.dark .kicker { color: var(--blue-soft); }
+
+h1.title {
+  font-size: 60px;
+  font-weight: 800;
+  letter-spacing: -1.5px;
+  line-height: 1.05;
+  margin-bottom: 8px;
+}
+h2.head {
+  font-size: 46px;
+  font-weight: 800;
+  letter-spacing: -1px;
+  margin-bottom: 44px;
+}
+.sub {
+  font-size: 22px;
+  font-weight: 500;
+  color: var(--ink-soft);
+  max-width: 900px;
+  line-height: 1.5;
+}
+.slide.dark .sub { color: var(--paper-soft); }
+
+/* ── Icon ─────────────────────────────────────────────────────────────── */
+.icon {
+  width: 40px; height: 40px;
+  flex: none;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--blue);
+}
+.slide.dark .icon { color: var(--blue-soft); }
+.icon svg { width: 100%; height: 100%; }
+
+/* ── Bullet grid (icon + bold keyword + caption) ─────────────────────── */
+.bgrid {
+  display: grid;
+  gap: 44px 56px;
+  margin-top: 24px;
+}
+.bgrid.cols-2 { grid-template-columns: repeat(2, 1fr); }
+.bgrid.cols-3 { grid-template-columns: repeat(3, 1fr); }
+.bitem { display: flex; gap: 20px; align-items: flex-start; }
+.bitem .txt { padding-top: 2px; }
+.bitem b {
+  display: block;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--blue);
+  margin-bottom: 6px;
+  letter-spacing: -0.2px;
+}
+.slide.dark .bitem b { color: var(--blue-soft); }
+.bitem p {
+  font-size: 18px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  max-width: 420px;
+}
+.slide.dark .bitem p { color: var(--paper-soft); }
+
+/* ── Vertical numbered flow (How it Works) ───────────────────────────── */
+.flow { display: flex; flex-direction: column; gap: 30px; margin-top: 24px; max-width: 1100px; }
+.fstep { display: flex; gap: 28px; align-items: center; }
+.fstep .num {
+  width: 52px; height: 52px; border-radius: 50%;
+  background: var(--blue); color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--mono); font-weight: 600; font-size: 20px; flex: none;
+}
+.fstep .body b { display: block; font-size: 24px; font-weight: 700; margin-bottom: 4px; }
+.fstep .body p { font-size: 18px; color: var(--ink-soft); max-width: 900px; line-height: 1.5; }
+.fstep:not(:last-child) { position: relative; }
+.fstep:not(:last-child)::after {
+  content: ''; position: absolute; left: 25px; top: 52px; width: 2px; height: 30px;
+  background: var(--line);
+}
+
+/* ── Card panel (split layouts) ───────────────────────────────────────── */
+.split { display: flex; gap: 64px; flex: 1; align-items: center; }
+.split > div { flex: 1; }
+
+/* ── Pill / tier cards ─────────────────────────────────────────────────── */
+.tiers { display: flex; gap: 32px; align-items: flex-start; margin-top: 16px; }
+.tier {
+  flex: 1; border: 1.5px solid var(--line); border-radius: 18px; padding: 36px 32px;
+  display: flex; flex-direction: column; gap: 14px;
+}
+.tier.hi { border-color: var(--blue); background: var(--blue-pale); }
+.tier .name { font-size: 15px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--blue); }
+.tier .price { font-size: 40px; font-weight: 800; letter-spacing: -1px; }
+.tier .price span { font-size: 16px; font-weight: 600; color: var(--ink-soft); }
+.tier ul { list-style: none; display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.tier li { font-size: 16px; color: var(--ink-soft); padding-left: 20px; position: relative; }
+.tier li::before { content: '—'; position: absolute; left: 0; color: var(--blue); }
+
+/* ── Simple bar chart (Market Size / ladder) ─────────────────────────── */
+.barchart { display: flex; align-items: flex-end; gap: 28px; height: 340px; }
+.bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+.bar-col .bar { width: 100%; border-radius: 8px 8px 0 0; background: var(--blue); position: relative; }
+.bar-col .bar.soft { background: var(--blue-soft); }
+.bar-col .val { font-family: var(--mono); font-size: 15px; font-weight: 600; margin-bottom: 8px; color: var(--paper-ink); }
+.bar-col .lbl { font-size: 14px; color: var(--paper-soft); margin-top: 12px; text-align: center; }
+
+/* ── Stat row (Traction) ─────────────────────────────────────────────── */
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 40px; margin-top: 60px; }
+.stat .n { font-family: var(--mono); font-size: 52px; font-weight: 600; color: var(--blue-soft); letter-spacing: -1px; }
+.stat .l { font-size: 16px; color: var(--paper-soft); margin-top: 10px; max-width: 260px; line-height: 1.4; }
+.slide.light .stat .n, .slide.tint .stat .n { color: var(--blue); }
+.slide.light .stat .l, .slide.tint .stat .l { color: var(--ink-soft); }
+
+/* ── Comparison grid (Competition) ───────────────────────────────────── */
+.cgrid { display: grid; grid-template-columns: 1.4fr repeat(3, 1fr); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; margin-top: 16px; }
+.cgrid .cell { padding: 20px 22px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); font-size: 16px; display: flex; align-items: center; }
+.cgrid .cell:last-child { border-right: none; }
+.cgrid .h { font-weight: 700; background: var(--off); }
+.cgrid .h.us { background: var(--blue); color: #fff; }
+.cgrid .row-label { font-weight: 600; color: var(--ink-soft); background: var(--off); }
+.cgrid .yes { color: var(--blue); font-weight: 700; }
+.cgrid .no { color: var(--paper-soft); }
+
+/* ── Timeline (Traction) ──────────────────────────────────────────────── */
+.timeline { margin-top: 64px; }
+.tl-row { display: grid; grid-template-columns: repeat(4, 1fr); }
+.tl-row.top { align-items: end; }
+.tl-row.bottom { align-items: start; }
+.tl-cell { display: flex; flex-direction: column; align-items: center; height: 168px; }
+.tl-row.top .tl-cell { justify-content: flex-end; }
+.tl-row.bottom .tl-cell { justify-content: flex-start; }
+.tl-card {
+  width: 84%; background: var(--dark); color: var(--paper-ink);
+  border-radius: 14px; padding: 20px 22px; box-shadow: 0 12px 24px rgba(11,12,16,0.12);
+}
+.tl-card b { display: block; font-size: 21px; font-weight: 700; margin-bottom: 6px; color: #fff; }
+.tl-card p { font-size: 15px; line-height: 1.45; color: var(--paper-soft); }
+.tl-stem { width: 2px; height: 28px; background: var(--paper-soft); opacity: .5; }
+.tl-row.top .tl-card { order: 1; } .tl-row.top .tl-stem { order: 2; }
+.tl-row.bottom .tl-stem { order: 1; } .tl-row.bottom .tl-card { order: 2; }
+.tl-line { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); height: 2px; background: var(--ink); }
+.slide.dark .tl-line { background: var(--paper-ink); }
+.tl-line .dot {
+  justify-self: center; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--ink); transform: translateY(-7px);
+}
+.slide.dark .tl-line .dot { background: var(--paper-ink); }
+
+/* ── Three-column roadmap ─────────────────────────────────────────────── */
+.roadmap { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; margin-top: 16px; }
+.rcol { border-radius: 16px; padding: 32px 28px; background: var(--dark-2); display: flex; flex-direction: column; gap: 18px; }
+.rcol .tag { font-family: var(--mono); font-size: 13px; letter-spacing: 1.6px; text-transform: uppercase; color: var(--blue-soft); }
+.rcol ul { list-style: none; display: flex; flex-direction: column; gap: 12px; }
+.rcol li { font-size: 16px; line-height: 1.5; color: var(--paper-ink); padding-left: 18px; position: relative; }
+.rcol li::before { content: '•'; position: absolute; left: 0; color: var(--blue-soft); }
+
+/* ── Footer ───────────────────────────────────────────────────────────── */
+.footer {
+  position: absolute; left: var(--pad-x); right: var(--pad-x); bottom: 34px;
+  display: flex; justify-content: space-between; align-items: center;
+  font-family: var(--mono); font-size: 12px; color: var(--paper-soft);
+  border-top: 1px solid var(--line-dark); padding-top: 14px;
+}
+.slide.light .footer, .slide.tint .footer { color: var(--ink-soft); border-top-color: var(--line); }
+.footer .src { max-width: 1100px; }
+
+/* ── Cover ────────────────────────────────────────────────────────────── */
+.cover { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+.cover .word { font-size: 128px; font-weight: 800; letter-spacing: -4px; color: #fff; }
+.cover .tag { font-size: 26px; font-weight: 500; color: var(--paper-soft); margin-top: 22px; max-width: 900px; }
+
+/* ── Placeholder callouts (bracketed / missing data) ─────────────────── */
+.placeholder {
+  border: 1.5px dashed var(--blue-soft); border-radius: 12px; padding: 20px 24px;
+  color: var(--blue-soft); font-size: 17px; font-weight: 600; display: inline-block;
+}
+.slide.light .placeholder, .slide.tint .placeholder { border-color: var(--blue); color: var(--blue); }

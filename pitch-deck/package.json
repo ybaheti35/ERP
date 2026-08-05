@@ -1,0 +1,15 @@
+{
+  "name": "pitch-deck",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ForgeOS pitch deck build tooling (HTML/CSS decks rendered to PDF via headless Chrome).",
+  "scripts": {
+    "build": "node src/build.js",
+    "build:lite": "node src/build-lite.js",
+    "build:lite-v2": "node src/build-lite-v2.js"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^25.5.0"
+  },
+  "license": "UNLICENSED"
+}

@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>ForgeOS — Pitch Deck (Lite)</title>
+<link rel="stylesheet" href="deck-lite.css">
+</head>
+<body>
+
+<!-- 1 · COVER -->
+<section class="slide dark" id="s1">
+  <div class="cover">
+    <div class="word">ForgeOS</div>
+    <div class="tag">The operating system for factories still running on spreadsheets and Tally.</div>
+  </div>
+  <div class="footer"><span>ForgeOS</span><span>1 / 13</span></div>
+</section>
+
+<!-- 2 · PROBLEM -->
+<section class="slide light" id="s2">
+  <div class="kicker">Problem</div>
+  <h2 class="head">Mid-size factories run on tools built for something else.</h2>
+  <div class="bgrid cols-2">
+    <div class="bitem"><span class="icon"><i data-icon="layers"></i></span>
+      <div class="txt"><b>Spreadsheets &amp; Tally don't talk to each other</b>
+      <p>Every handoff between procurement, inventory, production and dispatch is manual re-entry.</p></div></div>
+    <div class="bitem"><span class="icon"><i data-icon="eye"></i></span>
+      <div class="txt"><b>No real-time visibility</b>
+      <p>Owners find out about a stockout or a missed dispatch after it's already cost them.</p></div></div>
+    <div class="bitem"><span class="icon"><i data-icon="box"></i></span>
+      <div class="txt"><b>Too big for a notebook, too small for SAP</b>
+      <p>Enterprise ERP is priced and built for a different scale of company entirely.</p></div></div>
+    <div class="bitem"><span class="icon"><i data-icon="cpu"></i></span>
+      <div class="txt"><b>"AI ERP" pitches are black boxes</b>
+      <p>Data goes in, something comes out — nobody can trace what happened or why.</p></div></div>
+  </div>
+  <div class="footer"><span>ForgeOS</span><span>2 / 13</span></div>
+</section>
+
+<!-- 3 · SOLUTION -->
+<section class="slide dark" id="s3">
+  <div class="kicker">Solution</div>
+  <h2 class="head">One connected spine from order to dispatch.</h2>
+  <div class="bgrid cols-2">
+    <div class="bitem"><span class="icon"><i data-icon="link"></i></span>
+      <div class="txt"><b>One connected spine</b>
+      <p>Order → procurement → receipt → inventory → production → dispatch — not a bundle of disconnected tools.</p></div></div>
+    <div class="bitem"><span class="icon"><i data-icon="cpu"></i></span>
+      <div class="txt"><b>AI reads the documents</b>
+      <p>Supplier invoices, buyer POs and customer PIs — PDF or phone photo — become structured data.</p></div></div>
+    <div class="bitem"><span class="icon"><i data-icon="check"></i></span>
+      <div class="txt"><b>Humans approve, always</b>
+      <p>Nothing posts to a real record until a person confirms it. AI proposes; it never posts.</p></div></div>
+    <div class="bitem"><span class="icon"><i data-icon="shield"></i></span>
+      <div class="txt"><b>Tenant isolation, enforced in the database</b>
+      <p>Row-level security is <em style="color:inherit;font-style:normal;">forced</em> at the Postgres layer, not the app layer.</p></div></div>
+  </div>
+  <div class="footer"><span>ForgeOS</span><span>3 / 13</span></div>
+</section>
+
+<!-- 4 · HOW IT WORKS -->
+<section class="slide light" id="s4">
+  <div class="kicker">How it Works</div>
+  <h2 class="head">Suggest, then approve — every time.</h2>
+  <div class="flow">
+    <div class="fstep"><span class="num">1</span><div class="body"><b>Upload</b><p>A supplier invoice, buyer PO, or customer PI — as a PDF or a phone photo.</p></div></div>
+    <div class="fstep"><span class="num">2</span><div class="body"><b>Extract</b><p>Claude vision reads it. Prompts are explicit: return null rather than guess — never invent a value.</p></div></div>
+    <div class="fstep"><span class="num">3</span><div class="body"><b>Match</b><p>Reconciled against the PO or product master — flagged matched, unmatched, or ambiguous.</p></div></div>
+    <div class="fstep"><span class="num">4</span><div class="body"><b>Approve</b><p>One click from a human writes the real inventory, production, or dispatch row.</p></div></div>
+  </div>
+  <div class="footer"><span>ForgeOS</span><span>4 / 13</span></div>
+</section>
+
+<!-- 5 · KEY DIFFERENTIATORS -->
+<section class="slide light" id="s5">
+  <div class="kicker">Key Differentiators</div>
+  <h2 class="head">Built and running, not a slide.</h2>
+  <div class="bgrid cols-3">
+    <div class="bitem"><span class="icon"><i data-icon="check"></i></span>
+      <div class="txt"><b>Working &amp; deployed</b><p>Live multi-tenant product today — not a prototype.</p></div></div>
+    <div class="bitem"><span class="icon"><i data-icon="cpu"></i></span>
+      <div class="txt"><b>Suggest, never autopilot</b><p>Every AI output is a proposal a human must confirm.</p></div></div>
+    <div class="bitem"><span class="icon"><i data-icon="shield"></i></span>
+      <div class="txt"><b>DB-enforced isolation</b><p>Force-RLS across 40 tenant-scoped tables.</p></div></div>
+    <div class="bitem"><span class="icon"><i data-icon="link"></i></span>
+      <div class="txt"><b>Coexists with Tally</b><p>No rip-and-replace of existing accounting required.</p></div></div>
+    <div class="bitem"><span class="icon"><i data-icon="refresh"></i></span>
+      <div class="txt"><b>Drift detection</b><p>Flags when a posted record disagrees with its source document.</p></div></div>
+    <div class="bitem"><span class="icon"><i data-icon="bolt"></i></span>
+      <div class="txt"><b>19 weeks, 56k lines</b><p>Built and iterated against a real anchor customer.</p></div></div>
+  </div>
+  <div class="footer"><span>ForgeOS</span><span>5 / 13</span></div>
+</section>
+
+<!-- 6 · PRODUCT -->
+<section class="slide tint" id="s6">
+  <div class="kicker">Product</div>
+  <h2 class="head">Every stage of the factory, one spine.</h2>
+  <div class="bgrid cols-3" style="align-content:center;">
+    <div class="bitem"><span class="icon"><i data-icon="box"></i></span><div class="txt"><b>Customer order</b><p>PI uploaded, AI-extracted, owner-approved.</p></div></div>
+    <div class="bitem"><span class="icon"><i data-icon="link"></i></span><div class="txt"><b>Order bundle</b><p>PI → Buyer PO → Final Invoice, human-linked.</p></div></div>
+    <div class="bitem"><span class="icon"><i data-icon="cpu"></i></span><div class="txt"><b>Procurement</b><p>PO creation, approval history, print-faithful PDF.</p></div></div>
+    <div class="bitem"><span class="icon"><i data-icon="check"></i></span><div class="txt"><b>Material receipt</b><p>Invoice → supplier match → PO reconciliation.</p></div></div>
+    <div class="bitem"><span class="icon"><i data-icon="layers"></i></span><div class="txt"><b>Inventory</b><p>Master registry, In/Out ledgers, live stock.</p></div></div>
+    <div class="bitem"><span class="icon"><i data-icon="refresh"></i></span><div class="txt"><b>Store ↔ WIP</b><p>Three-step transfer with discrepancy resolution.</p></div></div>
+    <div class="bitem"><span class="icon"><i data-icon="bolt"></i></span><div class="txt"><b>Production</b><p>Order Sheet → Production Sheet → Job Card.</p></div></div>
+    <div class="bitem"><span class="icon"><i data-icon="target"></i></span><div class="txt"><b>Warehouse</b><p>Pallet records, A–H zone recommendation.</p></div></div>
+    <div class="bitem"><span class="icon"><i data-icon="eye"></i></span><div class="txt"><b>Dispatch</b><p>Export entries tied to the exact PI line.</p></div></div>
+  </div>
+  <div class="footer"><span>ForgeOS</span><span>6 / 13</span></div>
+</section>
+
+<!-- 7 · MARKET SIZE -->
+<section class="slide dark" id="s7">
+  <div class="kicker">Market Size</div>
+  <h2 class="head">93,622 factories sit in the gap.</h2>
+  <div class="split">
+    <div>
+      <div class="barchart">
+        <div class="bar-col"><span class="val">₹5,617 Cr</span><div class="bar" style="height:100%;"></div><span class="lbl">TAM<br>~93,622 factories<br>· ~$0.65B</span></div>
+        <div class="bar-col"><span class="val">₹1,755 Cr</span><div class="bar soft" style="height:31%;"></div><span class="lbl">SAM<br>~27,000 factories<br>· ~$0.2B</span></div>
+        <div class="bar-col"><span class="val">₹51 Cr</span><div class="bar soft" style="height:4%;background:#fff;"></div><span class="lbl">SOM (Y5)<br>~547 customers<br>· 2% of SAM</span></div>
+      </div>
+    </div>
+    <div>
+      <p class="sub">Factories with 20+ workers, too complex for a notebook and too small for enterprise ERP pricing. Sized bottom-up from Indian factory registration data at a ₹6–6.5L average contract value, not a top-down market report.</p>
+    </div>
+  </div>
+  <div class="footer"><span class="src">Source: Annual Survey of Industries factory counts — see sources.md for the citation and derivation.</span><span>7 / 13</span></div>
+</section>
+
+<!-- 8 · BUSINESS MODEL -->
+<section class="slide light" id="s8">
+  <div class="kicker">Business Model</div>
+  <h2 class="head">Land small, expand as the factory trusts the system.</h2>
+  <div class="tiers">
+    <div class="tier"><span class="name">Single Plant</span><span class="price">₹1.5–2L<span>/yr</span></span>
+      <ul><li>Procurement + inventory</li><li>Single location</li><li>₹1.5L onboarding</li></ul></div>
+    <div class="tier hi"><span class="name">Growth</span><span class="price">₹2.5–4L<span>/yr</span></span>
+      <ul><li>+ Production, dispatch</li><li>Store ↔ WIP transfers</li><li>Full approval workflow</li></ul></div>
+    <div class="tier"><span class="name">Multi-Plant</span><span class="price">₹4–8L<span>/yr</span></span>
+      <ul><li>Multiple plants</li><li>Cross-plant visibility</li><li>Priority support</li></ul></div>
+  </div>
+  <p class="sub" style="margin-top:32px;">Modeled land-and-expand: ₹6.5L average contract value in Year 1, growing to ₹23.5L as intelligence and agent packages are added — management case, not measured.</p>
+  <div class="footer"><span>ForgeOS</span><span>8 / 13</span></div>
+</section>
+
+<!-- 9 · COMPETITION -->
+<section class="slide light" id="s9">
+  <div class="kicker">Competition</div>
+  <h2 class="head">Where ForgeOS sits.</h2>
+  <div class="cgrid">
+    <div class="cell h"></div>
+    <div class="cell h">Spreadsheets</div>
+    <div class="cell h">Tally</div>
+    <div class="cell h us">ForgeOS</div>
+
+    <div class="cell row-label">Factory-first workflow</div>
+    <div class="cell no">No</div><div class="cell no">No</div><div class="cell yes">Yes</div>
+
+    <div class="cell row-label">Real-time inventory</div>
+    <div class="cell no">No</div><div class="cell no">Partial</div><div class="cell yes">Yes</div>
+
+    <div class="cell row-label">AI document capture</div>
+    <div class="cell no">No</div><div class="cell no">No</div><div class="cell yes">Yes</div>
+
+    <div class="cell row-label">Coexists with what's there</div>
+    <div class="cell yes">—</div><div class="cell yes">—</div><div class="cell yes">Yes</div>
+
+    <div class="cell row-label">Priced for mid-size plants</div>
+    <div class="cell yes">Free</div><div class="cell yes">Low</div><div class="cell yes">Yes</div>
+  </div>
+  <div class="footer"><span>ForgeOS</span><span>9 / 13</span></div>
+</section>
+
+<!-- 10 · TRACTION -->
+<section class="slide light" id="s10">
+  <div class="kicker">Traction</div>
+  <h2 class="head">Progress to date.</h2>
+  <div class="timeline">
+    <div class="tl-row top">
+      <div class="tl-cell"></div>
+      <div class="tl-cell">
+        <div class="tl-card"><b>April</b><p>First AI document pipeline ships — Claude vision extraction goes live.</p></div>
+        <div class="tl-stem"></div>
+      </div>
+      <div class="tl-cell"></div>
+      <div class="tl-cell">
+        <div class="tl-card"><b>August</b><p>Order bundle + real export dispatch tracking ship — 217 commits in.</p></div>
+        <div class="tl-stem"></div>
+      </div>
+    </div>
+    <div class="tl-line"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+    <div class="tl-row bottom">
+      <div class="tl-cell">
+        <div class="tl-stem"></div>
+        <div class="tl-card"><b>March</b><p>Project starts — first commit.</p></div>
+      </div>
+      <div class="tl-cell"></div>
+      <div class="tl-cell">
+        <div class="tl-stem"></div>
+        <div class="tl-card"><b>July</b><p>Multi-tenant isolation + demo environment ship, built for YC review.</p></div>
+      </div>
+      <div class="tl-cell"></div>
+    </div>
+  </div>
+  <p class="sub" style="margin-top:36px;">56,061 lines of code · 57,113 real operational rows migrated · 90 API endpoints — 19 weeks, one anchor customer.</p>
+  <div class="footer"><span>ForgeOS</span><span>10 / 13</span></div>
+</section>
+
+<!-- 11 · WHY THE ECONOMICS WORK -->
+<section class="slide light" id="s11">
+  <div class="kicker">Unit Economics</div>
+  <h2 class="head">Modeled, not measured — management case.</h2>
+  <div class="bgrid cols-3">
+    <div class="bitem"><span class="icon"><i data-icon="target"></i></span><div class="txt"><b>7.6–11 month CAC payback</b><p>Improving from Year 3 to Year 5 as delivery cost drops.</p></div></div>
+    <div class="bitem"><span class="icon"><i data-icon="chart"></i></span><div class="txt"><b>5.5×–13× LTV:CAC</b><p>Higher end includes modeled expansion revenue.</p></div></div>
+    <div class="bitem"><span class="icon"><i data-icon="refresh"></i></span><div class="txt"><b>117–125% net revenue retention</b><p>Land-and-expand ladder, Year 3 to Year 5.</p></div></div>
+    <div class="bitem"><span class="icon"><i data-icon="bolt"></i></span><div class="txt"><b>57% → 86% gross margin</b><p>Blended Year 1 to Year 5 as software mix grows.</p></div></div>
+    <div class="bitem"><span class="icon"><i data-icon="check"></i></span><div class="txt"><b>95% logo retention</b><p>Modeled Year 5, mid-size manufacturing base.</p></div></div>
+    <div class="bitem"><span class="icon"><i data-icon="layers"></i></span><div class="txt"><b>First EBITDA-positive: Year 5</b><p>~20% EBITDA margin at ₹51 Cr modeled revenue.</p></div></div>
+  </div>
+  <div class="footer"><span>ForgeOS</span><span>11 / 13</span></div>
+</section>
+
+<!-- 12 · ROADMAP -->
+<section class="slide dark" id="s12">
+  <div class="kicker">Roadmap</div>
+  <h2 class="head">The hard part — suggest, review, approve, audit — is already built.</h2>
+  <div class="roadmap">
+    <div class="rcol"><span class="tag">Today</span>
+      <ul><li>4 AI document pipelines (invoice, PI, buyer PO, export docs)</li>
+          <li>Supplier entity resolution against the party master</li>
+          <li>PO ↔ invoice reconciliation</li>
+          <li>Drift detection between records and source documents</li></ul></div>
+    <div class="rcol"><span class="tag">Planned</span>
+      <ul><li>Store/WIP location permissions rollout</li>
+          <li>Production-linked transfers (job card, batch)</li>
+          <li>Formulation / bill-of-materials planning</li>
+          <li>Analytics dashboard (hook already present)</li></ul></div>
+    <div class="rcol"><span class="tag">Vision</span>
+      <ul><li>Natural-language reporting</li>
+          <li>Forecasting &amp; anomaly detection</li>
+          <li>Procurement / production / collections agents</li>
+          <li>Cross-factory benchmarking</li></ul></div>
+  </div>
+  <div class="footer"><span>ForgeOS</span><span>12 / 13</span></div>
+</section>
+
+<!-- 13 · TEAM & THE ASK -->
+<section class="slide light" id="s13">
+  <div class="kicker">Team &amp; The Ask</div>
+  <h2 class="head">What we need to reach the next 18 months.</h2>
+  <div class="split" style="align-items:flex-start;">
+    <div>
+      <b style="font-size:22px;display:block;margin-bottom:14px;">Team</b>
+      <span class="placeholder">[Founder name — background, why this team wins this market]</span>
+    </div>
+    <div>
+      <b style="font-size:22px;display:block;margin-bottom:14px;">The Ask</b>
+      <span class="placeholder">Raising [RAISE AMOUNT] for [RUNWAY MONTHS] months to hit [18-month milestones]</span>
+    </div>
+  </div>
+  <p class="sub" style="margin-top:48px;">Contact: [founder email] · [company site]</p>
+  <div class="footer"><span>ForgeOS</span><span>13 / 13</span></div>
+</section>
+
+<script>
+const ICONS = {
+  link: '<path d="M9 15l6-6M8 16l-2 2a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0M16 8l2-2a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  shield: '<path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/><path d="M9 12l2 2 4-4" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  cpu: '<rect x="7" y="7" width="10" height="10" rx="1.5" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  check: '<circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M8 12.5l2.5 2.5L16 9.5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  layers: '<path d="M12 3l9 5-9 5-9-5 9-5z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/><path d="M3 13l9 5 9-5M3 8l9 5 9-5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round" opacity="0"/><path d="M3 13.5l9 5 9-5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/>',
+  bolt: '<path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/>',
+  eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8" fill="none"/>',
+  box: '<path d="M3 8l9-5 9 5-9 5-9-5z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/><path d="M3 8v9l9 5m0-14v14m9-14v9l-9 5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/>',
+  refresh: '<path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16m0 5v-5h5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  target: '<circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8" fill="none"/><circle cx="12" cy="12" r="5" stroke="currentColor" stroke-width="1.8" fill="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/>',
+  chart: '<path d="M4 19V5M4 19h16" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M7 15l4-5 3 3 5-7" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+};
+document.querySelectorAll('[data-icon]').forEach((el) => {
+  const name = el.getAttribute('data-icon');
+  el.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[name] || ''}</svg>`;
+});
+</script>
+</body>
+</html>

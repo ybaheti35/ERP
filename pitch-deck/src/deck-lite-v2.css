@@ -1,0 +1,151 @@
+/* ==========================================================================
+   ForgeOS — Deck Lite v2
+   16:9, 1920 × 1080. Matches the structure/order/style of the reference
+   template in pitch-deck/../Uver (13 screenshots): split image panels,
+   full-bleed dark/light slides, icon + bold-keyword rows spread the full
+   height of the slide (not clustered with dead space below), thin bottom
+   progress bar. See README in pitch-deck/ for the source screenshots.
+   ========================================================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=IBM+Plex+Mono:wght@500;600&display=swap');
+
+:root {
+  --dark:       #0B0C10;
+  --white:      #FFFFFF;
+  --off:        #F2F3F6;
+  --line:       #E4E6EE;
+  --ink:        #101218;
+  --ink-soft:   #52576B;
+  --paper-ink:  #ECEDF4;
+  --paper-soft: #9599AE;
+  --blue:       #3A5CFF;
+  --blue-soft:  #7C93FF;
+  --blue-pale:  #EEF1FF;
+
+  --sans: 'Inter', -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  --mono: 'IBM Plex Mono', 'SF Mono', Menlo, monospace;
+  --pad-x: 96px;
+  --pad-y: 64px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+body { font-family: var(--sans); background: #55595e; }
+
+.slide {
+  position: relative;
+  width: 1920px; height: 1080px; overflow: hidden;
+  display: flex; flex-direction: column;
+  margin: 0 auto 26px;
+  page-break-after: always; break-after: page;
+}
+.slide.light { background: var(--white); color: var(--ink); }
+.slide.tint  { background: var(--off);   color: var(--ink); }
+.slide.dark  { background: var(--dark);  color: var(--paper-ink); }
+
+/* Full-width slide (no split image) gets standard padding on all sides */
+.pad { padding: var(--pad-y) var(--pad-x); flex: 1; display: flex; flex-direction: column; min-height: 0; }
+
+/* ── Split layout: content half + image half, full bleed ─────────────── */
+.split-wrap { flex: 1; display: flex; min-height: 0; }
+.split-content { flex: 1; padding: var(--pad-y) var(--pad-x); display: flex; flex-direction: column; min-height: 0; }
+.split-image { flex: 0 0 42%; position: relative; background: var(--off); display: flex; align-items: center; justify-content: center; padding: 56px; }
+.slide.dark .split-image { background: #15161C; }
+.split-image img { width: 100%; height: auto; max-height: 100%; object-fit: contain; border-radius: 12px; box-shadow: 0 20px 50px rgba(16,18,24,.35); }
+.split-image .wordmark {
+  position: absolute; left: 32px; bottom: 28px; font-size: 26px; font-weight: 800;
+  color: #fff; letter-spacing: -0.5px; text-shadow: 0 2px 10px rgba(0,0,0,.45);
+}
+.split-wrap.reverse { flex-direction: row-reverse; }
+
+/* ── Heading ──────────────────────────────────────────────────────────── */
+h1.title { font-size: 44px; font-weight: 700; letter-spacing: -1px; margin-bottom: 4px; }
+.slide.dark h1.title, .slide.dark .kicker { color: #fff; }
+.kicker { font-size: 22px; font-weight: 600; color: var(--blue); margin-bottom: 8px; }
+.slide.dark .kicker { color: var(--blue-soft); }
+
+/* ── Icon ─────────────────────────────────────────────────────────────── */
+.icon { width: 52px; height: 52px; flex: none; color: var(--ink); }
+.slide.dark .icon { color: #fff; }
+.icon svg { width: 100%; height: 100%; }
+
+/* ── Stack: single-column icon+text rows spread the FULL remaining
+   height (fixes "empty space at bottom" — space-between/evenly does the
+   distribution, not a fixed margin) ─────────────────────────────────── */
+.stack { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; min-height: 0; padding: 20px 0; }
+.srow { display: flex; align-items: center; gap: 30px; }
+.srow .txt b { font-weight: 700; }
+.srow p { font-size: 25px; line-height: 1.35; max-width: 620px; }
+.srow p, .srow p b { color: var(--ink); }
+.slide.dark .srow p, .slide.dark .srow p b { color: #fff; }
+.srow b.accent { color: var(--blue); }
+.slide.dark .srow b.accent { color: var(--blue-soft); }
+
+/* ── Grid: N-column icon+label+caption blocks, rows spread the full
+   remaining height via align-content ────────────────────────────────── */
+.grid { flex: 1; display: grid; align-content: space-evenly; justify-items: start; min-height: 0; padding: 10px 0; }
+.grid.c2 { grid-template-columns: repeat(2, 1fr); column-gap: 90px; }
+.grid.c3 { grid-template-columns: repeat(3, 1fr); column-gap: 70px; }
+.gcell { display: flex; flex-direction: column; gap: 16px; }
+.gcell b { font-size: 24px; font-weight: 700; color: var(--blue); }
+.slide.dark .gcell b { color: var(--blue-soft); }
+.gcell p { font-size: 19px; line-height: 1.4; color: var(--ink-soft); max-width: 380px; }
+.slide.dark .gcell p { color: var(--paper-soft); }
+
+/* ── Cover ────────────────────────────────────────────────────────────── */
+.cover {
+  flex: 1; display: flex; flex-direction: column; justify-content: center;
+  padding: 0 var(--pad-x); position: relative; overflow: hidden;
+}
+.cover::before {
+  content: ''; position: absolute; inset: 0;
+  background:
+    radial-gradient(circle at 78% 24%, rgba(58,92,255,.35), transparent 45%),
+    repeating-linear-gradient(100deg, rgba(255,255,255,.05) 0px, rgba(255,255,255,.05) 1px, transparent 1px, transparent 90px);
+}
+.cover .word { position: relative; font-size: 132px; font-weight: 800; letter-spacing: -4px; color: #fff; }
+.cover .tag { position: relative; font-size: 27px; font-weight: 500; color: var(--paper-soft); margin-top: 20px; max-width: 900px; }
+
+/* ── Product single-icon + bullet list (compact, not full-height) ────── */
+.plist { display: flex; flex-direction: column; gap: 22px; margin-top: 28px; max-width: 620px; }
+.plist li { list-style: none; font-size: 23px; line-height: 1.4; color: var(--ink); padding-left: 30px; position: relative; }
+.plist li::before { content: '•'; position: absolute; left: 0; color: var(--blue); font-weight: 700; }
+
+/* ── Bar chart (Market Size) ──────────────────────────────────────────── */
+.barchart { display: flex; align-items: flex-end; gap: 30px; height: 100%; }
+.bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+.bar-col .bar { width: 100%; border-radius: 8px 8px 0 0; background: var(--blue); }
+.bar-col .bar.soft { background: var(--blue-soft); }
+.bar-col .val { font-family: var(--mono); font-size: 17px; font-weight: 600; margin-bottom: 8px; color: #fff; }
+.bar-col .lbl { font-size: 15px; color: var(--paper-soft); margin-top: 14px; text-align: center; line-height: 1.4; }
+
+/* ── Timeline (Traction) ──────────────────────────────────────────────── */
+.timeline { flex: 1; display: flex; flex-direction: column; justify-content: center; min-height: 0; }
+.tl-row { display: grid; grid-template-columns: repeat(4, 1fr); }
+.tl-row.top { align-items: end; } .tl-row.bottom { align-items: start; }
+.tl-cell { display: flex; flex-direction: column; align-items: center; height: 190px; }
+.tl-row.top .tl-cell { justify-content: flex-end; } .tl-row.bottom .tl-cell { justify-content: flex-start; }
+.tl-card { width: 84%; background: var(--dark); color: #fff; border-radius: 14px; padding: 22px 24px; box-shadow: 0 12px 24px rgba(11,12,16,.14); }
+.tl-card b { display: block; font-size: 22px; font-weight: 700; margin-bottom: 6px; }
+.tl-card p { font-size: 16px; line-height: 1.45; color: var(--paper-soft); }
+.tl-stem { width: 2px; height: 30px; background: var(--paper-soft); opacity: .5; }
+.tl-row.top .tl-card { order: 1; } .tl-row.top .tl-stem { order: 2; }
+.tl-row.bottom .tl-stem { order: 1; } .tl-row.bottom .tl-card { order: 2; }
+.tl-line { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); height: 2px; background: var(--ink); }
+.tl-line .dot { justify-self: center; width: 17px; height: 17px; border-radius: 50%; background: var(--ink); transform: translateY(-7.5px); }
+
+/* ── Scenario cards (Looking Forward) ─────────────────────────────────── */
+.scenarios { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 70px; align-content: space-evenly; }
+.scen { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.scen .icon { margin: 0 auto; }
+.scen b { font-size: 25px; font-weight: 700; color: var(--blue); }
+.scen p { font-size: 19px; line-height: 1.45; color: var(--ink-soft); max-width: 340px; }
+
+/* ── Progress bar ─────────────────────────────────────────────────────── */
+.pbar { position: absolute; left: 0; bottom: 0; height: 5px; background: rgba(0,0,0,.08); width: 100%; }
+.slide.dark .pbar { background: rgba(255,255,255,.12); }
+.pbar i { display: block; height: 100%; background: var(--blue); }
+
+/* ── Source line ──────────────────────────────────────────────────────── */
+.src { position: absolute; left: var(--pad-x); bottom: 20px; font-family: var(--mono); font-size: 13px; color: var(--paper-soft); }
+.slide.light .src, .slide.tint .src { color: var(--ink-soft); }

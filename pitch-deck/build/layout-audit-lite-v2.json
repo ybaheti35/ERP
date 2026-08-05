@@ -1,0 +1,158 @@
+[
+  {
+    "index": 1,
+    "id": "s1",
+    "overflowY": 0,
+    "overflowX": 0,
+    "worst": {
+      "amount": 76,
+      "tag": "div",
+      "cls": "cover",
+      "text": "ForgeOS\n    The Operating System for Factories"
+    }
+  },
+  {
+    "index": 2,
+    "id": "s2",
+    "overflowY": 0,
+    "overflowX": 0,
+    "worst": {
+      "amount": 76,
+      "tag": "div",
+      "cls": "split-wrap",
+      "text": "Problem\n      \n        \n          Procurement, i"
+    }
+  },
+  {
+    "index": 3,
+    "id": "s3",
+    "overflowY": 0,
+    "overflowX": 0,
+    "worst": {
+      "amount": 76,
+      "tag": "div",
+      "cls": "pad",
+      "text": "Solution\n    \n      \n        ForgeOS Concept: on"
+    }
+  },
+  {
+    "index": 4,
+    "id": "s4",
+    "overflowY": 0,
+    "overflowX": 0,
+    "worst": {
+      "amount": 76,
+      "tag": "div",
+      "cls": "split-wrap reverse",
+      "text": "How it Works\n      \n        \n          Any facto"
+    }
+  },
+  {
+    "index": 5,
+    "id": "s5",
+    "overflowY": 0,
+    "overflowX": 0,
+    "worst": {
+      "amount": 76,
+      "tag": "div",
+      "cls": "pad",
+      "text": "Key Differentiators\n    \n      Working & Deploye"
+    }
+  },
+  {
+    "index": 6,
+    "id": "s6",
+    "overflowY": 0,
+    "overflowX": 0,
+    "worst": {
+      "amount": 76,
+      "tag": "div",
+      "cls": "split-wrap reverse",
+      "text": "Product\n      \n      \n        One connected spin"
+    }
+  },
+  {
+    "index": 7,
+    "id": "s7",
+    "overflowY": 0,
+    "overflowX": 0,
+    "worst": {
+      "amount": 76,
+      "tag": "div",
+      "cls": "pad",
+      "text": "Use Cases\n    \n      \n        Receiving stock — "
+    }
+  },
+  {
+    "index": 8,
+    "id": "s8",
+    "overflowY": 0,
+    "overflowX": 0,
+    "worst": {
+      "amount": 76,
+      "tag": "div",
+      "cls": "split-wrap",
+      "text": "User Benefits\n      \n        \n          Spreadsh"
+    }
+  },
+  {
+    "index": 9,
+    "id": "s9",
+    "overflowY": 0,
+    "overflowX": 0,
+    "worst": {
+      "amount": 76,
+      "tag": "div",
+      "cls": "split-wrap reverse",
+      "text": "Technology\n      \n        \n          Claude visi"
+    }
+  },
+  {
+    "index": 10,
+    "id": "s10",
+    "overflowY": 0,
+    "overflowX": 0,
+    "worst": {
+      "amount": 76,
+      "tag": "div",
+      "cls": "pad",
+      "text": "Market Size\n    \n      \n        \n          ₹5,61"
+    }
+  },
+  {
+    "index": 11,
+    "id": "s11",
+    "overflowY": 0,
+    "overflowX": 0,
+    "worst": {
+      "amount": 76,
+      "tag": "div",
+      "cls": "pad",
+      "text": "Looking Forward\n    Potential Outcomes\n    \n    "
+    }
+  },
+  {
+    "index": 12,
+    "id": "s12",
+    "overflowY": 0,
+    "overflowX": 0,
+    "worst": {
+      "amount": 76,
+      "tag": "div",
+      "cls": "split-wrap",
+      "text": "Go-To-Market Plan\n      \n        \n          Anch"
+    }
+  },
+  {
+    "index": 13,
+    "id": "s13",
+    "overflowY": 0,
+    "overflowX": 0,
+    "worst": {
+      "amount": 76,
+      "tag": "div",
+      "cls": "pad",
+      "text": "Traction\n    Progress to Date\n    \n      \n      "
+    }
+  }
+]

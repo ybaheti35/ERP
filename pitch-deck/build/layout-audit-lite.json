@@ -1,0 +1,108 @@
+[
+  {
+    "index": 1,
+    "id": "s1",
+    "overflowY": 0,
+    "overflowX": 0,
+    "worst": {
+      "amount": 4,
+      "tag": "div",
+      "cls": "cover",
+      "text": "ForgeOS\n    The operating system for factories s"
+    }
+  },
+  {
+    "index": 2,
+    "id": "s2",
+    "overflowY": 0,
+    "overflowX": 0,
+    "worst": null
+  },
+  {
+    "index": 3,
+    "id": "s3",
+    "overflowY": 0,
+    "overflowX": 0,
+    "worst": null
+  },
+  {
+    "index": 4,
+    "id": "s4",
+    "overflowY": 0,
+    "overflowX": 0,
+    "worst": null
+  },
+  {
+    "index": 5,
+    "id": "s5",
+    "overflowY": 0,
+    "overflowX": 0,
+    "worst": null
+  },
+  {
+    "index": 6,
+    "id": "s6",
+    "overflowY": 0,
+    "overflowX": 0,
+    "worst": null
+  },
+  {
+    "index": 7,
+    "id": "s7",
+    "overflowY": 0,
+    "overflowX": 0,
+    "worst": {
+      "amount": 4,
+      "tag": "div",
+      "cls": "split",
+      "text": "₹5,617 CrTAM~93,622 factories· ~$0.65B\n        ₹"
+    }
+  },
+  {
+    "index": 8,
+    "id": "s8",
+    "overflowY": 0,
+    "overflowX": 0,
+    "worst": null
+  },
+  {
+    "index": 9,
+    "id": "s9",
+    "overflowY": 0,
+    "overflowX": 0,
+    "worst": null
+  },
+  {
+    "index": 10,
+    "id": "s10",
+    "overflowY": 0,
+    "overflowX": 0,
+    "worst": null
+  },
+  {
+    "index": 11,
+    "id": "s11",
+    "overflowY": 0,
+    "overflowX": 0,
+    "worst": null
+  },
+  {
+    "index": 12,
+    "id": "s12",
+    "overflowY": 0,
+    "overflowX": 0,
+    "worst": null
+  },
+  {
+    "index": 13,
+    "id": "s13",
+    "overflowY": 0,
+    "overflowX": 0,
+    "worst": {
+      "amount": 4,
+      "tag": "p",
+      "cls": "sub",
+      "text": "Contact: [founder email] · [company site]"
+    }
+  }
+]
