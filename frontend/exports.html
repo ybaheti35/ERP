@@ -275,6 +275,23 @@
     }
     .btn-edit:hover   { border-color: rgba(26,101,240,0.35); background: rgba(26,101,240,0.07); color: var(--blue); }
     .btn-delete:hover { border-color: rgba(185,28,28,0.3);   background: rgba(185,28,28,0.07);  color: var(--red); }
+    /* ── Collapsed column view ────────────────────────────────────────────
+       The table opens showing only the columns needed to identify a shipment
+       at a glance; the chevron in the Actions cell reveals the rest. Columns
+       are hidden, never reordered, so the expanded table is byte-for-byte the
+       layout it has always had. */
+    #export-table .col-hidden { display: none; }
+    .btn-expand { font-size: 0.7rem; }
+    .btn-expand .chev { display: inline-block; transition: transform 0.18s; }
+    .btn-expand.is-open .chev { transform: rotate(90deg); }
+    .btn-expand:hover { border-color: rgba(26,101,240,0.35); background: rgba(26,101,240,0.07); color: var(--blue); }
+    /* When collapsed, SEA PORT and Docket No. (the usual group edges) are
+       hidden, so the group separators move to whatever is last in each group. */
+    #export-table.is-collapsed th.sep-collapse-billing,
+    #export-table.is-collapsed td.sep-collapse-billing { border-right: 2px solid rgba(26,101,240,0.16); }
+    #export-table.is-collapsed th.sep-collapse-dispatch,
+    #export-table.is-collapsed td.sep-collapse-dispatch { border-right: 2px solid rgba(8,145,178,0.16); }
+
     th.th-actions, td.td-actions {
       position: sticky; right: 0; z-index: 5;
       background: var(--white); width: 84px; min-width: 84px;
@@ -694,7 +711,7 @@
       <div class="scroll-hint-fade" id="scroll-fade"></div>
       <div class="table-card">
         <div class="table-scroll-wrap" id="table-scroll">
-          <table>
+          <table id="export-table">
             <thead>
               <!-- Group header row -->
               <tr class="group-row">
@@ -1208,11 +1225,86 @@
     let activeFilter = 'all';
     let searchTerm = '';
 
+    /* ── Collapsed / expanded columns ────────────────────────────────────
+       Only the columns that identify a shipment show by default. Everything is
+       driven by DATA-COLUMN INDEX and toggled with display:none — nothing is
+       reordered or re-emitted, so expanding restores the exact original layout.
+
+       Data columns are 0..28, matching the second header row. In a body row
+       they sit at cell 1..29 (cell 0 is #, cell 30 is Actions); both of those
+       are rowspan cells on the first header row and always visible. */
+    const COL_GROUPS = { billing: [0, 6], dispatch: [7, 20], payment: [21, 28] };
+    const ALWAYS_SHOWN = new Set([
+      0,   // PARTY NAME
+      7,   // PRODUCT NAME
+      13,  // INVOICE AMOUNT (USD)
+      15,  // ETD
+      16,  // ETA
+      22,  // BALANCE PAYMENT
+    ]);
+    // Last visible column of each group when collapsed — carries the group
+    // separator border that SEA PORT / Docket No. carry when expanded.
+    const SEP_WHEN_COLLAPSED = { 0: 'sep-collapse-billing', 16: 'sep-collapse-dispatch' };
+    let columnsExpanded = false;
+
+    function applyColumnVisibility() {
+      const table = document.getElementById('export-table');
+      if (!table) return;
+      table.classList.toggle('is-collapsed', !columnsExpanded);
+
+      const hidden = (i) => !columnsExpanded && !ALWAYS_SHOWN.has(i);
+
+      const headRows = table.tHead ? table.tHead.rows : [];
+      // Second header row holds the 29 per-column headings.
+      if (headRows.length > 1) {
+        Array.from(headRows[1].cells).forEach((cell, i) => {
+          cell.classList.toggle('col-hidden', hidden(i));
+          const sep = SEP_WHEN_COLLAPSED[i];
+          if (sep) cell.classList.add(sep);
+        });
+      }
+      // Group headings span only their visible members.
+      if (headRows.length > 0) {
+        Object.entries(COL_GROUPS).forEach(([name, [lo, hi]]) => {
+          const th = headRows[0].querySelector('.grp-' + name);
+          if (!th) return;
+          let n = 0;
+          for (let i = lo; i <= hi; i++) if (!hidden(i)) n++;
+          th.colSpan = Math.max(n, 1);
+          th.classList.toggle('col-hidden', n === 0);
+        });
+      }
+
+      Array.from(table.tBodies[0] ? table.tBodies[0].rows : []).forEach((tr) => {
+        // Skip the empty / error placeholder row, which is a single wide cell.
+        if (tr.cells.length < 30) return;
+        for (let i = 0; i <= 28; i++) {
+          const cell = tr.cells[i + 1];
+          if (!cell) continue;
+          cell.classList.toggle('col-hidden', hidden(i));
+          const sep = SEP_WHEN_COLLAPSED[i];
+          if (sep) cell.classList.add(sep);
+        }
+      });
+
+      document.querySelectorAll('.btn-expand').forEach((b) => {
+        b.classList.toggle('is-open', columnsExpanded);
+        b.title = columnsExpanded ? 'Hide extra columns' : 'Show all columns';
+      });
+    }
+
+    function toggleColumns() {
+      columnsExpanded = !columnsExpanded;
+      applyColumnVisibility();
+    }
+    window.toggleColumns = toggleColumns;
+
     function renderRows(data) {
       const tbody = document.getElementById('export-tbody');
       if (data.length === 0) {
         // colspan covers the index column plus all 29 data columns (was 29).
         tbody.innerHTML = `<tr class="empty-row"><td colspan="31">No export entries yet — use “+ Add Entry” to record a dispatch against an approved PI.</td></tr>`;
+        applyColumnVisibility();
         return;
       }
       // Values are user-entered and persisted now, so every interpolation is
@@ -1271,6 +1363,8 @@
           <td class="td-center">${r.unit && r.unit !== DASH ? esc(r.unit) : `<span class="amount-nil">${DASH}</span>`}</td>
           <td class="td-actions">
             <div class="action-btns">
+              <button type="button" class="btn-action btn-expand" title="Show all columns"
+                      onclick="toggleColumns()"><span class="chev">&#x25B8;</span></button>
               <button type="button" class="btn-action btn-edit" title="Edit entry"
                       onclick="openEditEntry(${Number(r.id)})">&#x270F;&#xFE0F;</button>
               <button type="button" class="btn-action btn-delete" title="Delete entry"
@@ -1279,6 +1373,8 @@
           </td>
         </tr>`;
       }).join('');
+      // innerHTML was just replaced, so the per-column classes have to go back on.
+      applyColumnVisibility();
     }
 
     function applyFilters() {
