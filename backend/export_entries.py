@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import carrier_lookup
 import schema_once
 import tenancy
 
@@ -124,6 +125,7 @@ def ensure_schema(con=None) -> None:
             "ALTER TABLE export_entries ADD COLUMN IF NOT EXISTS party_name_id BIGINT",
             "ALTER TABLE export_entries ADD COLUMN IF NOT EXISTS currency TEXT",
             "ALTER TABLE export_entries ADD COLUMN IF NOT EXISTS pi_date TEXT",
+            "ALTER TABLE export_entries ADD COLUMN IF NOT EXISTS carrier_name TEXT",
         ):
             cur.execute(ddl)
         for ddl in (
@@ -423,8 +425,8 @@ def pi_dispatch_context(pi_upload_id: int) -> dict:
 _SELECT_COLS = """
     id, pi_upload_id, pi_line_id, buyer_po_upload_id, invoice_upload_id, invoice_line_id,
     party_name_id, party, pi, pi_date, po, invoice, inv_date, sea_port, unit, product,
-    description, order_qty, dispatch_qty, pending_qty, rate, currency, bl_number, etd, eta,
-    container, final_docs_sent, courier, docket, payment_received, balance_payment,
+    description, order_qty, dispatch_qty, pending_qty, rate, currency, bl_number, carrier_name,
+    etd, eta, container, final_docs_sent, courier, docket, payment_received, balance_payment,
     payment_date, payment_status, brc_status, advance_lic, rodtep,
     created_by_username, created_at
 """
@@ -548,6 +550,10 @@ def create_entry(data: dict, actor: dict | None) -> dict:
                     )
 
         pending_qty = round(order_qty - previously - dispatch_qty, 6)
+        # Carrier is derived from the B/L number's SCAC prefix — an industry
+        # convention, not a guess — never entered by hand and never invented
+        # when the prefix isn't recognized (stays NULL).
+        carrier_name = carrier_lookup.detect_carrier(data.get("bl_number"))
 
         cur.execute(
             """
@@ -555,11 +561,11 @@ def create_entry(data: dict, actor: dict | None) -> dict:
                 pi_upload_id, pi_line_id, buyer_po_upload_id, invoice_upload_id, invoice_line_id,
                 party_name_id, party, pi, pi_date, po, invoice, inv_date, sea_port, unit,
                 product, description, order_qty, dispatch_qty, pending_qty, rate, currency,
-                bl_number, etd, eta, container, final_docs_sent, courier, docket,
+                bl_number, carrier_name, etd, eta, container, final_docs_sent, courier, docket,
                 payment_received, balance_payment, payment_date, payment_status, brc_status,
                 advance_lic, rodtep, created_by_user_id, created_by_username
             ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
-                      %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                      %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             RETURNING id
             """,
             (
@@ -569,7 +575,7 @@ def create_entry(data: dict, actor: dict | None) -> dict:
                 data.get("invoice"), data.get("inv_date"), data.get("sea_port"), data.get("unit"),
                 data.get("product"), data.get("description"),
                 order_qty, dispatch_qty, pending_qty, _num(data.get("rate")), data.get("currency"),
-                data.get("bl_number"), data.get("etd"), data.get("eta"), data.get("container"),
+                data.get("bl_number"), carrier_name, data.get("etd"), data.get("eta"), data.get("container"),
                 data.get("final_docs_sent"), data.get("courier"), data.get("docket"),
                 _num(data.get("payment_received")), _num(data.get("balance_payment")),
                 data.get("payment_date"), (data.get("payment_status") or "pending").strip(),
@@ -629,6 +635,9 @@ def update_entry(entry_id: int, data: dict, actor: dict | None) -> dict:
         params.append(_num(data.get(field)) if field in _EDITABLE_NUMERIC else data.get(field))
     if not sets:
         raise ValueError("No editable fields supplied.")
+    if "bl_number" in data:
+        sets.append("carrier_name = %s")
+        params.append(carrier_lookup.detect_carrier(data.get("bl_number")))
     sets.append("updated_at = NOW()")
     params.append(entry_id)
 

@@ -547,6 +547,9 @@
       font-family: var(--font2); font-size: 0.78rem; font-weight: 600;
       color: var(--cyan);
     }
+    .bl-carrier {
+      font-size: 0.7rem; color: var(--steel); margin-top: 2px;
+    }
     .container-chip {
       font-family: monospace; font-size: 0.76rem;
       color: var(--steel); letter-spacing: 0.04em;
@@ -800,12 +803,27 @@
             </div>
             <div><label class="me-field-label">Pending Qty<span class="me-auto">auto</span></label><input type="number" class="me-field-input" id="me-pendingQty" readonly /></div>
             <div><label class="me-field-label">Rate<span class="me-auto">auto</span></label><input type="number" step="0.01" class="me-field-input" id="me-rate" readonly /></div>
-            <div><label class="me-field-label">B.L Number</label><input class="me-field-input" id="me-blNumber" placeholder="B.L number" /></div>
+            <div>
+              <label class="me-field-label">B.L Number</label>
+              <input class="me-field-input" id="me-blNumber" placeholder="B.L number" />
+              <div class="me-field-hint" id="me-carrier-hint"></div>
+            </div>
             <div><label class="me-field-label">ETD</label><input class="me-field-input" id="me-etd" placeholder="e.g., 12 Jan 2026" /></div>
             <div><label class="me-field-label">ETA</label><input class="me-field-input" id="me-eta" placeholder="e.g., 28 Jan 2026" /></div>
             <div><label class="me-field-label">Container No.</label><input class="me-field-input" id="me-container" placeholder="Container no." /></div>
             <div><label class="me-field-label">Final Docs Sent</label><input class="me-field-input" id="me-finalDocsSent" placeholder="e.g., 10 Jan 2026" /></div>
-            <div><label class="me-field-label">Courier Name</label><input class="me-field-input" id="me-courier" placeholder="Courier name" /></div>
+            <div><label class="me-field-label">Courier Name</label>
+              <select class="me-field-select" id="me-courier">
+                <option value="">Select courier</option>
+                <option value="DHL">DHL</option>
+                <option value="ARAMEX">ARAMEX</option>
+                <option value="FEDEX">FEDEX</option>
+                <option value="DTDC">DTDC</option>
+                <option value="TNT">TNT</option>
+                <option value="UPS">UPS</option>
+                <option value="THROUGH BANK">THROUGH BANK</option>
+              </select>
+            </div>
             <div><label class="me-field-label">Docket No.</label><input class="me-field-input" id="me-docket" placeholder="Docket no." /></div>
           </div>
         </div>
@@ -898,7 +916,7 @@
         product: txt(r.product), description: txt(r.description),
         orderQty: numOf(r.order_qty), dispatchQty: numOf(r.dispatch_qty),
         pendingQty: numOf(r.pending_qty), rate: numOf(r.rate),
-        blNumber: txt(r.bl_number), etd: txt(r.etd), eta: txt(r.eta),
+        blNumber: txt(r.bl_number), carrierName: txt(r.carrier_name), etd: txt(r.etd), eta: txt(r.eta),
         container: txt(r.container), finalDocsSent: txt(r.final_docs_sent),
         courier: txt(r.courier), docket: txt(r.docket),
         paymentReceived: numOf(r.payment_received), balancePayment: numOf(r.balance_payment),
@@ -995,7 +1013,7 @@
           ? `<span style="color:var(--red);font-weight:600;">${fmt(numOf(r.pendingQty))}</span>`
           : `<span style="color:var(--muted);">${DASH}</span>`;
         const blDisplay = r.blNumber && r.blNumber !== DASH
-          ? `<span class="bl-chip">${esc(r.blNumber)}</span>`
+          ? `<span class="bl-chip">${esc(r.blNumber)}</span>${r.carrierName && r.carrierName !== DASH ? `<div class="bl-carrier">${esc(r.carrierName)}</div>` : ''}`
           : `<span class="td-muted">${DASH}</span>`;
         const containerDisplay = r.container && r.container !== DASH
           ? `<span class="container-chip">${esc(r.container)}</span>`
@@ -1363,6 +1381,7 @@
       piSel.disabled = true;
       piSel.innerHTML = '<option value="">Select a party first</option>';
       document.getElementById('me-pi-hint').textContent = '';
+      document.getElementById('me-carrier-hint').textContent = '';
       resetDependentFields();
       meAllFieldIds.forEach((key) => {
         const el = $me(key);
@@ -1379,6 +1398,30 @@
     document.getElementById('me-piSelect').addEventListener('change', onPiChange);
     document.getElementById('me-lineSelect').addEventListener('change', onLineChange);
     document.getElementById('me-dispatchQty').addEventListener('input', recomputePending);
+
+    // Mirrors backend/carrier_lookup.py's SCAC-prefix map, purely for
+    // instant feedback here — the server recomputes and persists the
+    // authoritative value, this never gets saved from the client.
+    const CARRIER_PREFIXES = {
+      MAEU: 'Maersk', MRKU: 'Maersk', MSKU: 'Maersk', SEAU: 'Sealand (Maersk)',
+      HLCU: 'Hapag-Lloyd', HLXU: 'Hapag-Lloyd',
+      MSCU: 'MSC', MEDU: 'MSC',
+      CMAU: 'CMA CGM', CMDU: 'CMA CGM', APLU: 'APL (CMA CGM)', ANNU: 'ANL (CMA CGM)',
+      COSU: 'COSCO', CBHU: 'COSCO',
+      ONEY: 'ONE', ONEU: 'ONE',
+      EGLV: 'Evergreen', EISU: 'Evergreen',
+      YMLU: 'Yang Ming', OOLU: 'OOCL', ZIMU: 'ZIM', WHLC: 'Wan Hai',
+      PABV: 'PIL', PCIU: 'PIL', HDMU: 'HMM', NYKS: 'NYK Line',
+      SITC: 'SITC', TSLU: 'TS Lines', IRSU: 'Interasia Lines',
+    };
+    function detectCarrierClientSide(blNumber) {
+      const cleaned = (blNumber || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+      return CARRIER_PREFIXES[cleaned.slice(0, 4)] || null;
+    }
+    document.getElementById('me-blNumber').addEventListener('input', (e) => {
+      const carrier = detectCarrierClientSide(e.target.value);
+      document.getElementById('me-carrier-hint').textContent = carrier ? `Carrier: ${carrier}` : '';
+    });
 
     document.getElementById('me-save').addEventListener('click', async () => {
       const saveBtn = document.getElementById('me-save');
