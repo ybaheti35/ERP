@@ -706,8 +706,8 @@
       <div id="wipProdSuggestions" class="pending-xfer-card" style="display:none;">
         <div class="pending-xfer-head">
           <div>
-            <div class="pending-xfer-title">Suggested WIP In <span class="suggestions-badge" id="wipInSugBadge">0</span></div>
-            <div class="pending-xfer-sub">Finished goods from Job Card production entries awaiting approval</div>
+            <div class="pending-xfer-title">Suggested Store In <span class="suggestions-badge" id="wipInSugBadge">0</span></div>
+            <div class="pending-xfer-sub">Finished goods from Job Card production entries awaiting approval — approving books them into Store</div>
           </div>
         </div>
         <div id="wipProdSugBody" class="pending-xfer-body">Loading…</div>
@@ -2990,16 +2990,18 @@
       if (sugSec) sugSec.style.display = LOC_VIEW === 'store' ? '' : 'none';
       const pending = document.getElementById('wipPendingTransfers');
       if (pending) pending.style.display = LOC_VIEW === 'wip' ? '' : 'none';
+      // Finished-goods suggestions are approved INTO Store, so the card lives
+      // on the Store tab alongside the stock it creates.
       const prodSug = document.getElementById('wipProdSuggestions');
-      if (prodSug) prodSug.style.display = LOC_VIEW === 'wip' ? '' : 'none';
+      if (prodSug) prodSug.style.display = LOC_VIEW === 'store' ? '' : 'none';
       const storePending = document.getElementById('storePendingReturns');
       if (storePending) storePending.style.display = LOC_VIEW === 'store' ? '' : 'none';
       if (LOC_VIEW === 'wip') {
         loadWipPendingTransfers();
-        loadWipProdInSuggestions();
       } else {
         loadSuggestions();
         loadStorePendingReturns();
+        loadWipProdInSuggestions();
       }
       loadData();
     });
@@ -3009,7 +3011,11 @@
       const body = document.getElementById('wipProdSugBody');
       const badge = document.getElementById('wipInSugBadge');
       if (!card || !body) return;
-      if (LOC_VIEW !== 'wip') { card.style.display = 'none'; return; }
+      // Lives on the Store tab now, because approving books the finished goods
+      // into Store. Production Manager is pinned to the WIP view but still owns
+      // the job cards these come from, so keep it visible for that role too.
+      const isProdMgr = window.currentUserRole && window.currentUserRole() === 'production_manager';
+      if (LOC_VIEW !== 'store' && !isProdMgr) { card.style.display = 'none'; return; }
       card.style.display = '';
       body.textContent = 'Loading…';
       try {
@@ -3019,7 +3025,7 @@
         const list = Array.isArray(rows) ? rows : [];
         if (badge) badge.textContent = String(list.length);
         if (!list.length) {
-          body.innerHTML = '<p style="margin:0;">No pending job-card WIP In suggestions.</p>';
+          body.innerHTML = '<p style="margin:0;">No pending job-card finished-goods suggestions.</p>';
           return;
         }
         body.innerHTML = `<table class="pending-xfer-table">
@@ -3052,7 +3058,7 @@
         const res = await authFetch(`${API_PROD_WIP_SUG}/${id}/${action}`, { method: 'POST' });
         const data = await res.json();
         if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
-        toast(action === 'approve' ? 'WIP In suggestion approved' : 'Suggestion rejected', 'success');
+        toast(action === 'approve' ? 'Finished goods booked into Store' : 'Suggestion rejected', 'success');
         await Promise.all([loadWipProdInSuggestions(), loadData()]);
       } catch (err) {
         toast(err.message || 'Action failed', 'error');
@@ -3249,6 +3255,8 @@
     loadData();
     loadSuggestions();
     loadStorePendingReturns();
+    // Store is the default view and finished-goods suggestions now belong to it.
+    loadWipProdInSuggestions();
     loadFormOptions();
     loadPartyNames();
 

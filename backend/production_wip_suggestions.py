@@ -4,10 +4,14 @@ production_wip_suggestions.py
 Job Card production entry → WIP suggested In / Out workflow.
 
 When a job-card production entry is saved:
-  - each raw material used → pending WIP Out suggestion
-  - finished goods produced → pending WIP In suggestion
+  - each raw material used → pending Out suggestion, consumed from WIP
+  - finished goods produced → pending In suggestion, received into STORE
 
-Approval creates real inventory_in / inventory_out rows at location=wip.
+Approval creates real inventory_in / inventory_out rows. Note the two
+directions land in different locations, deliberately: raw material is drawn out
+of WIP where production holds it, but the finished good it becomes is booked
+straight into Store as sellable stock rather than sitting in WIP and needing a
+second WIP → Store transfer to become dispatchable.
 """
 
 from __future__ import annotations
@@ -352,7 +356,12 @@ def approve_suggestion(suggestion_id: int, approved_by: Optional[str] = None) ->
                     entry_date,
                     is_valid,
                     run_id,
-                    ims_locations.LOC_WIP,
+                    # Finished goods land in Store, not WIP: the output of a job
+                    # card is sellable stock. Booking it into WIP meant every
+                    # production run needed a follow-up WIP → Store transfer
+                    # before it could be dispatched. The Out side below stays on
+                    # WIP — that is raw material being consumed.
+                    ims_locations.LOC_STORE,
                     None,
                     None,
                     ims_locations.TXN_PRODUCTION_OUTPUT,
