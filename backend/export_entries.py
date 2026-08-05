@@ -134,6 +134,11 @@ def ensure_schema(con=None) -> None:
             "CREATE INDEX IF NOT EXISTS idx_export_entries_invoice ON export_entries(invoice_upload_id)",
         ):
             cur.execute(ddl)
+        # ensure_tenant_schema() short-circuits on an already-migrated database
+        # and never reaches this table, so apply isolation here too. Without it
+        # inserts leave company_id NULL and every row is invisible to the
+        # tenant-scoped reads below.
+        tenancy.ensure_table_isolation(cur, "export_entries")
         if own:
             con.commit()
     except Exception:
@@ -558,17 +563,22 @@ def create_entry(data: dict, actor: dict | None) -> dict:
         cur.execute(
             """
             INSERT INTO export_entries (
+                company_id,
                 pi_upload_id, pi_line_id, buyer_po_upload_id, invoice_upload_id, invoice_line_id,
                 party_name_id, party, pi, pi_date, po, invoice, inv_date, sea_port, unit,
                 product, description, order_qty, dispatch_qty, pending_qty, rate, currency,
                 bl_number, carrier_name, etd, eta, container, final_docs_sent, courier, docket,
                 payment_received, balance_payment, payment_date, payment_status, brc_status,
                 advance_lic, rodtep, created_by_user_id, created_by_username
-            ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
+            ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
                       %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             RETURNING id
             """,
             (
+                # Set explicitly rather than relying on the BEFORE INSERT trigger.
+                # A row that lands with company_id NULL saves fine and is then
+                # invisible to every tenant-scoped read — saved but unreachable.
+                (actor or {}).get("company_id") or tenancy.get_request_company_id(),
                 pi_upload_id, pi_line_id, data.get("buyer_po_upload_id"), invoice_upload_id,
                 data.get("invoice_line_id"), data.get("party_name_id"),
                 data.get("party"), data.get("pi"), data.get("pi_date"), data.get("po"),

@@ -384,6 +384,69 @@ def _column_exists(cur, table: str, column: str) -> bool:
     return bool(cur.fetchone())
 
 
+def ensure_table_isolation(cur, table: str) -> None:
+    """
+    Give one table the company_id trigger + RLS policy, independently of
+    ensure_tenant_schema().
+
+    Needed because ensure_tenant_schema() has a fast path: if po_headers already
+    carries its policy and company_id column it returns immediately and never
+    walks TENANT_TABLES. Every database past the original migration takes that
+    path, so a table added to TENANT_TABLES afterwards silently never receives
+    its trigger or policy — and since inserts rely on the trigger to stamp
+    company_id, rows land with company_id NULL and then fail every tenant-scoped
+    SELECT. They save, and are invisible forever after.
+
+    Modules that create their own tables call this from their ensure_schema()
+    so the outcome is the same on a fresh database and a migrated one.
+
+    Also backfills any pre-existing NULL company_id rows to the Satyam tenant,
+    matching what ensure_tenant_schema() does for the core tables — this is what
+    rescues rows written before the trigger existed.
+
+    Savepoint-wrapped: erp_bi_set_company_id/erp_tenant_ok are created by
+    ensure_tenant_schema(), so on a database where that has not run yet this is
+    skipped rather than aborting the caller's whole migration.
+    """
+    cur.execute(f"SAVEPOINT rls_{table}")
+    try:
+        cur.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS company_id BIGINT")
+        cur.execute(
+            f"""
+            UPDATE {table} SET company_id = (
+                SELECT id FROM erp_companies WHERE slug = %s
+            )
+            WHERE company_id IS NULL
+            """,
+            (SATYAM_COMPANY_SLUG,),
+        )
+        if cur.rowcount:
+            print(f"[tenancy] {table}: adopted {cur.rowcount} untenanted row(s)", flush=True)
+        cur.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
+        cur.execute(f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY")
+        cur.execute(f"DROP TRIGGER IF EXISTS trg_{table}_company_id ON {table}")
+        cur.execute(
+            f"""
+            CREATE TRIGGER trg_{table}_company_id
+            BEFORE INSERT ON {table}
+            FOR EACH ROW EXECUTE FUNCTION erp_bi_set_company_id()
+            """
+        )
+        cur.execute(f"DROP POLICY IF EXISTS {table}_tenant_isolation ON {table}")
+        cur.execute(
+            f"""
+            CREATE POLICY {table}_tenant_isolation ON {table}
+            FOR ALL
+            USING (erp_tenant_ok(company_id))
+            WITH CHECK (erp_tenant_ok(company_id))
+            """
+        )
+        cur.execute(f"RELEASE SAVEPOINT rls_{table}")
+    except Exception as exc:
+        cur.execute(f"ROLLBACK TO SAVEPOINT rls_{table}")
+        print(f"[tenancy] {table} isolation deferred: {exc}", flush=True)
+
+
 @schema_once.once_per_process
 def ensure_tenant_schema(con=None) -> dict:
     own = con is None

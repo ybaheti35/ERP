@@ -271,6 +271,13 @@ def ensure_schema(con=None) -> None:
         ):
             cur.execute(ddl)
 
+        # ensure_tenant_schema() short-circuits on an already-migrated database
+        # and never walks TENANT_TABLES, so these would otherwise never get RLS.
+        # Both inserts here pass company_id explicitly, so this closes the
+        # isolation gap rather than fixing a visibility bug.
+        tenancy.ensure_table_isolation(cur, "buyer_po_uploads")
+        tenancy.ensure_table_isolation(cur, "final_invoice_uploads")
+
         if own:
             con.commit()
     except Exception:
