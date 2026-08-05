@@ -281,6 +281,20 @@
        are hidden, never reordered, so the expanded table is byte-for-byte the
        layout it has always had. */
     #export-table .col-hidden { display: none; }
+    /* The 2400px floor exists so 29 columns stay readable when expanded. While
+       collapsed it does the opposite — it stretches six columns across a canvas
+       they don't need and pushes half of them off-screen, which defeats the
+       point of the collapsed view. Drop it so the table fits the viewport. */
+    #export-table.is-collapsed { min-width: 0; }
+    /* Give the six survivors sane proportions instead of letting the two long
+       text columns eat the row. */
+    #export-table.is-collapsed th.th-idx, #export-table.is-collapsed td.td-idx { width: 44px; }
+    #export-table.is-collapsed thead tr:last-child th:not(.col-hidden):not(.th-idx):not(.th-actions) { width: auto; }
+    #export-table.is-collapsed td:not(.col-hidden),
+    #export-table.is-collapsed th:not(.col-hidden) { white-space: nowrap; }
+    /* Product name is the one field that can be genuinely long — let it wrap
+       rather than force a horizontal scrollbar back into existence. */
+    #export-table.is-collapsed td.col-product { white-space: normal; min-width: 220px; }
     .btn-expand { font-size: 0.7rem; }
     .btn-expand .chev { display: inline-block; transition: transform 0.18s; }
     .btn-expand.is-open .chev { transform: rotate(90deg); }
@@ -298,6 +312,8 @@
       box-shadow: -6px 0 10px -6px rgba(14,23,38,0.16);
     }
     th.th-actions { z-index: 21; background: var(--bg3); }
+    #export-table.is-collapsed th.th-actions,
+    #export-table.is-collapsed td.td-actions { position: static; box-shadow: none; }
     tr.row-alt td.td-actions { background: #fbfcfe; }
     .me-section { margin-bottom: 22px; }
     .me-section:last-child { margin-bottom: 0; }
@@ -1291,6 +1307,10 @@
         b.classList.toggle('is-open', columnsExpanded);
         b.title = columnsExpanded ? 'Hide extra columns' : 'Show all columns';
       });
+
+      // Collapsed fits the viewport, so the "scroll for more" fade is a lie.
+      const fade = document.getElementById('scroll-fade');
+      if (fade) fade.style.opacity = columnsExpanded ? '1' : '0';
     }
 
     function toggleColumns() {
@@ -1339,7 +1359,7 @@
           <td class="date-val">${esc(r.invDate)}</td>
           <td>${docsCell}</td>
           <td class="sep-billing" style="color:var(--steel);">${esc(r.seaPort)}</td>
-          <td style="font-weight:600;color:var(--text);">${esc(r.product)}</td>
+          <td class="col-product" style="font-weight:600;color:var(--text);">${esc(r.product)}</td>
           <td style="color:var(--muted);font-size:0.77rem;max-width:220px;overflow:hidden;text-overflow:ellipsis;">${esc(r.description)}</td>
           <td class="td-right td-num">${fmt(numOf(r.orderQty))}</td>
           <td class="td-right td-num">${fmt(numOf(r.dispatchQty))}</td>
