@@ -99,6 +99,37 @@
     .toast { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 1000; display: none; padding: 10px 16px; border-radius: 10px; box-shadow: var(--shadow-md); font-size: 0.86rem; font-weight: 600; }
     .toast.success { background: var(--green-lt); border: 1px solid var(--green-border); color: var(--green); }
     .toast.error { background: var(--red-lt); border: 1px solid var(--red-border); color: var(--red); }
+    .buyer-chip { display:inline-flex; align-items:center; padding:3px 9px; border-radius:999px; font-size:.68rem; font-weight:700; letter-spacing:.02em; }
+    .buyer-chip.linked { background: var(--green-lt); border:1px solid var(--green-border); color: var(--green); }
+    .buyer-chip.review { background: var(--amber-lt); border:1px solid var(--amber-border); color: var(--amber); }
+    .buyer-chip.missing { background: rgba(71,85,105,.08); border:1px solid rgba(71,85,105,.18); color: var(--steel); }
+    /* Buyer-link modal, shared look with the approval cards */
+    .bl-modal { position:fixed; inset:0; z-index:1200; display:none; align-items:flex-start; justify-content:center; background:rgba(14,23,38,.45); padding:40px 16px; overflow-y:auto; }
+    .bl-modal.is-open { display:flex; }
+    .bl-box { background:var(--white); border-radius:16px; box-shadow:var(--shadow-md); width:min(640px, 96vw); }
+    .bl-head { display:flex; align-items:center; gap:12px; padding:16px 22px; border-bottom:1px solid var(--border); }
+    .bl-title { font-family:var(--font2); font-weight:700; font-size:1.02rem; }
+    .bl-close { margin-left:auto; border:none; background:transparent; font-size:1.5rem; line-height:1; color:var(--muted); cursor:pointer; padding:0 4px; }
+    .bl-close:hover { color:var(--text); }
+    .bl-body { padding:20px 22px 26px; }
+    .bl-note { font-size:.82rem; color:var(--muted); line-height:1.5; margin-bottom:14px; }
+    .bl-item { background:rgba(248,250,253,.7); border:1px solid var(--border); border-radius:10px; padding:10px 14px; }
+    .bl-item-label { font-size:.66rem; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); }
+    .bl-item-value { margin-top:3px; font-size:.85rem; color:var(--text-2); font-weight:600; }
+    .bl-match { border:1px solid var(--green-border); background:var(--green-lt); border-radius:10px; padding:12px 14px; margin-top:12px; }
+    .bl-match-title { font-size:.7rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--green); margin-bottom:6px; }
+    .bl-search { width:100%; padding:9px 12px; border-radius:9px; border:1px solid var(--border-md); background:var(--white); font:inherit; margin-top:14px; }
+    .bl-list { max-height:240px; overflow-y:auto; margin-top:10px; border:1px solid var(--border); border-radius:10px; }
+    .bl-row { display:flex; align-items:center; gap:12px; padding:9px 12px; border-bottom:1px solid var(--border); cursor:pointer; }
+    .bl-row:last-child { border-bottom:none; }
+    .bl-row:hover { background:var(--blue-lt); }
+    .bl-row.is-selected { background:var(--blue-lt); border-left:3px solid var(--blue); padding-left:9px; }
+    .bl-row .bl-name { font-weight:700; color:var(--text); flex:1; min-width:0; }
+    .bl-row .bl-country { font-size:.78rem; color:var(--muted); }
+    .bl-empty { padding:16px; text-align:center; color:var(--muted); font-size:.84rem; }
+    .bl-error { display:none; margin-top:10px; padding:9px 12px; border-radius:9px; background:var(--red-lt); border:1px solid var(--red-border); color:var(--red); font-size:.8rem; }
+    .bl-error.is-shown { display:block; }
+    .bl-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:16px; }
     @media (max-width: 1024px) {
       .summary-grid, .detail-grid, .totals-grid { grid-template-columns: 1fr 1fr; }
     }
@@ -184,6 +215,30 @@
   </div>
 
   <div id="toast" class="toast"></div>
+
+  <div class="bl-modal" id="buyerLinkModal">
+    <div class="bl-box">
+      <div class="bl-head">
+        <span class="bl-title">Link a Buyer to Approve</span>
+        <button type="button" class="bl-close" onclick="closeBuyerLinkModal()" aria-label="Close">&times;</button>
+      </div>
+      <div class="bl-body">
+        <div class="bl-note">This PI has no confirmed Buyer Master link yet. Select an existing buyer or create one from the PI, then approval continues in the same step.</div>
+        <div class="bl-item">
+          <div class="bl-item-label">Extracted Buyer Name</div>
+          <div class="bl-item-value" id="blExtractedName">—</div>
+        </div>
+        <div id="blSuggested"></div>
+        <input class="bl-search" id="blSearch" type="text" placeholder="Search existing buyers…" autocomplete="off" />
+        <div class="bl-error" id="blError"></div>
+        <div class="bl-list" id="blList"></div>
+        <div class="bl-actions">
+          <button type="button" class="btn-danger" id="blLinkApproveBtn" onclick="submitBuyerLinkApprove()" disabled>Link and Approve</button>
+          <button type="button" class="btn-ghost" id="blAddFromPiBtn" onclick="submitBuyerLinkCreateFromPi()">Add Buyer from PI</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <script>
     const BASE = window.location.origin;
@@ -314,6 +369,17 @@
       if ((row.approval_status || '').toLowerCase() === 'rejected') return 'rejected';
       if ((row.extraction_status || '').toLowerCase() === 'failed') return 'failed';
       return 'pending';
+    }
+    /* Buyer Master status chip for a PI card. row.buyer comes attached from
+       GET /api/pi-uploads (export_buyers.buyer_summaries_for_pis). */
+    function buyerChipHtml(row) {
+      const b = row.buyer || {};
+      if (!b.buyer_id) return '<span class="buyer-chip missing">Buyer not linked</span>';
+      if (b.status === 'review') return '<span class="buyer-chip review">Buyer review required</span>';
+      return '<span class="buyer-chip linked">Buyer linked</span>';
+    }
+    function buyerDisplayName(row) {
+      return (row.buyer && row.buyer.buyer_name) || row.party_name || row.buyer_raw_name || 'Unknown buyer';
     }
     async function loadApprovalHistory(poId) {
       if (state.history[poId]) return state.history[poId];
@@ -469,7 +535,8 @@
                 <div class="approval-topline">
                   <span class="approval-voucher">${esc(row.pi_no || row.pi_no_raw || 'Draft PI')}</span>
                   <span class="approval-status ${status === 'approved' ? 'approved' : (status === 'rejected' || status === 'failed' ? 'rejected' : 'pending')}">${status === 'approved' ? 'Approved' : (status === 'rejected' ? 'Rejected' : (status === 'failed' ? 'Extraction Failed' : 'Pending Approval'))}</span>
-                  <span class="approval-supplier">${esc(row.party_name || row.buyer_raw_name || 'Unknown buyer')}</span>
+                  ${buyerChipHtml(row)}
+                  <span class="approval-supplier">${esc(buyerDisplayName(row))}</span>
                   <span class="approval-total">${fmtMoney(total, row.currency || row.currency_raw || 'USD')}</span>
                 </div>
                 <div class="approval-meta">
@@ -588,6 +655,10 @@
       try {
         const res = await authFetch(`${BASE}/api/pi-uploads/${piId}/approve`, { method: 'POST' });
         const data = await res.json();
+        if (data && data.needs_buyer_link) {
+          openBuyerLinkModal(piId, data);
+          return;
+        }
         if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
         showToast(data.already_approved ? 'PI was already approved.' : 'PI approved successfully.', 'success');
         await loadApprovals();
@@ -595,6 +666,144 @@
         showToast(`Approval failed: ${err.message}`, 'error');
       }
     }
+
+    /* ── Buyer link modal for approval ───────────────────────────────────
+       Same contract as pi-upload.html: a 409 with needs_buyer_link means the
+       PI is otherwise ready to approve, it just has no confirmed Buyer
+       Master link. The owner resolves that here and the same approve
+       endpoint is retried with the choice attached — one action, not a
+       detour through the PI Upload page. */
+    const bl = { piId: null, extractedName: '', extractedAddress: '', suggested: null, buyers: [], search: '', selectedId: null, busy: false, error: '' };
+
+    function openBuyerLinkModal(piId, data) {
+      bl.piId = piId;
+      bl.extractedName = data.extracted_buyer_name || '';
+      bl.extractedAddress = data.extracted_buyer_address || '';
+      bl.suggested = data.suggested_buyer || null;
+      bl.buyers = [];
+      bl.search = '';
+      bl.selectedId = data.suggested_buyer ? data.suggested_buyer.id : null;
+      bl.busy = false;
+      bl.error = '';
+      document.getElementById('blSearch').value = '';
+      document.getElementById('buyerLinkModal').classList.add('is-open');
+      loadBuyerLinkList();
+    }
+
+    function closeBuyerLinkModal() {
+      document.getElementById('buyerLinkModal').classList.remove('is-open');
+      bl.piId = null;
+    }
+
+    async function loadBuyerLinkList() {
+      try {
+        const res = await authFetch(`${BASE}/api/export-buyers`);
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        bl.buyers = (Array.isArray(data) ? data : []).filter((b) => b.is_active !== false);
+      } catch (err) {
+        bl.buyers = [];
+        bl.error = `Could not load buyers: ${err.message}`;
+      }
+      renderBuyerLinkModal();
+    }
+
+    function selectBuyerLinkBuyer(id) {
+      bl.selectedId = Number(id);
+      renderBuyerLinkModal();
+    }
+
+    function renderBuyerLinkModal() {
+      const nameEl = document.getElementById('blExtractedName');
+      nameEl.innerHTML = esc(bl.extractedName || '—')
+        + (bl.extractedAddress ? `<div style="margin-top:4px;font-size:.78rem;color:var(--muted);font-weight:400;">${esc(bl.extractedAddress)}</div>` : '');
+
+      const suggestedBox = document.getElementById('blSuggested');
+      suggestedBox.innerHTML = bl.suggested ? `
+        <div class="bl-match">
+          <div class="bl-match-title">Likely existing match</div>
+          <div><b>${esc(bl.suggested.buyer_name)}</b>${bl.suggested.country ? ' — ' + esc(bl.suggested.country) : ''}</div>
+          <div class="bl-actions" style="margin-top:8px;">
+            <button type="button" class="btn-danger" onclick="selectBuyerLinkBuyer(${bl.suggested.id})">Use this buyer</button>
+          </div>
+        </div>` : '';
+
+      // "Add Buyer from PI" is only offered when there is no valid match on
+      // record — otherwise the owner links to the existing buyer instead of
+      // risking a second record for the same company.
+      const addFromPiBtn = document.getElementById('blAddFromPiBtn');
+      addFromPiBtn.style.display = bl.suggested ? 'none' : '';
+      addFromPiBtn.disabled = bl.busy;
+      addFromPiBtn.textContent = bl.busy ? 'Creating...' : 'Add Buyer from PI';
+
+      const q = bl.search.trim().toLowerCase();
+      const filtered = !q ? bl.buyers : bl.buyers.filter((b) =>
+        `${b.buyer_name || ''} ${b.country || ''} ${b.primary_email || ''} ${b.buyer_code || ''}`.toLowerCase().includes(q));
+      const list = document.getElementById('blList');
+      list.innerHTML = filtered.length
+        ? filtered.map((b) => `
+            <div class="bl-row ${bl.selectedId === b.id ? 'is-selected' : ''}" onclick="selectBuyerLinkBuyer(${b.id})">
+              <span class="bl-name">${esc(b.buyer_name)}</span>
+              <span class="bl-country">${esc(b.country || '—')}</span>
+            </div>`).join('')
+        : '<div class="bl-empty">No matching buyers.</div>';
+
+      const linkBtn = document.getElementById('blLinkApproveBtn');
+      linkBtn.disabled = !bl.selectedId || bl.busy;
+      linkBtn.textContent = bl.busy ? 'Approving...' : 'Link and Approve';
+
+      const errBox = document.getElementById('blError');
+      errBox.textContent = bl.error || '';
+      errBox.classList.toggle('is-shown', !!bl.error);
+    }
+
+    async function runBuyerLinkApprove(extra) {
+      if (!bl.piId || bl.busy) return;
+      bl.busy = true;
+      bl.error = '';
+      renderBuyerLinkModal();
+      try {
+        const res = await authFetch(`${BASE}/api/pi-uploads/${bl.piId}/approve`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(extra),
+        });
+        const data = await res.json();
+        if (data && data.needs_buyer_link) {
+          bl.extractedName = data.extracted_buyer_name || bl.extractedName;
+          bl.extractedAddress = data.extracted_buyer_address || bl.extractedAddress;
+          bl.suggested = data.suggested_buyer || null;
+          bl.error = data.error || 'Select or create a buyer to continue.';
+          return;
+        }
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        showToast(data.already_approved ? 'PI was already approved.' : 'PI approved successfully.', 'success');
+        closeBuyerLinkModal();
+        await loadApprovals();
+      } catch (err) {
+        bl.error = err.message;
+      } finally {
+        bl.busy = false;
+        renderBuyerLinkModal();
+      }
+    }
+
+    function submitBuyerLinkApprove() {
+      if (!bl.selectedId) return;
+      runBuyerLinkApprove({ buyer_id: bl.selectedId });
+    }
+
+    function submitBuyerLinkCreateFromPi() {
+      runBuyerLinkApprove({ create_buyer_from_pi: true });
+    }
+
+    document.getElementById('blSearch').addEventListener('input', (e) => {
+      bl.search = e.target.value;
+      renderBuyerLinkModal();
+    });
+    document.getElementById('buyerLinkModal').addEventListener('click', (e) => {
+      if (e.target.id === 'buyerLinkModal') closeBuyerLinkModal();
+    });
     async function rejectPi(piId) {
       if (!window.confirm('Reject this PI?')) return;
       state.rejectingKey = `pi-${piId}`;
@@ -650,6 +859,10 @@
     window.approvePi = approvePi;
     window.rejectPi = rejectPi;
     window.deletePi = deletePi;
+    window.closeBuyerLinkModal = closeBuyerLinkModal;
+    window.selectBuyerLinkBuyer = selectBuyerLinkBuyer;
+    window.submitBuyerLinkApprove = submitBuyerLinkApprove;
+    window.submitBuyerLinkCreateFromPi = submitBuyerLinkCreateFromPi;
   </script>
 </body>
 </html>

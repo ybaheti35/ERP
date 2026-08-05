@@ -779,28 +779,40 @@ def update_upload(upload_id: int, data: dict, actor: dict | None) -> dict:
         con.close()
 
 
+def mark_approved_tx(cur, upload_id: int, actor: dict | None, resulting_order_sheet_id: int) -> None:
+    """
+    Mark a PI approved on the caller's open cursor. Does not commit.
+
+    Used so PI approval, the Buyer Master link, and the Order Sheet inserts it
+    produces all land in one transaction — approval cannot end up committed
+    while the buyer link (or vice versa) is rolled back.
+    """
+    cur.execute(
+        """
+        UPDATE customer_pi_uploads
+        SET approval_status=%s, approved_by_user_id=%s, approved_by_username=%s,
+            approved_at=NOW(), resulting_order_sheet_id=%s, updated_at=NOW()
+        WHERE id=%s
+          AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+        """,
+        (
+            STATUS_APPROVED,
+            actor.get("user_id") if actor else None,
+            actor.get("username") if actor else None,
+            resulting_order_sheet_id,
+            upload_id,
+        ),
+    )
+    _history(cur, upload_id, "approved", actor, str(resulting_order_sheet_id))
+
+
 def mark_approved(upload_id: int, actor: dict | None, resulting_order_sheet_id: int) -> dict:
+    """Standalone version of mark_approved_tx for callers outside a shared transaction."""
     ensure_schema()
     con = _get_conn()
     cur = con.cursor()
     try:
-        cur.execute(
-            """
-            UPDATE customer_pi_uploads
-            SET approval_status=%s, approved_by_user_id=%s, approved_by_username=%s,
-                approved_at=NOW(), resulting_order_sheet_id=%s, updated_at=NOW()
-            WHERE id=%s
-              AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
-            """,
-            (
-                STATUS_APPROVED,
-                actor.get("user_id") if actor else None,
-                actor.get("username") if actor else None,
-                resulting_order_sheet_id,
-                upload_id,
-            ),
-        )
-        _history(cur, upload_id, "approved", actor, str(resulting_order_sheet_id))
+        mark_approved_tx(cur, upload_id, actor, resulting_order_sheet_id)
         con.commit()
         return get_upload_detail(upload_id)
     except Exception:

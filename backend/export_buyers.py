@@ -54,6 +54,25 @@ _TENANT_PRED = tenancy.TENANT_PRED
 LINK_LINKED = "linked"
 LINK_REVIEW = "review"
 
+
+class BuyerLinkRequired(ValueError):
+    """
+    Raised by resolve_buyer_for_approval() when a PI has no confirmed, active
+    Buyer Master link and the caller supplied neither an existing buyer_id nor
+    create_from_pi.
+
+    Carries what the approval UI needs to offer a buyer-selection step instead
+    of a bare error: the buyer name/address as extracted from the PI, and — if
+    the matcher already recognises it — the existing buyer it would link to.
+    """
+
+    def __init__(self, extracted_name: str | None, extracted_address: str | None,
+                 suggested_buyer: dict | None):
+        self.extracted_name = extracted_name
+        self.extracted_address = extracted_address
+        self.suggested_buyer = suggested_buyer
+        super().__init__("Link a buyer before approving this PI.")
+
 # Stable company fields. Order matters: it is the column order used everywhere.
 BUYER_FIELDS = (
     "buyer_name",
@@ -759,6 +778,100 @@ def resolve_pi_buyer(cur, pi_upload_id: int, actor: dict | None) -> dict:
     if result.get("buyer_id"):
         apply_link(cur, pi_upload_id, result)
     return result
+
+
+def resolve_buyer_for_approval(
+    cur, pi_upload_id: int, buyer_id: int | None, create_from_pi: bool, actor: dict | None
+) -> dict:
+    """
+    Resolve the confirmed Buyer Master link for a PI as part of approval.
+
+    Runs on the caller's open cursor and never commits. The approval endpoint
+    is expected to insert the Order Sheet rows and mark the PI approved in
+    that same transaction, so a buyer link and the approval it unblocks are
+    saved — or rolled back — together.
+
+    Exactly one path is taken:
+      * `buyer_id` given            -> validated (same tenant, exists, active)
+        and linked. This is the owner explicitly picking an existing buyer.
+      * `create_from_pi` is True    -> the same match-or-create matcher every
+        other entry point uses runs here too, so this can never produce a
+        second record for a buyer that already exists.
+      * neither given, PI already
+        linked to an active buyer   -> that link is reused unchanged.
+      * neither given, no usable
+        existing link               -> raises BuyerLinkRequired so the caller
+        can show a buyer-selection step instead of a bare error.
+
+    A caller-supplied buyer_id always wins over an existing link, so an owner
+    correcting a wrong auto-match can do it in the same approval action.
+
+    Returns the confirmed buyer row (dict).
+    """
+    ensure_schema()
+    cur.execute(
+        f"SELECT * FROM customer_pi_uploads WHERE id = %s AND {_TENANT_PRED}",
+        (int(pi_upload_id),),
+    )
+    pi = cur.fetchone()
+    if not pi:
+        raise ValueError("Uploaded PI not found")
+    pi = _row(pi)
+
+    if buyer_id:
+        cur.execute(
+            f"SELECT * FROM export_buyers WHERE id = %s AND {_TENANT_PRED}",
+            (int(buyer_id),),
+        )
+        buyer = cur.fetchone()
+        if not buyer:
+            raise ValueError("Selected buyer was not found.")
+        buyer = _row(buyer)
+        if not buyer.get("is_active"):
+            raise ValueError(
+                f"\"{buyer['buyer_name']}\" is inactive and cannot be linked to a PI."
+            )
+        result = {
+            "buyer_id": int(buyer["id"]), "status": LINK_LINKED, "action": "linked_manual",
+            "reason": "owner_selected", "filled": [], "conflicts": [],
+        }
+        apply_link(cur, pi_upload_id, result)
+        return buyer
+
+    if create_from_pi:
+        result = match_or_create_from_pi(cur, pi, actor)
+        if not result.get("buyer_id"):
+            raise ValueError("This PI has no extracted buyer name to create a buyer from.")
+        apply_link(cur, pi_upload_id, result)
+        cur.execute(
+            f"SELECT * FROM export_buyers WHERE id = %s AND {_TENANT_PRED}",
+            (result["buyer_id"],),
+        )
+        return _row(cur.fetchone())
+
+    # No explicit instruction from the owner this call. Reuse an existing
+    # confirmed link if it still points at a real, active buyer.
+    if pi.get("buyer_id"):
+        cur.execute(
+            f"SELECT * FROM export_buyers WHERE id = %s AND {_TENANT_PRED}",
+            (int(pi["buyer_id"]),),
+        )
+        buyer = cur.fetchone()
+        if buyer and buyer.get("is_active"):
+            return _row(buyer)
+        # The link points at a buyer that no longer exists or was deactivated
+        # since — fall through and ask, rather than silently approving under
+        # a buyer the owner can no longer see or edit.
+
+    candidate = candidate_from_pi(pi)
+    suggested = None
+    if candidate.get("buyer_name"):
+        suggested, _reason = find_match(cur, candidate)
+    raise BuyerLinkRequired(
+        extracted_name=candidate.get("buyer_name"),
+        extracted_address=candidate.get("billing_address"),
+        suggested_buyer=suggested,
+    )
 
 
 def link_pi(pi_upload_id: int, buyer_id: int | None, actor: dict | None) -> dict:

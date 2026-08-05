@@ -2884,6 +2884,30 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             return None
         return data
 
+    def _optional_json_body(self) -> dict:
+        """Best-effort JSON body for endpoints where a body is optional.
+
+        Unlike _read_json_body, a missing/empty/unparseable body is not an
+        error here — it just means the caller passed no extra instructions
+        (e.g. approving a PI that is already buyer-linked, with nothing to
+        select). Malformed JSON is treated the same as "nothing supplied"
+        rather than rejected, since these are all-optional hint fields.
+        """
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+        except (TypeError, ValueError):
+            length = 0
+        if length <= 0:
+            return {}
+        raw = self.rfile.read(length)
+        if not raw:
+            return {}
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            return {}
+        return data if isinstance(data, dict) else {}
+
     def _get_export_buyers(self):
         try:
             from urllib.parse import parse_qs, urlparse
@@ -3000,10 +3024,41 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'error': str(exc)}, status=500)
 
     def _post_pi_upload_approve(self, upload_id: int):
+        """
+        Approve an uploaded export PI.
+
+        The buyer that receives this order is resolved against the Buyer
+        Master (export_buyers) — not the old IMS Party Name / canonical-party
+        match, which is a supplier-side concept and stays untouched for
+        incoming-invoice matching and procurement.
+
+        The request body is optional JSON:
+          { "buyer_id": <int> }            link to an existing buyer, or
+          { "create_buyer_from_pi": true } create one from the PI's own
+                                            extracted buyer details
+
+        With neither field, an already-linked PI approves normally. A PI with
+        no usable link instead gets a 409 carrying `needs_buyer_link: true` so
+        the caller can offer a buyer-selection step and resubmit — it is never
+        surfaced as a generic failure toast.
+
+        Buyer resolution, the Order Sheet inserts and marking the PI approved
+        all run in one transaction: approval cannot end up committed with the
+        buyer link rolled back, or the reverse.
+        """
         actor = self._get_session_user() or {}
         if permissions.normalize_role(actor.get('role')) != 'owner':
             self.send_json({'error': 'Only owner users can approve uploaded PIs'}, status=403)
             return
+        body = self._optional_json_body()
+        raw_buyer_id = body.get('buyer_id')
+        try:
+            buyer_id = None if raw_buyer_id in (None, '', 0, '0') else int(raw_buyer_id)
+        except (TypeError, ValueError):
+            self.send_json({'error': 'buyer_id must be a number'}, status=400)
+            return
+        create_buyer_from_pi = bool(body.get('create_buyer_from_pi'))
+
         try:
             detail = pi_uploads.get_upload_detail(upload_id)
             if not detail:
@@ -3012,14 +3067,14 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             if detail.get('approval_status') == pi_uploads.STATUS_APPROVED:
                 self.send_json({'ok': True, 'already_approved': True, 'upload': detail})
                 return
+            if detail.get('approval_status') == pi_uploads.STATUS_REJECTED:
+                self.send_json({'error': 'A rejected PI cannot be approved.'}, status=400)
+                return
             if not detail.get('pi_no'):
                 self.send_json({'error': 'PI No. is required before approval'}, status=400)
                 return
             if not detail.get('pi_date'):
                 self.send_json({'error': 'PI Date is required before approval'}, status=400)
-                return
-            if not detail.get('party_name') or not detail.get('matched_party_name_id'):
-                self.send_json({'error': 'Select a valid existing Party Name before approval'}, status=400)
                 return
             if not detail.get('currency'):
                 self.send_json({'error': 'Currency is required before approval'}, status=400)
@@ -3036,27 +3091,52 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             if not detail.get('lines'):
                 self.send_json({'error': 'At least one PI line is required before approval'}, status=400)
                 return
+            for line in detail.get('lines') or []:
+                if not line.get('product_name') or not line.get('matched_product_id'):
+                    self.send_json({'error': 'Each PI line must match an existing finished product before approval'}, status=400)
+                    return
+                if not line.get('packing_type'):
+                    self.send_json({'error': 'Each PI line requires an internal Packing Type before approval'}, status=400)
+                    return
+                if float(line.get('quantity') or 0) <= 0:
+                    self.send_json({'error': 'Each PI line requires quantity > 0 before approval'}, status=400)
+                    return
 
             con = get_supabase_conn()
             _ensure_production_pi_finished_date_column(con)
             _ensure_production_pi_upload_source_columns(con)
             cur = con.cursor()
-            first_order_sheet_id = None
             try:
+                try:
+                    buyer = export_buyers.resolve_buyer_for_approval(
+                        cur, upload_id, buyer_id, create_buyer_from_pi, actor
+                    )
+                except export_buyers.BuyerLinkRequired as exc:
+                    con.rollback()
+                    self.send_json({
+                        'ok': False,
+                        'needs_buyer_link': True,
+                        'error': str(exc),
+                        'extracted_buyer_name': exc.extracted_name,
+                        'extracted_buyer_address': exc.extracted_address,
+                        'suggested_buyer': exc.suggested_buyer,
+                    }, status=409)
+                    return
+
+                # The Buyer Master name becomes the authoritative displayed
+                # party name from here on; buyer_raw_name on the PI (the
+                # original extraction) is left exactly as it was.
+                confirmed_party_name = buyer.get('buyer_name')
+
+                first_order_sheet_id = None
                 for line in detail.get('lines') or []:
-                    if not line.get('product_name') or not line.get('matched_product_id'):
-                        raise ValueError('Each PI line must match an existing finished product before approval')
-                    if not line.get('packing_type'):
-                        raise ValueError('Each PI line requires an internal Packing Type before approval')
                     qty = float(line.get('quantity') or 0)
                     unit_price = float(line.get('rate') or 0)
-                    if qty <= 0:
-                        raise ValueError('Each PI line requires quantity > 0 before approval')
                     payload = {
                         'pi_date': detail.get('pi_date'),
                         'finished_date': detail.get('finished_date'),
                         'pi_no': detail.get('pi_no'),
-                        'party_name': detail.get('party_name'),
+                        'party_name': confirmed_party_name,
                         'currency': detail.get('currency'),
                         'port': detail.get('port'),
                         'order_confirm': detail.get('order_confirm'),
@@ -3102,6 +3182,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                         """,
                         (upload_id, line.get('id'), f"{detail.get('pi_no')}__{line.get('product_name')}"),
                     )
+
+                pi_uploads.mark_approved_tx(cur, upload_id, actor, first_order_sheet_id or 0)
                 con.commit()
             except Exception:
                 con.rollback()
@@ -3109,7 +3191,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             finally:
                 con.close()
 
-            updated = pi_uploads.mark_approved(upload_id, actor, first_order_sheet_id or 0)
+            updated = pi_uploads.get_upload_detail(upload_id)
             self.send_json({'ok': True, 'already_approved': False, 'upload': updated})
         except ValueError as exc:
             self.send_json({'error': str(exc)}, status=400)

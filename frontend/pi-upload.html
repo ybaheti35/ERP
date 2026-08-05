@@ -183,6 +183,14 @@
     .bm-conflict-title { font-size:.7rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--amber); margin-bottom:6px; }
     .bm-conflict-row { font-size:.79rem; color:var(--text-2); line-height:1.55; }
     .bm-conflict-row b { font-weight:700; }
+    .abm-row { display:flex; align-items:center; gap:12px; padding:9px 12px; border-bottom:1px solid var(--border); cursor:pointer; }
+    .abm-row:last-child { border-bottom:none; }
+    .abm-row:hover { background:var(--blue-lt); }
+    .abm-row.is-selected { background:var(--blue-lt); border-left:3px solid var(--blue); padding-left:9px; }
+    .abm-row .abm-name { font-weight:700; color:var(--text); flex:1; min-width:0; }
+    .abm-row .abm-country { font-size:.78rem; color:var(--muted); }
+    .abm-match { border:1px solid var(--green-border,#b8e6c8); background:var(--green-lt,#eafaf0); border-radius:10px; padding:12px 14px; margin-top:12px; }
+    .abm-match-title { font-size:.7rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--green,#1a7f4b); margin-bottom:6px; }
 
     @media (max-width: 900px) {
       .bm-row { grid-template-columns:1fr auto; }
@@ -268,6 +276,32 @@
     </div>
   </div>
 
+  <div class="doc-modal" id="approveBuyerModal">
+    <div class="doc-modal-box" style="width:min(640px, 96vw);">
+      <div class="doc-modal-head">
+        <span class="doc-modal-title">Link a Buyer to Approve</span>
+        <button type="button" class="doc-modal-close" onclick="closeApproveBuyerModal()" aria-label="Close">&times;</button>
+      </div>
+      <div class="doc-modal-body">
+        <div class="bm-note" style="margin-bottom:14px;">This PI has no confirmed Buyer Master link yet. Select an existing buyer or create one from the PI, then approval continues in the same step.</div>
+        <div class="doc-item">
+          <div class="doc-item-label">Extracted Buyer Name</div>
+          <div class="doc-item-value" id="abmExtractedName">—</div>
+        </div>
+        <div id="abmSuggested"></div>
+        <div class="bm-toolbar" style="margin-top:14px;">
+          <input id="abmSearch" type="text" placeholder="Search existing buyers…" autocomplete="off" />
+        </div>
+        <div class="bm-error" id="abmError"></div>
+        <div class="bm-list" id="abmList" style="max-height:240px;overflow-y:auto;"></div>
+        <div class="bm-actions" style="margin-top:16px;">
+          <button type="button" class="btn-mini primary" id="abmLinkApproveBtn" onclick="submitApproveWithBuyer()" disabled>Link and Approve</button>
+          <button type="button" class="btn-mini" id="abmAddFromPiBtn" onclick="submitApproveCreateFromPi()">Add Buyer from PI</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="doc-modal" id="docModal">
     <div class="doc-modal-box">
       <div class="doc-modal-head">
@@ -281,6 +315,10 @@
   <script>
     const BASE = window.location.origin;
     const state = { rows: [], openIds: new Set(), editingIds: new Set(), search: '', status: 'all', parties: [], products: [], savingId: null, approvingId: null, deletingId: null, uploading: false, uploadName: '', bundleUploading: '', buyerMatchingId: null };
+
+    /* Approve-time buyer link modal. Opened when POST .../approve comes back
+       with needs_buyer_link: true instead of a plain error. */
+    const abm = { piId: null, extractedName: '', extractedAddress: '', suggested: null, buyers: [], search: '', selectedId: null, busy: false, error: '' };
 
     function esc(v) { return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
     function fmtDate(v) {
@@ -1344,6 +1382,10 @@
         }
         const res = await authFetch(`${BASE}/api/pi-uploads/${rowId}/approve`, { method: 'POST' });
         const data = await res.json();
+        if (data && data.needs_buyer_link) {
+          openApproveBuyerModal(rowId, data);
+          return;
+        }
         if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
         showToast(data.already_approved ? 'PI was already approved.' : 'PI approved successfully.', 'success');
         state.editingIds.delete(rowId);
@@ -1355,6 +1397,146 @@
         render();
       }
     }
+
+    /* ── Approve-time buyer link modal ───────────────────────────────────
+       Fires when POST /api/pi-uploads/<id>/approve answers 409 with
+       needs_buyer_link: true instead of a plain error — the PI is otherwise
+       ready, it just has no confirmed Buyer Master link yet. The owner picks
+       an existing buyer or creates one from the PI, and the same approve
+       endpoint is retried with that choice attached; on success this is the
+       exact same approval (Order Sheet rows, approval flag) as the direct path. */
+    function openApproveBuyerModal(piId, data) {
+      abm.piId = piId;
+      abm.extractedName = data.extracted_buyer_name || '';
+      abm.extractedAddress = data.extracted_buyer_address || '';
+      abm.suggested = data.suggested_buyer || null;
+      abm.buyers = [];
+      abm.search = '';
+      abm.selectedId = data.suggested_buyer ? data.suggested_buyer.id : null;
+      abm.busy = false;
+      abm.error = '';
+      document.getElementById('abmSearch').value = '';
+      document.getElementById('approveBuyerModal').classList.add('is-open');
+      loadApproveBuyerList();
+    }
+
+    function closeApproveBuyerModal() {
+      document.getElementById('approveBuyerModal').classList.remove('is-open');
+      abm.piId = null;
+    }
+
+    async function loadApproveBuyerList() {
+      try {
+        const res = await authFetch(`${BASE}/api/export-buyers`);
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        abm.buyers = (Array.isArray(data) ? data : []).filter((b) => b.is_active !== false);
+      } catch (err) {
+        abm.buyers = [];
+        abm.error = `Could not load buyers: ${err.message}`;
+      }
+      renderApproveBuyerModal();
+    }
+
+    function selectApproveBuyer(id) {
+      abm.selectedId = Number(id);
+      renderApproveBuyerModal();
+    }
+
+    function renderApproveBuyerModal() {
+      const nameEl = document.getElementById('abmExtractedName');
+      nameEl.innerHTML = esc(abm.extractedName || '—')
+        + (abm.extractedAddress ? `<div class="bm-note" style="margin-top:4px;">${esc(abm.extractedAddress)}</div>` : '');
+
+      const suggestedBox = document.getElementById('abmSuggested');
+      suggestedBox.innerHTML = abm.suggested ? `
+        <div class="abm-match">
+          <div class="abm-match-title">Likely existing match</div>
+          <div><b>${esc(abm.suggested.buyer_name)}</b>${abm.suggested.country ? ' — ' + esc(abm.suggested.country) : ''}</div>
+          <div class="bm-actions" style="margin-top:8px;">
+            <button type="button" class="btn-mini primary" onclick="selectApproveBuyer(${abm.suggested.id})">Use this buyer</button>
+          </div>
+        </div>` : '';
+
+      // Creating a new buyer is only offered once no valid match is on record —
+      // when one exists, the owner links to it (or searches for a different
+      // one) instead of risking a second record for the same company.
+      const addFromPiBtn = document.getElementById('abmAddFromPiBtn');
+      addFromPiBtn.style.display = abm.suggested ? 'none' : '';
+      addFromPiBtn.disabled = abm.busy;
+      addFromPiBtn.textContent = abm.busy ? 'Creating…' : 'Add Buyer from PI';
+
+      const q = abm.search.trim().toLowerCase();
+      const filtered = !q ? abm.buyers : abm.buyers.filter((b) =>
+        `${b.buyer_name || ''} ${b.country || ''} ${b.primary_email || ''} ${b.buyer_code || ''}`.toLowerCase().includes(q));
+      const list = document.getElementById('abmList');
+      list.innerHTML = filtered.length
+        ? filtered.map((b) => `
+            <div class="abm-row ${abm.selectedId === b.id ? 'is-selected' : ''}" onclick="selectApproveBuyer(${b.id})">
+              <span class="abm-name">${esc(b.buyer_name)}</span>
+              <span class="abm-country">${esc(b.country || '—')}</span>
+            </div>`).join('')
+        : '<div class="bm-empty">No matching buyers.</div>';
+
+      const linkBtn = document.getElementById('abmLinkApproveBtn');
+      linkBtn.disabled = !abm.selectedId || abm.busy;
+      linkBtn.textContent = abm.busy ? 'Approving…' : 'Link and Approve';
+
+      const errBox = document.getElementById('abmError');
+      errBox.textContent = abm.error || '';
+      errBox.classList.toggle('is-shown', !!abm.error);
+    }
+
+    async function runApproveWithBuyerChoice(extra) {
+      if (!abm.piId || abm.busy) return;
+      abm.busy = true;
+      abm.error = '';
+      renderApproveBuyerModal();
+      try {
+        const res = await authFetch(`${BASE}/api/pi-uploads/${abm.piId}/approve`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(extra),
+        });
+        const data = await res.json();
+        if (data && data.needs_buyer_link) {
+          // Still unresolved — refresh the suggestion context and keep the
+          // modal open rather than surfacing this as a bare failure.
+          abm.extractedName = data.extracted_buyer_name || abm.extractedName;
+          abm.extractedAddress = data.extracted_buyer_address || abm.extractedAddress;
+          abm.suggested = data.suggested_buyer || null;
+          abm.error = data.error || 'Select or create a buyer to continue.';
+          return;
+        }
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        showToast(data.already_approved ? 'PI was already approved.' : 'PI approved successfully.', 'success');
+        state.editingIds.delete(abm.piId);
+        closeApproveBuyerModal();
+        await loadRows();
+      } catch (err) {
+        abm.error = err.message;
+      } finally {
+        abm.busy = false;
+        renderApproveBuyerModal();
+      }
+    }
+
+    function submitApproveWithBuyer() {
+      if (!abm.selectedId) return;
+      runApproveWithBuyerChoice({ buyer_id: abm.selectedId });
+    }
+
+    function submitApproveCreateFromPi() {
+      runApproveWithBuyerChoice({ create_buyer_from_pi: true });
+    }
+
+    document.getElementById('abmSearch').addEventListener('input', (e) => {
+      abm.search = e.target.value;
+      renderApproveBuyerModal();
+    });
+    document.getElementById('approveBuyerModal').addEventListener('click', (e) => {
+      if (e.target.id === 'approveBuyerModal') closeApproveBuyerModal();
+    });
     async function deleteRow(rowId) {
       const row = state.rows.find((item) => Number(item.id) === Number(rowId));
       if (!row) return;
