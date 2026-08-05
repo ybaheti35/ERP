@@ -149,60 +149,70 @@ def ensure_schema(con=None) -> None:
 
 def list_export_parties() -> list[dict]:
     """
-    Parties selectable on an export entry.
+    Parties selectable on an export entry — active Buyer Master records only.
 
-    Single indirection point by design. Today this reads the existing party
-    master (inventory_dropdown_values / dropdown_type='party_name') — the same
-    master PI Upload matches buyers against, so no second party list is
-    introduced and nothing here ever writes to it.
+    This is the single indirection point the modal reads. It is deliberately
+    NOT the supplier party list (inventory_dropdown_values / party_name), not
+    the export rows already recorded, and not raw text off a PI. Buyers reach
+    this list by being extracted from an uploaded PI or entered by hand in the
+    Buyer Master panel on the PI Upload page.
 
-    When the Export Master Sheet lands, only the query inside this function
-    changes; the API route and the modal keep working untouched.
+    Reads only; the export flow never writes to the buyer master.
     """
     ensure_schema()
-    con = _get_conn()
-    try:
-        cur = con.cursor()
-        cur.execute(
-            f"""
-            SELECT DISTINCT ON (v.value) v.id, v.value
-            FROM inventory_dropdown_values v
-            WHERE v.dropdown_type = 'party_name' AND {_TENANT_PRED.replace('company_id', 'v.company_id')}
-            ORDER BY v.value, v.id
-            """
-        )
-        return [{"id": int(r["id"]), "value": r["value"]} for r in (cur.fetchall() or [])]
-    finally:
-        con.close()
+    import export_buyers
+
+    return export_buyers.list_active_buyers_for_export()
 
 
-def list_open_pis_for_party(party: str) -> list[dict]:
+def list_open_pis_for_party(party: str | None = None, buyer_id: int | None = None) -> list[dict]:
     """
-    Approved PIs for a party that still have quantity left to dispatch.
+    Approved PIs for a buyer that still have quantity left to dispatch.
+
+    Selection is by Buyer Master id whenever the caller has one — that is the
+    confirmed relationship, so it beats comparing display names. The `party`
+    name path is kept only as a fallback for a caller that has no buyer id.
 
     Only approved PIs are offered: an export row is a real dispatch, so it must
     not be raised against a draft. Fully-dispatched PIs are filtered out. An
     empty list is a normal, expected result and is not an error.
     """
     ensure_schema()
-    from pi_uploads import _norm_key
 
     con = _get_conn()
     try:
         cur = con.cursor()
-        cur.execute(
-            f"""
-            SELECT h.id, h.pi_no, h.pi_date, h.party_name, h.currency, h.port,
-                   h.buyer_po_upload_id, h.final_invoice_upload_id
-            FROM customer_pi_uploads h
-            WHERE h.approval_status = 'approved' AND {_TENANT_PRED.replace('company_id', 'h.company_id')}
-            ORDER BY h.pi_date DESC NULLS LAST, h.id DESC
-            """
-        )
-        candidates = [_row(r) for r in (cur.fetchall() or [])]
+        if buyer_id:
+            cur.execute(
+                f"""
+                SELECT h.id, h.pi_no, h.pi_date, h.party_name, h.currency, h.port,
+                       h.buyer_po_upload_id, h.final_invoice_upload_id
+                FROM customer_pi_uploads h
+                WHERE h.approval_status = 'approved'
+                  AND h.buyer_id = %s
+                  AND {tenancy.tenant_pred('h')}
+                ORDER BY h.pi_date DESC NULLS LAST, h.id DESC
+                """,
+                (int(buyer_id),),
+            )
+            candidates = [_row(r) for r in (cur.fetchall() or [])]
+        else:
+            from pi_uploads import _norm_key
 
-        wanted = _norm_key(party)
-        candidates = [c for c in candidates if _norm_key(c.get("party_name")) == wanted]
+            cur.execute(
+                f"""
+                SELECT h.id, h.pi_no, h.pi_date, h.party_name, h.currency, h.port,
+                       h.buyer_po_upload_id, h.final_invoice_upload_id
+                FROM customer_pi_uploads h
+                WHERE h.approval_status = 'approved' AND {tenancy.tenant_pred('h')}
+                ORDER BY h.pi_date DESC NULLS LAST, h.id DESC
+                """
+            )
+            wanted = _norm_key(party)
+            candidates = [
+                c for c in (_row(r) for r in (cur.fetchall() or []))
+                if _norm_key(c.get("party_name")) == wanted
+            ]
         if not candidates:
             return []
 

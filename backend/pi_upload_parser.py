@@ -23,6 +23,11 @@ Rules:
 - Do not combine multiple quantities into one line.
 - Keep packing/bag/label wording as seen on the document.
 - Keep dates in YYYY-MM-DD when confidently visible; otherwise null.
+- The buyer_* fields describe the BUYER company itself, not this order. Read them from the
+  consignee / buyer block only. "buyer_country" is the country in the buyer's address.
+  "buyer_tax_no" is the buyer's tax, VAT, RUC, CUIT or company registration number.
+  Return null for any of them that is not printed on the document — never infer a country
+  from a city, and never reuse our own company's details.
 - Use plain number strings for numeric fields.
 
 Return exactly:
@@ -31,6 +36,11 @@ Return exactly:
   "pi_date": "...",
   "buyer_name": "...",
   "buyer_address": "...",
+  "buyer_country": "...",
+  "buyer_phone": "...",
+  "buyer_email": "...",
+  "buyer_tax_no": "...",
+  "buyer_website": "...",
   "currency": "...",
   "port_of_loading": "...",
   "port_of_discharge": "...",
@@ -116,6 +126,11 @@ def _normalise(result: dict) -> dict:
         'pi_date_raw': pi_date,
         'buyer_raw_name': s(result.get('buyer_name')),
         'buyer_raw_address': s(result.get('buyer_address')),
+        'buyer_country_raw': s(result.get('buyer_country')),
+        'buyer_phone_raw': s(result.get('buyer_phone')),
+        'buyer_email_raw': s(result.get('buyer_email')),
+        'buyer_tax_no_raw': s(result.get('buyer_tax_no')),
+        'buyer_website_raw': s(result.get('buyer_website')),
         'currency_raw': s(result.get('currency')),
         'port_of_loading_raw': s(result.get('port_of_loading')),
         'port_of_discharge_raw': s(result.get('port_of_discharge')),

@@ -91,6 +91,11 @@ def ensure_schema(con=None) -> None:
                 pi_date_raw TEXT,
                 buyer_raw_name TEXT,
                 buyer_raw_address TEXT,
+                buyer_country_raw TEXT,
+                buyer_phone_raw TEXT,
+                buyer_email_raw TEXT,
+                buyer_tax_no_raw TEXT,
+                buyer_website_raw TEXT,
                 currency_raw TEXT,
                 port_of_loading_raw TEXT,
                 port_of_discharge_raw TEXT,
@@ -181,6 +186,13 @@ def ensure_schema(con=None) -> None:
             "ALTER TABLE customer_pi_uploads ADD COLUMN IF NOT EXISTS pi_date_raw TEXT",
             "ALTER TABLE customer_pi_uploads ADD COLUMN IF NOT EXISTS buyer_raw_name TEXT",
             "ALTER TABLE customer_pi_uploads ADD COLUMN IF NOT EXISTS buyer_raw_address TEXT",
+            # Stable buyer facts read off the PI. These feed the Buyer Master and,
+            # like every other *_raw column, are never overwritten by curation.
+            "ALTER TABLE customer_pi_uploads ADD COLUMN IF NOT EXISTS buyer_country_raw TEXT",
+            "ALTER TABLE customer_pi_uploads ADD COLUMN IF NOT EXISTS buyer_phone_raw TEXT",
+            "ALTER TABLE customer_pi_uploads ADD COLUMN IF NOT EXISTS buyer_email_raw TEXT",
+            "ALTER TABLE customer_pi_uploads ADD COLUMN IF NOT EXISTS buyer_tax_no_raw TEXT",
+            "ALTER TABLE customer_pi_uploads ADD COLUMN IF NOT EXISTS buyer_website_raw TEXT",
             "ALTER TABLE customer_pi_uploads ADD COLUMN IF NOT EXISTS currency_raw TEXT",
             "ALTER TABLE customer_pi_uploads ADD COLUMN IF NOT EXISTS port_of_loading_raw TEXT",
             "ALTER TABLE customer_pi_uploads ADD COLUMN IF NOT EXISTS port_of_discharge_raw TEXT",
@@ -248,6 +260,22 @@ def _history(cur, upload_id: int, event_type: str, actor: dict | None, notes: st
             notes,
         ),
     )
+
+
+def _resolve_buyer(cur, upload_id: int, actor: dict | None) -> None:
+    """
+    Point this PI at its Buyer Master record, creating the buyer when it is new.
+
+    Deliberately non-fatal. A buyer-master problem must never fail a PI upload
+    or a draft save — the PI simply stays unlinked, shows "Buyer not linked" on
+    its card, and is picked up by the next backfill or a manual match.
+    """
+    try:
+        import export_buyers
+
+        export_buyers.resolve_pi_buyer(cur, upload_id, actor)
+    except Exception as exc:
+        print(f"[pi_uploads] buyer link skipped for PI {upload_id}: {exc}", flush=True)
 
 
 def _match_party(cur, raw_name: str | None) -> tuple[int | None, str | None]:
@@ -443,6 +471,7 @@ def create_uploaded_pi(source_file_name: str, source_saved_name: str, extracted_
                 company_id,
                 source_file_name, source_saved_name, extracted_text,
                 pi_no_raw, pi_date_raw, buyer_raw_name, buyer_raw_address,
+                buyer_country_raw, buyer_phone_raw, buyer_email_raw, buyer_tax_no_raw, buyer_website_raw,
                 currency_raw, port_of_loading_raw, port_of_discharge_raw, final_destination_raw,
                 delivery_terms_raw, payment_terms_raw, freight_raw, net_amount_raw,
                 lead_time_raw, remarks_raw,
@@ -451,7 +480,7 @@ def create_uploaded_pi(source_file_name: str, source_saved_name: str, extracted_
                 remark, delivery_terms, payment_terms, lead_time, extraction_status, approval_status,
                 duplicate_of_upload_id, uploaded_by_user_id, uploaded_by_username
             ) VALUES (
-                %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
+                %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
                 %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s
             )
             RETURNING id
@@ -460,6 +489,8 @@ def create_uploaded_pi(source_file_name: str, source_saved_name: str, extracted_
                 actor.get("company_id") if actor else tenancy.get_request_company_id(),
                 source_file_name, source_saved_name, extracted_text,
                 parsed.get("pi_no_raw"), parsed.get("pi_date_raw"), parsed.get("buyer_raw_name"), parsed.get("buyer_raw_address"),
+                parsed.get("buyer_country_raw"), parsed.get("buyer_phone_raw"), parsed.get("buyer_email_raw"),
+                parsed.get("buyer_tax_no_raw"), parsed.get("buyer_website_raw"),
                 parsed.get("currency_raw"), parsed.get("port_of_loading_raw"), parsed.get("port_of_discharge_raw"), parsed.get("final_destination_raw"),
                 parsed.get("delivery_terms_raw"), parsed.get("payment_terms_raw"), parsed.get("freight_raw"), parsed.get("net_amount_raw"),
                 parsed.get("lead_time_raw"), parsed.get("remarks_raw"),
@@ -493,6 +524,7 @@ def create_uploaded_pi(source_file_name: str, source_saved_name: str, extracted_
                     line.get("raw_rate"), line.get("raw_amount"), line.get("raw_packing_info"), line.get("raw_label_text"),
                 ),
             )
+        _resolve_buyer(cur, upload_id, actor)
         _history(cur, upload_id, "uploaded", actor, source_file_name)
         _history(cur, upload_id, "extraction_completed" if parsed.get("extraction_status") != STATUS_FAILED else "extraction_failed", actor, json.dumps(parsed.get("warnings") or []))
         con.commit()
@@ -517,6 +549,13 @@ def _rows_to_uploads(rows: list[dict]) -> list[dict]:
                 "pi_date_raw": row.get("pi_date_raw"),
                 "buyer_raw_name": row.get("buyer_raw_name"),
                 "buyer_raw_address": row.get("buyer_raw_address"),
+                "buyer_country_raw": row.get("buyer_country_raw"),
+                "buyer_phone_raw": row.get("buyer_phone_raw"),
+                "buyer_email_raw": row.get("buyer_email_raw"),
+                "buyer_tax_no_raw": row.get("buyer_tax_no_raw"),
+                "buyer_website_raw": row.get("buyer_website_raw"),
+                "buyer_id": row.get("buyer_id"),
+                "buyer_link_status": row.get("buyer_link_status"),
                 "currency_raw": row.get("currency_raw"),
                 "port_of_loading_raw": row.get("port_of_loading_raw"),
                 "port_of_discharge_raw": row.get("port_of_discharge_raw"),
@@ -727,6 +766,9 @@ def update_upload(upload_id: int, data: dict, actor: dict | None) -> dict:
                 "DELETE FROM customer_pi_upload_lines WHERE upload_id=%s AND id = ANY(%s)",
                 (upload_id, stale_ids),
             )
+        # A saved draft is a reviewed draft, so this is the second point at
+        # which the buyer master is allowed to learn from the document.
+        _resolve_buyer(cur, upload_id, actor)
         _history(cur, upload_id, "edited", actor)
         con.commit()
         return get_upload_detail(upload_id)

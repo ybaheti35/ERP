@@ -35,6 +35,7 @@ import pi_upload_parser
 import order_docs
 import buyer_po_parser
 import final_invoice_parser
+import export_buyers
 import export_entries
 import vision_extract
 
@@ -833,6 +834,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 int(m.group(2)))
         elif path == '/api/export-entries':
             self._get_export_entries()
+        elif path == '/api/export-buyers':
+            self._get_export_buyers()
+        elif (m := re.match(r'^/api/export-buyers/(\d+)$', path)):
+            self._get_export_buyer(int(m.group(1)))
         elif path == '/api/export-lookup/parties':
             self._get_export_lookup_parties()
         elif path == '/api/export-lookup/pis':
@@ -938,6 +943,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_pi_upload_reject(int(m.group(1)))
         elif (m := re.match(r'^/api/pi-uploads/(\d+)/delete$', path)):
             self._post_pi_upload_delete(int(m.group(1)))
+        elif path == '/api/export-buyers':
+            self._post_export_buyer()
+        elif (m := re.match(r'^/api/pi-uploads/(\d+)/buyer-link$', path)):
+            self._post_pi_buyer_link(int(m.group(1)))
+        elif (m := re.match(r'^/api/pi-uploads/(\d+)/buyer-match$', path)):
+            self._post_pi_buyer_match(int(m.group(1)))
         elif (m := re.match(r'^/api/order-bundle/pi/(\d+)/buyer-po$', path)):
             self._post_bundle_buyer_po(int(m.group(1)))
         elif (m := re.match(r'^/api/order-bundle/pi/(\d+)/final-invoice$', path)):
@@ -1083,6 +1094,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 self._put_production_pi(item_id)
             except (ValueError, IndexError):
                 self._send_error(400)
+        elif (m := re.match(r'^/api/export-buyers/(\d+)$', path)):
+            self._put_export_buyer(int(m.group(1)))
         elif path.startswith('/api/pi-uploads/'):
             try:
                 item_id = int(path.split('/')[-1])
@@ -2575,11 +2588,14 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 ids = [int(r['id']) for r in rows]
                 bundles = order_docs.bundles_for_pis(ids)
                 dispatch = export_entries.dispatch_summary_for_pis(ids)
+                export_buyers.ensure_backfill()
+                buyers = export_buyers.buyer_summaries_for_pis(ids)
                 for r in rows:
                     b = bundles.get(int(r['id'])) or {}
                     r['buyer_po'] = b.get('buyer_po')
                     r['final_invoice'] = b.get('final_invoice')
                     r['dispatch'] = dispatch.get(int(r['id']))
+                    r['buyer'] = buyers.get(int(r['id']))
             except Exception as bundle_exc:
                 # A bundle-side failure must not blank the PI list itself.
                 print(f'[pi-uploads] bundle attach failed: {bundle_exc}', flush=True)
@@ -2587,6 +2603,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     r.setdefault('buyer_po', None)
                     r.setdefault('final_invoice', None)
                     r.setdefault('dispatch', None)
+                    r.setdefault('buyer', None)
             self.send_json(rows)
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
@@ -2843,6 +2860,101 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 
+    # ------------------------------------------------------------------
+    # Buyer Master (export side). Lives inside the PI Upload page; the tenant
+    # always comes from the session, never from the request.
+    # ------------------------------------------------------------------
+    def _read_json_body(self):
+        """Parse a JSON request body, or answer 400 and return None."""
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+        except (TypeError, ValueError):
+            length = 0
+        raw = self.rfile.read(length) if length > 0 else b''
+        if not raw:
+            self.send_json({'ok': False, 'error': 'Request body is required'}, status=400)
+            return None
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            self.send_json({'ok': False, 'error': 'Request body must be valid JSON'}, status=400)
+            return None
+        if not isinstance(data, dict):
+            self.send_json({'ok': False, 'error': 'Request body must be a JSON object'}, status=400)
+            return None
+        return data
+
+    def _get_export_buyers(self):
+        try:
+            from urllib.parse import parse_qs, urlparse
+            qs = parse_qs(urlparse(self.path).query)
+            search = (qs.get('q', [''])[0] or '').strip()
+            include_inactive = (qs.get('include_inactive', ['1'])[0] or '1') not in ('0', 'false')
+            self.send_json(export_buyers.list_buyers(search or None, include_inactive))
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_export_buyer(self, buyer_id: int):
+        try:
+            buyer = export_buyers.get_buyer(buyer_id)
+            if not buyer:
+                self.send_json({'error': 'Buyer not found'}, status=404)
+                return
+            self.send_json(buyer)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_export_buyer(self):
+        data = self._read_json_body()
+        if data is None:
+            return
+        try:
+            buyer = export_buyers.create_buyer(data, self._get_session_user())
+            self.send_json({'ok': True, 'buyer': buyer})
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=400)
+        except Exception as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _put_export_buyer(self, buyer_id: int):
+        data = self._read_json_body()
+        if data is None:
+            return
+        try:
+            buyer = export_buyers.update_buyer(buyer_id, data, self._get_session_user())
+            self.send_json({'ok': True, 'buyer': buyer})
+        except ValueError as exc:
+            status = 404 if str(exc) == 'Buyer not found' else 400
+            self.send_json({'ok': False, 'error': str(exc)}, status=status)
+        except Exception as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _post_pi_buyer_link(self, upload_id: int):
+        data = self._read_json_body()
+        if data is None:
+            return
+        raw = data.get('buyer_id')
+        try:
+            buyer_id = None if raw in (None, '', 0, '0') else int(raw)
+        except (TypeError, ValueError):
+            self.send_json({'ok': False, 'error': 'buyer_id must be a number or null'}, status=400)
+            return
+        try:
+            result = export_buyers.link_pi(upload_id, buyer_id, self._get_session_user())
+            self.send_json({'ok': True, **result})
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=404)
+        except Exception as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _post_pi_buyer_match(self, upload_id: int):
+        try:
+            self.send_json({'ok': True, **export_buyers.match_pi(upload_id, self._get_session_user())})
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=404)
+        except Exception as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
     def _get_export_lookup_parties(self):
         try:
             self.send_json(export_entries.list_export_parties())
@@ -2854,10 +2966,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             from urllib.parse import parse_qs, urlparse
             qs = parse_qs(urlparse(self.path).query)
             party = (qs.get('party', [''])[0] or '').strip()
-            if not party:
+            raw_buyer = (qs.get('buyer_id', [''])[0] or '').strip()
+            buyer_id = int(raw_buyer) if raw_buyer.isdigit() else None
+            if not buyer_id and not party:
                 self.send_json([])
                 return
-            self.send_json(export_entries.list_open_pis_for_party(party))
+            self.send_json(export_entries.list_open_pis_for_party(party or None, buyer_id))
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 

@@ -192,13 +192,21 @@ def migrate_po_schema(con=None):
         cur.execute('ALTER TABLE po_supplier_details ADD COLUMN IF NOT EXISTS total_value NUMERIC')
         # Legacy compatibility: older schema had `name TEXT NOT NULL`. Supplier names now come from IMS Party Names.
         # If `name` still exists, make it nullable so inserts that only upsert extras do not fail.
+        #
+        # Needs a savepoint. On a database created from the current DDL the column
+        # does not exist, so this ALTER raises UndefinedColumn — and in Postgres a
+        # failed statement aborts the whole transaction, so merely catching it in
+        # Python left every later statement in this migration failing with
+        # InFailedSqlTransaction. That made a fresh install unable to start.
+        cur.execute('SAVEPOINT po_supplier_name_nullable')
         try:
             cur.execute('ALTER TABLE po_supplier_details ALTER COLUMN name DROP NOT NULL')
+            cur.execute('RELEASE SAVEPOINT po_supplier_name_nullable')
         except pg_errors.UndefinedColumn:
-            pass
+            cur.execute('ROLLBACK TO SAVEPOINT po_supplier_name_nullable')
         except Exception:
             # If the column exists but cannot be altered, we will still try to operate without relying on it.
-            pass
+            cur.execute('ROLLBACK TO SAVEPOINT po_supplier_name_nullable')
         # Unique index for linking (safe if created repeatedly)
         cur.execute('CREATE UNIQUE INDEX IF NOT EXISTS po_supplier_details_party_name_id_uq ON po_supplier_details(party_name_id)')
 

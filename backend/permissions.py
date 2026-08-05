@@ -273,9 +273,26 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
         return ("production_pi", "delete")
     if re.match(r"^/api/pi-uploads/\d+/history$", path):
         return ("po_approvals", "view")
+    # Buyer Master links hang off the PI, so they are gated with the PI Upload
+    # module. These must be matched before the bare /api/pi-uploads/<id> rule.
+    if re.match(r"^/api/pi-uploads/\d+/buyer-(link|match)$", path):
+        return ("production_pi", "edit")
     if re.match(r"^/api/pi-uploads/\d+$", path):
         if m == "PUT":
             return ("production_pi", "edit")
+        return ("production_pi", "view")
+
+    # ── Buyer Master ──
+    # The export-side buyer/company master. It lives inside the PI Upload page
+    # and is gated with that module, not with "exports" — an export viewer must
+    # not be able to edit company records.
+    if path.startswith("/api/export-buyers"):
+        if m == "POST":
+            return ("production_pi", "add")
+        if m == "PUT":
+            return ("production_pi", "edit")
+        if m == "DELETE":
+            return ("production_pi", "delete")
         return ("production_pi", "view")
 
     # ── Order bundle: Buyer PO + Final Invoice hung off a customer PI ──

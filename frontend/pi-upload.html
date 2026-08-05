@@ -150,6 +150,48 @@
     .doc-item-label { font-size:.66rem; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); }
     .doc-item-value { margin-top:3px; font-size:.85rem; color:var(--text-2); font-weight:600; word-break:break-word; }
 
+    /* ── Buyer Master panel (opens over the PI Upload page; never navigates away) ── */
+    .bm-toolbar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:14px; }
+    .bm-toolbar input { flex:1; min-width:200px; padding:9px 12px; border-radius:9px; border:1px solid var(--border-md); background:var(--white); font:inherit; font-size:.85rem; }
+    .bm-count { font-size:.76rem; color:var(--muted); white-space:nowrap; }
+    .bm-list { display:flex; flex-direction:column; gap:8px; }
+    .bm-item { border:1px solid var(--border); border-radius:11px; background:var(--white); overflow:hidden; }
+    .bm-item.is-open { border-color:rgba(26,101,240,.35); }
+    .bm-row { display:grid; grid-template-columns:minmax(0,2.2fr) minmax(0,1fr) minmax(0,1.6fr) minmax(0,1.1fr) minmax(0,.9fr) auto auto; gap:10px; align-items:center; padding:11px 14px; }
+    .bm-row .bm-cell { font-size:.82rem; color:var(--text-2); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .bm-row .bm-name { font-weight:700; color:var(--text); }
+    .bm-row .bm-cell.muted { color:var(--muted); }
+    .bm-head-row { padding:8px 14px; border-bottom:1px solid var(--border); background:rgba(248,250,253,.8); }
+    .bm-head-row .bm-cell { font-size:.66rem; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); }
+    .bm-pill { display:inline-flex; align-items:center; padding:3px 9px; border-radius:999px; font-size:.66rem; font-weight:700; letter-spacing:.03em; white-space:nowrap; }
+    .bm-detail { border-top:1px solid var(--border); padding:14px; background:rgba(248,250,253,.55); }
+    .bm-form-grid { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; }
+    .bm-field label { display:block; font-size:.66rem; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); margin-bottom:4px; }
+    .bm-field input, .bm-field textarea, .bm-field select { width:100%; padding:8px 10px; border-radius:8px; border:1px solid var(--border-md); background:var(--white); font:inherit; font-size:.83rem; color:var(--text-2); }
+    .bm-field textarea { resize:vertical; min-height:56px; }
+    .bm-field input[readonly] { background:rgba(248,250,253,.9); color:var(--text-2); }
+    .bm-field.wide { grid-column:span 2; }
+    .bm-field.full { grid-column:1 / -1; }
+    .bm-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; align-items:center; }
+    .bm-error { display:none; margin-top:10px; padding:9px 12px; border-radius:9px; background:var(--red-lt); border:1px solid var(--red-border); color:var(--red); font-size:.8rem; }
+    .bm-error.is-shown { display:block; }
+    .bm-empty { padding:26px; text-align:center; color:var(--muted); font-size:.86rem; }
+    .bm-pi-list { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+    .bm-pi-chip { font-size:.72rem; padding:3px 9px; border-radius:999px; border:1px solid var(--border-md); background:var(--white); color:var(--steel); }
+    .bm-note { font-size:.76rem; color:var(--muted); line-height:1.5; }
+    .bm-conflict { margin-top:10px; padding:10px 12px; border-radius:9px; background:var(--amber-lt); border:1px solid var(--amber-border); }
+    .bm-conflict-title { font-size:.7rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--amber); margin-bottom:6px; }
+    .bm-conflict-row { font-size:.79rem; color:var(--text-2); line-height:1.55; }
+    .bm-conflict-row b { font-weight:700; }
+
+    @media (max-width: 900px) {
+      .bm-row { grid-template-columns:1fr auto; }
+      .bm-row .bm-cell.opt { display:none; }
+      .bm-form-grid { grid-template-columns:1fr 1fr; }
+      .bm-field.wide { grid-column:span 2; }
+    }
+    @media (max-width: 620px) { .bm-form-grid { grid-template-columns:1fr; } .bm-field.wide, .bm-field.full { grid-column:span 1; } }
+
     @media (max-width: 1024px) { .bundle-rail { grid-template-columns:1fr; } .bundle-stage { border-right:none; border-bottom:1px solid var(--border); } .bundle-stage:last-child { border-bottom:none; } .bundle-stage:not(:last-child)::after { display:none; } .doc-grid { grid-template-columns:1fr 1fr; } }
     @media (max-width: 960px) { .grid { grid-template-columns:1fr 1fr; } .pi-summary-grid { grid-template-columns:1fr 1fr; } }
     @media (max-width: 720px) { .grid { grid-template-columns:1fr; } .pi-summary-grid { grid-template-columns:1fr; } .pi-main { min-width:100%; } .pi-total { margin-left:0; } .pi-actions { margin-left:0; width:100%; } .doc-grid { grid-template-columns:1fr; } }
@@ -192,6 +234,7 @@
           <option value="failed">Extraction Failed</option>
         </select>
         <button type="button" class="btn-ghost" id="btnRefresh">Refresh</button>
+        <button type="button" class="btn-ghost" id="btnViewBuyers" style="margin-left:auto;">View Buyers</button>
       </div>
 
       <div id="list" class="list"><div class="card empty">Loading PI uploads...</div></div>
@@ -206,6 +249,25 @@
        and document kind ride on data-* attributes set by pickBundleFile(). -->
   <input type="file" id="bundleFileInput" accept=".pdf" style="display:none" />
 
+  <div class="doc-modal" id="buyerModal">
+    <div class="doc-modal-box">
+      <div class="doc-modal-head">
+        <span class="doc-modal-title">Buyer Master</span>
+        <button type="button" class="doc-modal-close" onclick="closeBuyerModal()" aria-label="Close">&times;</button>
+      </div>
+      <div class="doc-modal-body">
+        <div class="bm-toolbar">
+          <input id="bmSearch" type="text" placeholder="Search buyer, country, email, code, tax no…" autocomplete="off" />
+          <span class="bm-count" id="bmCount"></span>
+          <button type="button" class="btn-ghost" id="bmAddBtn" onclick="startAddBuyer()">Add Buyer</button>
+        </div>
+        <div class="bm-error" id="bmError"></div>
+        <div id="bmAddForm"></div>
+        <div class="bm-list" id="bmList"><div class="bm-empty">Loading buyers…</div></div>
+      </div>
+    </div>
+  </div>
+
   <div class="doc-modal" id="docModal">
     <div class="doc-modal-box">
       <div class="doc-modal-head">
@@ -218,7 +280,7 @@
 
   <script>
     const BASE = window.location.origin;
-    const state = { rows: [], openIds: new Set(), editingIds: new Set(), search: '', status: 'all', parties: [], products: [], savingId: null, approvingId: null, deletingId: null, uploading: false, uploadName: '', bundleUploading: '' };
+    const state = { rows: [], openIds: new Set(), editingIds: new Set(), search: '', status: 'all', parties: [], products: [], savingId: null, approvingId: null, deletingId: null, uploading: false, uploadName: '', bundleUploading: '', buyerMatchingId: null };
 
     function esc(v) { return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
     function fmtDate(v) {
@@ -449,18 +511,21 @@
             <span class="bundle-stage-step">1</span>
             <span class="bundle-stage-name">Pro Forma Invoice</span>
             <span class="${statusClass(row)} state-sm">${statusLabel(row)}</span>
+            ${buyerChip(row)}
           </div>
           <div class="bundle-summary">
             ${bundleRow('PI No.', row.pi_no || row.pi_no_raw)}
             ${bundleRow('PI Date', fmtDate(row.pi_date || row.pi_date_raw))}
-            ${bundleRow('Buyer', row.party_name || row.buyer_raw_name)}
+            ${bundleRow('Buyer', (row.buyer && row.buyer.buyer_name) || row.party_name || row.buyer_raw_name)}
             ${bundleRow('Port', row.port || row.port_of_discharge_raw || row.port_of_loading_raw)}
             ${bundleRow('Items', (row.lines || []).length)}
             ${d.ordered ? bundleRow('Dispatched', `${d.dispatched} / ${d.ordered}`) : ''}
           </div>
+          ${buyerConflicts(row)}
           <div class="bundle-actions">
             <button type="button" class="btn-mini" onclick="openDocPdf('${BASE}/api/pi-uploads/${row.id}/file','PI')">Open PI PDF</button>
             <button type="button" class="btn-mini" onclick="toggleRow(${row.id})">${state.openIds.has(row.id) ? 'Hide Details' : 'Show Details'}</button>
+            ${buyerStageActions(row)}
           </div>
         </div>`;
     }
@@ -628,6 +693,360 @@
     }
 
     function closeDocModal() { document.getElementById('docModal').classList.remove('is-open'); }
+
+    /* ── Buyer Master ────────────────────────────────────────────────────
+       A panel over the PI Upload page. It reads and writes export_buyers via
+       /api/export-buyers; it is not the supplier party master and never
+       touches it. Order-specific values (ports, terms, PI/PO/invoice numbers,
+       products, quantities, rates, dates) are intentionally absent — those
+       live on the PI, Buyer PO, Final Invoice or export entry.            */
+
+    const bm = { rows: [], search: '', openId: null, editingId: null, adding: false, saving: false, loaded: false };
+
+    // Label, and whether the field is a textarea. Order drives the form layout.
+    const BUYER_FIELDS = [
+      ['buyer_name',      'Buyer Name',              'input',    'full'],
+      ['billing_address', 'Billing Address',         'textarea', 'wide'],
+      ['courier_address', 'Direct Courier Address',  'textarea', 'wide'],
+      ['country',         'Country',                 'input',    ''],
+      ['contact_number',  'Contact Number',          'input',    ''],
+      ['primary_email',   'Primary Email',           'input',    ''],
+      ['email_2',         'Additional Email 2',      'input',    ''],
+      ['email_3',         'Additional Email 3',      'input',    ''],
+      ['email_4',         'Additional Email 4',      'input',    ''],
+      ['buyer_code',      'Buyer Code',              'input',    ''],
+      ['tax_reg_no',      'Tax / Registration No.',  'input',    ''],
+      ['iec_number',      'IEC Number',              'input',    ''],
+      ['website',         'Website',                 'input',    ''],
+      ['notes',           'General Instructions',    'textarea', 'full'],
+    ];
+
+    function bmError(msg) {
+      const box = document.getElementById('bmError');
+      box.textContent = msg || '';
+      box.classList.toggle('is-shown', !!msg);
+    }
+
+    function openBuyerModal(focusBuyerId) {
+      document.getElementById('buyerModal').classList.add('is-open');
+      if (focusBuyerId) { bm.openId = Number(focusBuyerId); bm.editingId = null; bm.adding = false; }
+      if (!bm.loaded) loadBuyers(); else renderBuyers();
+    }
+    function closeBuyerModal() {
+      document.getElementById('buyerModal').classList.remove('is-open');
+      bm.adding = false; bm.editingId = null; bmError('');
+      renderBuyers();
+    }
+
+    async function loadBuyers() {
+      const list = document.getElementById('bmList');
+      list.innerHTML = '<div class="bm-empty">Loading buyers…</div>';
+      try {
+        const qs = bm.search ? `?q=${encodeURIComponent(bm.search)}` : '';
+        const res = await authFetch(`${BASE}/api/export-buyers${qs}`);
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        bm.rows = Array.isArray(data) ? data : [];
+        bm.loaded = true;
+        bmError('');
+      } catch (err) {
+        bm.rows = [];
+        bmError(`Could not load buyers: ${err.message}`);
+      }
+      renderBuyers();
+    }
+
+    function buyerField(id, key, label, kind, span, value, readOnly) {
+      const v = esc(value ?? '');
+      const control = kind === 'textarea'
+        ? `<textarea id="${id}_${key}" ${readOnly ? 'readonly' : ''}>${v}</textarea>`
+        : `<input id="${id}_${key}" value="${v}" ${readOnly ? 'readonly' : ''} />`;
+      return `<div class="bm-field ${span}"><label for="${id}_${key}">${esc(label)}</label>${control}</div>`;
+    }
+
+    function buyerForm(prefix, row) {
+      const fields = BUYER_FIELDS
+        .map(([key, label, kind, span]) => buyerField(prefix, key, label, kind, span, row[key], false))
+        .join('');
+      const activeSel = `
+        <div class="bm-field">
+          <label for="${prefix}_is_active">Status</label>
+          <select id="${prefix}_is_active">
+            <option value="true" ${row.is_active === false ? '' : 'selected'}>Active</option>
+            <option value="false" ${row.is_active === false ? 'selected' : ''}>Inactive</option>
+          </select>
+        </div>`;
+      return `<div class="bm-form-grid">${fields}${activeSel}</div>`;
+    }
+
+    function readBuyerForm(prefix) {
+      const out = {};
+      BUYER_FIELDS.forEach(([key]) => {
+        const el = document.getElementById(`${prefix}_${key}`);
+        out[key] = el ? el.value.trim() : '';
+      });
+      const active = document.getElementById(`${prefix}_is_active`);
+      out.is_active = active ? active.value === 'true' : true;
+      return out;
+    }
+
+    function startAddBuyer() {
+      bm.adding = !bm.adding;
+      bm.editingId = null;
+      bmError('');
+      renderBuyers();
+      if (bm.adding) {
+        const el = document.getElementById('bmnew_buyer_name');
+        if (el) el.focus();
+      }
+    }
+
+    async function submitNewBuyer() {
+      if (bm.saving) return;
+      const payload = readBuyerForm('bmnew');
+      if (!payload.buyer_name) { bmError('Buyer Name is required.'); return; }
+      bm.saving = true; bmError(''); renderBuyers();
+      try {
+        const res = await authFetch(`${BASE}/api/export-buyers`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        bm.adding = false;
+        bm.openId = data.buyer ? Number(data.buyer.id) : null;
+        showToast('Buyer added.', 'ok');
+        await loadBuyers();
+      } catch (err) {
+        bmError(err.message);
+      } finally {
+        bm.saving = false;
+        renderBuyers();
+      }
+    }
+
+    async function submitBuyerEdit(buyerId) {
+      if (bm.saving) return;
+      const payload = readBuyerForm(`bmedit${buyerId}`);
+      if (!payload.buyer_name) { bmError('Buyer Name is required.'); return; }
+      bm.saving = true; bmError(''); renderBuyers();
+      try {
+        const res = await authFetch(`${BASE}/api/export-buyers/${buyerId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        bm.editingId = null;
+        showToast('Buyer updated.', 'ok');
+        await loadBuyers();
+      } catch (err) {
+        bmError(err.message);
+      } finally {
+        bm.saving = false;
+        renderBuyers();
+      }
+    }
+
+    function toggleBuyer(buyerId) {
+      bm.openId = bm.openId === buyerId ? null : buyerId;
+      bm.editingId = null;
+      bmError('');
+      renderBuyers();
+    }
+    function startEditBuyer(buyerId) {
+      bm.openId = buyerId;
+      bm.editingId = bm.editingId === buyerId ? null : buyerId;
+      bmError('');
+      renderBuyers();
+    }
+
+    function buyerDetail(row) {
+      const prefix = `bmedit${row.id}`;
+      if (bm.editingId === row.id) {
+        return `
+          <div class="bm-detail">
+            ${buyerForm(prefix, row)}
+            <div class="bm-actions">
+              <button type="button" class="btn-mini primary" onclick="submitBuyerEdit(${row.id})" ${bm.saving ? 'disabled' : ''}>${bm.saving ? 'Saving…' : 'Save Buyer'}</button>
+              <button type="button" class="btn-mini" onclick="startEditBuyer(${row.id})">Cancel</button>
+            </div>
+          </div>`;
+      }
+      const items = BUYER_FIELDS
+        .map(([key, label]) => `<div class="doc-item"><div class="doc-item-label">${esc(label)}</div><div class="doc-item-value">${esc(row[key] || '—')}</div></div>`)
+        .join('');
+      const pis = (row.pis || []);
+      const piChips = pis.length
+        ? `<div class="bm-pi-list">${pis.map((p) => `<span class="bm-pi-chip">${esc(p.pi_no || `PI #${p.id}`)} · ${esc(p.approval_status || 'pending')}</span>`).join('')}</div>`
+        : '<div class="bm-note">No PIs linked to this buyer yet.</div>';
+      return `
+        <div class="bm-detail">
+          <div class="doc-grid">${items}</div>
+          <div class="doc-section" style="margin-top:14px;margin-bottom:0;">
+            <div class="doc-section-title">Linked PIs (${pis.length})</div>
+            ${piChips}
+          </div>
+          <div class="bm-actions">
+            <button type="button" class="btn-mini primary" onclick="startEditBuyer(${row.id})">Edit Buyer</button>
+          </div>
+        </div>`;
+    }
+
+    function renderBuyers() {
+      const list = document.getElementById('bmList');
+      const countEl = document.getElementById('bmCount');
+      const addBox = document.getElementById('bmAddForm');
+      const addBtn = document.getElementById('bmAddBtn');
+      if (!list) return;
+
+      addBtn.textContent = bm.adding ? 'Cancel' : 'Add Buyer';
+      addBox.innerHTML = bm.adding
+        ? `<div class="bm-item is-open"><div class="bm-detail">
+             <div class="bm-note" style="margin-bottom:10px;">Company details only. Anything that changes per order — ports, terms, PI/PO/invoice numbers, products, quantities, rates, dates — belongs on the order, not here.</div>
+             ${buyerForm('bmnew', { is_active: true })}
+             <div class="bm-actions">
+               <button type="button" class="btn-mini primary" onclick="submitNewBuyer()" ${bm.saving ? 'disabled' : ''}>${bm.saving ? 'Saving…' : 'Save Buyer'}</button>
+               <button type="button" class="btn-mini" onclick="startAddBuyer()">Cancel</button>
+             </div>
+           </div></div>`
+        : '';
+
+      countEl.textContent = bm.rows.length ? `${bm.rows.length} buyer${bm.rows.length === 1 ? '' : 's'}` : '';
+
+      if (!bm.rows.length) {
+        list.innerHTML = `<div class="bm-empty">${bm.search ? 'No buyers match that search.' : 'No buyers yet. Upload a PI or use Add Buyer.'}</div>`;
+        return;
+      }
+
+      const header = `
+        <div class="bm-item"><div class="bm-row bm-head-row">
+          <div class="bm-cell">Buyer Name</div>
+          <div class="bm-cell opt">Country</div>
+          <div class="bm-cell opt">Primary Email</div>
+          <div class="bm-cell opt">Contact</div>
+          <div class="bm-cell opt">Buyer Code</div>
+          <div class="bm-cell opt">Status</div>
+          <div class="bm-cell"></div>
+        </div></div>`;
+
+      list.innerHTML = header + bm.rows.map((row) => {
+        const isOpen = bm.openId === row.id;
+        const pill = row.is_active === false
+          ? '<span class="bm-pill state-missing">Inactive</span>'
+          : '<span class="bm-pill state-linked">Active</span>';
+        return `
+          <div class="bm-item ${isOpen ? 'is-open' : ''}">
+            <div class="bm-row">
+              <div class="bm-cell bm-name">${esc(row.buyer_name)}</div>
+              <div class="bm-cell opt ${row.country ? '' : 'muted'}">${esc(row.country || '—')}</div>
+              <div class="bm-cell opt ${row.primary_email ? '' : 'muted'}">${esc(row.primary_email || '—')}</div>
+              <div class="bm-cell opt ${row.contact_number ? '' : 'muted'}">${esc(row.contact_number || '—')}</div>
+              <div class="bm-cell opt ${row.buyer_code ? '' : 'muted'}">${esc(row.buyer_code || '—')}</div>
+              <div class="bm-cell opt">${pill}</div>
+              <div class="bm-cell"><button type="button" class="btn-mini" onclick="toggleBuyer(${row.id})">${isOpen ? 'Hide' : 'View / Edit'}</button></div>
+            </div>
+            ${isOpen ? buyerDetail(row) : ''}
+          </div>`;
+      }).join('');
+    }
+
+    /* Buyer status shown on each PI card. The full record stays in the panel. */
+    function buyerChip(row) {
+      const b = row.buyer || {};
+      if (!b.buyer_id) return '<span class="bm-pill state-missing">Buyer not linked</span>';
+      if (b.status === 'review') return '<span class="bm-pill state-review">Buyer review required</span>';
+      return '<span class="bm-pill state-linked">Buyer linked</span>';
+    }
+
+    /* What a later PI said that disagrees with the confirmed master record.
+       The master is never overwritten automatically; this is where a human
+       settles it — keep the master value, or open the buyer and edit it. */
+    function buyerConflicts(row) {
+      const b = row.buyer || {};
+      const conflicts = b.conflicts || [];
+      if (b.status !== 'review' || !conflicts.length) return '';
+      const label = (f) => (BUYER_FIELDS.find(([k]) => k === f) || [null, f])[1];
+      const rows = conflicts.map((c) => `
+        <div class="bm-conflict-row">
+          <b>${esc(label(c.field))}</b> — master: ${esc(c.master || '—')} · this PI: ${esc(c.pi || '—')}
+        </div>`).join('');
+      return `
+        <div class="bm-conflict">
+          <div class="bm-conflict-title">Buyer review required</div>
+          ${rows}
+          <div class="bm-actions">
+            <button type="button" class="btn-mini" onclick="keepMasterBuyer(${row.id}, ${b.buyer_id})" ${state.buyerMatchingId === row.id ? 'disabled' : ''}>Keep master values</button>
+            <button type="button" class="btn-mini" onclick="openBuyerModal(${b.buyer_id})">Edit in Buyer Master</button>
+          </div>
+        </div>`;
+    }
+
+    /* Confirms the master as correct for this PI and clears the flag. The
+       buyer record itself is untouched. */
+    async function keepMasterBuyer(piId, buyerId) {
+      if (state.buyerMatchingId) return;
+      state.buyerMatchingId = piId;
+      render();
+      try {
+        const res = await authFetch(`${BASE}/api/pi-uploads/${piId}/buyer-link`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ buyer_id: buyerId }),
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        showToast('Buyer master kept as the confirmed record.', 'ok');
+      } catch (err) {
+        showToast(err.message, 'err');
+      } finally {
+        state.buyerMatchingId = null;
+        await loadRows();
+      }
+    }
+
+    function buyerStageActions(row) {
+      const b = row.buyer || {};
+      if (b.buyer_id) {
+        return `<button type="button" class="btn-mini" onclick="openBuyerModal(${b.buyer_id})">View Buyer</button>`;
+      }
+      return `<button type="button" class="btn-mini" onclick="matchBuyer(${row.id})" ${state.buyerMatchingId === row.id ? 'disabled' : ''}>${state.buyerMatchingId === row.id ? 'Matching…' : 'Match Buyer'}</button>`;
+    }
+
+    async function matchBuyer(piId) {
+      if (state.buyerMatchingId) return;
+      state.buyerMatchingId = piId;
+      render();
+      try {
+        const res = await authFetch(`${BASE}/api/pi-uploads/${piId}/buyer-match`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        const label = data.action === 'created' ? 'Buyer created and linked.'
+          : data.action === 'skipped' ? 'This PI has no buyer name to match.'
+          : 'Buyer linked.';
+        showToast(label, data.action === 'skipped' ? 'err' : 'ok');
+        bm.loaded = false;
+      } catch (err) {
+        showToast(err.message, 'err');
+      } finally {
+        state.buyerMatchingId = null;
+        await loadRows();
+      }
+    }
+
+    document.getElementById('btnViewBuyers').addEventListener('click', () => openBuyerModal());
+    document.getElementById('bmSearch').addEventListener('input', (e) => {
+      bm.search = e.target.value.trim();
+      clearTimeout(bm._t);
+      bm._t = setTimeout(loadBuyers, 220);
+    });
+    document.getElementById('buyerModal').addEventListener('click', (e) => {
+      if (e.target.id === 'buyerModal') closeBuyerModal();
+    });
+
+
     window.closeDocModal = closeDocModal;
 
     function buildCard(row) {

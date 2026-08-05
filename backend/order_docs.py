@@ -506,7 +506,7 @@ def bundles_for_pis(pi_ids: list[int]) -> dict[int, dict]:
                 SELECT COUNT(*) FROM buyer_po_upload_lines l WHERE l.po_upload_id = p.id
             ) AS line_count
             FROM buyer_po_uploads p
-            WHERE p.pi_upload_id = ANY(%s) AND p.superseded_by_id IS NULL AND {_TENANT_PRED.replace('company_id', 'p.company_id')}
+            WHERE p.pi_upload_id = ANY(%s) AND p.superseded_by_id IS NULL AND {tenancy.tenant_pred('p')}
             ORDER BY p.id DESC
             """,
             (list(pi_ids),),
@@ -538,7 +538,7 @@ def bundles_for_pis(pi_ids: list[int]) -> dict[int, dict]:
                 SELECT COUNT(*) FROM final_invoice_upload_lines l WHERE l.invoice_upload_id = i.id
             ) AS line_count
             FROM final_invoice_uploads i
-            WHERE i.pi_upload_id = ANY(%s) AND i.superseded_by_id IS NULL AND {_TENANT_PRED.replace('company_id', 'i.company_id')}
+            WHERE i.pi_upload_id = ANY(%s) AND i.superseded_by_id IS NULL AND {tenancy.tenant_pred('i')}
             ORDER BY i.id DESC
             """,
             (list(pi_ids),),

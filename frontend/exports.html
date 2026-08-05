@@ -1103,7 +1103,7 @@
     ];
 
     // Selection state for the current modal session.
-    let meCtx = { pis: [], pi: null, line: null, ctx: null };
+    let meCtx = { pis: [], pi: null, line: null, ctx: null, buyerId: null, buyerName: '' };
 
     const $me = (id) => document.getElementById('me-' + id);
     function setVal(id, v) { const el = $me(id); if (el) el.value = v == null ? '' : v; }
@@ -1113,6 +1113,11 @@
       box.classList.toggle('is-shown', !!msg);
     }
 
+    /* Party Name comes from the Buyer Master (export_buyers), reached through
+       /api/export-lookup/parties. Never from hardcoded names, the supplier
+       master, existing export rows, the logged-in user, or raw PI text.
+       The option value is the buyer id — the confirmed relationship — with the
+       display name carried separately. */
     async function loadExportParties() {
       const sel = document.getElementById('me-partySelect');
       try {
@@ -1120,9 +1125,15 @@
         const data = await res.json();
         if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
         const rows = Array.isArray(data) ? data : [];
+        if (!rows.length) {
+          sel.innerHTML = '<option value="">No buyers in the Buyer Master yet</option>';
+          return;
+        }
         sel.innerHTML = '<option value="">Select a party…</option>' +
-          rows.map((r) => `<option value="${esc(r.value)}" data-id="${esc(r.id)}">${esc(r.value)}</option>`).join('');
-        if (!rows.length) sel.innerHTML = '<option value="">No parties available</option>';
+          rows.map((r) => {
+            const label = r.country ? `${r.value} — ${r.country}` : r.value;
+            return `<option value="${esc(r.buyer_id ?? r.id)}" data-name="${esc(r.value)}">${esc(label)}</option>`;
+          }).join('');
       } catch (err) {
         sel.innerHTML = '<option value="">Could not load parties</option>';
         showMeError(`Could not load parties: ${err.message}`);
@@ -1130,12 +1141,16 @@
     }
 
     async function onPartyChange() {
-      const party = document.getElementById('me-partySelect').value;
+      const sel = document.getElementById('me-partySelect');
+      const buyerId = sel.value;
+      const buyerName = sel.selectedOptions[0] ? (sel.selectedOptions[0].dataset.name || '') : '';
       const piSel = document.getElementById('me-piSelect');
       const hint = document.getElementById('me-pi-hint');
+      meCtx.buyerId = buyerId ? Number(buyerId) : null;
+      meCtx.buyerName = buyerName;
       resetDependentFields();
       showMeError('');
-      if (!party) {
+      if (!buyerId) {
         piSel.disabled = true;
         piSel.innerHTML = '<option value="">Select a party first</option>';
         hint.textContent = '';
@@ -1144,14 +1159,14 @@
       piSel.disabled = true;
       piSel.innerHTML = '<option value="">Loading PIs…</option>';
       try {
-        const res = await authFetch(`${ORIGIN}/api/export-lookup/pis?party=${encodeURIComponent(party)}`);
+        const res = await authFetch(`${ORIGIN}/api/export-lookup/pis?buyer_id=${encodeURIComponent(buyerId)}`);
         const data = await res.json();
         if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
         meCtx.pis = Array.isArray(data) ? data : [];
         if (!meCtx.pis.length) {
           // Normal empty state, not an error.
-          piSel.innerHTML = '<option value="">No pending PIs for this party</option>';
-          hint.textContent = 'This party has no approved PIs with quantity left to dispatch.';
+          piSel.innerHTML = '<option value="">No pending PIs for this buyer</option>';
+          hint.textContent = 'This buyer has no approved PIs with quantity left to dispatch.';
           return;
         }
         piSel.innerHTML = '<option value="">Select a PI…</option>' + meCtx.pis.map((p) => {
@@ -1194,7 +1209,7 @@
         }
 
         // Party / PI / PO / Invoice fields, from the confirmed relationship.
-        setVal('party', ctx.pi.party_name || '');
+        setVal('party', meCtx.buyerName || ctx.pi.party_name || '');
         setVal('pi', ctx.pi.pi_no || '');
         setVal('seaPort', (ctx.final_invoice && ctx.final_invoice.port_of_loading) || ctx.pi.port || '');
         setVal('po', (ctx.buyer_po && ctx.buyer_po.po_no) || '');
@@ -1340,8 +1355,10 @@
     function closeAddEntryModal() {
       addEntryModal.classList.remove('is-open');
       showMeError('');
-      meCtx = { pis: [], pi: null, line: null, ctx: null };
+      meCtx = { pis: [], pi: null, line: null, ctx: null, buyerId: null, buyerName: '' };
       document.getElementById('me-partySelect').value = '';
+      meCtx.buyerId = null;
+      meCtx.buyerName = '';
       const piSel = document.getElementById('me-piSelect');
       piSel.disabled = true;
       piSel.innerHTML = '<option value="">Select a party first</option>';

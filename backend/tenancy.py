@@ -35,6 +35,21 @@ DEMO_COMPANY_NAME = "Forge OS Demo"
 TENANT_PRED = "company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT"
 TENANT_PRED_H = "h.company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT"
 
+
+def tenant_pred(alias: Optional[str] = None) -> str:
+    """
+    Tenant predicate for a query, optionally qualified with a table alias.
+
+    Use this instead of TENANT_PRED.replace("company_id", "h.company_id"). That
+    replacement also rewrites the GUC name inside current_setting() to
+    "app.h.company_id", which is never set, so the predicate silently collapses
+    to `h.company_id = NULL` and the query returns no rows at all.
+    """
+    column = f"{alias}.company_id" if alias else "company_id"
+    return (
+        f"{column} = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT"
+    )
+
 _REQUEST_COMPANY_ID: ContextVar[Optional[int]] = ContextVar(
     "erp_request_company_id", default=None
 )
@@ -71,6 +86,7 @@ TENANT_TABLES = (
     "buyer_po_uploads",
     "final_invoice_uploads",
     "export_entries",
+    "export_buyers",
 )
 
 # Child tables scoped via parent FK (no company_id column required).
