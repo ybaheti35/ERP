@@ -808,6 +808,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_supplier_details()
         elif path == '/api/step2/po-next-voucher':
             self._get_po_next_voucher()
+        elif path == '/api/step2/po-units':
+            self._get_po_units()
         elif path == '/api/step2/all-invoices':
             self._get_all_invoices()
         elif path == '/api/step2/invoice-list':
@@ -959,6 +961,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_po_delete_from_approvals(int(m.group(1)))
         elif path == '/api/step2/po':
             self._post_create_po()
+        elif path == '/api/step2/po-units':
+            self._post_po_unit()
         elif path == '/api/pi-uploads':
             self._post_pi_upload()
         elif (m := re.match(r'^/api/pi-uploads/(\d+)/approve$', path)):
@@ -4320,6 +4324,57 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             con.commit()
             con.close()
             self.send_json({'ok': True})
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_po_units(self):
+        """
+        Custom PO line-item units the owner has added (beyond the built-in
+        Kgs/MT/Pcs/Ltr). Stored in the same generic dropdown-values table as
+        other master lists, but under its own dropdown_type and with no
+        import_run_id — that field is specific to IMS's CSV-import lifecycle
+        and unrelated to units added one at a time from the Create PO form,
+        so reusing it here would risk a unit silently disappearing the next
+        time someone imports an unrelated IMS dropdown CSV.
+        """
+        try:
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute("""
+                SELECT DISTINCT ON (value) id, value
+                FROM inventory_dropdown_values
+                WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+                  AND dropdown_type = 'po_unit'
+                ORDER BY value, id
+            """)
+            rows = [dict(r) for r in cur.fetchall()]
+            con.close()
+            self.send_json(rows)
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_po_unit(self):
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            data = json.loads(self.rfile.read(length))
+            value = (data.get('value') or '').strip()
+            if not value:
+                self.send_json({'error': 'Unit name is required'}, status=400)
+                return
+            con = get_supabase_conn()
+            cur = con.cursor()
+            cur.execute(
+                """
+                INSERT INTO inventory_dropdown_values (dropdown_type, value, company_id)
+                VALUES ('po_unit', %s, NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT)
+                RETURNING id
+                """,
+                (value,),
+            )
+            new_id = cur.fetchone()['id']
+            con.commit()
+            con.close()
+            self.send_json({'ok': True, 'id': new_id, 'value': value})
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
 

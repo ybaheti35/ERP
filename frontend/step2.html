@@ -253,6 +253,8 @@
     .btn-row-del:hover { background: var(--red-lt); border-color: var(--red-border); }
     .btn-add-row { padding: 7px 14px; border-radius: 7px; border: 1px dashed var(--border-md); background: transparent; font-size: 0.78rem; font-weight: 500; color: var(--steel); cursor: pointer; transition: all 0.15s; display: inline-flex; align-items: center; gap: 5px; margin-top: 8px; }
     .btn-add-row:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-lt); }
+    .po-gst-summary { margin-top: 12px; padding: 10px 14px; border-radius: 8px; background: rgba(26,101,240,0.04); border: 1px solid rgba(26,101,240,0.15); display: flex; gap: 24px; flex-wrap: wrap; font-size: 0.82rem; color: var(--steel); }
+    .po-gst-summary b { color: var(--text); }
 
     /* ── Tab strip ── */
     .tab-strip { max-width: 1320px; margin: 0 auto; padding: 16px 5% 0; display: flex; gap: 0; border-bottom: 2px solid var(--border); }
@@ -439,7 +441,10 @@
         <div>
           <div class="line-items-head">
             <div class="section-label">Line Items</div>
-            <button type="button" class="btn-add-ci" id="btnAddCiName" hidden onclick="openAddCiModal()">+ Add CI Name</button>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn-add-ci" id="btnAddUnit" onclick="openAddUnitModal()">+ Add Unit</button>
+              <button type="button" class="btn-add-ci" id="btnAddCiName" hidden onclick="openAddCiModal()">+ Add CI Name</button>
+            </div>
           </div>
           <div class="edit-table-wrap">
             <table class="edit-table">
@@ -464,6 +469,11 @@
             </svg>
             Add Row
           </button>
+          <div class="po-gst-summary" id="poGstSummary" hidden>
+            <span>Total CGST: <b id="poTotalCgst">₹0.00</b></span>
+            <span>Total SGST: <b id="poTotalSgst">₹0.00</b></span>
+            <span id="poTotalIgstWrap" hidden>Total IGST: <b id="poTotalIgst">₹0.00</b></span>
+          </div>
         </div>
 
       </div>
@@ -522,6 +532,28 @@
     </div>
   </div>
 
+  <!-- Add Unit popup (above Create PO modal) -->
+  <div id="addUnitModal" class="ci-modal-overlay" style="display:none" onclick="addUnitBgClick(event)">
+    <div class="ci-modal-card" role="dialog" aria-modal="true" aria-labelledby="addUnitTitle">
+      <div class="ci-modal-head">
+        <span class="ci-modal-title" id="addUnitTitle">Add Unit</span>
+        <button type="button" class="modal-close" onclick="closeAddUnitModal()" aria-label="Close">&#215;</button>
+      </div>
+      <div class="ci-modal-body">
+        <div id="addUnitFormErr" class="ci-form-err"></div>
+        <div class="field-group">
+          <label class="field-label" for="addUnitName">Unit Name <span style="color:var(--red)">*</span></label>
+          <input class="field-input" id="addUnitName" type="text" placeholder="e.g. Boxes" autocomplete="off">
+          <span class="ci-field-err" id="addUnitNameErr">Unit name is required.</span>
+        </div>
+      </div>
+      <div class="ci-modal-foot">
+        <button type="button" class="btn-cancel" onclick="closeAddUnitModal()">Cancel</button>
+        <button type="button" class="btn-save" id="addUnitSubmitBtn" onclick="submitAddUnit()">Add Unit</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const BASE = window.location.origin;
     const API_PN = BASE + '/api/ims/dropdown/party-names';
@@ -530,10 +562,12 @@
     const API_MASTER_SEARCH = BASE + '/api/ims/master/search';
     const API_SUPPLIERS = BASE + '/api/step2/supplier-details';
     const API_SHIP_TO = BASE + '/api/step2/ship-to-details';
+    const API_PO_UNITS = BASE + '/api/step2/po-units';
     let PN_DATA = [];
     let OPTS_ALL = [];   // [{sku_code, item_name}, …] from Inventory Master
     let SHIP_TO = [];    // [{id,name,address,gstn,contact_no,email}, ...]
     let SUPPLIERS = [];  // [{id,name,address,gstn,contact_no,email}, ...]
+    let PO_UNITS_CUSTOM = []; // unit names the owner has added beyond Kgs/MT/Pcs/Ltr
     let _shipToLoadError = null;
     let _shipToLoading = false;
     let _ciCats = [];
@@ -559,6 +593,29 @@
     async function refreshCiNameOptions() {
       await loadMasterOptions();
       closeLineDropdowns();
+    }
+
+    function appendUnitOptionToAllRows(unit) {
+      document.querySelectorAll('#lineRows select[data-f="unit"]').forEach((sel) => {
+        if (![...sel.options].some((o) => o.value === unit)) {
+          const opt = document.createElement('option');
+          opt.value = unit;
+          opt.textContent = unit;
+          sel.appendChild(opt);
+        }
+      });
+    }
+
+    async function loadPoUnits() {
+      try {
+        const res = await authFetch(API_PO_UNITS);
+        const data = await res.json();
+        PO_UNITS_CUSTOM = (Array.isArray(data) ? data : []).map((r) => r.value).filter(Boolean);
+      } catch (err) {
+        console.error('[step2] Failed to load custom PO units:', err);
+        PO_UNITS_CUSTOM = [];
+      }
+      PO_UNITS_CUSTOM.forEach(appendUnitOptionToAllRows);
     }
 
     function canAddCiName() {
@@ -727,6 +784,70 @@
         await refreshCiNameOptions();
       } catch (err) {
         showAddCiFormErr(err.message || 'Could not create CI Name.');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function clearAddUnitErrors() {
+      document.getElementById('addUnitFormErr').classList.remove('show');
+      document.getElementById('addUnitFormErr').textContent = '';
+      document.getElementById('addUnitName').classList.remove('err');
+      document.getElementById('addUnitNameErr').classList.remove('show');
+    }
+
+    function showAddUnitFormErr(msg) {
+      const el = document.getElementById('addUnitFormErr');
+      el.textContent = msg;
+      el.classList.add('show');
+    }
+
+    function openAddUnitModal() {
+      clearAddUnitErrors();
+      document.getElementById('addUnitName').value = '';
+      document.getElementById('addUnitModal').style.display = 'flex';
+      setTimeout(() => document.getElementById('addUnitName').focus(), 60);
+    }
+
+    function closeAddUnitModal() {
+      document.getElementById('addUnitModal').style.display = 'none';
+    }
+
+    function addUnitBgClick(e) {
+      if (e.target === document.getElementById('addUnitModal')) closeAddUnitModal();
+    }
+
+    function validateAddUnitForm() {
+      clearAddUnitErrors();
+      const name = document.getElementById('addUnitName').value.trim();
+      if (!name) {
+        document.getElementById('addUnitName').classList.add('err');
+        document.getElementById('addUnitNameErr').classList.add('show');
+        document.getElementById('addUnitName').focus();
+        return false;
+      }
+      return true;
+    }
+
+    async function submitAddUnit() {
+      if (!validateAddUnitForm()) return;
+      const btn = document.getElementById('addUnitSubmitBtn');
+      btn.disabled = true;
+      clearAddUnitErrors();
+      const value = document.getElementById('addUnitName').value.trim();
+      try {
+        const res = await authFetch(API_PO_UNITS, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ value }),
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `Request failed (${res.status})`);
+        if (!PO_UNITS_CUSTOM.includes(value)) PO_UNITS_CUSTOM.push(value);
+        appendUnitOptionToAllRows(value);
+        closeAddUnitModal();
+      } catch (err) {
+        showAddUnitFormErr(err.message || 'Could not add unit.');
       } finally {
         btn.disabled = false;
       }
@@ -1252,6 +1373,7 @@
     loadPartyNames();
     loadSuppliers();
     loadMasterOptions();
+    loadPoUnits();
     updateAddCiButtonVisibility();
 
     const _searchEl = document.getElementById('poSearch');
@@ -1433,13 +1555,19 @@
     }
 
     function normalizeUnitOption(unit) {
-      const u = String(unit || '').trim().toLowerCase();
+      const raw = String(unit || '').trim();
+      const u = raw.toLowerCase();
       if (u === 'mt') return 'MT';
       if (u === 'pcs' || u === 'pc' || u === 'piece' || u === 'pieces') return 'Pcs';
       if (u === 'ltr' || u === 'lt' || u === 'l' || u === 'liter' || u === 'litre' || u === 'liters' || u === 'litres') return 'Ltr';
       if (u === 'kgs' || u === 'kg') return 'Kgs';
-      if (String(unit || '').trim() === 'Ltr') return 'Ltr';
-      return 'Kgs';
+      if (raw === 'Ltr') return 'Ltr';
+      // A custom unit the owner has added: pass it through as-is instead of
+      // collapsing it to Kgs, which is only the right fallback for truly
+      // unrecognized/blank input.
+      const custom = (PO_UNITS_CUSTOM || []).find((v) => v.toLowerCase() === u);
+      if (custom) return custom;
+      return raw || 'Kgs';
     }
 
     function calcLineAmount(qty, rate) {
@@ -1890,6 +2018,36 @@
       const thAmount = document.getElementById('th_amount');
       if (thRate) thRate.textContent = `Rate (${sym})`;
       if (thAmount) thAmount.textContent = `Amount (${sym})`;
+      recalcGstSummary();
+    }
+
+    // Total CGST/SGST(/IGST) across all lines — a summary total, not another
+    // per-product entry. Read live from each line's own GST inputs (not a
+    // cached line object) so it always reflects unsaved edits, and mirrors
+    // exactly what the PDF's Total GST breakdown will show at approval time.
+    function recalcGstSummary() {
+      let totalCgst = 0, totalSgst = 0, totalIgst = 0;
+      const lineRows = document.querySelectorAll('#lineRows tr[data-row="line"]');
+      lineRows.forEach((tr) => {
+        if (!tr._gstRow) return;
+        const cgIn = tr._gstRow.querySelector('[data-f="cgst_amount"]');
+        const sgIn = tr._gstRow.querySelector('[data-f="sgst_amount"]');
+        const igIn = tr._gstRow.querySelector('[data-f="igst_amount"]');
+        totalCgst += (cgIn && _numOrNull(cgIn.value)) || 0;
+        totalSgst += (sgIn && _numOrNull(sgIn.value)) || 0;
+        totalIgst += (igIn && _numOrNull(igIn.value)) || 0;
+      });
+      const currency = document.getElementById('f_currency').value || 'INR';
+      document.getElementById('poTotalCgst').textContent = formatPoMoney(totalCgst, currency);
+      document.getElementById('poTotalSgst').textContent = formatPoMoney(totalSgst, currency);
+      const igstWrap = document.getElementById('poTotalIgstWrap');
+      if (totalIgst > 0) {
+        igstWrap.hidden = false;
+        document.getElementById('poTotalIgst').textContent = formatPoMoney(totalIgst, currency);
+      } else {
+        igstWrap.hidden = true;
+      }
+      document.getElementById('poGstSummary').hidden = lineRows.length === 0;
     }
 
     async function refreshVoucherPreview() {
@@ -2060,6 +2218,7 @@
         }
       }
       tr._gstManualOverride = false;
+      recalcGstSummary();
     }
 
     function bindLineCalc(tr) {
@@ -2086,10 +2245,12 @@
         el.addEventListener('input', () => {
           _clampNonNegInput(el);
           markTaxManual();
+          recalcGstSummary();
         });
         el.addEventListener('change', () => {
           _clampNonNegInput(el);
           markTaxManual();
+          recalcGstSummary();
         });
       });
       const labIn = tr._gstRow.querySelector('[data-f="gst_label"]');
@@ -2108,9 +2269,10 @@
 
     function unitSelectHtml(selected) {
       const sel = normalizeUnitOption(selected);
-      const opts = ['Kgs', 'MT', 'Pcs', 'Ltr'];
+      const opts = ['Kgs', 'MT', 'Pcs', 'Ltr', ...(PO_UNITS_CUSTOM || [])];
+      if (sel && !opts.includes(sel)) opts.push(sel);
       return opts.map(u =>
-        `<option value="${u}"${u === sel ? ' selected' : ''}>${u}</option>`
+        `<option value="${esc(u)}"${u === sel ? ' selected' : ''}>${esc(u)}</option>`
       ).join('');
     }
 
@@ -2154,7 +2316,7 @@
           <input class="cell-input" data-f="gst_percent" type="number" step="0.01" min="0"
                  value="${esc(line.gst_percent ?? '')}" placeholder="GST %" style="width:82px;margin-left:8px;padding:6px 10px;">
         </td>
-        <td><button class="btn-row-del" title="Remove row" onclick="(function(btn){const tr=btn.closest('tr'); if(tr && tr._gstRow) tr._gstRow.remove(); tr.remove();})(this)">&#215;</button></td>`;
+        <td><button class="btn-row-del" title="Remove row" onclick="(function(btn){const tr=btn.closest('tr'); if(tr && tr._gstRow) tr._gstRow.remove(); tr.remove(); recalcGstSummary();})(this)">&#215;</button></td>`;
 
       const gstTr = document.createElement('tr');
       gstTr.dataset.row = 'gst';
@@ -2225,6 +2387,7 @@
         tr._gstManualOverride = !matchesAuto;
         tr._gstLabelManual = gotLabel !== expLabel;
       }
+      recalcGstSummary();
     }
 
     function collectLines() {

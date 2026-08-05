@@ -311,6 +311,13 @@ def _desc_width_chars(ws) -> float:
     return total * TEXT_WIDTH_SAFETY
 
 
+def _col_width_chars(ws, col: str) -> float:
+    """Effective characters per line for a single column, from its actual width."""
+    default_w = float(ws.sheet_format.defaultColWidth or 12.63)
+    w = ws.column_dimensions[col].width
+    return (float(w) if w else default_w) * TEXT_WIDTH_SAFETY
+
+
 def _item_row_height(description: str, *, default_height: float, width_chars: float) -> float:
     """
     Increase a single item row height when the description wraps.
@@ -665,6 +672,9 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
     total_qty = 0.0
     gross = 0.0
     total_gst_lines = 0.0
+    total_cgst_lines = 0.0
+    total_sgst_lines = 0.0
+    total_igst_lines = 0.0
     default_item_row_height = float(ws.sheet_format.defaultRowHeight or 15.75)
     max_item_block_height = default_item_row_height * MAX_LINE_ITEMS
     item_row_heights: list[float] = []
@@ -697,6 +707,9 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
             if not gst_label:
                 gst_label = f'{gst_percent:g}% GST'
         total_gst_lines += (cgst + sgst + igst)
+        total_cgst_lines += cgst
+        total_sgst_lines += sgst
+        total_igst_lines += igst
         total_qty += qty
         gross += amount
 
@@ -751,6 +764,9 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
     freight = _to_float(po.get('freight'))
     advance = _to_float(po.get('advance'))
     total_gst = round(total_gst_lines, 2) if lines else 0.0
+    total_cgst = round(total_cgst_lines, 2) if lines else 0.0
+    total_sgst = round(total_sgst_lines, 2) if lines else 0.0
+    total_igst = round(total_igst_lines, 2) if lines else 0.0
     subtotal = gross + total_gst + freight - advance
     net_inr = float(round(subtotal))
     round_off = round(net_inr - subtotal, 2)
@@ -781,25 +797,51 @@ def _fill_workbook(po: dict, dest_xlsx: str) -> dict:
         _set_cell(ws, PO_CELL_MAP['net_amount_label'], net_label)
         for key, val in (
             ('gross_amount', gross),
-            ('total_gst', total_gst),
             ('freight', freight),
             ('advance', advance),
             ('round_off', round_off),
             ('net_amount', net_inr),
         ):
             _set_cell(ws, PO_CELL_MAP[key], val, number_format=money_fmt)
+
+        # Total GST is a breakdown, not one blended figure: CGST and SGST are
+        # shown as their own totals (summed straight off each line's already
+        # split amounts), not a single number the reader has to halve. IGST
+        # only appears when a line actually used it (interstate supply).
+        # Label and amount go on separate lines — "CGST: <amount>" together
+        # is too wide for column L at this font and silently word-wraps,
+        # which overflows the row into "Freight and Other Charges" below.
+        gst_breakdown_lines = ['CGST', format_currency_amount(total_cgst, currency),
+                                'SGST', format_currency_amount(total_sgst, currency)]
+        if total_igst:
+            gst_breakdown_lines += ['IGST', format_currency_amount(total_igst, currency)]
+        gst_breakdown_text = '\n'.join(gst_breakdown_lines)
+        _set_cell(
+            ws,
+            PO_CELL_MAP['total_gst'],
+            gst_breakdown_text,
+            alignment=Alignment(horizontal='center', vertical='center', wrap_text=True),
+        )
+        gst_row_height = _text_row_height(
+            gst_breakdown_text, _col_width_chars(ws, 'L'), default_h,
+            min_lines=len(gst_breakdown_lines),
+        )
+        if gst_row_height > default_h:
+            ws.row_dimensions[36].height = gst_row_height
     else:
         _set_cell(ws, PO_CELL_MAP['payment_terms'], _blank(po.get('terms_of_payment')))
         _set_cell(ws, PO_CELL_MAP['net_amount_label'], net_label)
 
     _set_cell(ws, PO_CELL_MAP['terms_of_delivery'], _blank(po.get('terms_of_delivery')))
 
-    # Center-align numerical totals for readability.
+    # Center-align numerical totals for readability. total_gst is excluded —
+    # it's the multi-line CGST/SGST(/IGST) breakdown text set above, which
+    # needs wrap_text=True to render its line breaks; overwriting it here
+    # with wrap_text=False would collapse it back to one line.
     totals_align = Alignment(horizontal='center', vertical='center', wrap_text=False)
     for key in (
         'total_qty',
         'gross_amount',
-        'total_gst',
         'freight',
         'advance',
         'round_off',
