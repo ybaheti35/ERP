@@ -262,6 +262,18 @@
     /* Only ever disabled while a save is in flight — but it must LOOK disabled,
        or a dead button is indistinguishable from a broken one. */
     .btn-save:disabled { opacity: 0.55; cursor: wait; box-shadow: none; }
+
+    /* Row delete lives in the leftmost # cell: the table is ~2400px wide, so a
+       trailing actions column would sit off-screen behind a long scroll. */
+    .idx-cell { display: flex; align-items: center; justify-content: center; gap: 6px; }
+    .row-del {
+      border: 1px solid transparent; background: transparent; color: var(--muted);
+      font-size: 0.95rem; line-height: 1; padding: 1px 5px; border-radius: 5px;
+      cursor: pointer; opacity: 0; transition: opacity 0.15s, color 0.15s, background 0.15s;
+    }
+    tbody tr:hover .row-del { opacity: 1; }
+    .row-del:hover { color: var(--red); background: rgba(185,28,28,0.09); border-color: rgba(185,28,28,0.25); }
+    .row-del:focus-visible { opacity: 1; outline: 2px solid var(--blue); outline-offset: 1px; }
     .me-section { margin-bottom: 22px; }
     .me-section:last-child { margin-bottom: 0; }
     .me-section-title {
@@ -833,8 +845,15 @@
         <div class="me-section">
           <div class="me-section-title">Payment</div>
           <div class="me-field-grid">
-            <div><label class="me-field-label">Payment Received</label><input type="number" step="0.01" class="me-field-input" id="me-paymentReceived" placeholder="0.00" /></div>
-            <div><label class="me-field-label">Balance Payment</label><input type="number" step="0.01" class="me-field-input" id="me-balancePayment" placeholder="0.00" /></div>
+            <div>
+              <label class="me-field-label" for="me-paymentReceived">Payment Received</label>
+              <input type="number" step="0.01" min="0" class="me-field-input" id="me-paymentReceived" placeholder="0.00" />
+              <div class="me-field-hint" id="me-invoice-amt-hint"></div>
+            </div>
+            <div>
+              <label class="me-field-label">Balance Payment<span class="me-auto">auto</span></label>
+              <input type="number" step="0.01" class="me-field-input" id="me-balancePayment" readonly />
+            </div>
             <div><label class="me-field-label">Payment Received Date</label><input class="me-field-input" id="me-paymentDate" placeholder="e.g., 30 Jan 2026" /></div>
             <div><label class="me-field-label">Payment Status</label>
               <select class="me-field-select" id="me-paymentStatus">
@@ -930,6 +949,28 @@
         buyerPoUploadId: r.buyer_po_upload_id,
       };
     }
+
+    /**
+     * Delete one export entry.
+     *
+     * Removing a dispatch frees the quantity back up: the remaining figure for
+     * its PI line is derived by summing export_entries, so the line becomes
+     * dispatchable again on the next Add Entry without any extra bookkeeping.
+     */
+    async function deleteExportEntry(id) {
+      const row = EXPORTS.find((r) => Number(r.id) === Number(id));
+      const what = row ? `${row.product} — ${row.dispatchQty} dispatched on ${row.invoice}` : `entry #${id}`;
+      if (!confirm(`Delete this export entry?\n\n${what}\n\nThe dispatched quantity goes back to the PI line.`)) return;
+      try {
+        const res = await authFetch(`${window.location.origin}/api/export-entries/${id}`, { method: 'DELETE' });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
+        await loadExportEntries();
+      } catch (err) {
+        alert(`Could not delete the entry: ${err.message}`);
+      }
+    }
+    window.deleteExportEntry = deleteExportEntry;
 
     async function loadExportEntries() {
       const tbody = document.getElementById('export-tbody');
@@ -1029,7 +1070,13 @@
           : `<span class="td-muted">${DASH}</span>`;
 
         return `<tr class="${idx % 2 === 1 ? 'row-alt' : ''}">
-          <td class="td-idx">${idx + 1}</td>
+          <td class="td-idx">
+            <div class="idx-cell">
+              <span>${idx + 1}</span>
+              ${r.id ? `<button type="button" class="row-del" title="Delete this entry"
+                 onclick="deleteExportEntry(${Number(r.id)})" aria-label="Delete entry ${idx + 1}">&times;</button>` : ''}
+            </div>
+          </td>
           <td class="td-party">${esc(r.party)}</td>
           <td class="pi-chip">${esc(r.pi)}</td>
           <td>${linkPill(r.po)}</td>
@@ -1301,6 +1348,7 @@
       setVal('rate', l.rate);
       hint.textContent = `Ordered ${l.order_qty}${l.unit ? ' ' + l.unit : ''}, already dispatched ${l.dispatched_qty}, ${l.remaining_qty} remaining.`;
       recomputePending();
+      recomputeBalance();
       updateSaveState();
     }
 
@@ -1330,6 +1378,43 @@
         hint.className = 'me-field-hint';
         hint.textContent = `Up to ${l.remaining_qty} may be dispatched.`;
         updateSaveState();
+      }
+    }
+
+    /**
+     * Invoice amount for this dispatch = rate x dispatch qty — the same figure
+     * the table's INVOICE AMOUNT (USD) column shows, so the balance below always
+     * reconciles with the row the user ends up looking at.
+     */
+    function meInvoiceAmount() {
+      return Number(($me('rate') || {}).value || 0) * Number(($me('dispatchQty') || {}).value || 0);
+    }
+
+    const money = (n) => '$' + new Intl.NumberFormat('en-IN', {
+      minimumFractionDigits: 2, maximumFractionDigits: 2,
+    }).format(Number(n) || 0);
+
+    /**
+     * Balance Payment is derived, never typed: invoice amount for this dispatch
+     * minus what has actually been received against it. Recomputed whenever
+     * dispatch qty, rate or payment received changes.
+     */
+    function recomputeBalance() {
+      const invAmt = meInvoiceAmount();
+      const received = Number(($me('paymentReceived') || {}).value || 0);
+      setVal('balancePayment', Math.round((invAmt - received) * 100) / 100);
+
+      const hint = document.getElementById('me-invoice-amt-hint');
+      if (!hint) return;
+      if (!invAmt) {
+        hint.className = 'me-field-hint';
+        hint.textContent = 'Invoice amount appears once a product and dispatch qty are set.';
+      } else if (received > invAmt + 1e-9) {
+        hint.className = 'me-field-hint warn';
+        hint.textContent = `Invoice amount ${money(invAmt)} — received exceeds it by ${money(received - invAmt)}.`;
+      } else {
+        hint.className = 'me-field-hint';
+        hint.textContent = `Invoice amount ${money(invAmt)} — ${money(invAmt - received)} outstanding.`;
       }
     }
 
@@ -1384,7 +1469,9 @@
       document.getElementById('me-po-box').innerHTML = '<span class="me-linked-meta">Select a PI to see its linked Buyer PO.</span>';
       document.getElementById('me-invoice-box').innerHTML = '<span class="me-linked-meta">Select a PI to see its linked Final Invoice.</span>';
       ['party', 'pi', 'po', 'invoice', 'invDate', 'seaPort', 'product', 'description',
-       'orderQty', 'dispatchQty', 'pendingQty', 'rate', 'container'].forEach((k) => setVal(k, ''));
+       'orderQty', 'dispatchQty', 'pendingQty', 'rate', 'container',
+       'paymentReceived', 'balancePayment'].forEach((k) => setVal(k, ''));
+      recomputeBalance();
       updateSaveState();
     }
 
@@ -1420,7 +1507,11 @@
     document.getElementById('me-partySelect').addEventListener('change', onPartyChange);
     document.getElementById('me-piSelect').addEventListener('change', onPiChange);
     document.getElementById('me-lineSelect').addEventListener('change', onLineChange);
-    document.getElementById('me-dispatchQty').addEventListener('input', recomputePending);
+    document.getElementById('me-dispatchQty').addEventListener('input', () => {
+      recomputePending();
+      recomputeBalance();   // invoice amount is rate x dispatch qty
+    });
+    document.getElementById('me-paymentReceived').addEventListener('input', recomputeBalance);
 
     // Mirrors backend/carrier_lookup.py's SCAC-prefix map, purely for
     // instant feedback here — the server recomputes and persists the

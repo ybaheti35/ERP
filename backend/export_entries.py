@@ -555,6 +555,12 @@ def create_entry(data: dict, actor: dict | None) -> dict:
                     )
 
         pending_qty = round(order_qty - previously - dispatch_qty, 6)
+
+        # Balance is derived, not accepted from the client: the invoice amount
+        # for this dispatch (rate x qty) less what has actually been received.
+        rate = _num(data.get("rate"))
+        payment_received = _num(data.get("payment_received"))
+        balance_payment = round(rate * dispatch_qty - payment_received, 2)
         # Carrier is derived from the B/L number's SCAC prefix — an industry
         # convention, not a guess — never entered by hand and never invented
         # when the prefix isn't recognized (stays NULL).
@@ -584,10 +590,10 @@ def create_entry(data: dict, actor: dict | None) -> dict:
                 data.get("party"), data.get("pi"), data.get("pi_date"), data.get("po"),
                 data.get("invoice"), data.get("inv_date"), data.get("sea_port"), data.get("unit"),
                 data.get("product"), data.get("description"),
-                order_qty, dispatch_qty, pending_qty, _num(data.get("rate")), data.get("currency"),
+                order_qty, dispatch_qty, pending_qty, rate, data.get("currency"),
                 data.get("bl_number"), carrier_name, data.get("etd"), data.get("eta"), data.get("container"),
                 data.get("final_docs_sent"), data.get("courier"), data.get("docket"),
-                _num(data.get("payment_received")), _num(data.get("balance_payment")),
+                payment_received, balance_payment,
                 data.get("payment_date"), (data.get("payment_status") or "pending").strip(),
                 (data.get("brc_status") or "not-applied").strip(),
                 data.get("advance_lic"), (data.get("rodtep") or "applicable").strip(),
@@ -625,10 +631,12 @@ def get_entry(entry_id: int) -> dict | None:
 # remaining-quantity ledger.
 _EDITABLE = (
     "bl_number", "etd", "eta", "container", "final_docs_sent", "courier", "docket",
-    "payment_received", "balance_payment", "payment_date", "payment_status",
+    "payment_received", "payment_date", "payment_status",
     "brc_status", "advance_lic", "rodtep", "sea_port", "unit",
 )
-_EDITABLE_NUMERIC = frozenset({"payment_received", "balance_payment"})
+# balance_payment is intentionally absent above — it is derived from the
+# invoice amount less payment_received, never accepted from the caller.
+_EDITABLE_NUMERIC = frozenset({"payment_received"})
 
 
 def update_entry(entry_id: int, data: dict, actor: dict | None) -> dict:
@@ -648,6 +656,11 @@ def update_entry(entry_id: int, data: dict, actor: dict | None) -> dict:
     if "bl_number" in data:
         sets.append("carrier_name = %s")
         params.append(carrier_lookup.detect_carrier(data.get("bl_number")))
+    if "payment_received" in data:
+        # Recompute from the row's own stored rate/qty so the balance can never
+        # drift out of step with what was received.
+        sets.append("balance_payment = ROUND((rate * dispatch_qty) - %s::NUMERIC, 2)")
+        params.append(_num(data.get("payment_received")))
     sets.append("updated_at = NOW()")
     params.append(entry_id)
 
