@@ -509,6 +509,10 @@ def create_uploaded_pi(source_file_name: str, source_saved_name: str, extracted_
         upload_id = int(cur.fetchone()["id"])
         for idx, line in enumerate(parsed.get("lines") or [], start=1):
             matched_product_id, matched_product_name = _match_product(cur, line.get("raw_product_description"))
+            # Finished-product matching can legitimately fail (product not yet
+            # in the master). Fall back to the PI's own extracted text so the
+            # line still has a name instead of going blank.
+            product_name = matched_product_name or line.get("raw_product_description")
             cur.execute(
                 """
                 INSERT INTO customer_pi_upload_lines (
@@ -522,7 +526,7 @@ def create_uploaded_pi(source_file_name: str, source_saved_name: str, extracted_
                     upload_id, idx,
                     line.get("raw_product_description"), line.get("raw_quantity"), line.get("raw_unit"),
                     line.get("raw_rate"), line.get("raw_amount"), line.get("raw_packing_info"), line.get("raw_label_text"),
-                    matched_product_name, matched_product_id, line.get("raw_quantity"), line.get("raw_unit"),
+                    product_name, matched_product_id, line.get("raw_quantity"), line.get("raw_unit"),
                     line.get("raw_rate"), line.get("raw_amount"), line.get("raw_packing_info"), line.get("raw_label_text"),
                 ),
             )

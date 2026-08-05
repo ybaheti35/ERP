@@ -3131,7 +3131,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 # lines still approve and are tagged product_match_status =
                 # 'unmatched_review_required' for later resolution instead of
                 # blocking the owner here.
-                if not line.get('product_name'):
+                # A line whose product never matched the Finished Product master
+                # can still have product_name blank (pre-fix uploads) — fall back
+                # to the PI's own extracted description rather than blocking.
+                if not (line.get('product_name') or line.get('raw_product_description')):
                     self.send_json({'error': 'Each PI line requires a product name before approval'}, status=400)
                     return
                 if not line.get('packing_type'):
@@ -3182,6 +3185,9 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     # Never invented here — only carries forward whatever
                     # matching (if any) already happened on the PI line.
                     product_match_status = 'matched' if matched_product_id else 'unmatched_review_required'
+                    # Same fallback as the validation pass above: use the PI's
+                    # own extracted text when no product name was saved.
+                    product_name = line.get('product_name') or line.get('raw_product_description')
                     payload = {
                         'pi_date': detail.get('pi_date'),
                         'finished_date': detail.get('finished_date'),
@@ -3192,7 +3198,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                         'order_confirm': effective_order_confirm,
                         'sign_pi_order_by': detail.get('sign_pi_order_by'),
                         'remark': detail.get('remark'),
-                        'product_name': line.get('product_name'),
+                        'product_name': product_name,
                         'qty': qty,
                         'unit': line.get('unit'),
                         'unit_price': unit_price,
@@ -3234,7 +3240,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                         WHERE pi_product_key = %s
                           AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
                         """,
-                        (upload_id, line.get('id'), f"{detail.get('pi_no')}__{line.get('product_name')}"),
+                        (upload_id, line.get('id'), f"{detail.get('pi_no')}__{product_name}"),
                     )
 
                 pi_uploads.mark_approved_tx(cur, upload_id, actor, first_order_sheet_id or 0)
