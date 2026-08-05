@@ -712,7 +712,7 @@
     /* Order-confirm modal for approval. Opened when POST .../approve comes
        back with needs_order_confirm: true — the PI is otherwise ready, it
        just isn't marked Order Confirm = Confirm yet. */
-    const ocm = { piId: null, currentStatus: '', piNo: '', buyerName: '', busy: false, error: '', hasUnmatchedLines: false };
+    const ocm = { piId: null, currentStatus: '', piNo: '', buyerName: '', busy: false, error: '', hasUnmatchedLines: false, hasMissingPackingType: false };
 
     function openBuyerLinkModal(piId, data, carryExtra) {
       bl.piId = piId;
@@ -856,10 +856,13 @@
       ocm.buyerName = data.buyer_name || '';
       ocm.busy = false;
       ocm.error = '';
-      // Finished-product matching is not a blocking approval requirement —
-      // just a heads-up shown alongside the order-confirm decision.
+      // Finished-product matching and internal Packing Type are not blocking
+      // approval requirements — just a heads-up alongside the order-confirm
+      // decision, resolved later.
       const row = state.piUploads.find((r) => Number(r.id) === Number(piId));
-      ocm.hasUnmatchedLines = !!(row && (row.lines || []).some((l) => !l.matched_product_id));
+      const lines = (row && row.lines) || [];
+      ocm.hasUnmatchedLines = lines.some((l) => !l.matched_product_id);
+      ocm.hasMissingPackingType = lines.some((l) => !l.packing_type);
       renderOrderConfirmModal();
       document.getElementById('orderConfirmModal').classList.add('is-open');
     }
@@ -873,9 +876,12 @@
       document.getElementById('ocmCurrentStatus').textContent = ocm.currentStatus || 'Pending';
       document.getElementById('ocmPiNo').textContent = ocm.piNo || '—';
       document.getElementById('ocmBuyerName').textContent = ocm.buyerName || '—';
+      const warningMessages = [];
+      if (ocm.hasUnmatchedLines) warningMessages.push('Some PI lines are not matched to the Finished Product master. You can approve now and match them later.');
+      if (ocm.hasMissingPackingType) warningMessages.push('Some PI lines have no internal Packing Type set. You can approve now and set it later.');
       const productWarning = document.getElementById('ocmProductWarning');
-      productWarning.style.display = ocm.hasUnmatchedLines ? '' : 'none';
-      productWarning.textContent = 'Some PI lines are not matched to the Finished Product master. You can approve now and match them later.';
+      productWarning.style.display = warningMessages.length ? '' : 'none';
+      productWarning.innerHTML = warningMessages.join('<br>');
       const btn = document.getElementById('ocmConfirmBtn');
       btn.disabled = ocm.busy;
       btn.textContent = ocm.busy ? 'Approving...' : 'Confirm Order & Approve';

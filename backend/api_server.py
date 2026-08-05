@@ -3137,9 +3137,9 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 if not (line.get('product_name') or line.get('raw_product_description')):
                     self.send_json({'error': 'Each PI line requires a product name before approval'}, status=400)
                     return
-                if not line.get('packing_type'):
-                    self.send_json({'error': 'Each PI line requires an internal Packing Type before approval'}, status=400)
-                    return
+                # Internal Packing Type is also temporarily non-blocking for export
+                # PI approval, same as finished-product matching above — a line can
+                # be approved with packing_type still NULL and set later.
                 if float(line.get('quantity') or 0) <= 0:
                     self.send_json({'error': 'Each PI line requires quantity > 0 before approval'}, status=400)
                     return
