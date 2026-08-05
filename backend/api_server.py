@@ -87,6 +87,11 @@ def _ensure_erp_users_role_constraint(cur):
 # Ensured once per process so Order Sheet → Production Sheet sync can persist confirm_date.
 _PRODUCTION_SHEET_CONFIRM_DATE_ENSURE_ATTEMPTED = False
 
+# Ensured once per process. Finished-product matching for export PI lines is
+# temporarily non-blocking at approval — matched_product_id/product_match_status
+# let unmatched lines still be identified downstream for later resolution.
+_PRODUCTION_PI_PRODUCT_MATCH_ENSURE_ATTEMPTED = False
+
 
 def _ensure_production_sheet_confirm_date_column(cur):
     """Add confirm_date / line fields if missing (PostgreSQL). Safe no-op when columns exist."""
@@ -158,6 +163,25 @@ def _ensure_production_pi_upload_source_columns_once(con) -> None:
             pass
         print(f"[production_pi_details] source columns ensure: {exc}", flush=True)
         raise
+
+
+def _ensure_production_pi_product_match_columns(cur) -> None:
+    """Add matched_product_id / product_match_status if missing. Safe no-op when columns exist."""
+    global _PRODUCTION_PI_PRODUCT_MATCH_ENSURE_ATTEMPTED
+    if _PRODUCTION_PI_PRODUCT_MATCH_ENSURE_ATTEMPTED:
+        return
+    try:
+        for ddl in (
+            "ALTER TABLE production_pi_details ADD COLUMN IF NOT EXISTS matched_product_id BIGINT",
+            "ALTER TABLE production_pi_details ADD COLUMN IF NOT EXISTS product_match_status TEXT",
+            "ALTER TABLE production_sheet ADD COLUMN IF NOT EXISTS matched_product_id BIGINT",
+            "ALTER TABLE production_sheet ADD COLUMN IF NOT EXISTS product_match_status TEXT",
+        ):
+            cur.execute(ddl)
+    except Exception as exc:
+        print(f"[production_pi_details] product-match columns ensure: {exc}", flush=True)
+    finally:
+        _PRODUCTION_PI_PRODUCT_MATCH_ENSURE_ATTEMPTED = True
 
 
 PI_ALLOWED_UNITS = frozenset({"Kgs", "Pcs", "Ltrs", "MT"})
@@ -3101,8 +3125,14 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 self.send_json({'error': 'At least one PI line is required before approval'}, status=400)
                 return
             for line in detail.get('lines') or []:
-                if not line.get('product_name') or not line.get('matched_product_id'):
-                    self.send_json({'error': 'Each PI line must match an existing finished product before approval'}, status=400)
+                # Finished-product matching is temporarily non-blocking for export
+                # PI approval — matched_product_id may be NULL below. The proper
+                # matching workflow will be finalized later; until then, unmatched
+                # lines still approve and are tagged product_match_status =
+                # 'unmatched_review_required' for later resolution instead of
+                # blocking the owner here.
+                if not line.get('product_name'):
+                    self.send_json({'error': 'Each PI line requires a product name before approval'}, status=400)
                     return
                 if not line.get('packing_type'):
                     self.send_json({'error': 'Each PI line requires an internal Packing Type before approval'}, status=400)
@@ -3115,6 +3145,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             _ensure_production_pi_finished_date_column(con)
             _ensure_production_pi_upload_source_columns(con)
             cur = con.cursor()
+            _ensure_production_pi_product_match_columns(cur)
             try:
                 try:
                     buyer = export_buyers.resolve_buyer_for_approval(
@@ -3147,6 +3178,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 for line in detail.get('lines') or []:
                     qty = float(line.get('quantity') or 0)
                     unit_price = float(line.get('rate') or 0)
+                    matched_product_id = line.get('matched_product_id')
+                    # Never invented here — only carries forward whatever
+                    # matching (if any) already happened on the PI line.
+                    product_match_status = 'matched' if matched_product_id else 'unmatched_review_required'
                     payload = {
                         'pi_date': detail.get('pi_date'),
                         'finished_date': detail.get('finished_date'),
@@ -3163,6 +3198,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                         'unit_price': unit_price,
                         'packing_type': line.get('packing_type'),
                         'label': line.get('label'),
+                        'matched_product_id': matched_product_id,
+                        'product_match_status': product_match_status,
                     }
                     total_price = qty * unit_price
                     cur.execute(
@@ -3170,8 +3207,9 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                            (pi_date, pi_no, party_name, product_name, qty, unit,
                             unit_price, total_price, currency, port, order_confirm,
                             sign_pi_order_by, remark, finished_date, packing_type, label,
+                            matched_product_id, product_match_status,
                             source_pi_upload_id, source_pi_upload_line_id)
-                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                            RETURNING id""",
                         (
                             payload.get('pi_date') or None, payload.get('pi_no'),
@@ -3181,6 +3219,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                             payload.get('order_confirm'), payload.get('sign_pi_order_by'),
                             payload.get('remark'), payload.get('finished_date'),
                             payload.get('packing_type'), payload.get('label'),
+                            payload.get('matched_product_id'), payload.get('product_match_status'),
                             upload_id, line.get('id'),
                         ),
                     )
@@ -5206,6 +5245,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         Uses pi_product_key (pi_no||'__'||product_name) for duplicate prevention.
         If the row already exists, update order fields; never duplicate."""
         _ensure_production_sheet_confirm_date_column(cur)
+        _ensure_production_pi_product_match_columns(cur)
         pi_no = (pi_row.get('pi_no') or '').strip()
         product_name = (pi_row.get('product_name') or '').strip()
         if not pi_no or not product_name:
@@ -5213,6 +5253,11 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         pi_product_key = f"{pi_no}__{product_name}"
         order_qty = float(pi_row.get('qty') or 0)
         confirm_day = str(date.today())
+        # Only set on the export-PI-approval path; manual Production PI entry
+        # doesn't carry these, so COALESCE below leaves an existing row's
+        # match status untouched when this call doesn't know it.
+        matched_product_id = pi_row.get('matched_product_id')
+        product_match_status = pi_row.get('product_match_status')
 
         cur.execute(
             """SELECT id, production_qty
@@ -5231,25 +5276,28 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                    pi_date=%s, pi_no=%s, product_name=%s,
                    order_qty=%s, unit=%s, remaining_qty=%s,
                    packing_type=%s, label=%s,
-                   confirm_date = COALESCE(confirm_date, %s::date)
+                   confirm_date = COALESCE(confirm_date, %s::date),
+                   matched_product_id = COALESCE(%s, matched_product_id),
+                   product_match_status = COALESCE(%s, product_match_status)
                    WHERE id=%s""",
                 (pi_row.get('pi_date') or None, pi_no, product_name,
                  order_qty, pi_row.get('unit'), remaining,
                  pi_row.get('packing_type'), pi_row.get('label'),
-                 confirm_day, existing['id'])
+                 confirm_day, matched_product_id, product_match_status, existing['id'])
             )
         else:
             cur.execute(
                 """INSERT INTO production_sheet
                    (pi_date, pi_no, product_name, order_qty, unit,
                     production_qty, remaining_qty, pi_product_key, confirm_date,
-                    packing_type, label, company_id)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
+                    packing_type, label, matched_product_id, product_match_status, company_id)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
                            NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT)""",
                 (pi_row.get('pi_date') or None, pi_no, product_name,
                  order_qty, pi_row.get('unit'),
                  0, order_qty, pi_product_key, confirm_day,
-                 pi_row.get('packing_type'), pi_row.get('label'))
+                 pi_row.get('packing_type'), pi_row.get('label'),
+                 matched_product_id, product_match_status)
             )
 
     # ------------------------------------------------------------------

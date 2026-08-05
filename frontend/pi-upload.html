@@ -322,6 +322,7 @@
           <div class="doc-item-label">Buyer Name</div>
           <div class="doc-item-value" id="ocmBuyerName">—</div>
         </div>
+        <div class="warn" id="ocmProductWarning" style="display:none; margin-top:12px; margin-bottom:0;"></div>
         <div class="bm-error" id="ocmError"></div>
         <div class="bm-actions" style="margin-top:16px;">
           <button type="button" class="btn-mini primary" id="ocmConfirmBtn" onclick="submitOrderConfirmApprove()">Confirm Order &amp; Approve</button>
@@ -351,7 +352,7 @@
     /* Approve-time order-confirm modal. Opened when POST .../approve comes
        back with needs_order_confirm: true — the PI is otherwise ready, it
        just isn't marked Order Confirm = Confirm yet. */
-    const ocm = { piId: null, currentStatus: '', piNo: '', buyerName: '', busy: false, error: '' };
+    const ocm = { piId: null, currentStatus: '', piNo: '', buyerName: '', busy: false, error: '', hasUnmatchedLines: false };
 
     function esc(v) { return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
     function fmtDate(v) {
@@ -1587,6 +1588,10 @@
       ocm.buyerName = data.buyer_name || '';
       ocm.busy = false;
       ocm.error = '';
+      // Finished-product matching is not a blocking approval requirement —
+      // just a heads-up shown alongside the order-confirm decision.
+      const row = state.rows.find((r) => Number(r.id) === Number(piId));
+      ocm.hasUnmatchedLines = !!(row && (row.lines || []).some((l) => !l.matched_product_id));
       renderOrderConfirmModal();
       document.getElementById('orderConfirmModal').classList.add('is-open');
     }
@@ -1600,6 +1605,9 @@
       document.getElementById('ocmCurrentStatus').textContent = ocm.currentStatus || 'Pending';
       document.getElementById('ocmPiNo').textContent = ocm.piNo || '—';
       document.getElementById('ocmBuyerName').textContent = ocm.buyerName || '—';
+      const productWarning = document.getElementById('ocmProductWarning');
+      productWarning.style.display = ocm.hasUnmatchedLines ? '' : 'none';
+      productWarning.textContent = 'Some PI lines are not matched to the Finished Product master. You can approve now and match them later.';
       const btn = document.getElementById('ocmConfirmBtn');
       btn.disabled = ocm.busy;
       btn.textContent = ocm.busy ? 'Approving…' : 'Confirm Order & Approve';
