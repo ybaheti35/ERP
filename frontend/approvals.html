@@ -240,6 +240,35 @@
     </div>
   </div>
 
+  <div class="bl-modal" id="orderConfirmModal">
+    <div class="bl-box" style="width:min(480px, 96vw);">
+      <div class="bl-head">
+        <span class="bl-title">Confirm Order to Approve</span>
+        <button type="button" class="bl-close" onclick="closeOrderConfirmModal()" aria-label="Close">&times;</button>
+      </div>
+      <div class="bl-body">
+        <div class="bl-note">This PI is not marked as Order Confirmed. Confirm the order and approve the PI?</div>
+        <div class="bl-item">
+          <div class="bl-item-label">Order Confirm Status</div>
+          <div class="bl-item-value" id="ocmCurrentStatus">—</div>
+        </div>
+        <div class="bl-item" style="margin-top:8px;">
+          <div class="bl-item-label">PI Number</div>
+          <div class="bl-item-value" id="ocmPiNo">—</div>
+        </div>
+        <div class="bl-item" style="margin-top:8px;">
+          <div class="bl-item-label">Buyer Name</div>
+          <div class="bl-item-value" id="ocmBuyerName">—</div>
+        </div>
+        <div class="bl-error" id="ocmError"></div>
+        <div class="bl-actions">
+          <button type="button" class="btn-danger" id="ocmConfirmBtn" onclick="submitOrderConfirmApprove()">Confirm Order &amp; Approve</button>
+          <button type="button" class="btn-ghost" onclick="closeOrderConfirmModal()">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
     const BASE = window.location.origin;
     const state = {
@@ -659,6 +688,10 @@
           openBuyerLinkModal(piId, data);
           return;
         }
+        if (data && data.needs_order_confirm) {
+          openOrderConfirmModal(piId, data);
+          return;
+        }
         if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
         showToast(data.already_approved ? 'PI was already approved.' : 'PI approved successfully.', 'success');
         await loadApprovals();
@@ -673,9 +706,13 @@
        Master link. The owner resolves that here and the same approve
        endpoint is retried with the choice attached — one action, not a
        detour through the PI Upload page. */
-    const bl = { piId: null, extractedName: '', extractedAddress: '', suggested: null, buyers: [], search: '', selectedId: null, busy: false, error: '' };
+    const bl = { piId: null, extractedName: '', extractedAddress: '', suggested: null, buyers: [], search: '', selectedId: null, busy: false, error: '', carryExtra: null };
+    /* Order-confirm modal for approval. Opened when POST .../approve comes
+       back with needs_order_confirm: true — the PI is otherwise ready, it
+       just isn't marked Order Confirm = Confirm yet. */
+    const ocm = { piId: null, currentStatus: '', piNo: '', buyerName: '', busy: false, error: '' };
 
-    function openBuyerLinkModal(piId, data) {
+    function openBuyerLinkModal(piId, data, carryExtra) {
       bl.piId = piId;
       bl.extractedName = data.extracted_buyer_name || '';
       bl.extractedAddress = data.extracted_buyer_address || '';
@@ -685,6 +722,9 @@
       bl.selectedId = data.suggested_buyer ? data.suggested_buyer.id : null;
       bl.busy = false;
       bl.error = '';
+      // Carries a decision already made in another modal (e.g. "confirm
+      // order") forward into the retried approve call so it isn't lost.
+      bl.carryExtra = carryExtra || null;
       document.getElementById('blSearch').value = '';
       document.getElementById('buyerLinkModal').classList.add('is-open');
       loadBuyerLinkList();
@@ -693,6 +733,7 @@
     function closeBuyerLinkModal() {
       document.getElementById('buyerLinkModal').classList.remove('is-open');
       bl.piId = null;
+      bl.carryExtra = null;
     }
 
     async function loadBuyerLinkList() {
@@ -763,10 +804,11 @@
       bl.error = '';
       renderBuyerLinkModal();
       try {
+        const body = Object.assign({}, extra, bl.carryExtra || {});
         const res = await authFetch(`${BASE}/api/pi-uploads/${bl.piId}/approve`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(extra),
+          body: JSON.stringify(body),
         });
         const data = await res.json();
         if (data && data.needs_buyer_link) {
@@ -804,6 +846,71 @@
     document.getElementById('buyerLinkModal').addEventListener('click', (e) => {
       if (e.target.id === 'buyerLinkModal') closeBuyerLinkModal();
     });
+
+    function openOrderConfirmModal(piId, data) {
+      ocm.piId = piId;
+      ocm.currentStatus = data.current_order_confirm || 'Pending';
+      ocm.piNo = data.pi_no || '';
+      ocm.buyerName = data.buyer_name || '';
+      ocm.busy = false;
+      ocm.error = '';
+      renderOrderConfirmModal();
+      document.getElementById('orderConfirmModal').classList.add('is-open');
+    }
+
+    function closeOrderConfirmModal() {
+      document.getElementById('orderConfirmModal').classList.remove('is-open');
+      ocm.piId = null;
+    }
+
+    function renderOrderConfirmModal() {
+      document.getElementById('ocmCurrentStatus').textContent = ocm.currentStatus || 'Pending';
+      document.getElementById('ocmPiNo').textContent = ocm.piNo || '—';
+      document.getElementById('ocmBuyerName').textContent = ocm.buyerName || '—';
+      const btn = document.getElementById('ocmConfirmBtn');
+      btn.disabled = ocm.busy;
+      btn.textContent = ocm.busy ? 'Approving...' : 'Confirm Order & Approve';
+      const errBox = document.getElementById('ocmError');
+      errBox.textContent = ocm.error || '';
+      errBox.classList.toggle('is-shown', !!ocm.error);
+    }
+
+    async function submitOrderConfirmApprove() {
+      if (!ocm.piId || ocm.busy) return;
+      const piId = ocm.piId;
+      ocm.busy = true;
+      ocm.error = '';
+      renderOrderConfirmModal();
+      try {
+        const res = await authFetch(`${BASE}/api/pi-uploads/${piId}/approve`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ confirm_order: true }),
+        });
+        const data = await res.json();
+        if (data && data.needs_buyer_link) {
+          // Order Confirm is settled for this request; carry that decision
+          // into the buyer-link modal so the retry doesn't lose it.
+          closeOrderConfirmModal();
+          openBuyerLinkModal(piId, data, { confirm_order: true });
+          return;
+        }
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        showToast(data.already_approved ? 'PI was already approved.' : 'PI approved successfully.', 'success');
+        closeOrderConfirmModal();
+        await loadApprovals();
+      } catch (err) {
+        ocm.error = err.message;
+      } finally {
+        ocm.busy = false;
+        renderOrderConfirmModal();
+      }
+    }
+
+    document.getElementById('orderConfirmModal').addEventListener('click', (e) => {
+      if (e.target.id === 'orderConfirmModal') closeOrderConfirmModal();
+    });
+
     async function rejectPi(piId) {
       if (!window.confirm('Reject this PI?')) return;
       state.rejectingKey = `pi-${piId}`;
@@ -863,6 +970,8 @@
     window.selectBuyerLinkBuyer = selectBuyerLinkBuyer;
     window.submitBuyerLinkApprove = submitBuyerLinkApprove;
     window.submitBuyerLinkCreateFromPi = submitBuyerLinkCreateFromPi;
+    window.closeOrderConfirmModal = closeOrderConfirmModal;
+    window.submitOrderConfirmApprove = submitOrderConfirmApprove;
   </script>
 </body>
 </html>

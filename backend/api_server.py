@@ -3058,6 +3058,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'error': 'buyer_id must be a number'}, status=400)
             return
         create_buyer_from_pi = bool(body.get('create_buyer_from_pi'))
+        confirm_order = bool(body.get('confirm_order'))
 
         try:
             detail = pi_uploads.get_upload_detail(upload_id)
@@ -3085,8 +3086,16 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             if not detail.get('finished_date'):
                 self.send_json({'error': 'Finished Date is required before approval'}, status=400)
                 return
-            if (detail.get('order_confirm') or '').strip() != 'Confirm':
-                self.send_json({'error': 'Order Confirm must be set to Confirm before approval'}, status=400)
+            order_confirm_value = (detail.get('order_confirm') or '').strip()
+            if order_confirm_value != pi_uploads.ORDER_CONFIRM_VALUE and not confirm_order:
+                self.send_json({
+                    'ok': False,
+                    'needs_order_confirm': True,
+                    'error': 'Order Confirm must be set to Confirm before approval',
+                    'current_order_confirm': detail.get('order_confirm'),
+                    'pi_no': detail.get('pi_no'),
+                    'buyer_name': detail.get('party_name') or detail.get('buyer_raw_name'),
+                }, status=409)
                 return
             if not detail.get('lines'):
                 self.send_json({'error': 'At least one PI line is required before approval'}, status=400)
@@ -3128,6 +3137,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 # original extraction) is left exactly as it was.
                 confirmed_party_name = buyer.get('buyer_name')
 
+                if order_confirm_value != pi_uploads.ORDER_CONFIRM_VALUE:
+                    pi_uploads.confirm_order_tx(cur, upload_id, actor)
+                    effective_order_confirm = pi_uploads.ORDER_CONFIRM_VALUE
+                else:
+                    effective_order_confirm = detail.get('order_confirm')
+
                 first_order_sheet_id = None
                 for line in detail.get('lines') or []:
                     qty = float(line.get('quantity') or 0)
@@ -3139,7 +3154,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                         'party_name': confirmed_party_name,
                         'currency': detail.get('currency'),
                         'port': detail.get('port'),
-                        'order_confirm': detail.get('order_confirm'),
+                        'order_confirm': effective_order_confirm,
                         'sign_pi_order_by': detail.get('sign_pi_order_by'),
                         'remark': detail.get('remark'),
                         'product_name': line.get('product_name'),

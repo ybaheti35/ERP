@@ -14,6 +14,8 @@ STATUS_APPROVED = "approved"
 STATUS_REJECTED = "rejected"
 STATUS_FAILED = "failed"
 
+ORDER_CONFIRM_VALUE = "Confirm"
+
 
 def _get_conn():
     return tenancy.get_conn()
@@ -777,6 +779,30 @@ def update_upload(upload_id: int, data: dict, actor: dict | None) -> dict:
         raise
     finally:
         con.close()
+
+
+def confirm_order_tx(cur, upload_id: int, actor: dict | None) -> None:
+    """
+    Set order_confirm to the system's confirmed value on the caller's open
+    cursor. Does not commit.
+
+    Runs in the same transaction as the approval it unblocks, so an owner's
+    "confirm order and approve" action cannot leave the order half-confirmed
+    if approval itself later fails. A no-op (no history entry) if the PI is
+    already confirmed.
+    """
+    cur.execute(
+        """
+        UPDATE customer_pi_uploads
+        SET order_confirm=%s, updated_at=NOW()
+        WHERE id=%s
+          AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+          AND COALESCE(order_confirm, '') != %s
+        """,
+        (ORDER_CONFIRM_VALUE, upload_id, ORDER_CONFIRM_VALUE),
+    )
+    if cur.rowcount:
+        _history(cur, upload_id, "order_confirmed", actor)
 
 
 def mark_approved_tx(cur, upload_id: int, actor: dict | None, resulting_order_sheet_id: int) -> None:
