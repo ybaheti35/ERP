@@ -263,17 +263,25 @@
        or a dead button is indistinguishable from a broken one. */
     .btn-save:disabled { opacity: 0.55; cursor: wait; box-shadow: none; }
 
-    /* Row delete lives in the leftmost # cell: the table is ~2400px wide, so a
-       trailing actions column would sit off-screen behind a long scroll. */
-    .idx-cell { display: flex; align-items: center; justify-content: center; gap: 6px; }
-    .row-del {
-      border: 1px solid transparent; background: transparent; color: var(--muted);
-      font-size: 0.95rem; line-height: 1; padding: 1px 5px; border-radius: 5px;
-      cursor: pointer; opacity: 0; transition: opacity 0.15s, color 0.15s, background 0.15s;
+    /* ── Row actions ──────────────────────────────────────────────────────
+       Same Edit/Delete buttons the Order Sheet uses, as the last column of
+       every row. Pinned to the right edge because this table is ~2400px wide —
+       otherwise the actions would sit behind a long horizontal scroll. */
+    .action-btns { display: flex; gap: 4px; align-items: center; justify-content: center; }
+    .btn-action {
+      width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--border);
+      background: transparent; display: flex; align-items: center; justify-content: center;
+      cursor: pointer; font-size: 0.78rem; color: var(--muted); transition: all 0.15s; padding: 0;
     }
-    tbody tr:hover .row-del { opacity: 1; }
-    .row-del:hover { color: var(--red); background: rgba(185,28,28,0.09); border-color: rgba(185,28,28,0.25); }
-    .row-del:focus-visible { opacity: 1; outline: 2px solid var(--blue); outline-offset: 1px; }
+    .btn-edit:hover   { border-color: rgba(26,101,240,0.35); background: rgba(26,101,240,0.07); color: var(--blue); }
+    .btn-delete:hover { border-color: rgba(185,28,28,0.3);   background: rgba(185,28,28,0.07);  color: var(--red); }
+    th.th-actions, td.td-actions {
+      position: sticky; right: 0; z-index: 5;
+      background: var(--white); width: 84px; min-width: 84px;
+      box-shadow: -6px 0 10px -6px rgba(14,23,38,0.16);
+    }
+    th.th-actions { z-index: 21; background: var(--bg3); }
+    tr.row-alt td.td-actions { background: #fbfcfe; }
     .me-section { margin-bottom: 22px; }
     .me-section:last-child { margin-bottom: 0; }
     .me-section-title {
@@ -694,6 +702,7 @@
                 <th class="grp-billing" colspan="7">BILLING RELATED (KIRTI JI)</th>
                 <th class="grp-dispatch" colspan="14">DISPATCH RELATED</th>
                 <th class="grp-payment" colspan="8">PAYMENT RELATED</th>
+                <th class="th-actions" rowspan="2">ACTIONS</th>
               </tr>
               <!-- Column header row -->
               <tr class="col-row">
@@ -895,6 +904,99 @@
     </div>
   </div>
 
+  <!-- ══ EDIT ENTRY MODAL ══════════════════════════════════════════════════
+       Only the fields the server accepts on update. The linked PI/PO/Invoice,
+       the product line and the quantities are deliberately absent: they define
+       the dispatch and drive the remaining-quantity ledger, so changing them
+       here would silently desynchronise it. To correct those, delete the entry
+       and re-add it — that returns the quantity to the PI line cleanly. -->
+  <div class="modal-overlay" id="edit-entry-modal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <div class="modal-title">Edit Export Entry</div>
+        <div class="modal-sub" id="ee-subtitle"></div>
+      </div>
+      <div class="me-error" id="ee-error"></div>
+      <div class="modal-body">
+        <div class="me-section">
+          <div class="me-section-title">Dispatch</div>
+          <div class="me-field-grid">
+            <div><label class="me-field-label">Sea Port</label><input class="me-field-input" id="ee-sea_port" placeholder="e.g., MUNDRA SEA PORT" /></div>
+            <div>
+              <label class="me-field-label">B.L Number</label>
+              <input class="me-field-input" id="ee-bl_number" placeholder="B.L number" />
+              <div class="me-field-hint" id="ee-carrier-hint"></div>
+            </div>
+            <div><label class="me-field-label">ETD</label><input class="me-field-input" id="ee-etd" placeholder="e.g., 12 Jan 2026" /></div>
+            <div><label class="me-field-label">ETA</label><input class="me-field-input" id="ee-eta" placeholder="e.g., 28 Jan 2026" /></div>
+            <div><label class="me-field-label">Container No.</label><input class="me-field-input" id="ee-container" placeholder="Container no." /></div>
+            <div><label class="me-field-label">Final Docs Sent</label><input class="me-field-input" id="ee-final_docs_sent" placeholder="e.g., 10 Jan 2026" /></div>
+            <div><label class="me-field-label">Courier Name</label>
+              <select class="me-field-select" id="ee-courier">
+                <option value="">Select courier</option>
+                <option value="DHL">DHL</option>
+                <option value="ARAMEX">ARAMEX</option>
+                <option value="FEDEX">FEDEX</option>
+                <option value="DTDC">DTDC</option>
+                <option value="TNT">TNT</option>
+                <option value="UPS">UPS</option>
+                <option value="THROUGH BANK">THROUGH BANK</option>
+              </select>
+            </div>
+            <div><label class="me-field-label">Docket No.</label><input class="me-field-input" id="ee-docket" placeholder="Docket no." /></div>
+            <div><label class="me-field-label">Unit</label>
+              <select class="me-field-select" id="ee-unit">
+                <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="me-section">
+          <div class="me-section-title">Payment</div>
+          <div class="me-field-grid">
+            <div>
+              <label class="me-field-label" for="ee-payment_received">Payment Received</label>
+              <input type="number" step="0.01" min="0" class="me-field-input" id="ee-payment_received" placeholder="0.00" />
+              <div class="me-field-hint" id="ee-balance-hint"></div>
+            </div>
+            <div>
+              <label class="me-field-label">Balance Payment<span class="me-auto">auto</span></label>
+              <input type="number" step="0.01" class="me-field-input" id="ee-balance_payment" readonly />
+            </div>
+            <div><label class="me-field-label">Payment Received Date</label><input class="me-field-input" id="ee-payment_date" placeholder="e.g., 30 Jan 2026" /></div>
+            <div><label class="me-field-label">Payment Status</label>
+              <select class="me-field-select" id="ee-payment_status">
+                <option value="received">Received</option>
+                <option value="partial">Partial</option>
+                <option value="pending">Pending</option>
+                <option value="advance">Advance Paid</option>
+              </select>
+            </div>
+            <div><label class="me-field-label">BRC Applied</label>
+              <select class="me-field-select" id="ee-brc_status">
+                <option value="applied">Applied</option>
+                <option value="in-process">In Process</option>
+                <option value="not-applied">Not Applied</option>
+              </select>
+            </div>
+            <div><label class="me-field-label">Advance LIC No.</label><input class="me-field-input" id="ee-advance_lic" placeholder="e.g., LIC/2526/0000" /></div>
+            <div><label class="me-field-label">MEIS/RODTEP</label>
+              <select class="me-field-select" id="ee-rodtep">
+                <option value="applicable">Applicable</option>
+                <option value="not-applicable">Not Applicable</option>
+                <option value="claimed">Claimed</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn-cancel" id="ee-cancel">Cancel</button>
+        <button class="btn-save" id="ee-save">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ══ SCRIPTS ═══════════════════════════════════════════════ -->
   <script>
     // ── Live date
@@ -972,6 +1074,73 @@
     }
     window.deleteExportEntry = deleteExportEntry;
 
+    /* ── Edit an existing entry ─────────────────────────────────────────
+       Scoped to the fields the server accepts on update; the dispatch itself
+       (PI line, product, quantities, rate) is immutable here because it drives
+       the remaining-quantity ledger. */
+    const EE_FIELDS = [
+      'sea_port', 'bl_number', 'etd', 'eta', 'container', 'final_docs_sent',
+      'courier', 'docket', 'unit', 'payment_received', 'payment_date',
+      'payment_status', 'brc_status', 'advance_lic', 'rodtep',
+    ];
+    let eeRow = null;
+    const $ee = (k) => document.getElementById('ee-' + k);
+
+    function eeShowError(msg) {
+      const box = document.getElementById('ee-error');
+      box.textContent = msg || '';
+      box.classList.toggle('is-shown', !!msg);
+    }
+
+    /** Same derivation as the add form: invoice amount less received. */
+    function eeRecomputeBalance() {
+      if (!eeRow) return;
+      const invAmt = numOf(eeRow.rate) * numOf(eeRow.dispatchQty);
+      const received = Number($ee('payment_received').value || 0);
+      $ee('balance_payment').value = Math.round((invAmt - received) * 100) / 100;
+      const hint = document.getElementById('ee-balance-hint');
+      hint.className = received > invAmt + 1e-9 ? 'me-field-hint warn' : 'me-field-hint';
+      hint.textContent = received > invAmt + 1e-9
+        ? `Invoice amount ${money(invAmt)} — received exceeds it by ${money(received - invAmt)}.`
+        : `Invoice amount ${money(invAmt)} — ${money(invAmt - received)} outstanding.`;
+    }
+
+    function openEditEntry(id) {
+      const row = EXPORTS.find((r) => Number(r.id) === Number(id));
+      if (!row) return;
+      eeRow = row;
+      eeShowError('');
+      document.getElementById('ee-subtitle').textContent =
+        `${row.party} · ${row.pi} · ${row.product} · ${fmt(numOf(row.dispatchQty))} dispatched on ${row.invoice}`;
+
+      const fromRow = {
+        sea_port: row.seaPort, bl_number: row.blNumber, etd: row.etd, eta: row.eta,
+        container: row.container, final_docs_sent: row.finalDocsSent, courier: row.courier,
+        docket: row.docket, unit: row.unit, payment_received: numOf(row.paymentReceived),
+        payment_date: row.paymentDate, payment_status: row.paymentStatus,
+        brc_status: row.brcStatus, advance_lic: row.advanceLIC, rodtep: row.rodtep,
+      };
+      EE_FIELDS.forEach((k) => {
+        const el = $ee(k);
+        if (!el) return;
+        let v = fromRow[k];
+        // The table stores absent text as an em dash; don't echo that into an input.
+        if (v === DASH || v == null) v = '';
+        el.value = v;
+      });
+      eeRecomputeBalance();
+      document.getElementById('ee-carrier-hint').textContent = '';
+      document.getElementById('edit-entry-modal').classList.add('is-open');
+    }
+    window.openEditEntry = openEditEntry;
+
+    function closeEditEntry() {
+      document.getElementById('edit-entry-modal').classList.remove('is-open');
+      eeRow = null;
+      eeShowError('');
+    }
+    window.closeEditEntry = closeEditEntry;
+
     async function loadExportEntries() {
       const tbody = document.getElementById('export-tbody');
       try {
@@ -982,7 +1151,7 @@
         applyFilters();
       } catch (err) {
         EXPORTS = [];
-        tbody.innerHTML = `<tr class="empty-row"><td colspan="30">Could not load export entries: ${esc(err.message)}</td></tr>`;
+        tbody.innerHTML = `<tr class="empty-row"><td colspan="31">Could not load export entries: ${esc(err.message)}</td></tr>`;
         document.getElementById('visible-count').textContent = '0';
       }
     }
@@ -1043,7 +1212,7 @@
       const tbody = document.getElementById('export-tbody');
       if (data.length === 0) {
         // colspan covers the index column plus all 29 data columns (was 29).
-        tbody.innerHTML = `<tr class="empty-row"><td colspan="30">No export entries yet — use “+ Add Entry” to record a dispatch against an approved PI.</td></tr>`;
+        tbody.innerHTML = `<tr class="empty-row"><td colspan="31">No export entries yet — use “+ Add Entry” to record a dispatch against an approved PI.</td></tr>`;
         return;
       }
       // Values are user-entered and persisted now, so every interpolation is
@@ -1070,13 +1239,7 @@
           : `<span class="td-muted">${DASH}</span>`;
 
         return `<tr class="${idx % 2 === 1 ? 'row-alt' : ''}">
-          <td class="td-idx">
-            <div class="idx-cell">
-              <span>${idx + 1}</span>
-              ${r.id ? `<button type="button" class="row-del" title="Delete this entry"
-                 onclick="deleteExportEntry(${Number(r.id)})" aria-label="Delete entry ${idx + 1}">&times;</button>` : ''}
-            </div>
-          </td>
+          <td class="td-idx">${idx + 1}</td>
           <td class="td-party">${esc(r.party)}</td>
           <td class="pi-chip">${esc(r.pi)}</td>
           <td>${linkPill(r.po)}</td>
@@ -1106,6 +1269,14 @@
           <td style="color:var(--muted);font-size:0.78rem;">${esc(r.advanceLIC)}</td>
           <td class="td-center">${rodtepBadge(r.rodtep)}</td>
           <td class="td-center">${r.unit && r.unit !== DASH ? esc(r.unit) : `<span class="amount-nil">${DASH}</span>`}</td>
+          <td class="td-actions">
+            <div class="action-btns">
+              <button type="button" class="btn-action btn-edit" title="Edit entry"
+                      onclick="openEditEntry(${Number(r.id)})">&#x270F;&#xFE0F;</button>
+              <button type="button" class="btn-action btn-delete" title="Delete entry"
+                      onclick="deleteExportEntry(${Number(r.id)})">&#x1F5D1;&#xFE0F;</button>
+            </div>
+          </td>
         </tr>`;
       }).join('');
     }
@@ -1600,6 +1771,54 @@
         saveBtn.disabled = false;
         delete saveBtn.dataset.busy;
         updateSaveState();
+      }
+    });
+
+    document.getElementById('ee-cancel').addEventListener('click', closeEditEntry);
+    document.getElementById('edit-entry-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'edit-entry-modal') closeEditEntry();
+    });
+    document.getElementById('ee-payment_received').addEventListener('input', eeRecomputeBalance);
+    document.getElementById('ee-bl_number').addEventListener('input', (e) => {
+      const carrier = detectCarrierClientSide(e.target.value);
+      document.getElementById('ee-carrier-hint').textContent = carrier ? `Carrier: ${carrier}` : '';
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeEditEntry();
+    });
+
+    document.getElementById('ee-save').addEventListener('click', async () => {
+      if (!eeRow) return;
+      const btn = document.getElementById('ee-save');
+      if (btn.dataset.busy === '1') return;
+      eeShowError('');
+      btn.dataset.busy = '1';
+      btn.disabled = true;
+      btn.textContent = 'Saving…';
+
+      const payload = {};
+      EE_FIELDS.forEach((k) => {
+        const el = $ee(k);
+        if (!el) return;
+        payload[k] = k === 'payment_received' ? Number(el.value || 0) : el.value.trim();
+      });
+
+      try {
+        const res = await authFetch(`${window.location.origin}/api/export-entries/${eeRow.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const json = await res.json();
+        if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
+        closeEditEntry();
+        await loadExportEntries();
+      } catch (err) {
+        eeShowError(err.message);
+      } finally {
+        btn.textContent = 'Save Changes';
+        btn.disabled = false;
+        delete btn.dataset.busy;
       }
     });
 
