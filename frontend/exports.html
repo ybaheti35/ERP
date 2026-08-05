@@ -259,6 +259,9 @@
       background: linear-gradient(135deg, var(--blue), var(--blue-dim)); color: #fff;
       font-size: 0.82rem; font-weight: 600; cursor: pointer; box-shadow: 0 2px 8px rgba(26,101,240,0.25);
     }
+    /* Only ever disabled while a save is in flight — but it must LOOK disabled,
+       or a dead button is indistinguishable from a broken one. */
+    .btn-save:disabled { opacity: 0.55; cursor: wait; box-shadow: none; }
     .me-section { margin-bottom: 22px; }
     .me-section:last-child { margin-bottom: 0; }
     .me-section-title {
@@ -868,7 +871,7 @@
       </div>
       <div class="modal-foot">
         <button class="btn-cancel" id="me-cancel">Cancel</button>
-        <button class="btn-save" id="me-save" disabled>Save Entry</button>
+        <button class="btn-save" id="me-save">Save Entry</button>
       </div>
     </div>
   </div>
@@ -1330,25 +1333,45 @@
       }
     }
 
-    /** An export row depends on invoice data, so a reviewed invoice is required. */
-    function updateSaveState() {
-      const saveBtn = document.getElementById('me-save');
-      const blocker = document.getElementById('me-blocker');
+    /**
+     * Everything still standing between the user and a saveable entry.
+     * An export row carries invoice data, so a linked Final Invoice is required.
+     */
+    function saveBlockers() {
       const ctx = meCtx.ctx;
       const reasons = [];
-      if (!ctx || !meCtx.pi) reasons.push('Select a party and PI.');
-      else {
-        if (!ctx.final_invoice) reasons.push('No Final Invoice is linked to this PI — upload one on the PI Upload page before creating an export entry.');
-        if (!meCtx.line) reasons.push('Select a product line.');
+      if (!ctx || !meCtx.pi) {
+        reasons.push('Choose a Party and a PI No. at the top of this form.');
+      } else {
+        if (!ctx.final_invoice) {
+          reasons.push('This PI has no Final Invoice linked yet — upload one on the PI Upload page first, since the export row is built from invoice data.');
+        }
+        if (!meCtx.line) reasons.push('Choose a Product.');
       }
       const entered = Number(($me('dispatchQty') || {}).value || 0);
-      if (meCtx.line && !(entered > 0)) reasons.push('Enter a dispatch quantity.');
-      if (meCtx.line && entered > meCtx.line.remaining_qty + 1e-9) reasons.push('Dispatch quantity exceeds the remaining quantity.');
+      if (meCtx.line && !(entered > 0)) reasons.push('Enter a Dispatch Qty greater than zero.');
+      if (meCtx.line && entered > meCtx.line.remaining_qty + 1e-9) {
+        reasons.push(`Dispatch Qty exceeds the ${meCtx.line.remaining_qty} remaining on this line.`);
+      }
+      return reasons;
+    }
 
-      const blocking = reasons.filter((r) => r.startsWith('No Final Invoice'));
-      blocker.style.display = blocking.length ? 'block' : 'none';
-      blocker.textContent = blocking.join(' ');
-      saveBtn.disabled = reasons.length > 0;
+    /**
+     * Live hint only — this deliberately does NOT disable Save.
+     *
+     * It used to: `saveBtn.disabled = reasons.length > 0`, while rendering only
+     * the Final-Invoice reason. The other four reasons disabled the button with
+     * no message, and .btn-save had no :disabled style, so the user clicked a
+     * normal-looking blue button and got silence. Save now always responds —
+     * either it saves, or it says exactly what is missing.
+     */
+    function updateSaveState() {
+      const blocker = document.getElementById('me-blocker');
+      const reasons = saveBlockers();
+      blocker.style.display = reasons.length ? 'block' : 'none';
+      blocker.innerHTML = reasons.length
+        ? `Before saving:<br>${reasons.map((r) => '• ' + esc(r)).join('<br>')}`
+        : '';
     }
 
     function resetDependentFields() {
@@ -1425,8 +1448,20 @@
 
     document.getElementById('me-save').addEventListener('click', async () => {
       const saveBtn = document.getElementById('me-save');
-      if (saveBtn.disabled) return;
+      if (saveBtn.dataset.busy === '1') return;
+
+      // Validate on click rather than pre-disabling, so pressing Save always
+      // produces a visible answer instead of doing nothing.
+      const blockers = saveBlockers();
+      if (blockers.length) {
+        showMeError(blockers.length === 1 ? blockers[0] : 'Before saving: ' + blockers.join(' '));
+        updateSaveState();
+        document.getElementById('me-error').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        return;
+      }
+
       showMeError('');
+      saveBtn.dataset.busy = '1';
       saveBtn.disabled = true;
       saveBtn.textContent = 'Saving…';
 
@@ -1472,6 +1507,7 @@
       } finally {
         saveBtn.textContent = 'Save Entry';
         saveBtn.disabled = false;
+        delete saveBtn.dataset.busy;
         updateSaveState();
       }
     });
