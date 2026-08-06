@@ -54,8 +54,46 @@
     .state-rejected { background:var(--red-lt); border:1px solid var(--red-border); color:var(--red); }
     .state-failed { background:var(--red-lt); border:1px solid var(--red-border); color:var(--red); }
     .list { display:flex; flex-direction:column; gap:14px; }
+
+    /* ── Date grouping (mirrors the Inbound Operations PO page) ── */
+    .date-group { background:transparent; }
+    .date-group-head {
+      background:var(--white); border:1px solid var(--border); border-radius:14px; padding:14px 18px;
+      display:flex; align-items:center; gap:12px; cursor:pointer; user-select:none; box-shadow:var(--shadow-sm);
+    }
+    .dg-chev { width:18px; height:18px; display:inline-flex; align-items:center; justify-content:center; color:var(--muted); font-weight:900; transition:transform .12s; }
+    .date-group.open .dg-chev { transform:rotate(90deg); }
+    .dg-title { display:flex; flex-direction:column; gap:1px; }
+    .dg-date { font-weight:900; color:var(--text); }
+    .dg-sub { font-size:.82rem; color:var(--muted); }
+    .dg-right { margin-left:auto; display:flex; align-items:center; gap:18px; color:var(--muted); font-weight:800; }
+    .dg-right .dg-amt { color:var(--blue); font-weight:900; }
+    .date-group-body { margin-top:10px; display:none; flex-direction:column; gap:12px; }
+    .date-group.open .date-group-body { display:flex; }
+
     .pi-card { overflow:hidden; }
-    .pi-head { padding:18px 20px; display:flex; gap:14px; flex-wrap:wrap; align-items:center; }
+    /* Collapsed by default: only the summary line shows. The bundle rail is
+       revealed by the chevron, and the deep line-item/edit body by the rail's
+       own "Show Details" — two levels, so the list stays scannable. */
+    .pi-head {
+      padding:16px 20px; display:flex; gap:12px; flex-wrap:wrap; align-items:center;
+      cursor:pointer; user-select:none;
+    }
+    .pi-head:hover { background:rgba(248,250,253,.7); }
+    .pi-chev { width:20px; height:20px; display:inline-flex; align-items:center; justify-content:center;
+               color:var(--muted); font-weight:900; transition:transform .12s; flex-shrink:0; }
+    .pi-card.open .pi-chev { transform:rotate(90deg); }
+    .pi-rail-wrap { display:none; }
+    .pi-card.open .pi-rail-wrap { display:block; }
+    /* Document-presence chips on the summary line. */
+    .doc-chip {
+      display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border-radius:999px;
+      font-size:.7rem; font-weight:700; letter-spacing:.02em; white-space:nowrap;
+    }
+    .doc-chip::before { content:''; width:5px; height:5px; border-radius:50%; background:currentColor; }
+    .doc-chip.ok { background:var(--green-lt); border:1px solid var(--green-border); color:var(--green); }
+    .doc-chip.missing { background:rgba(71,85,105,.07); border:1px solid rgba(71,85,105,.18); color:var(--steel); }
+    .doc-chip.warn { background:var(--amber-lt); border:1px solid var(--amber-border); color:var(--amber); }
     .pi-main { display:flex; flex-direction:column; gap:8px; min-width:min(540px, 75vw); }
     .pi-top { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
     .pi-no { font-family:var(--font2); font-weight:800; }
@@ -68,7 +106,7 @@
     .pi-summary-value { margin-top:4px; font-size:.88rem; color:var(--text-2); font-weight:600; }
     .pi-actions { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; }
     .pi-body { display:none; border-top:1px solid var(--border); padding:20px; background:rgba(248,250,253,.55); }
-    .pi-card.open .pi-body { display:block; }
+    .pi-card.detail .pi-body { display:block; }
     .grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; margin-bottom:18px; }
     .field { background:var(--white); border:1px solid var(--border); border-radius:12px; padding:12px 14px; }
     .field label { display:block; font-size:.68rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
@@ -344,7 +382,7 @@
 
   <script>
     const BASE = window.location.origin;
-    const state = { rows: [], openIds: new Set(), editingIds: new Set(), search: '', status: 'all', parties: [], products: [], savingId: null, approvingId: null, deletingId: null, uploading: false, uploadName: '', bundleUploading: '', buyerMatchingId: null };
+    const state = { rows: [], openIds: new Set(), detailIds: new Set(), openDateKeys: new Set(), datesSeeded: false, editingIds: new Set(), search: '', status: 'all', parties: [], products: [], savingId: null, approvingId: null, deletingId: null, uploading: false, uploadName: '', bundleUploading: '', buyerMatchingId: null };
 
     /* Approve-time buyer link modal. Opened when POST .../approve comes back
        with needs_buyer_link: true instead of a plain error. */
@@ -355,6 +393,7 @@
     const ocm = { piId: null, currentStatus: '', piNo: '', buyerName: '', busy: false, error: '', hasUnmatchedLines: false, hasMissingPackingType: false };
 
     function esc(v) { return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    function escAttr(v) { return esc(v).replace(/'/g, '&#39;'); }
     function fmtDate(v) {
       const raw = String(v || '').trim();
       const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -457,6 +496,34 @@
       }
     }
     window.openDocPdf = openDocPdf;
+
+    /** Presence chip for the summary line: is the document there, and is it clean? */
+    function docChip(doc, label) {
+      if (!doc) return `<span class="doc-chip missing">${esc(label)} not uploaded</span>`;
+      if (doc.extraction_status === 'failed') return `<span class="doc-chip warn">${esc(label)} unreadable</span>`;
+      if (doc.link_status !== 'linked') return `<span class="doc-chip warn">${esc(label)} needs review</span>`;
+      return `<span class="doc-chip ok">${esc(label)} uploaded</span>`;
+    }
+
+    /**
+     * Edit / Approve / Delete for the PI itself. These used to sit in the card's
+     * middle block, which duplicated the rail; they belong on the PI stage.
+     */
+    function piStageActions(row) {
+      const owner = isOwnerUser();
+      const isEditing = state.editingIds.has(row.id);
+      const parts = [];
+      if (canEditDraft(row)) {
+        parts.push(`<button type="button" class="btn-mini" onclick="toggleEdit(${row.id})">${isEditing ? 'Stop Editing' : 'Edit PI'}</button>`);
+      }
+      if (owner && statusValue(row) === 'pending') {
+        parts.push(`<button type="button" class="btn-mini primary" onclick="approveRow(${row.id})" ${state.approvingId === row.id ? 'disabled' : ''}>${state.approvingId === row.id ? 'Approving…' : 'Approve PI'}</button>`);
+      }
+      if (statusValue(row) !== 'approved') {
+        parts.push(`<button type="button" class="btn-mini" onclick="deleteRow(${row.id})" ${state.deletingId === row.id ? 'disabled' : ''}>${state.deletingId === row.id ? 'Deleting…' : 'Delete PI'}</button>`);
+      }
+      return parts.join('');
+    }
 
     function linkChip(doc, missingLabel) {
       if (!doc) return `<span class="state state-sm state-missing">${missingLabel}</span>`;
@@ -596,8 +663,9 @@
           ${buyerConflicts(row)}
           <div class="bundle-actions">
             <button type="button" class="btn-mini" onclick="openDocPdf('${BASE}/api/pi-uploads/${row.id}/file','PI')">Open PI PDF</button>
-            <button type="button" class="btn-mini" onclick="toggleRow(${row.id})">${state.openIds.has(row.id) ? 'Hide Details' : 'Show Details'}</button>
+            <button type="button" class="btn-mini" onclick="toggleDetails(${row.id})">${state.detailIds.has(row.id) ? 'Hide Details' : 'Show Details'}</button>
             ${buyerStageActions(row)}
+            ${piStageActions(row)}
           </div>
         </div>`;
     }
@@ -1123,11 +1191,11 @@
 
     function buildCard(row) {
       const isOpen = state.openIds.has(row.id);
+      const isDetail = state.detailIds.has(row.id);
       const owner = isOwnerUser();
       const canEdit = canEditDraft(row);
       const isEditing = state.editingIds.has(row.id);
       const warnings = warningsFor(row);
-      const reviewLink = `<button type="button" class="btn-ghost" onclick="toggleRow(${row.id})">${isOpen ? 'Hide Details' : 'View Details'}</button>`;
       const editBtn = canEdit ? `<button type="button" class="btn-ghost" onclick="toggleEdit(${row.id})">${isEditing ? 'Stop Editing' : 'Edit PI'}</button>` : '';
       const approveBtn = owner && statusValue(row) === 'pending'
         ? `<button type="button" class="btn-danger" onclick="approveRow(${row.id})" ${state.approvingId === row.id ? 'disabled' : ''}>${state.approvingId === row.id ? 'Approving...' : 'Approve PI'}</button>`
@@ -1162,36 +1230,18 @@
         </tr>
       `).join('');
       return `
-        <div class="card pi-card ${isOpen ? 'open' : ''}">
-          <div class="pi-head">
-            <div class="pi-main">
-              <div class="pi-top">
-                <span class="pi-no">${esc(row.pi_no || row.pi_no_raw || 'Draft PI')}</span>
-                <span class="${statusClass(row)}">${statusLabel(row)}</span>
-                <span class="readiness ${readiness[0]}"><span class="readiness-dot"></span>${esc(readiness[1])}</span>
-                <span class="pi-buyer">${esc(row.party_name || row.buyer_raw_name || 'Unknown buyer')}</span>
-                <span class="pi-total">${fmtMoney(totalFor(row), row.currency || row.currency_raw || 'USD')}</span>
-              </div>
-              <div class="pi-summary-grid">
-                <div class="pi-summary-item"><div class="pi-summary-label">PI Date</div><div class="pi-summary-value">${esc(fmtDate(row.pi_date || row.pi_date_raw))}</div></div>
-                <div class="pi-summary-item"><div class="pi-summary-label">PI No.</div><div class="pi-summary-value">${esc(row.pi_no || row.pi_no_raw || '—')}</div></div>
-                <div class="pi-summary-item"><div class="pi-summary-label">Party Name</div><div class="pi-summary-value">${esc(row.party_name || row.buyer_raw_name || '—')}</div></div>
-                <div class="pi-summary-item"><div class="pi-summary-label">Currency</div><div class="pi-summary-value">${esc(row.currency || row.currency_raw || '—')}</div></div>
-                <div class="pi-summary-item"><div class="pi-summary-label">Port</div><div class="pi-summary-value">${esc(row.port || row.port_of_discharge_raw || row.port_of_loading_raw || '—')}</div></div>
-                <div class="pi-summary-item"><div class="pi-summary-label">Number of Items</div><div class="pi-summary-value">${esc(itemCount)}</div></div>
-                <div class="pi-summary-item"><div class="pi-summary-label">Total Value</div><div class="pi-summary-value">${fmtMoney(totalFor(row), row.currency || row.currency_raw || 'USD')}</div></div>
-                <div class="pi-summary-item"><div class="pi-summary-label">Uploaded By</div><div class="pi-summary-value">${esc(row.uploaded_by_username || 'System')}</div></div>
-              </div>
-            </div>
-            <div class="pi-actions">
-              <button type="button" class="btn-ghost" onclick="openDocPdf('${BASE}/api/pi-uploads/${row.id}/file','PI')">Open PDF</button>
-              ${reviewLink}
-              ${editBtn}
-              ${approveBtn}
-              ${deleteBtn}
-            </div>
+        <div class="card pi-card ${isOpen ? 'open' : ''}${isDetail ? ' detail' : ''}">
+          <div class="pi-head" onclick="toggleRow(${row.id})">
+            <span class="pi-no">${esc(row.pi_no || row.pi_no_raw || 'Draft PI')}</span>
+            <span class="${statusClass(row)}">${statusLabel(row)}</span>
+            <span class="readiness ${readiness[0]}"><span class="readiness-dot"></span>${esc(readiness[1])}</span>
+            <span class="pi-buyer">${esc(row.party_name || row.buyer_raw_name || 'Unknown buyer')}</span>
+            ${docChip(row.buyer_po, 'PO')}
+            ${docChip(row.final_invoice, 'Invoice')}
+            <span class="pi-total">${fmtMoney(totalFor(row), row.currency || row.currency_raw || 'USD')}</span>
+            <span class="pi-chev">▶</span>
           </div>
-          ${bundleRail(row)}
+          <div class="pi-rail-wrap">${bundleRail(row)}</div>
           <div class="pi-body">
             ${warnings.length ? `<div class="warn">${warnings.join('<br>')}</div>` : ''}
             <div class="table-card">
@@ -1292,7 +1342,86 @@
           </div>
         </div>
       ` : '';
-      list.innerHTML = processingCard + bundleCard + rows.map(buildCard).join('');
+      list.innerHTML = processingCard + bundleCard + renderDateGroups(rows);
+    }
+
+    /* ── Date grouping ───────────────────────────────────────────────────
+       Same shape as the Inbound Operations PO list: PIs bucketed by PI date,
+       newest first, each group collapsible with a count and a value total. */
+    function piDateKey(row) {
+      const raw = String(row.pi_date || row.pi_date_raw || '').trim();
+      const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+      const dmy = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+      if (dmy) return `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+      return 'unknown';
+    }
+
+    function dateGroupLabel(key) {
+      if (key === 'unknown') return 'Unknown date';
+      const [y, m, d] = key.split('-').map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d));
+      if (!Number.isFinite(dt.getTime())) return 'Unknown date';
+      const now = new Date();
+      const k = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+      const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+      const base = dt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).replace(',', '');
+      if (key === k(now)) return `Today · ${base}`;
+      if (key === k(yest)) return `Yesterday · ${base}`;
+      return base;
+    }
+
+    /** Per-currency totals, since a day can mix USD and INR PIs. */
+    function dateGroupTotal(items) {
+      const byCcy = new Map();
+      items.forEach((r) => {
+        const ccy = r.currency || r.currency_raw || 'USD';
+        byCcy.set(ccy, (byCcy.get(ccy) || 0) + Number(totalFor(r) || 0));
+      });
+      return Array.from(byCcy.entries()).map(([ccy, amt]) => fmtMoney(amt, ccy)).join('  ·  ');
+    }
+
+    function renderDateGroups(rows) {
+      if (!rows.length) return '';
+      const groups = new Map();
+      rows.forEach((r) => {
+        const key = piDateKey(r);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(r);
+      });
+
+      const keys = Array.from(groups.keys()).sort((a, b) => {
+        if (a === 'unknown') return 1;
+        if (b === 'unknown') return -1;
+        return a < b ? 1 : -1;
+      });
+
+      // Drop stale keys, then open the newest group on the very first render so
+      // the page never lands fully collapsed.
+      Array.from(state.openDateKeys).forEach((k) => { if (!groups.has(k)) state.openDateKeys.delete(k); });
+      if (!state.datesSeeded) {
+        if (keys.length) state.openDateKeys.add(keys[0]);
+        state.datesSeeded = true;
+      }
+      // An active search expands everything, so matches are never hidden.
+      const forceOpen = !!String(state.search || '').trim();
+
+      return keys.map((k) => {
+        const items = groups.get(k);
+        const open = forceOpen || state.openDateKeys.has(k);
+        return `
+          <div class="date-group ${open ? 'open' : ''}">
+            <div class="date-group-head" onclick="toggleDateGroup('${escAttr(k)}')">
+              <span class="dg-chev">▶</span>
+              <div class="dg-title">
+                <div class="dg-date">${esc(dateGroupLabel(k))}</div>
+                <div class="dg-sub">${items.length} ${items.length === 1 ? 'PI' : 'PIs'}</div>
+              </div>
+              <div class="dg-right"><span class="dg-amt">${dateGroupTotal(items)}</span></div>
+            </div>
+            <div class="date-group-body">${items.map(buildCard).join('')}</div>
+          </div>`;
+      }).join('');
     }
     async function loadLookups() {
       try {
@@ -1688,12 +1817,27 @@
         render();
       }
     }
+    function toggleDetails(rowId) {
+      if (state.detailIds.has(rowId)) state.detailIds.delete(rowId); else state.detailIds.add(rowId);
+      state.openIds.add(rowId);   // the deep body lives inside the expanded card
+      render();
+    }
+    function toggleDateGroup(key) {
+      if (state.openDateKeys.has(key)) state.openDateKeys.delete(key); else state.openDateKeys.add(key);
+      render();
+    }
     function toggleRow(rowId) {
-      if (state.openIds.has(rowId)) state.openIds.delete(rowId); else state.openIds.add(rowId);
+      if (state.openIds.has(rowId)) {
+        state.openIds.delete(rowId);
+        state.detailIds.delete(rowId);   // collapsing the card closes its details too
+      } else {
+        state.openIds.add(rowId);
+      }
       render();
     }
     function toggleEdit(rowId) {
       state.openIds.add(rowId);
+      state.detailIds.add(rowId);
       if (state.editingIds.has(rowId)) state.editingIds.delete(rowId); else state.editingIds.add(rowId);
       render();
     }
@@ -1726,6 +1870,8 @@
       await loadRows();
     })();
     window.toggleRow = toggleRow;
+    window.toggleDetails = toggleDetails;
+    window.toggleDateGroup = toggleDateGroup;
     window.toggleEdit = toggleEdit;
     window.saveRow = saveRow;
     window.approveRow = approveRow;
