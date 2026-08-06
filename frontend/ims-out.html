@@ -735,11 +735,6 @@
     let materialsFetchSeq = 0;
     let sdWipOutProduct = null;
 
-    const WIP_SHIFT_HANDOVERS = ['d&n shift', 'day shift'];
-    function isWipShiftHandover(h) {
-      return WIP_SHIFT_HANDOVERS.includes(String(h || '').trim().toLowerCase());
-    }
-
     function bindBagTrio(totalEl, bagsEl, kpbEl, onAfter) {
       let lock = false;
       function parse(el) {
@@ -1872,48 +1867,9 @@
         date:           document.getElementById('inp-date').value.trim()    || null,
       };
 
-      const shiftTransfer = isWipShiftHandover(handover);
-
       btn.disabled = true;
       let added = 0, failed = 0;
 
-      if (shiftTransfer) {
-        const lines = lineRows.map(entry => ({
-          product_name: entry.prodInput.value.trim(),
-          requested_qty: parseFloat(entry.qtyInput.value) || null,
-        })).filter(l => l.product_name && l.requested_qty > 0);
-        if (!lines.length) {
-          toast('Add at least one valid line', 'error');
-          btn.disabled = false;
-          return;
-        }
-        try {
-          const res = await authFetch(API_TRANSFERS, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              direction: 'store_to_wip',
-              source: 'store_shift',
-              auto_dispatch: true,
-              shift: handover,
-              output_product: shared.output_product,
-              indent_no: shared.indent_no,
-              requested_date: shared.date,
-              lines,
-            }),
-          });
-          const json = await res.json();
-          if (!res.ok || !json.ok) throw new Error(json.error || 'Transfer dispatch failed');
-          toast(`Store → WIP transfer #${json.transfer?.id || ''} dispatched (${handover})`.trim(), 'success');
-          closeModal();
-          await Promise.all([loadData(), loadStorePendingWipRequests()]);
-        } catch (err) {
-          toast(`Error: ${err.message}`, 'error');
-        } finally {
-          btn.disabled = false;
-        }
-        return;
-      }
 
       for (const entry of lineRows) {
         const payload = {

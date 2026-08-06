@@ -73,12 +73,6 @@ TRANSFER_PARTY_WIP_TO_STORE = "Transfer WIP → Store"
 TRANSFER_HANDOVER_STORE_TO_WIP = "WIP Transfer"
 TRANSFER_HANDOVER_WIP_TO_STORE = "Store Return"
 
-# Store Out handover values that mean destination = WIP (linked transfer, not external out).
-WIP_SHIFT_HANDOVERS = frozenset({"d&n shift", "day shift"})
-
-
-def is_wip_shift_handover(handover: Optional[str]) -> bool:
-    return (handover or "").strip().lower() in WIP_SHIFT_HANDOVERS
 
 
 def _get_conn():
