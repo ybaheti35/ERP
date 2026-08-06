@@ -622,6 +622,40 @@ SHIPMENT_SHARED_FIELDS = (
 )
 
 
+def _invoice_key(invoice_no) -> str:
+    """
+    Identity of a physical invoice document, for tying together the separate
+    upload rows the same invoice produces when it is uploaded against more than
+    one PI. Case and punctuation folded; nothing else.
+    """
+    import re
+    return re.sub(r"[^A-Z0-9]", "", str(invoice_no or "").upper())
+
+
+# Mirrors _invoice_key in SQL, for matching against the stored invoice number.
+_INVOICE_KEY_SQL = "regexp_replace(UPPER(COALESCE(invoice, '')), '[^A-Z0-9]', '', 'g')"
+
+# Copied onto a newly auto-created entry from an existing entry of the same
+# invoice. Everything here describes the shipment, so it is already known once
+# any one line of that invoice has been filled in.
+_SEED_FROM_SIBLING = ("bl_number", "etd", "eta", "final_docs_sent", "courier",
+                      "docket", "brc_status", "rodtep", "container")
+
+
+def _entries_for_invoice_no(cur, invoice_no) -> list[dict]:
+    """Every export entry already recorded against this invoice NUMBER."""
+    key = _invoice_key(invoice_no)
+    if not key:
+        return []
+    cur.execute(
+        f"SELECT {_SELECT_COLS} FROM export_entries "
+        f"WHERE {_INVOICE_KEY_SQL} = %s AND {_TENANT_PRED} "
+        f"ORDER BY updated_at DESC, id DESC",
+        (key,),
+    )
+    return [_row(r) for r in (cur.fetchall() or [])]
+
+
 def create_entries_from_invoice(invoice_upload_id: int, actor: dict | None) -> dict:
     """
     Raise one export entry per line on a freshly linked Final Invoice.
@@ -631,7 +665,22 @@ def create_entries_from_invoice(invoice_upload_id: int, actor: dict | None) -> d
     One entry is created per INVOICE line — not per PI line — because a PI of
     five products can ship as an invoice of four.
 
-    Per-line failures (no matching PI line, quantity exceeding what is left)
+    Multi-PI invoices
+    -----------------
+    A buyer often places two PIs and takes delivery of both in one container on
+    one invoice. That invoice is uploaded against each PI in turn, and each
+    upload raises entries for ONLY the lines that PI actually ordered:
+
+        upload #1 (vs PI-A) -> entries for the PI-A lines; the rest deferred
+        upload #2 (vs PI-B) -> entries for the PI-B lines, deferred ones now land
+
+    Two consequences are handled here. Deferred lines are reported apart from
+    genuine failures, because "wait for the other PI" is the expected path and
+    not an error. And a product ordered on BOTH PIs would otherwise be
+    dispatched twice — once per upload — so an existing entry for the same
+    invoice number, product and quantity blocks the second.
+
+    Per-line failures (quantity exceeding what is left, duplicate submissions)
     are collected and reported rather than aborting the batch: a partial result
     with an explanation beats losing the whole thing over one bad line.
     """
@@ -651,12 +700,32 @@ def create_entries_from_invoice(invoice_upload_id: int, actor: dict | None) -> d
     pi = ctx["pi"]
     lines_by_id = {int(l["id"]): l for l in ctx["lines"]}
 
-    created, skipped = [], []
+    # What this invoice has already produced — under ANY upload row, so an
+    # earlier upload against a sibling PI is visible here.
+    con = _get_conn()
+    try:
+        prior = _entries_for_invoice_no(con.cursor(), invoice.get("invoice_no"))
+    finally:
+        con.close()
+
+    # Shipment details a user may already have typed on the first batch. Same
+    # container, same vessel — no reason to make them retype it for the lines
+    # that arrive with the second PI.
+    seed: dict = {}
+    for field in _SEED_FROM_SIBLING:
+        for row in prior:
+            value = row.get(field)
+            if value not in (None, ""):
+                seed[field] = value
+                break
+
+    created, skipped, deferred = [], [], []
+    consumed: set[int] = set()   # prior entries already accounted for, by identity
     for inv_line in invoice.get("lines") or []:
         label = inv_line.get("product_name") or inv_line.get("product_description") or "line"
         pi_line_id = inv_line.get("pi_line_id")
         if not pi_line_id or int(pi_line_id) not in lines_by_id:
-            skipped.append(f"{label}: no matching product line on PI {pi.get('pi_no')}")
+            deferred.append(f"{label}: not ordered on PI {pi.get('pi_no')}")
             continue
         qty = _num(inv_line.get("quantity"))
         if qty <= 0:
@@ -664,9 +733,35 @@ def create_entries_from_invoice(invoice_upload_id: int, actor: dict | None) -> d
             continue
 
         pi_line = lines_by_id[int(pi_line_id)]
+        product = pi_line.get("product_name")
+
+        # Same invoice, same product, same quantity — already dispatched under
+        # the sibling PI's upload. create_entry's own duplicate check cannot see
+        # this: it keys on invoice_upload_id, and each upload has its own.
+        #
+        # A prior entry may only block ONE invoice line, then it is spent. Two
+        # PIs can each order the same product at the same quantity and the
+        # invoice then carries two lines for it — one per PI — and the second
+        # of those must still go through.
+        clash = next(
+            (r for r in prior
+             if id(r) not in consumed
+             and abs(_num(r.get("dispatch_qty")) - qty) < 1e-6
+             and order_docs.products_match(r.get("product"), product)),
+            None,
+        )
+        if clash:
+            consumed.add(id(clash))
+            skipped.append(
+                f"{label}: already dispatched on invoice {invoice.get('invoice_no')} "
+                f"under PI {clash.get('pi')} (entry #{clash.get('id')})"
+            )
+            continue
+
         try:
             entry = create_entry(
                 {
+                    **seed,
                     "pi_upload_id": pi_upload_id,
                     "pi_line_id": int(pi_line_id),
                     "buyer_po_upload_id": (ctx.get("buyer_po") or {}).get("id"),
@@ -681,18 +776,19 @@ def create_entries_from_invoice(invoice_upload_id: int, actor: dict | None) -> d
                     "inv_date": invoice.get("invoice_date"),
                     "sea_port": invoice.get("port_of_loading") or pi.get("port"),
                     "unit": _unit_digit(invoice.get("exporting_unit")),
-                    "product": pi_line.get("product_name"),
+                    "product": product,
                     "description": inv_line.get("product_description") or pi_line.get("description"),
                     "order_qty": pi_line.get("order_qty"),
                     "dispatch_qty": qty,
                     "rate": _num(inv_line.get("rate"), _num(pi_line.get("rate"))),
                     "currency": invoice.get("currency") or pi.get("currency"),
-                    "container": invoice.get("container_numbers"),
+                    "container": seed.get("container") or invoice.get("container_numbers"),
                     "auto_created": True,
                 },
                 actor,
             )
             created.append(entry)
+            prior.append(entry)  # guard the rest of this batch too
         except ValueError as exc:
             # Over-dispatch, duplicate, bad enum — all readable, all per-line.
             skipped.append(f"{label}: {exc}")
@@ -702,6 +798,10 @@ def create_entries_from_invoice(invoice_upload_id: int, actor: dict | None) -> d
         "created": created,
         "created_count": len(created),
         "skipped": skipped,
+        # Not failures: these lines belong to another PI from the same buyer and
+        # are raised when that PI is uploaded and this invoice re-uploaded to it.
+        "deferred": deferred,
+        "seeded_shipment": bool(seed),
     }
 
 
@@ -787,24 +887,36 @@ def update_entry(entry_id: int, data: dict, actor: dict | None) -> dict:
         propagated = 0
         if shared:
             cur.execute(
-                f"SELECT invoice_upload_id FROM export_entries WHERE id = %s AND {_TENANT_PRED}",
+                f"SELECT invoice_upload_id, invoice FROM export_entries WHERE id = %s AND {_TENANT_PRED}",
                 (entry_id,),
             )
             row = cur.fetchone() or {}
             inv_id = row.get("invoice_upload_id")
-            if inv_id:
+            inv_key = _invoice_key(row.get("invoice"))
+            if inv_id or inv_key:
                 sib_sets = [f"{k} = %s" for k in shared]
                 sib_params = list(shared.values())
                 if "bl_number" in shared:
                     sib_sets.append("carrier_name = %s")
                     sib_params.append(carrier_lookup.detect_carrier(shared["bl_number"]))
                 sib_sets.append("updated_at = NOW()")
+                # Scope by invoice NUMBER as well as upload id. One physical
+                # invoice covering two PIs is uploaded once per PI and so has
+                # two upload rows; its entries still ship in the same container
+                # and must all take the same B/L, ETD, courier and so on.
+                scope, scope_params = [], []
+                if inv_id:
+                    scope.append("invoice_upload_id = %s")
+                    scope_params.append(inv_id)
+                if inv_key:
+                    scope.append(f"{_INVOICE_KEY_SQL} = %s")
+                    scope_params.append(inv_key)
                 cur.execute(
                     f"""
                     UPDATE export_entries SET {', '.join(sib_sets)}
-                     WHERE invoice_upload_id = %s AND id <> %s AND {_TENANT_PRED}
+                     WHERE ({' OR '.join(scope)}) AND id <> %s AND {_TENANT_PRED}
                     """,
-                    sib_params + [inv_id, entry_id],
+                    sib_params + scope_params + [entry_id],
                 )
                 propagated = cur.rowcount or 0
 

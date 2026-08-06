@@ -698,9 +698,12 @@
         const doc = json.buyer_po || json.final_invoice || {};
         // Uploading an invoice also raises the export entries for its lines.
         const ex = json.export_entries;
+        const skipped = (ex && ex.skipped) || [];
+        const deferred = (ex && ex.deferred) || [];
         const exNote = ex
           ? ` ${ex.created_count} export entr${ex.created_count === 1 ? 'y' : 'ies'} created`
-            + (ex.skipped && ex.skipped.length ? `, ${ex.skipped.length} skipped` : '') + '.'
+            + (deferred.length ? `, ${deferred.length} deferred to another PI` : '')
+            + (skipped.length ? `, ${skipped.length} skipped` : '') + '.'
           : '';
         if (doc.link_status === 'mismatch') {
           showToast(`${label} uploaded, but it does not reconcile with this PI — review required.${exNote}`, 'error');
@@ -709,10 +712,18 @@
         } else {
           showToast(`${label} uploaded and linked.${exNote}`, 'success');
         }
-        if (ex && ex.skipped && ex.skipped.length) {
+        if (deferred.length) {
+          // Expected on a combined invoice covering several PIs — not an error.
+          showToast(
+            `These lines are on the invoice but not on this PI, so no export entry was made yet:\n• `
+            + deferred.join('\n• ')
+            + `\n\nUpload the PI that carries them, then upload this invoice against it.`,
+            'success');
+        }
+        if (skipped.length) {
           // Skipped lines are a data problem worth reading, not a silent drop.
-          console.warn('[pi-upload] export entries skipped:', ex.skipped);
-          showToast(`Some invoice lines were not turned into export entries:\n• ${ex.skipped.join('\n• ')}`, 'error');
+          console.warn('[pi-upload] export entries skipped:', skipped);
+          showToast(`Some invoice lines were not turned into export entries:\n• ${skipped.join('\n• ')}`, 'error');
         }
         await loadRows();
       } catch (err) {

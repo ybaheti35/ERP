@@ -375,6 +375,10 @@ def compare_to_pi(pi: dict, doc: dict, doc_kind: str) -> tuple[str, list[str]]:
     reasons: list[str] = []
     hard_mismatch = False
     positive_signals = 0
+    # Invoice lines this PI never ordered. Not a contradiction (they belong to a
+    # sibling PI on a combined shipment) but not something to auto-link over
+    # either — a person should agree that is what they are.
+    deferred_products = False
 
     # ── Referenced PI number ──
     pi_no_key = _norm_key(pi.get("pi_no"))
@@ -487,8 +491,23 @@ def compare_to_pi(pi: dict, doc: dict, doc_kind: str) -> tuple[str, list[str]]:
                 qty_conflicts.append(f"{key}: PO {doc_qty} vs PI {pi_by_product[key]}")
 
         if unmatched_products:
-            hard_mismatch = True
-            reasons.append("Products not on this PI: " + ", ".join(str(p) for p in unmatched_products[:5]) + ".")
+            shown = ", ".join(str(p) for p in unmatched_products[:5])
+            more = "…" if len(unmatched_products) > 5 else ""
+            if doc_kind == DOC_FINAL_INVOICE:
+                deferred_products = True
+                # One invoice routinely covers several PIs from the same buyer —
+                # they order twice and we ship it all in one container. Products
+                # this PI never ordered therefore belong to a SIBLING PI, not to
+                # a mistake, so this is review, never mismatch. They are picked
+                # up when that PI is uploaded and this same invoice is uploaded
+                # against it; see export_entries.create_entries_from_invoice.
+                reasons.append(
+                    f"Not ordered on this PI, deferred to a sibling PI from the same buyer: "
+                    f"{shown}{more}. Upload that PI and re-upload this invoice against it."
+                )
+            else:
+                hard_mismatch = True
+                reasons.append(f"Products not on this PI: {shown}{more}.")
         if qty_conflicts:
             hard_mismatch = True
             reasons.append("Quantity conflict — " + "; ".join(qty_conflicts[:5]) + ".")
@@ -503,7 +522,8 @@ def compare_to_pi(pi: dict, doc: dict, doc_kind: str) -> tuple[str, list[str]]:
     # Auto-link only on strong, unambiguous agreement: the document names this
     # exact PI, names this exact buyer, and its lines reconcile. Anything less
     # waits for a person.
-    if positive_signals >= 3 and ref_pi_key and pi_party_key == doc_party_key:
+    if positive_signals >= 3 and ref_pi_key and pi_party_key == doc_party_key \
+            and not deferred_products:
         return LINK_LINKED, reasons
     return LINK_REVIEW, reasons
 
