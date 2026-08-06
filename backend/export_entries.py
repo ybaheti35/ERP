@@ -126,6 +126,7 @@ def ensure_schema(con=None) -> None:
             "ALTER TABLE export_entries ADD COLUMN IF NOT EXISTS currency TEXT",
             "ALTER TABLE export_entries ADD COLUMN IF NOT EXISTS pi_date TEXT",
             "ALTER TABLE export_entries ADD COLUMN IF NOT EXISTS carrier_name TEXT",
+            "ALTER TABLE export_entries ADD COLUMN IF NOT EXISTS auto_created BOOLEAN NOT NULL DEFAULT FALSE",
         ):
             cur.execute(ddl)
         for ddl in (
@@ -575,8 +576,8 @@ def create_entry(data: dict, actor: dict | None) -> dict:
                 product, description, order_qty, dispatch_qty, pending_qty, rate, currency,
                 bl_number, carrier_name, etd, eta, container, final_docs_sent, courier, docket,
                 payment_received, balance_payment, payment_date, payment_status, brc_status,
-                advance_lic, rodtep, created_by_user_id, created_by_username
-            ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
+                advance_lic, rodtep, created_by_user_id, created_by_username, auto_created
+            ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
                       %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             RETURNING id
             """,
@@ -598,6 +599,7 @@ def create_entry(data: dict, actor: dict | None) -> dict:
                 (data.get("brc_status") or "not-applied").strip(),
                 data.get("advance_lic"), (data.get("rodtep") or "applicable").strip(),
                 (actor or {}).get("user_id"), (actor or {}).get("username"),
+                bool(data.get("auto_created")),
             ),
         )
         new_id = int(cur.fetchone()["id"])
@@ -609,6 +611,109 @@ def create_entry(data: dict, actor: dict | None) -> dict:
         con.close()
 
     return get_entry(new_id)
+
+
+# Fields that describe the SHIPMENT rather than the line. Every export entry
+# cut from one invoice ships in the same container on the same vessel, so these
+# are entered once and mirrored across that invoice's other entries.
+SHIPMENT_SHARED_FIELDS = (
+    "bl_number", "carrier_name", "etd", "eta", "final_docs_sent",
+    "courier", "docket", "brc_status", "rodtep", "unit",
+)
+
+
+def create_entries_from_invoice(invoice_upload_id: int, actor: dict | None) -> dict:
+    """
+    Raise one export entry per line on a freshly linked Final Invoice.
+
+    The invoice already states the party, the PI, the products and the
+    quantities actually shipped, so re-keying them by hand is pure duplication.
+    One entry is created per INVOICE line — not per PI line — because a PI of
+    five products can ship as an invoice of four.
+
+    Per-line failures (no matching PI line, quantity exceeding what is left)
+    are collected and reported rather than aborting the batch: a partial result
+    with an explanation beats losing the whole thing over one bad line.
+    """
+    ensure_schema()
+    import order_docs
+
+    invoice = order_docs.get_final_invoice(invoice_upload_id)
+    if not invoice:
+        raise ValueError("Final Invoice not found")
+    pi_upload_id = invoice.get("pi_upload_id")
+    if not pi_upload_id:
+        raise ValueError("Final Invoice is not linked to a PI")
+
+    ctx = pi_dispatch_context(int(pi_upload_id))
+    if not ctx:
+        raise ValueError("Parent PI not found")
+    pi = ctx["pi"]
+    lines_by_id = {int(l["id"]): l for l in ctx["lines"]}
+
+    created, skipped = [], []
+    for inv_line in invoice.get("lines") or []:
+        label = inv_line.get("product_name") or inv_line.get("product_description") or "line"
+        pi_line_id = inv_line.get("pi_line_id")
+        if not pi_line_id or int(pi_line_id) not in lines_by_id:
+            skipped.append(f"{label}: no matching product line on PI {pi.get('pi_no')}")
+            continue
+        qty = _num(inv_line.get("quantity"))
+        if qty <= 0:
+            skipped.append(f"{label}: invoice shows no quantity")
+            continue
+
+        pi_line = lines_by_id[int(pi_line_id)]
+        try:
+            entry = create_entry(
+                {
+                    "pi_upload_id": pi_upload_id,
+                    "pi_line_id": int(pi_line_id),
+                    "buyer_po_upload_id": (ctx.get("buyer_po") or {}).get("id"),
+                    "invoice_upload_id": invoice_upload_id,
+                    "invoice_line_id": inv_line.get("id"),
+                    "party_name_id": pi.get("party_name_id"),
+                    "party": pi.get("party_name"),
+                    "pi": pi.get("pi_no"),
+                    "pi_date": pi.get("pi_date"),
+                    "po": (ctx.get("buyer_po") or {}).get("po_no"),
+                    "invoice": invoice.get("invoice_no"),
+                    "inv_date": invoice.get("invoice_date"),
+                    "sea_port": invoice.get("port_of_loading") or pi.get("port"),
+                    "unit": _unit_digit(invoice.get("exporting_unit")),
+                    "product": pi_line.get("product_name"),
+                    "description": inv_line.get("product_description") or pi_line.get("description"),
+                    "order_qty": pi_line.get("order_qty"),
+                    "dispatch_qty": qty,
+                    "rate": _num(inv_line.get("rate"), _num(pi_line.get("rate"))),
+                    "currency": invoice.get("currency") or pi.get("currency"),
+                    "container": invoice.get("container_numbers"),
+                    "auto_created": True,
+                },
+                actor,
+            )
+            created.append(entry)
+        except ValueError as exc:
+            # Over-dispatch, duplicate, bad enum — all readable, all per-line.
+            skipped.append(f"{label}: {exc}")
+
+    return {
+        "invoice_upload_id": invoice_upload_id,
+        "created": created,
+        "created_count": len(created),
+        "skipped": skipped,
+    }
+
+
+def _unit_digit(exporting_unit) -> str | None:
+    """'SATYAM PLASTFAB PVT. LTD. UNIT-II' -> '2'; the table stores 1/2/3."""
+    import re
+    raw = str(exporting_unit or "")
+    roman = re.search(r"unit\s*[-–]?\s*(III|II|I)\b", raw, re.I)
+    if roman:
+        return {"i": "1", "ii": "2", "iii": "3"}[roman.group(1).lower()]
+    digit = re.search(r"unit\s*[-–]?\s*([123])\b", raw, re.I)
+    return digit.group(1) if digit else None
 
 
 def get_entry(entry_id: int) -> dict | None:
@@ -664,6 +769,11 @@ def update_entry(entry_id: int, data: dict, actor: dict | None) -> dict:
     sets.append("updated_at = NOW()")
     params.append(entry_id)
 
+    # Shipment details entered on one line apply to every line on the same
+    # invoice — same container, same vessel, same courier — so mirror them
+    # instead of making the user retype identical values N times.
+    shared = {k: data[k] for k in SHIPMENT_SHARED_FIELDS if k in data}
+
     con = _get_conn()
     cur = con.cursor()
     try:
@@ -673,13 +783,41 @@ def update_entry(entry_id: int, data: dict, actor: dict | None) -> dict:
         )
         if cur.rowcount == 0:
             raise ValueError("Export entry not found")
+
+        propagated = 0
+        if shared:
+            cur.execute(
+                f"SELECT invoice_upload_id FROM export_entries WHERE id = %s AND {_TENANT_PRED}",
+                (entry_id,),
+            )
+            row = cur.fetchone() or {}
+            inv_id = row.get("invoice_upload_id")
+            if inv_id:
+                sib_sets = [f"{k} = %s" for k in shared]
+                sib_params = list(shared.values())
+                if "bl_number" in shared:
+                    sib_sets.append("carrier_name = %s")
+                    sib_params.append(carrier_lookup.detect_carrier(shared["bl_number"]))
+                sib_sets.append("updated_at = NOW()")
+                cur.execute(
+                    f"""
+                    UPDATE export_entries SET {', '.join(sib_sets)}
+                     WHERE invoice_upload_id = %s AND id <> %s AND {_TENANT_PRED}
+                    """,
+                    sib_params + [inv_id, entry_id],
+                )
+                propagated = cur.rowcount or 0
+
         con.commit()
     except Exception:
         con.rollback()
         raise
     finally:
         con.close()
-    return get_entry(entry_id)
+    result = get_entry(entry_id)
+    if result is not None:
+        result["propagated_to"] = propagated
+    return result
 
 
 def delete_entry(entry_id: int) -> bool:

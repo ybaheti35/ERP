@@ -2821,7 +2821,18 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 pi_upload_id, original_name, save_name,
                 vision_extract.pdf_text(save_path), parsed, self._get_session_user(),
             )
-            self.send_json({'ok': True, 'final_invoice': detail})
+            # The invoice states the party, PI, products and shipped quantities,
+            # so raise the export entries straight away rather than making the
+            # user re-key all of it. Never fatal to the upload: the invoice is
+            # already stored and linked, and entries can still be added by hand.
+            export_result = None
+            try:
+                export_result = export_entries.create_entries_from_invoice(
+                    int(detail['id']), self._get_session_user())
+            except Exception as exc:
+                print(f'[order-bundle] export entry auto-create failed: {exc}', flush=True)
+                export_result = {'created_count': 0, 'skipped': [str(exc)]}
+            self.send_json({'ok': True, 'final_invoice': detail, 'export_entries': export_result})
         except ValueError as exc:
             self.send_json({'error': str(exc)}, status=400)
         except Exception as exc:

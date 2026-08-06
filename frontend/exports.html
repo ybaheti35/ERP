@@ -948,6 +948,7 @@
       <div class="modal-head">
         <div class="modal-title">Edit Export Entry</div>
         <div class="modal-sub" id="ee-subtitle"></div>
+        <div class="modal-sub" style="margin-top:4px;color:var(--blue);">Shipment fields — B.L, ETD, ETA, courier, docket, final docs, BRC, MEIS/RODTEP, unit — apply to every entry from this invoice.</div>
       </div>
       <div class="me-error" id="ee-error"></div>
       <div class="modal-body">
@@ -1927,8 +1928,10 @@
         });
         const json = await res.json();
         if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
+        const n = Number((json.entry || {}).propagated_to || 0);
         closeEditEntry();
         await loadExportEntries();
+        if (n > 0) alert(`Saved. Shipment details also applied to ${n} other entr${n === 1 ? 'y' : 'ies'} from this invoice.`);
       } catch (err) {
         eeShowError(err.message);
       } finally {

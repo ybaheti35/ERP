@@ -293,6 +293,60 @@ def ensure_schema(con=None) -> None:
 # Link validation
 # ─────────────────────────────────────────────────────────────────────────────
 
+def product_tokens(name: str | None) -> frozenset[str]:
+    """
+    Comparable word set for a product name.
+
+    _norm_key collapses a name to one string, which makes it order-sensitive:
+    a PI saying "POLYCHEM CALCIUM CARBONATE" and an invoice saying "CALCIUM
+    CARBONATE POLYCHEM" are the same product but produce different keys. Split
+    into tokens so word order stops mattering.
+    """
+    import re as _re
+    raw = (name or "").lower()
+    return frozenset(t for t in _re.split(r"[^a-z0-9]+", raw) if t)
+
+
+def products_match(a: str | None, b: str | None) -> bool:
+    """
+    Are these two names the same product?
+
+    Deliberately conservative — this drives automatic linking, so a false
+    positive silently attaches an invoice line to the wrong PI line:
+
+      * identical once normalised                       -> match
+      * identical word SETS, any order                  -> match
+      * anything else, including one name containing
+        the other                                       -> NO match
+
+    That last exclusion matters here. "CALCIUM CARBONATE POLYCHEM" and
+    "CALCIUM CARBONATE CC PARA EXTRUSION RAFFIA 10B004S" share two words and
+    are different products; a subset or overlap rule would wrongly fuse them.
+    """
+    if not a or not b:
+        return False
+    if _norm_key(a) == _norm_key(b):
+        return True
+    ta, tb = product_tokens(a), product_tokens(b)
+    return bool(ta) and ta == tb
+
+
+def product_similarity(a: str | None, b: str | None) -> float:
+    """Jaccard overlap, used only to explain a near-miss in the review notes."""
+    ta, tb = product_tokens(a), product_tokens(b)
+    if not ta or not tb:
+        return 0.0
+    return len(ta & tb) / len(ta | tb)
+
+
+def match_pi_line(pi_lines: list[dict], name: str | None) -> dict | None:
+    """First PI line whose product is the same as `name`, else None."""
+    for ln in pi_lines or []:
+        if products_match(ln.get("product_name") or ln.get("raw_product_description"), name):
+            return ln
+    return None
+
+
 def _qty_matches(a, b) -> bool:
     try:
         a = float(a)
@@ -385,28 +439,39 @@ def compare_to_pi(pi: dict, doc: dict, doc_kind: str) -> tuple[str, list[str]]:
     pi_lines = pi.get("lines") or []
     doc_lines = doc.get("lines") or []
     if pi_lines and doc_lines:
-        pi_by_product = {}
+        # Group PI quantities by product identity. Names are compared with
+        # products_match (order-insensitive), so a PI "POLYCHEM CALCIUM
+        # CARBONATE" reconciles against an invoice "CALCIUM CARBONATE POLYCHEM".
+        pi_groups: list[dict] = []
         for ln in pi_lines:
-            key = _norm_key(ln.get("product_name") or ln.get("raw_product_description"))
-            if key:
-                pi_by_product.setdefault(key, 0.0)
-                try:
-                    pi_by_product[key] += float(ln.get("quantity") or ln.get("raw_quantity") or 0)
-                except (TypeError, ValueError):
-                    pass
+            nm = ln.get("product_name") or ln.get("raw_product_description")
+            if not nm:
+                continue
+            try:
+                qty = float(ln.get("quantity") or ln.get("raw_quantity") or 0)
+            except (TypeError, ValueError):
+                qty = 0.0
+            hit = next((g for g in pi_groups if products_match(g["name"], nm)), None)
+            if hit:
+                hit["qty"] += qty
+            else:
+                pi_groups.append({"name": nm, "qty": qty})
+
         unmatched_products = []
         qty_conflicts = []
         for ln in doc_lines:
-            key = _norm_key(ln.get("product_name") or ln.get("product_description")
-                            or ln.get("raw_product_description"))
-            if not key:
+            nm = (ln.get("product_name") or ln.get("product_description")
+                  or ln.get("raw_product_description"))
+            if not nm:
                 continue
-            if key not in pi_by_product:
+            group = next((g for g in pi_groups if products_match(g["name"], nm)), None)
+            if group is None:
+                near = max((product_similarity(g["name"], nm) for g in pi_groups), default=0.0)
                 unmatched_products.append(
-                    ln.get("product_name") or ln.get("product_description")
-                    or ln.get("raw_product_description")
+                    f"{nm} (closest PI line {near:.0%} similar)" if near >= 0.5 else nm
                 )
                 continue
+            key, pi_by_product = group["name"], {group["name"]: group["qty"]}
             doc_qty = ln.get("quantity") if ln.get("quantity") is not None else ln.get("raw_quantity")
             # An invoice legitimately ships a partial quantity, so only a
             # quantity ABOVE what the PI ordered is a contradiction there.
@@ -747,14 +812,15 @@ def create_final_invoice(pi_upload_id: int, source_file_name: str, source_saved_
         # Map each invoice line onto the PI line it dispatches against, by
         # normalised product name. Export entries need this to compute remaining
         # quantity per PI line rather than per product string.
-        pi_line_by_key = {}
-        for ln in pi.get("lines") or []:
-            key = _norm_key(ln.get("product_name") or ln.get("raw_product_description"))
-            if key and key not in pi_line_by_key:
-                pi_line_by_key[key] = int(ln["id"])
+        # Same order-insensitive matching as compare_to_pi, so an invoice line
+        # still resolves to its PI line when the wording is reordered.
+        pi_lines_for_match = pi.get("lines") or []
 
         for idx, line in enumerate(parsed.get("lines") or [], start=1):
-            key = _norm_key(line.get("product_name") or line.get("product_description"))
+            matched = match_pi_line(
+                pi_lines_for_match,
+                line.get("product_name") or line.get("product_description"),
+            )
             cur.execute(
                 """
                 INSERT INTO final_invoice_upload_lines (
@@ -764,7 +830,7 @@ def create_final_invoice(pi_upload_id: int, source_file_name: str, source_saved_
                 ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 """,
                 (
-                    inv_id, idx, pi_line_by_key.get(key),
+                    inv_id, idx, int(matched["id"]) if matched else None,
                     line.get("product_name"), line.get("product_description"), line.get("hs_code"),
                     line.get("quantity"), line.get("unit"), line.get("rate"), line.get("amount"),
                     line.get("packing_details"), line.get("number_of_bags"),

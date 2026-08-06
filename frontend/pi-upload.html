@@ -696,12 +696,23 @@
         const json = await res.json();
         if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
         const doc = json.buyer_po || json.final_invoice || {};
+        // Uploading an invoice also raises the export entries for its lines.
+        const ex = json.export_entries;
+        const exNote = ex
+          ? ` ${ex.created_count} export entr${ex.created_count === 1 ? 'y' : 'ies'} created`
+            + (ex.skipped && ex.skipped.length ? `, ${ex.skipped.length} skipped` : '') + '.'
+          : '';
         if (doc.link_status === 'mismatch') {
-          showToast(`${label} uploaded, but it does not reconcile with this PI — review required.`, 'error');
+          showToast(`${label} uploaded, but it does not reconcile with this PI — review required.${exNote}`, 'error');
         } else if (doc.link_status === 'review') {
-          showToast(`${label} uploaded — confirm the link to this PI.`, 'success');
+          showToast(`${label} uploaded — confirm the link to this PI.${exNote}`, 'success');
         } else {
-          showToast(`${label} uploaded and linked.`, 'success');
+          showToast(`${label} uploaded and linked.${exNote}`, 'success');
+        }
+        if (ex && ex.skipped && ex.skipped.length) {
+          // Skipped lines are a data problem worth reading, not a silent drop.
+          console.warn('[pi-upload] export entries skipped:', ex.skipped);
+          showToast(`Some invoice lines were not turned into export entries:\n• ${ex.skipped.join('\n• ')}`, 'error');
         }
         await loadRows();
       } catch (err) {
