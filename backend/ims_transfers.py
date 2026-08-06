@@ -5,8 +5,16 @@ Store ↔ WIP transfer workflow.
 
 Store → WIP:
   1. requested  — WIP request; no stock change
-  2. dispatched — Store Out created; Store stock reduced; WIP not yet increased
-  3. received   — WIP In created; WIP stock increased
+  2. dispatched — Store Out created; Store stock reduced, and the WIP In is
+                  created in the same action (see AUTO_RECEIVE_STORE_TO_WIP),
+                  so the transfer goes straight to received.
+
+  The separate WIP-receipt confirmation step was removed: material handed over
+  internally arrives immediately, and making WIP acknowledge it left stock
+  sitting in neither location until someone clicked. Because dispatch and
+  receipt now use the same quantities, a Store → WIP transfer can no longer end
+  in `discrepancy` — that only remains reachable for WIP → Store returns, which
+  still confirm on receipt.
 
 WIP → Store return:
   1. requested
@@ -37,6 +45,11 @@ from psycopg.rows import dict_row
 DIR_STORE_TO_WIP = "store_to_wip"
 DIR_WIP_TO_STORE = "wip_to_store"
 VALID_DIRECTIONS = frozenset({DIR_STORE_TO_WIP, DIR_WIP_TO_STORE})
+
+# Store → WIP completes in one action: dispatching creates the Store Out and
+# the WIP In together. Set False to restore the two-step dispatch-then-receive
+# flow (WIP → Store returns always keep their separate receipt step).
+AUTO_RECEIVE_STORE_TO_WIP = True
 
 STATUS_REQUESTED = "requested"
 STATUS_DISPATCHED = "dispatched"
@@ -596,8 +609,10 @@ def dispatch_transfer(
 ) -> dict:
     """
     Dispatch a requested transfer.
-    Store→WIP: creates Store Out (reduces Store).
-    WIP→Store: creates WIP Out (reduces WIP). Idempotent if already dispatched.
+    Store→WIP: creates Store Out (reduces Store), then immediately receives into
+               WIP using the same quantities — see AUTO_RECEIVE_STORE_TO_WIP.
+    WIP→Store: creates WIP Out (reduces WIP); Store confirms receipt separately.
+    Idempotent if already dispatched.
     """
     loc.ensure_location_schema()
     overrides_by_id = {}
@@ -754,12 +769,22 @@ def dispatch_transfer(
             raise ValueError("Transfer was modified concurrently — dispatch aborted")
 
         con.commit()
-        return get_transfer(transfer_id)
     except Exception:
         con.rollback()
         raise
     finally:
         con.close()
+
+    # `direction` is still bound from the top of the try block above.
+    # Store → WIP has no separate receipt step: book it into WIP now, with the
+    # quantities that were just dispatched. Deliberately after the commit above
+    # and on its own connection, so the Store Out is already durable — if the
+    # receive fails, the transfer is left cleanly in `dispatched` and the
+    # existing "Awaiting WIP Receipt" card can finish it by hand.
+    if AUTO_RECEIVE_STORE_TO_WIP and direction == DIR_STORE_TO_WIP:
+        return receive_transfer(transfer_id, received_by=dispatched_by)
+
+    return get_transfer(transfer_id)
 
 
 def receive_transfer(
