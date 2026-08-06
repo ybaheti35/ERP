@@ -630,7 +630,7 @@
         <div class="pending-xfer-head">
           <div>
             <div class="pending-xfer-title">Suggested WIP Out <span class="suggestions-badge" id="wipOutSugBadge" style="display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 7px;border-radius:100px;background:rgba(217,119,6,0.12);border:1px solid rgba(217,119,6,0.25);color:#b45309;font-size:0.72rem;font-weight:800;margin-left:6px;">0</span></div>
-            <div class="pending-xfer-sub">Raw materials used in Job Card production awaiting approval</div>
+            <div class="pending-xfer-sub">Older job-card entries still awaiting approval. New entries book their WIP Out automatically when the job card is saved.</div>
           </div>
         </div>
         <div id="wipProdOutSugBody" class="pending-xfer-body">Loading…</div>
@@ -2344,7 +2344,7 @@
         const list = Array.isArray(rows) ? rows : [];
         if (badge) badge.textContent = String(list.length);
         if (!list.length) {
-          body.innerHTML = '<p style="margin:0;">No pending job-card WIP Out suggestions.</p>';
+          body.innerHTML = '<p style="margin:0;">Nothing awaiting approval — raw material is booked out of WIP automatically now.</p>';
           return;
         }
         body.innerHTML = `<table class="pending-xfer-table">

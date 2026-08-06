@@ -4,14 +4,23 @@ production_wip_suggestions.py
 Job Card production entry → WIP suggested In / Out workflow.
 
 When a job-card production entry is saved:
-  - each raw material used → pending Out suggestion, consumed from WIP
-  - finished goods produced → pending In suggestion, received into STORE
+  - each raw material used → WIP Out booked immediately, no approval step
+  - finished goods produced → pending In suggestion, approved into STORE
 
-Approval creates real inventory_in / inventory_out rows. Note the two
-directions land in different locations, deliberately: raw material is drawn out
-of WIP where production holds it, but the finished good it becomes is booked
-straight into Store as sellable stock rather than sitting in WIP and needing a
-second WIP → Store transfer to become dispatchable.
+The two directions are treated differently on purpose.
+
+Consuming raw material is not a judgement call: the job card already records
+what was used, so making someone approve it again only delayed the stock
+movement. It is booked straight out of WIP when the entry is saved.
+
+Finished goods still go through review, and land in Store rather than WIP — the
+output of a job card is sellable stock, and routing it via WIP meant every run
+needed a follow-up WIP → Store transfer before it could be dispatched.
+
+Because the Out is automatic, it also has to be reversible: editing or deleting
+a job-card entry reverses the WIP Out this module booked (see _reverse_auto_out)
+before writing the new one, so a re-save cannot consume the material twice. Only
+rows flagged auto_approved are reversed — a human-approved Out is left alone.
 """
 
 from __future__ import annotations
@@ -98,6 +107,7 @@ def ensure_schema(con=None) -> None:
             "ALTER TABLE production_wip_suggestions ADD COLUMN IF NOT EXISTS approved_by TEXT",
             "ALTER TABLE production_wip_suggestions ADD COLUMN IF NOT EXISTS rejected_at TIMESTAMPTZ",
             "ALTER TABLE production_wip_suggestions ADD COLUMN IF NOT EXISTS rejected_by TEXT",
+            "ALTER TABLE production_wip_suggestions ADD COLUMN IF NOT EXISTS auto_approved BOOLEAN NOT NULL DEFAULT FALSE",
         ):
             cur.execute(stmt)
         cur.execute(
@@ -162,6 +172,109 @@ def _aggregate_rms(machine_lines: list[dict]) -> list[dict]:
     return [{"product_name": v["name"], "quantity": v["qty"]} for v in by_name.values()]
 
 
+def book_out_suggestion(cur, row, *, approved_by: Optional[str] = None, auto: bool = False) -> int:
+    """
+    Create the WIP Out row for an OUT suggestion and mark the suggestion approved.
+
+    Shared by the manual approve path and the automatic one in sync_for_entry so
+    both write an identical inventory_out row. Runs on the caller's cursor, i.e.
+    inside the caller's transaction.
+    """
+    product_name = (row["product_name"] or "").strip()
+    qty = float(row["quantity"] or 0)
+    if not product_name or qty <= 0:
+        raise ValueError("Suggestion is missing product or quantity")
+
+    entry_date = row.get("entry_date") or datetime.now().strftime("%d/%m/%Y")
+    job_card_no = row.get("job_card_no") or ""
+    indent = job_card_no or f"JC-entry-{row['job_card_entry_id']}"
+    # Runs its own query, so resolve it before the cursor is used below rather
+    # than inline in the INSERT's parameter tuple.
+    is_valid = _check_master(cur, product_name)
+
+    cur.execute(
+        "SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = 'ims_out' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT"
+    )
+    run_id = (cur.fetchone() or {}).get("run_id")
+    cur.execute(
+        """
+        INSERT INTO inventory_out
+          (product_name, sku_code, dispatch_qty, handover_to, indent_no,
+           output_product, date, is_valid_master, import_run_id,
+           location, bag_count, kg_per_bag, txn_type,
+           production_ref_type, production_ref_id, notes)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        RETURNING id
+        """,
+        (
+            product_name,
+            product_name,
+            qty,
+            "Production Consumption",
+            indent,
+            row.get("output_product"),
+            entry_date,
+            is_valid,
+            run_id,
+            ims_locations.LOC_WIP,
+            None,
+            None,
+            ims_locations.TXN_PRODUCTION,
+            REF_TYPE,
+            str(row["job_card_entry_id"]),
+            row.get("notes"),
+        ),
+    )
+    inventory_id = cur.fetchone()["id"]
+    cur.execute(
+        """
+        UPDATE production_wip_suggestions SET
+          status=%s, inventory_out_id=%s, approved_at=NOW(),
+          approved_by=%s, auto_approved=%s, updated_at=NOW()
+        WHERE id=%s
+        """,
+        (STATUS_APPROVED, inventory_id, approved_by, auto, row["id"]),
+    )
+    return inventory_id
+
+
+def _reverse_auto_out(cur, entry_id: int) -> None:
+    """
+    Undo the WIP Out rows this module booked automatically for an entry.
+
+    sync_for_entry replaces an entry's suggestions whenever the job card is
+    edited. Pending ones can just be deleted, but automatic OUT rows have
+    already moved stock, so their inventory_out must be removed too — otherwise
+    editing a job card would consume the raw material a second time.
+
+    Only auto_approved rows are touched. A human-approved OUT is left exactly
+    as-is; silently reversing someone's deliberate approval would be worse than
+    leaving a stale row for them to correct.
+    """
+    cur.execute(
+        """
+        SELECT id, inventory_out_id FROM production_wip_suggestions
+        WHERE job_card_entry_id = %s
+          AND direction = %s
+          AND auto_approved = TRUE
+          AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT
+        """,
+        (entry_id, DIR_OUT),
+    )
+    rows = cur.fetchall() or []
+    out_ids = [r["inventory_out_id"] for r in rows if r.get("inventory_out_id")]
+    if out_ids:
+        cur.execute(
+            "DELETE FROM inventory_out WHERE id = ANY(%s) AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT",
+            (out_ids,),
+        )
+    if rows:
+        cur.execute(
+            "DELETE FROM production_wip_suggestions WHERE id = ANY(%s)",
+            ([r["id"] for r in rows],),
+        )
+
+
 def sync_for_entry(
     cur,
     *,
@@ -181,6 +294,10 @@ def sync_for_entry(
     fg_name = (product_name or "").strip()
     note = (notes or "").strip() or None
 
+    # Raw-material Out is booked automatically (see below), so a re-sync has to
+    # reverse the previous automatic booking before writing the new one.
+    _reverse_auto_out(cur, entry_id)
+
     cur.execute(
         """
         DELETE FROM production_wip_suggestions
@@ -198,6 +315,7 @@ def sync_for_entry(
               company_id, direction, status, product_name, quantity, entry_date,
               job_card_id, job_card_entry_id, job_card_no, output_product, unit, notes
             ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            RETURNING id
             """,
             (
                 company_id,
@@ -213,6 +331,24 @@ def sync_for_entry(
                 unit,
                 note,
             ),
+        )
+        # Consuming raw material is not a decision anyone reviews — the job card
+        # already says it was used — so book the WIP Out now instead of parking
+        # a suggestion. Finished goods stay a suggestion (see the IN insert).
+        book_out_suggestion(
+            cur,
+            {
+                "id": cur.fetchone()["id"],
+                "product_name": rm["product_name"],
+                "quantity": rm["quantity"],
+                "entry_date": entry_date,
+                "job_card_no": job_card_no,
+                "job_card_entry_id": entry_id,
+                "output_product": fg_name or None,
+                "notes": note,
+            },
+            approved_by="system (job card)",
+            auto=True,
         )
 
     if fg_name and float(total_fg or 0) > 0:
@@ -241,6 +377,14 @@ def sync_for_entry(
 
 
 def delete_pending_for_entry(cur, entry_id: int) -> None:
+    """
+    Clear an entry's suggestions when the job-card entry itself is deleted.
+
+    Also reverses the automatic WIP Out, since that already moved stock —
+    without it, deleting a job card would leave the raw material permanently
+    consumed with nothing left to explain why.
+    """
+    _reverse_auto_out(cur, entry_id)
     cur.execute(
         """
         DELETE FROM production_wip_suggestions
@@ -383,49 +527,7 @@ def approve_suggestion(suggestion_id: int, approved_by: Optional[str] = None) ->
                 (STATUS_APPROVED, inventory_id, approved_by, suggestion_id),
             )
         elif row["direction"] == DIR_OUT:
-            cur.execute(
-                "SELECT MAX(id)::text AS run_id FROM import_runs WHERE module = 'ims_out' AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT"
-            )
-            run_id = (cur.fetchone() or {}).get("run_id")
-            cur.execute(
-                """
-                INSERT INTO inventory_out
-                  (product_name, sku_code, dispatch_qty, handover_to, indent_no,
-                   output_product, date, is_valid_master, import_run_id,
-                   location, bag_count, kg_per_bag, txn_type,
-                   production_ref_type, production_ref_id, notes)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-                RETURNING id
-                """,
-                (
-                    product_name,
-                    product_name,
-                    qty,
-                    "Production Consumption",
-                    indent,
-                    row.get("output_product"),
-                    entry_date,
-                    is_valid,
-                    run_id,
-                    ims_locations.LOC_WIP,
-                    None,
-                    None,
-                    ims_locations.TXN_PRODUCTION,
-                    REF_TYPE,
-                    str(row["job_card_entry_id"]),
-                    notes,
-                ),
-            )
-            inventory_id = cur.fetchone()["id"]
-            cur.execute(
-                """
-                UPDATE production_wip_suggestions SET
-                  status=%s, inventory_out_id=%s, approved_at=NOW(),
-                  approved_by=%s, updated_at=NOW()
-                WHERE id=%s
-                """,
-                (STATUS_APPROVED, inventory_id, approved_by, suggestion_id),
-            )
+            inventory_id = book_out_suggestion(cur, row, approved_by=approved_by)
         else:
             raise ValueError("Unknown suggestion direction")
 
