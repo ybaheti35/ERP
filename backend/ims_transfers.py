@@ -520,6 +520,67 @@ def reject_transfer(
         con.close()
 
 
+def delete_transfer(transfer_id: int, *, deleted_by: Optional[str] = None) -> dict:
+    """
+    Delete a transfer and everything it wrote to inventory.
+
+    Unlike cancel_transfer (which only applies to a still-`requested` transfer
+    and moves no stock), this is a hard cleanup for a transfer that should never
+    have existed: it removes the Store/WIP inventory_out AND inventory_in rows
+    the dispatch and receipt created, then the transfer lines and the transfer.
+
+    Stock therefore returns to where it was before the transfer was raised, and
+    the operator can re-enter the movement correctly. Irreversible — the caller
+    is expected to confirm first.
+
+    Returns a summary of what was removed so the UI can report it honestly.
+    """
+    loc.ensure_location_schema()
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute(
+            "SELECT * FROM ims_transfers WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT FOR UPDATE",
+            (transfer_id,),
+        )
+        t = cur.fetchone()
+        if not t:
+            raise ValueError("Transfer not found")
+
+        cur.execute(
+            "DELETE FROM inventory_out WHERE transfer_id = %s RETURNING id", (transfer_id,)
+        )
+        removed_out = [int(r["id"]) for r in (cur.fetchall() or [])]
+        cur.execute(
+            "DELETE FROM inventory_in WHERE transfer_id = %s RETURNING id", (transfer_id,)
+        )
+        removed_in = [int(r["id"]) for r in (cur.fetchall() or [])]
+
+        cur.execute("DELETE FROM ims_transfer_lines WHERE transfer_id = %s", (transfer_id,))
+        removed_lines = cur.rowcount
+        cur.execute("DELETE FROM ims_transfers WHERE id = %s", (transfer_id,))
+
+        con.commit()
+        print(
+            f"[transfers] deleted #{transfer_id} ({t['direction']}, {t['status']}) "
+            f"by {deleted_by or 'unknown'}: removed out={removed_out} in={removed_in}",
+            flush=True,
+        )
+        return {
+            "id": transfer_id,
+            "direction": t["direction"],
+            "status": t["status"],
+            "removed_out_ids": removed_out,
+            "removed_in_ids": removed_in,
+            "removed_lines": removed_lines,
+        }
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
 def cancel_transfer(
     transfer_id: int,
     *,

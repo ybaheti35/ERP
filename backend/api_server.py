@@ -1200,6 +1200,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
         if (m := re.match(r'^/api/export-entries/(\d+)$', path)):
             self._delete_export_entry(int(m.group(1)))
+        elif (m := re.match(r'^/api/ims/transfers/(\d+)$', path)):
+            self._delete_transfer(int(m.group(1)))
         elif path.startswith('/api/ims/dropdown/') and len(path.split('/')) == 6:
             try:
                 item_id = int(path.split('/')[-1])
@@ -3984,6 +3986,18 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         except ValueError as exc:
             self.send_json({'ok': False, 'error': str(exc)}, status=400)
         except Exception as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _delete_transfer(self, transfer_id: int):
+        try:
+            user = self._get_session_user() or {}
+            result = ims_transfers.delete_transfer(
+                transfer_id, deleted_by=user.get('username'))
+            self.send_json({'ok': True, 'deleted': result})
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=400)
+        except Exception as exc:
+            traceback.print_exc()
             self.send_json({'ok': False, 'error': str(exc)}, status=500)
 
     def _post_transfer_receive(self, transfer_id: int):

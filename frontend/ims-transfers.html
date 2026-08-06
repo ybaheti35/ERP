@@ -671,6 +671,11 @@
       } else if (r.status === 'discrepancy') {
         if (canEdit()) btns.push(`<button type="button" class="btn-row" data-act="resolve" data-id="${r.id}">Resolve</button>`);
       }
+      // Available on every status, unlike Cancel: this exists precisely to undo
+      // a transfer that has already written inventory rows.
+      if (canDel()) {
+        btns.push(`<button type="button" class="btn-row danger" data-act="delete" data-id="${r.id}" title="Delete this transfer and the stock rows it created">Delete</button>`);
+      }
       if (!btns.length) return '';
       return `<div class="action-btns">${btns.join('')}</div>`;
     }
@@ -717,9 +722,43 @@
           openNoteModal('cancel', id);
         } else if (act === 'resolve') {
           openNoteModal('resolve', id);
+        } else if (act === 'delete') {
+          await deleteTransfer(id);
         }
       } catch (err) {
         toast(err.message || 'Action failed', 'error');
+      }
+    }
+
+    /**
+     * Hard-delete a transfer along with the Store/WIP rows its dispatch and
+     * receipt created, so the stock returns to where it was and the movement
+     * can be re-entered correctly. Irreversible, hence the typed confirmation.
+     */
+    async function deleteTransfer(id) {
+      const t = DATA.find(r => Number(r.id) === Number(id)) || {};
+      const warn = [
+        `Delete transfer #${id}?`,
+        '',
+        `Direction: ${t.direction || '—'}`,
+        `Status:    ${t.status || '—'}`,
+        `Lines:     ${t.line_count ?? '—'}`,
+        '',
+        'This also deletes the Store Out and WIP In rows this transfer created,',
+        'returning the stock to where it was beforehand. It cannot be undone.',
+      ].join('\n');
+      if (!confirm(warn)) return;
+      try {
+        const res = await authFetch(`${API}/${id}`, { method: 'DELETE' });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.ok) throw new Error(json.error || `HTTP ${res.status}`);
+        const d = json.deleted || {};
+        const nOut = (d.removed_out_ids || []).length;
+        const nIn = (d.removed_in_ids || []).length;
+        toast(`Transfer #${id} deleted — removed ${nOut} Out and ${nIn} In stock row(s)`, 'success');
+        await loadTransfers();
+      } catch (err) {
+        toast(err.message || 'Delete failed', 'error');
       }
     }
 
