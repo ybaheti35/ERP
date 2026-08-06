@@ -22,6 +22,7 @@ ROLE_MARKETING = "marketing"
 ROLE_PRODUCTION = "production"
 ROLE_PRODUCTION_MANAGER = "production_manager"
 ROLE_INVENTORY = "inventory"
+ROLE_EXPORT = "export"
 
 ACTIONS = frozenset({"view", "add", "edit", "delete", "export", "confirm"})
 
@@ -127,6 +128,18 @@ INVENTORY_MATRIX: dict[str, frozenset[str]] = {
     "palletization": frozenset(ACTIONS),
 }
 
+# Export desk: the SPL export tracker and the two order pages its cards link to
+# (Order Sheet and PI Upload, incl. the Buyer PO / Final Invoice bundle, which
+# rides on the production_pi module). Deliberately no IMS, no inbound
+# receiving, no user administration. PI approval stays owner-only via the
+# po_approvals carve-out in ensure_api_permission, so this role can upload and
+# prepare a PI but not approve it into the Order Sheet.
+EXPORT_MATRIX: dict[str, frozenset[str]] = {
+    "exports": frozenset(ACTIONS),
+    "production_pi": frozenset(ACTIONS),
+    "production_sheet": frozenset({"view"}),
+}
+
 # Roles restricted to WIP-only inventory movements — checked by api_server's IMS
 # In/Out handlers to force/validate location scope on every read and write.
 WIP_ONLY_ROLES = frozenset({ROLE_PRODUCTION_MANAGER})
@@ -177,6 +190,8 @@ def normalize_role(role: Optional[str]) -> str:
         return ROLE_PRODUCTION_MANAGER
     if r == ROLE_INVENTORY:
         return ROLE_INVENTORY
+    if r == ROLE_EXPORT:
+        return ROLE_EXPORT
     return ROLE_STAFF
 
 
@@ -189,6 +204,8 @@ def _matrix_for_role(role_normalized: str) -> dict[str, frozenset[str]]:
         return PRODUCTION_MANAGER_MATRIX
     if role_normalized == ROLE_INVENTORY:
         return INVENTORY_MATRIX
+    if role_normalized == ROLE_EXPORT:
+        return EXPORT_MATRIX
     return STAFF_MATRIX
 
 
@@ -554,6 +571,8 @@ def _resolve_staff(route_module: str, route_action: str, role: str) -> bool:
             or staff_has(role, "zone_placement", "view")
             or staff_has(role, "receiving_processing", "view")
             or staff_has(role, "ims_dropdown", "view")
+            # PI Upload populates its buyer datalist from the party-name list.
+            or staff_has(role, "production_pi", "view")
         )
 
     if route_module == "ims_master_read":

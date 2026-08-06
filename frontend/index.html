@@ -850,6 +850,111 @@
 
       </div>
 
+      <!-- Export desk homepage — the export workflows inlined, so this role
+           lands straight on them instead of clicking through a single card -->
+      <div class="modules-grid" id="modulesGridExport" style="display:none;">
+
+        <a class="feature-card clickable reveal" href="export-maersk-shipment.html">
+          <div class="feature-icon icon-cyan">
+            <div class="feature-icon-inner"></div>
+            🚢
+          </div>
+          <div class="feature-title">MAERSK SPL GROUP SHIPMENT</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+        </a>
+
+        <a class="feature-card clickable reveal" href="export-courier.html">
+          <div class="feature-icon icon-blue">
+            <div class="feature-icon-inner"></div>
+            📦
+          </div>
+          <div class="feature-title">Export Courier</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+        </a>
+
+        <a class="feature-card clickable reveal" href="exports.html">
+          <div class="feature-icon icon-orange">
+            <div class="feature-icon-inner"></div>
+            🏢
+          </div>
+          <div class="feature-title">SPL Export Data</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+        </a>
+
+        <a class="feature-card clickable reveal" href="export-volza-data.html">
+          <div class="feature-icon icon-blue">
+            <div class="feature-icon-inner"></div>
+            📊
+          </div>
+          <div class="feature-title">EXPORT VOLZA DATA</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+        </a>
+
+        <a class="feature-card clickable reveal" href="export-enquiry-capture.html">
+          <div class="feature-icon icon-orange">
+            <div class="feature-icon-inner"></div>
+            📝
+          </div>
+          <div class="feature-title">Enquiry Capture Sheet</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+        </a>
+
+        <a class="feature-card clickable reveal" href="export-pending-order-satyam-group.html">
+          <div class="feature-icon icon-blue">
+            <div class="feature-icon-inner"></div>
+            ⏳
+          </div>
+          <div class="feature-title">Pending Order of Satyam Group</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+        </a>
+
+        <a class="feature-card clickable reveal" href="export-report-erp-system.html">
+          <div class="feature-icon icon-orange">
+            <div class="feature-icon-inner"></div>
+            📈
+          </div>
+          <div class="feature-title">Export Report By ERP System</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+        </a>
+
+        <a class="feature-card clickable reveal" href="production-pi.html">
+          <div class="feature-icon icon-orange">
+            <div class="feature-icon-inner"></div>
+            🏭
+          </div>
+          <div class="feature-title">Order Sheet</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+        </a>
+
+        <a class="feature-card clickable reveal" href="pi-upload.html">
+          <div class="feature-icon icon-blue">
+            <div class="feature-icon-inner"></div>
+            🧾
+          </div>
+          <div class="feature-title">PI Upload</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+        </a>
+
+      </div>
+
       <!-- Owner homepage — eight top-level modules -->
       <div class="modules-grid" id="modulesGridOwner" style="display:none;">
 
@@ -1044,8 +1149,18 @@
         const GRID_FOR_ROLE = {
           production_manager: 'modulesGridProdMgr',
           inventory: 'modulesGridInventory',
+          export: 'modulesGridExport',
           owner: 'modulesGridOwner',
         };
+        // This role's whole remit is Export, so name the section for it rather
+        // than the generic Operations Centre.
+        if (role === 'export') {
+          const eyebrow = document.querySelector('.modules-eyebrow');
+          const mTitle = document.querySelector('.modules-title');
+          if (eyebrow) eyebrow.textContent = 'Export Module';
+          if (mTitle) mTitle.textContent = 'Export';
+        }
+
         const roleGridId = GRID_FOR_ROLE[role];
         if (roleGridId) {
           const defaultGrid = document.getElementById('modulesGridDefault');

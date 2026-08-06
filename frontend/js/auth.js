@@ -76,6 +76,17 @@ const INVENTORY_MATRIX = {
   receiving_processing: PERMS_ALL,
 };
 
+/**
+ * Export desk: the SPL export tracker plus the Order Sheet and PI Upload pages
+ * its cards link to. Mirrors backend EXPORT_MATRIX. No IMS, no inbound
+ * receiving, no user admin. PI approval stays owner-only.
+ */
+const EXPORT_MATRIX = {
+  exports: PERMS_ALL,
+  production_pi: PERMS_ALL,
+  production_sheet: ['view'],
+};
+
 /** Production module nav tabs → permission module */
 const PRODUCTION_TAB_MODULE = {
   'production-pi.html': 'production_pi',
@@ -156,6 +167,7 @@ function normalizeRole(role) {
   if (r === 'production') return 'production';
   if (r === 'production_manager') return 'production_manager';
   if (r === 'inventory') return 'inventory';
+  if (r === 'export') return 'export';
   return 'staff';
 }
 
@@ -185,6 +197,7 @@ function matrixForRole(role) {
   if (role === 'production') return PRODUCTION_MATRIX;
   if (role === 'production_manager') return PRODUCTION_MANAGER_MATRIX;
   if (role === 'inventory') return INVENTORY_MATRIX;
+  if (role === 'export') return EXPORT_MATRIX;
   return STAFF_MATRIX;
 }
 
@@ -274,6 +287,7 @@ function loginLandingHref(user) {
   if (r === 'production') return 'job-card.html';
   if (r === 'production_manager') return 'index.html';
   if (r === 'inventory') return 'index.html';
+  if (r === 'export') return 'index.html';
   return 'index.html';
 }
 

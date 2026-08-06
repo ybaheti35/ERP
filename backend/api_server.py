@@ -61,6 +61,7 @@ ERP_ALLOWED_USER_ROLES = frozenset(
         "production",
         "production_manager",
         "inventory",
+        "export",
     }
 )
 
@@ -76,7 +77,7 @@ def _ensure_erp_users_role_constraint(cur):
         cur.execute("ALTER TABLE erp_users DROP CONSTRAINT IF EXISTS erp_users_role_check")
         cur.execute(
             """ALTER TABLE erp_users ADD CONSTRAINT erp_users_role_check
-               CHECK (role IN ('owner','manager','staff','employee','marketing','production','production_manager','inventory'))"""
+               CHECK (role IN ('owner','manager','staff','employee','marketing','production','production_manager','inventory','export'))"""
         )
     except Exception as exc:
         print(f"[erp_users] role constraint migrate: {exc}", flush=True)
@@ -7204,6 +7205,35 @@ def _seed_production_manager_user():
     finally:
         con.close()
 
+def _seed_export_user():
+    """
+    Ensure the default Export login exists for the Satyam tenant.
+    Idempotent: reuses the existing user by username if already present and never
+    touches its password — only inserts when no such user exists yet.
+    """
+    import tenancy
+    ids = tenancy.ensure_tenant_schema()
+    satyam_id = ids["satyam_id"]
+    con = tenancy._raw_conn()
+    try:
+        tenancy.enable_tenant_bypass(con)
+        cur = con.cursor()
+        _ensure_erp_users_role_constraint(cur)
+        cur.execute("SELECT id FROM erp_users WHERE username = %s", ("Mahesh",))
+        if not cur.fetchone():
+            cur.execute(
+                """
+                INSERT INTO erp_users
+                    (username, password_hash, full_name, role, is_active, company_id, created_at, updated_at)
+                VALUES (%s, %s, %s, 'export', TRUE, %s, NOW(), NOW())
+                """,
+                ("Mahesh", "Export", "Mahesh", satyam_id),
+            )
+        con.commit()
+    finally:
+        con.close()
+
+
 def _seed_inventory_user():
     """
     Ensure the default Inventory login exists for the Satyam tenant.
@@ -7261,6 +7291,10 @@ try:
     _seed_inventory_user()
 except Exception as _inv_seed_exc:
     print(f'[startup] inventory seed ERROR: {_inv_seed_exc}', flush=True)
+try:
+    _seed_export_user()
+except Exception as _exp_seed_exc:
+    print(f'[startup] export seed ERROR: {_exp_seed_exc}', flush=True)
 os.makedirs(UPLOADS_DIR, exist_ok=True)
 
 print()
