@@ -1938,7 +1938,13 @@
       const row = state.rows.find((item) => Number(item.id) === Number(rowId));
       if (!row) return;
       const label = row.pi_no || row.pi_no_raw || `PI #${rowId}`;
-      if (!window.confirm(`Delete ${label}? This cannot be undone.`)) return;
+      // Export entries can be raised before approval, so a PI may be carrying
+      // recorded dispatches. Deleting it takes those with it — say so first.
+      const shipped = ((row.dispatch || {}).entry_count) || 0;
+      const warn = shipped
+        ? `\n\n${shipped} export entr${shipped === 1 ? 'y' : 'ies'} recorded against this PI will be deleted too.`
+        : '';
+      if (!window.confirm(`Delete ${label}? This cannot be undone.${warn}`)) return;
       state.deletingId = rowId;
       render();
       try {

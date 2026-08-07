@@ -1079,6 +1079,20 @@
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
+    /* Shipping 1.26 against an order of 1.25 is the order being filled, not an
+       over-shipment: goods round out to whole bags. Only an excess beyond this
+       fraction of the ordered quantity is called out; anything smaller reads as
+       fully dispatched. Mirrors export_entries.QTY_TOLERANCE_RATIO. */
+    const QTY_TOLERANCE_RATIO = 0.01;
+
+    /** Over-shipped quantity worth showing, or 0 if the line is simply done. */
+    function excessOf(r) {
+      const pend = numOf(r.pendingQty);
+      if (pend >= 0) return 0;
+      const excess = -pend;
+      return excess > (Math.abs(numOf(r.orderQty)) || 1) * QTY_TOLERANCE_RATIO ? excess : 0;
+    }
+
     const DASH = '\u2014';
     const txt = (v) => {
       const s = String(v ?? '').trim();
@@ -1427,13 +1441,14 @@
         const rate = numOf(r.rate);
         const invAmt = rate * numOf(r.dispatchQty);
         // Negative pending means we shipped more than the PI ordered — routine
-        // when a container is filled to capacity. Show it as an excess instead
-        // of the "nothing outstanding" dash, which would hide it entirely.
+        // when a container is filled to capacity. A material excess shows as
+        // such; a rounding-scale one reads as fully dispatched (see excessOf).
         const pend = numOf(r.pendingQty);
+        const over = excessOf(r);
         const pendingDisplay = pend > 0
           ? `<span style="color:var(--red);font-weight:600;">${fmt(pend)}</span>`
-          : pend < 0
-            ? `<span class="qty-excess" title="Shipped ${fmt(-pend)} more than this PI line ordered">+${fmt(-pend)} over</span>`
+          : over > 0
+            ? `<span class="qty-excess" title="Shipped ${fmt(over)} more than this PI line ordered">+${fmt(over)} over</span>`
             : `<span style="color:var(--muted);">${DASH}</span>`;
         const blDisplay = r.blNumber && r.blNumber !== DASH
           ? `<span class="bl-chip">${esc(r.blNumber)}</span>${r.carrierName && r.carrierName !== DASH ? `<div class="bl-carrier">${esc(r.carrierName)}</div>` : ''}`
@@ -1632,15 +1647,21 @@
         if (!meCtx.pis.length) {
           // Normal empty state, not an error.
           piSel.innerHTML = '<option value="">No pending PIs for this buyer</option>';
-          hint.textContent = 'This buyer has no approved PIs with quantity left to dispatch.';
+          hint.textContent = 'This buyer has no PIs with quantity left to dispatch.';
           return;
         }
+        // PIs awaiting approval are offered too — the goods ship before the
+        // sign-off — but they are labelled so nobody picks one unawares.
         piSel.innerHTML = '<option value="">Select a PI…</option>' + meCtx.pis.map((p) => {
-          const label = `${p.pi_no || 'PI'} — ${p.pi_date || 'no date'} — ${p.remaining_qty} remaining`;
+          const unapproved = (p.approval_status || 'pending') !== 'approved';
+          const label = `${p.pi_no || 'PI'} — ${p.pi_date || 'no date'} — ${p.remaining_qty} remaining`
+            + (unapproved ? ' — NOT YET APPROVED' : '');
           return `<option value="${esc(p.id)}">${esc(label)}</option>`;
         }).join('');
         piSel.disabled = false;
-        hint.textContent = `${meCtx.pis.length} approved PI(s) with quantity remaining.`;
+        const waiting = meCtx.pis.filter((p) => (p.approval_status || 'pending') !== 'approved').length;
+        hint.textContent = `${meCtx.pis.length} PI(s) with quantity remaining`
+          + (waiting ? `, ${waiting} still awaiting approval.` : '.');
       } catch (err) {
         piSel.innerHTML = '<option value="">Could not load PIs</option>';
         showMeError(`Could not load PIs: ${err.message}`);
@@ -1770,12 +1791,13 @@
       const entered = Number($me('dispatchQty').value || 0);
       const pending = l.order_qty - l.dispatched_qty - (Number.isFinite(entered) ? entered : 0);
       setVal('pendingQty', Math.round(pending * 1000) / 1000);
-      if (entered > l.remaining_qty + 1e-9) {
-        // A warning, not a blocker. Containers get filled to capacity, so a
-        // line ordered at 1000 genuinely ships at 1020 and the invoice says so.
+      const over = entered - l.remaining_qty;
+      // A warning, not a blocker. Containers get filled to capacity, so a line
+      // ordered at 1000 genuinely ships at 1020 and the invoice says so. Below
+      // the tolerance it is just the order rounding out, so say nothing.
+      if (over > (Math.abs(Number(l.order_qty) || 0) || 1) * QTY_TOLERANCE_RATIO) {
         hint.className = 'me-field-hint warn';
-        const over = Math.round((entered - l.remaining_qty) * 1000) / 1000;
-        hint.textContent = `${over} over the ${l.remaining_qty} remaining — this will record an over-shipment.`;
+        hint.textContent = `${Math.round(over * 1000) / 1000} over the ${l.remaining_qty} remaining — this will record an over-shipment.`;
         updateSaveState();
       } else if (entered > 0) {
         hint.className = 'me-field-hint';

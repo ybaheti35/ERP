@@ -33,6 +33,21 @@ PAYMENT_STATUSES = frozenset({"received", "partial", "pending", "advance"})
 BRC_STATUSES = frozenset({"applied", "in-process", "not-applied"})
 RODTEP_STATUSES = frozenset({"applicable", "not-applicable", "claimed"})
 
+# Shipping 1.26 against an order of 1.25 is the order being filled, not an
+# over-shipment worth anyone's attention — it is how the goods round out to
+# whole bags. Only an excess beyond this fraction of the ordered quantity gets
+# called out. Mirrors order_docs._QTY_TOLERANCE_RATIO, which draws the same
+# line when reconciling an invoice against its PI, and exports.html, which uses
+# it to decide whether a row reads as fully dispatched.
+QTY_TOLERANCE_RATIO = 0.01
+
+
+def is_material_excess(order_qty, excess: float) -> bool:
+    """Is this overage real, or just the ordered quantity rounding out?"""
+    if excess <= 1e-9:
+        return False
+    return excess > (abs(_num(order_qty)) or 1.0) * QTY_TOLERANCE_RATIO
+
 
 def _get_conn():
     return tenancy.get_conn()
@@ -175,15 +190,20 @@ def list_export_parties() -> list[dict]:
 
 def list_open_pis_for_party(party: str | None = None, buyer_id: int | None = None) -> list[dict]:
     """
-    Approved PIs for a buyer that still have quantity left to dispatch.
+    PIs for a buyer that still have quantity left to dispatch.
 
     Selection is by Buyer Master id whenever the caller has one — that is the
     confirmed relationship, so it beats comparing display names. The `party`
     name path is kept only as a fallback for a caller that has no buyer id.
 
-    Only approved PIs are offered: an export row is a real dispatch, so it must
-    not be raised against a draft. Fully-dispatched PIs are filtered out. An
-    empty list is a normal, expected result and is not an error.
+    Rejected PIs are excluded; PENDING ones are not. Approval is an internal
+    sign-off that routinely lags the goods, and an export row records a real
+    dispatch that already happened — waiting for the click would mean the
+    tracker misses the shipment. Each PI reports its approval_status so the
+    caller can flag the unapproved ones.
+
+    Fully-dispatched PIs are filtered out. An empty list is a normal, expected
+    result and is not an error.
     """
     ensure_schema()
 
@@ -194,9 +214,9 @@ def list_open_pis_for_party(party: str | None = None, buyer_id: int | None = Non
             cur.execute(
                 f"""
                 SELECT h.id, h.pi_no, h.pi_date, h.party_name, h.currency, h.port,
-                       h.buyer_po_upload_id, h.final_invoice_upload_id
+                       h.approval_status, h.buyer_po_upload_id, h.final_invoice_upload_id
                 FROM customer_pi_uploads h
-                WHERE h.approval_status = 'approved'
+                WHERE COALESCE(h.approval_status, 'pending') <> 'rejected'
                   AND h.buyer_id = %s
                   AND {tenancy.tenant_pred('h')}
                 ORDER BY h.pi_date DESC NULLS LAST, h.id DESC
@@ -210,9 +230,10 @@ def list_open_pis_for_party(party: str | None = None, buyer_id: int | None = Non
             cur.execute(
                 f"""
                 SELECT h.id, h.pi_no, h.pi_date, h.party_name, h.currency, h.port,
-                       h.buyer_po_upload_id, h.final_invoice_upload_id
+                       h.approval_status, h.buyer_po_upload_id, h.final_invoice_upload_id
                 FROM customer_pi_uploads h
-                WHERE h.approval_status = 'approved' AND {tenancy.tenant_pred('h')}
+                WHERE COALESCE(h.approval_status, 'pending') <> 'rejected'
+                  AND {tenancy.tenant_pred('h')}
                 ORDER BY h.pi_date DESC NULLS LAST, h.id DESC
                 """
             )
@@ -514,8 +535,14 @@ def create_entry(data: dict, actor: dict | None) -> dict:
             line = cur.fetchone()
             if not line:
                 raise ValueError("Selected PI line was not found on that PI.")
-            if str(line.get("approval_status") or "").strip().lower() != "approved":
-                raise ValueError("Export entries can only be raised against an approved PI.")
+            # Only a REJECTED PI blocks. Approval is an internal sign-off that
+            # can lag the goods by days; the invoice is issued and the container
+            # sails regardless, and refusing the row until someone clicks
+            # Approve just meant a real shipment went unrecorded. A PI still
+            # pending is fine — if it is later rejected, its export rows are
+            # removed with it (see pi_uploads.reject_upload).
+            if str(line.get("approval_status") or "").strip().lower() == "rejected":
+                raise ValueError("This PI was rejected — no export entry can be raised against it.")
 
             order_qty = _num(line.get("quantity"))
 
@@ -795,7 +822,7 @@ def create_entries_from_invoice(invoice_upload_id: int, actor: dict | None) -> d
             created.append(entry)
             prior.append(entry)  # guard the rest of this batch too
             excess = -_num(entry.get("pending_qty"))
-            if excess > 1e-9:
+            if is_material_excess(pi_line.get("order_qty"), excess):
                 over_shipped.append(f"{label}: {excess:g} more than PI {pi.get('pi_no')} ordered")
         except ValueError as exc:
             # Over-dispatch, duplicate, bad enum — all readable, all per-line.
@@ -971,6 +998,26 @@ def update_entry(entry_id: int, data: dict, actor: dict | None) -> dict:
     if result is not None:
         result["propagated_to"] = propagated
     return result
+
+
+def delete_for_pi(cur, pi_upload_id: int) -> int:
+    """
+    Drop every export entry raised against a PI. Returns how many went.
+
+    Takes a cursor rather than opening its own connection so the caller can run
+    it inside the transaction that rejects or deletes the PI — a half-applied
+    rejection that leaves dispatch rows pointing at a dead PI is worse than
+    either outcome on its own.
+
+    Entries are allowed against a PI that is still pending approval, because
+    export work cannot wait on the sign-off. This is the other half of that
+    bargain: if the sign-off goes the other way, the rows go too.
+    """
+    cur.execute(
+        f"DELETE FROM export_entries WHERE pi_upload_id = %s AND {_TENANT_PRED}",
+        (pi_upload_id,),
+    )
+    return cur.rowcount or 0
 
 
 def delete_entry(entry_id: int) -> bool:

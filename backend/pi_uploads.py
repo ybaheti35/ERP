@@ -883,6 +883,15 @@ def reject_upload(upload_id: int, actor: dict | None, reason: str | None = None)
                 """,
                 (STATUS_REJECTED, upload_id),
             )
+            # Export entries may be raised before approval — the container does
+            # not wait for the sign-off — so rejecting the PI has to take them
+            # back out. Same transaction: dispatch rows hanging off a rejected
+            # PI would count towards its dispatched totals forever.
+            import export_entries
+            dropped = export_entries.delete_for_pi(cur, upload_id)
+            if dropped:
+                _history(cur, upload_id, "export_entries_removed", actor,
+                         f"{dropped} export entr{'y' if dropped == 1 else 'ies'} removed on rejection")
             _history(cur, upload_id, "rejected", actor, reason)
         con.commit()
         return get_upload_detail(upload_id)
@@ -915,6 +924,11 @@ def delete_upload(upload_id: int, actor: dict | None = None) -> dict:
         if current == STATUS_APPROVED:
             raise ValueError("Approved uploaded PI cannot be deleted")
         _history(cur, upload_id, "deleted", actor, row.get("source_file_name"))
+        # export_entries.pi_upload_id is ON DELETE SET NULL, so without this the
+        # dispatch rows would survive the PI as orphans no one can trace back.
+        # Same reasoning as reject_upload: entries can exist before approval.
+        import export_entries
+        export_entries.delete_for_pi(cur, upload_id)
         cur.execute("DELETE FROM customer_pi_uploads WHERE id = %s", (upload_id,))
         con.commit()
         return {
