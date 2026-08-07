@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="js/auth-gate.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Solar Unit Generation &amp; Main Power Supply | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tracker-page.css" />
+  <link rel="stylesheet" href="css/accounts-page.css" />
+  <style>
+    /* Only what the shared sheets do not already cover. */
+    .el-cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .el-card {
+      background: var(--white); border: 1px solid var(--border); border-radius: 10px;
+      box-shadow: var(--shadow-sm); padding: 13px 15px;
+    }
+    .el-card-label { font-size: 0.65rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+    .el-card-value { font-family: var(--font2); font-size: 1.18rem; font-weight: 700; line-height: 1.2; margin-top: 5px; font-variant-numeric: tabular-nums; }
+    .el-card-sub { font-size: 0.7rem; color: var(--muted); margin-top: 3px; }
+    .el-card-value.pf { color: var(--blue); }
+    .el-card-value.gen { color: #0f766e; }
+    @media (max-width: 1100px) { .el-cards { grid-template-columns: repeat(2, 1fr); } }
+
+    /* Grouped header. RSEB / Solar-1 / Solar-2 banded so the eye can find a plant. */
+    .el-table { width: 100%; border-collapse: collapse; font-size: 0.79rem; }
+    .el-table th, .el-table td {
+      padding: 8px 11px; border-bottom: 1px solid rgba(14,23,38,0.06);
+      border-right: 1px solid rgba(14,23,38,0.05); white-space: nowrap;
+    }
+    .el-table thead th {
+      position: sticky; background: #f4f7fc; z-index: 3;
+      font-size: 0.66rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+      color: var(--steel); text-align: center;
+    }
+    .el-table thead tr.el-grp th { top: 0; z-index: 4; }
+    .el-table thead tr.el-sub th { top: 30px; }
+    .el-table thead th.grp-rseb  { background: rgba(26,101,240,0.10); color: #1450cc; }
+    .el-table thead th.grp-s1    { background: rgba(8,145,178,0.10);  color: #0e7490; }
+    .el-table thead th.grp-s2    { background: rgba(180,83,9,0.10);   color: #b45309; }
+    .el-table thead th.grp-total { background: rgba(15,118,110,0.10); color: #0f766e; }
+    .el-c-rseb  { border-left: 2px solid rgba(26,101,240,0.20); }
+    .el-c-s1    { border-left: 2px solid rgba(8,145,178,0.20); }
+    .el-c-s2    { border-left: 2px solid rgba(180,83,9,0.20); }
+    .el-c-total { border-left: 2px solid rgba(15,118,110,0.22); font-weight: 700; }
+    /* Date pinned: with eleven numeric columns the row loses its identity otherwise. */
+    .el-c-date {
+      position: sticky; left: 0; z-index: 2; background: #fff; text-align: left;
+      min-width: 124px; box-shadow: 2px 0 4px rgba(14,23,38,0.05);
+    }
+    .el-table thead th.el-c-date { background: #f4f7fc; z-index: 5; text-align: left; }
+    .el-table tbody tr:hover td { background: rgba(26,101,240,0.02); }
+    .el-table tbody tr:hover td.el-c-date { background: #fbfdff; }
+    .el-num { text-align: right; font-variant-numeric: tabular-nums; }
+    .el-derived { background: rgba(15,118,110,0.03); }
+    .el-dow { color: var(--muted); font-size: 0.7rem; font-weight: 500; }
+    /* A non-reading day reads as one statement, not eleven empty cells. */
+    .el-daytype-cell { text-align: center; color: var(--steel); font-style: italic; background: #fafbfd; }
+    .el-badge {
+      display: inline-block; padding: 2px 10px; border-radius: 999px;
+      font-size: 0.67rem; font-weight: 800; letter-spacing: 0.04em;
+    }
+    .el-badge.SUNDAY     { background: rgba(26,101,240,0.10); color: #1450cc; border: 1px solid rgba(26,101,240,0.2); }
+    .el-badge.HOLIDAY    { background: rgba(180,83,9,0.10);   color: #b45309; border: 1px solid rgba(180,83,9,0.2); }
+    .el-badge.NO_READING { background: rgba(71,85,105,0.08);  color: var(--steel); border: 1px solid rgba(71,85,105,0.18); }
+    .el-note { color: var(--muted); font-style: normal; font-size: 0.73rem; margin-left: 8px; }
+    .el-th-actions { position: sticky; right: 0; background: #f4f7fc !important; z-index: 5; }
+    .el-td-actions { position: sticky; right: 0; background: #fff; z-index: 2; box-shadow: -2px 0 4px rgba(14,23,38,0.05); }
+
+    /* Live preview inside the Add/Edit modal. */
+    .el-preview {
+      margin-top: 16px; padding: 13px 15px; border-radius: 10px;
+      background: rgba(15,118,110,0.05); border: 1px solid rgba(15,118,110,0.18);
+    }
+    .el-preview-title { font-size: 0.68rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #0f766e; margin-bottom: 9px; }
+    .el-preview-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .el-preview-item .k { font-size: 0.66rem; color: var(--muted); font-weight: 600; }
+    .el-preview-item .v { font-family: var(--font2); font-size: 0.98rem; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+    .el-preview-basis { margin-top: 9px; font-size: 0.7rem; color: var(--muted); line-height: 1.5; }
+    @media (max-width: 700px) { .el-preview-grid { grid-template-columns: repeat(2, 1fr); } }
+    .el-group-title { grid-column: 1 / -1; font-size: 0.7rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--blue); margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <script src="js/auth.js"></script>
+  <div id="ac-root"></div>
+  <!-- Shared ERP page chrome (nav/header/api/toast/states). It lives in
+       accounts-common.js because Accounts was the first module to need it; the
+       helper itself is module-neutral, so it is reused rather than copied. -->
+  <script src="js/accounts-common.js"></script>
+  <script>
+  (async () => {
+    'use strict';
+    try { await window.__erpAuthReady; } catch (_) {}
+
+    const C = window.AccountsCommon;
+    const esc = C.esc;
+
+    const MONTHS = ['January','February','March','April','May','June',
+                    'July','August','September','October','November','December'];
+    const DAY_TYPES = ['NORMAL', 'SUNDAY', 'HOLIDAY', 'NO_READING'];
+    const DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+
+    const now = new Date();
+    let year = now.getFullYear();
+    let month = now.getMonth() + 1;
+    let order = 'desc';          // newest first by default
+    let rows = [];
+    let summary = null;
+    let latest = null;
+    let editingId = null;
+    let busy = false;
+    let previewTimer = null;
+
+    const body = C.chrome({
+      title: 'Solar Unit Generation & Main Power Supply',
+      subtitle: 'Daily RSEB and solar meter readings. PF, per-day generation and total units are calculated from the previous day that actually carries a reading — Sundays, holidays and blank days are stepped over.',
+      moduleTag: 'Electricity & Maintenance',
+      backHref: 'owner-electricity-maintenance.html',
+      backLabel: 'Back to Electricity & Maintenance',
+      toolbarHtml: `<button type="button" class="btn-add-entry" id="elAddBtn">+ Add Reading</button>`,
+    });
+
+    body.innerHTML = `
+      <div class="ac-toolbar">
+        <span class="ac-toolbar-label">Month</span>
+        <button type="button" class="ac-step" id="elPrev" title="Previous month">‹</button>
+        <span class="ac-period" id="elPeriod">—</span>
+        <button type="button" class="ac-step" id="elNext" title="Next month">›</button>
+        <select class="ac-select" id="elMonth"></select>
+        <select class="ac-select" id="elYear"></select>
+        <button type="button" class="ac-step" id="elToday" style="width:auto;padding:0 11px;font-size:0.78rem;font-weight:600;">This month</button>
+        <button type="button" class="ac-step" id="elOrder" style="width:auto;padding:0 11px;font-size:0.78rem;font-weight:600;" title="Toggle date order">Newest first</button>
+      </div>
+
+      <div class="el-cards" id="elCards"></div>
+      <div class="tp-table-card"><div class="tp-table-scroll" id="elScroll"></div></div>
+      <div class="ac-rowcount" id="elCount"></div>
+
+      <div class="modal-overlay" id="elModal">
+        <div class="modal-box modal-wide">
+          <div class="modal-head">
+            <div class="modal-title" id="elModalTitle">Add Reading</div>
+            <div class="modal-sub">PF, per-day units and total are calculated on save — they are not entered.</div>
+          </div>
+          <div class="modal-body">
+            <div class="ac-form-error" id="elFormError"></div>
+            <div class="tp-field-grid">
+              <div class="tp-field">
+                <label class="field-label" for="el_reading_date">Date <span class="ac-req">*</span></label>
+                <input type="date" id="el_reading_date" class="field-input" />
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="el_day_type">Day Type</label>
+                <select id="el_day_type" class="field-select">
+                  ${DAY_TYPES.map(d => `<option value="${d}">${d.replace('_', ' ')}</option>`).join('')}
+                </select>
+              </div>
+              <div class="tp-field ac-field-wide">
+                <label class="field-label" for="el_note">Note <span style="font-weight:400;color:var(--muted);">(e.g. Holiday — Diwali)</span></label>
+                <input type="text" id="el_note" class="field-input" placeholder="Optional" />
+              </div>
+
+              <div class="el-group-title">RSEB</div>
+              <div class="tp-field">
+                <label class="field-label" for="el_rseb_kwh">KWH</label>
+                <input type="text" inputmode="decimal" id="el_rseb_kwh" class="field-input ac-num-input" />
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="el_rseb_kvah">KVAH</label>
+                <input type="text" inputmode="decimal" id="el_rseb_kvah" class="field-input ac-num-input" />
+              </div>
+
+              <div class="el-group-title">Solar - 1 (× 160)</div>
+              <div class="tp-field">
+                <label class="field-label" for="el_solar1_kwh">KWH</label>
+                <input type="text" inputmode="decimal" id="el_solar1_kwh" class="field-input ac-num-input" />
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="el_solar1_kvah">KVAH</label>
+                <input type="text" inputmode="decimal" id="el_solar1_kvah" class="field-input ac-num-input" />
+              </div>
+
+              <div class="el-group-title">Solar - 2 (× 60)</div>
+              <div class="tp-field">
+                <label class="field-label" for="el_solar2_kwh">KWH</label>
+                <input type="text" inputmode="decimal" id="el_solar2_kwh" class="field-input ac-num-input" />
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="el_solar2_kvah">KVAH</label>
+                <input type="text" inputmode="decimal" id="el_solar2_kvah" class="field-input ac-num-input" />
+              </div>
+            </div>
+
+            <div class="el-preview">
+              <div class="el-preview-title">Calculated</div>
+              <div class="el-preview-grid">
+                <div class="el-preview-item"><div class="k">RSEB PF</div><div class="v" id="pv_pf">—</div></div>
+                <div class="el-preview-item"><div class="k">Solar 1 Generation</div><div class="v" id="pv_s1">—</div></div>
+                <div class="el-preview-item"><div class="k">Solar 2 Generation</div><div class="v" id="pv_s2">—</div></div>
+                <div class="el-preview-item"><div class="k">Total Solar</div><div class="v" id="pv_total">—</div></div>
+              </div>
+              <div class="el-preview-basis" id="pv_basis"></div>
+            </div>
+          </div>
+          <div class="modal-foot">
+            <button class="btn-cancel" id="elCancelBtn">Cancel</button>
+            <button class="btn-save" id="elSaveBtn">Save Reading</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    // Month / year selectors
+    const monthSel = document.getElementById('elMonth');
+    monthSel.innerHTML = MONTHS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
+    const yearSel = document.getElementById('elYear');
+    for (let y = now.getFullYear() - 5; y <= now.getFullYear() + 2; y++) {
+      yearSel.innerHTML += `<option value="${y}">${y}</option>`;
+    }
+
+    /* ── Formatting. Values arrive as strings and keep full stored precision;
+         these trim trailing zeros for reading without touching the value. ── */
+    function num(v, maxDp) {
+      if (v === null || v === undefined || v === '') return null;
+      const n = Number(v);
+      if (!Number.isFinite(n)) return String(v);
+      return n.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: maxDp === undefined ? 2 : maxDp });
+    }
+    const cell = (v, dp) => { const t = num(v, dp); return t === null ? C.DASH : `<span class="el-num">${esc(t)}</span>`; };
+    function dowOf(iso) {
+      const p = String(iso).split('-');
+      return p.length === 3 ? DOW[new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])).getDay()] : '';
+    }
+
+    function renderCards() {
+      const s = summary || {};
+      const l = latest || null;
+      document.getElementById('elCards').innerHTML = `
+        <div class="el-card">
+          <div class="el-card-label">Latest Reading</div>
+          <div class="el-card-value">${l ? esc(C.fmtDate(l.reading_date)) : '—'}</div>
+          <div class="el-card-sub">${l ? `PF ${l.rseb_pf ? esc(num(l.rseb_pf, 4)) : '—'} · total ${l.total_unit ? esc(num(l.total_unit, 2)) : '—'}` : 'No readings recorded yet'}</div>
+        </div>
+        <div class="el-card">
+          <div class="el-card-label">Average PF</div>
+          <div class="el-card-value pf">${s.avg_pf ? esc(num(s.avg_pf, 4)) : '—'}</div>
+          <div class="el-card-sub">${Number(s.pf_day_count || 0)} day(s) with a PF this month</div>
+        </div>
+        <div class="el-card">
+          <div class="el-card-label">Solar 1 Generated</div>
+          <div class="el-card-value gen">${esc(num(s.solar1_total, 2) || '0')}</div>
+          <div class="el-card-sub">units this month</div>
+        </div>
+        <div class="el-card">
+          <div class="el-card-label">Solar 2 Generated</div>
+          <div class="el-card-value gen">${esc(num(s.solar2_total, 2) || '0')}</div>
+          <div class="el-card-sub">units this month</div>
+        </div>
+        <div class="el-card">
+          <div class="el-card-label">Total Solar Generated</div>
+          <div class="el-card-value gen">${esc(num(s.total_generated, 2) || '0')}</div>
+          <div class="el-card-sub">${Number(s.day_count || 0)} row(s), ${Number(s.non_reading_days || 0)} non-reading</div>
+        </div>`;
+    }
+
+    function rowHtml(r) {
+      const dateCell = `<td class="el-c-date">${esc(C.fmtDate(r.reading_date))}
+        <span class="el-dow">${esc(dowOf(r.reading_date))}</span></td>`;
+
+      // A day with no meters at all collapses into one clear statement rather
+      // than eleven empty cells the reader has to interpret.
+      const hasAny = ['rseb_kwh', 'solar1_kwh', 'solar2_kwh'].some(f => r[f] !== null && r[f] !== undefined && r[f] !== '');
+      if (!hasAny && r.day_type !== 'NORMAL') {
+        return `<tr>${dateCell}
+          <td class="el-daytype-cell" colspan="10">
+            <span class="el-badge ${esc(r.day_type)}">${esc(r.day_type.replace('_', ' '))}</span>
+            ${r.note ? `<span class="el-note">${esc(r.note)}</span>` : ''}
+          </td>
+          <td class="el-td-actions">${actionsHtml(r)}</td></tr>`;
+      }
+
+      const flag = r.day_type !== 'NORMAL'
+        ? ` <span class="el-badge ${esc(r.day_type)}">${esc(r.day_type.replace('_', ' '))}</span>` : '';
+      return `<tr>
+        <td class="el-c-date">${esc(C.fmtDate(r.reading_date))}
+          <span class="el-dow">${esc(dowOf(r.reading_date))}</span>${flag}</td>
+        <td class="el-c-rseb">${cell(r.rseb_kwh)}</td>
+        <td>${cell(r.rseb_kvah)}</td>
+        <td class="el-derived">${cell(r.rseb_pf, 4)}</td>
+        <td class="el-c-s1">${cell(r.solar1_kwh)}</td>
+        <td>${cell(r.solar1_kvah)}</td>
+        <td class="el-derived">${cell(r.solar1_per_day_unit)}</td>
+        <td class="el-c-s2">${cell(r.solar2_kwh)}</td>
+        <td>${cell(r.solar2_kvah)}</td>
+        <td class="el-derived">${cell(r.solar2_per_day_unit)}</td>
+        <td class="el-c-total el-derived">${cell(r.total_unit)}</td>
+        <td class="el-td-actions">${actionsHtml(r)}</td></tr>`;
+    }
+
+    function actionsHtml(r) {
+      return `<div class="ac-actions">
+        <button type="button" class="ac-btn-icon ac-edit" title="Edit reading" data-edit="${Number(r.id)}">✏️</button>
+        <button type="button" class="ac-btn-icon ac-delete" title="Delete reading" data-delete="${Number(r.id)}">🗑️</button>
+      </div>`;
+    }
+
+    function renderTable() {
+      const scroll = document.getElementById('elScroll');
+      if (!rows.length) {
+        scroll.innerHTML = C.emptyHtml(
+          `No readings for ${MONTHS[month - 1]} ${year}`,
+          'Use “+ Add Reading” to record a day, or move to another month.');
+        document.getElementById('elCount').textContent = '';
+        return;
+      }
+      scroll.innerHTML = `<table class="el-table">
+        <thead>
+          <tr class="el-grp">
+            <th class="el-c-date" rowspan="2">Date</th>
+            <th class="grp-rseb el-c-rseb" colspan="3">RSEB</th>
+            <th class="grp-s1 el-c-s1" colspan="3">Solar - 1 (160)</th>
+            <th class="grp-s2 el-c-s2" colspan="3">Solar - 2 (60)</th>
+            <th class="grp-total el-c-total" rowspan="2">Total Unit</th>
+            <th class="el-th-actions" rowspan="2">Actions</th>
+          </tr>
+          <tr class="el-sub">
+            <th class="el-c-rseb">KWH</th><th>KVAH</th><th>PF</th>
+            <th class="el-c-s1">KWH</th><th>KVAH</th><th>Per Day Unit</th>
+            <th class="el-c-s2">KWH</th><th>KVAH</th><th>Per Day Unit</th>
+          </tr>
+        </thead>
+        <tbody>${rows.map(rowHtml).join('')}</tbody>
+      </table>`;
+      document.getElementById('elCount').textContent =
+        `${rows.length} day(s) in ${MONTHS[month - 1]} ${year}`;
+
+      scroll.querySelectorAll('[data-edit]').forEach(b =>
+        b.addEventListener('click', () => openModal(Number(b.getAttribute('data-edit')))));
+      scroll.querySelectorAll('[data-delete]').forEach(b =>
+        b.addEventListener('click', () => removeRow(Number(b.getAttribute('data-delete')))));
+    }
+
+    async function load() {
+      const scroll = document.getElementById('elScroll');
+      scroll.innerHTML = C.loadingHtml('Loading readings…');
+      document.getElementById('elPeriod').textContent = `${MONTHS[month - 1]} ${year}`;
+      monthSel.value = String(month);
+      yearSel.value = String(year);
+      document.getElementById('elOrder').textContent = order === 'desc' ? 'Newest first' : 'Oldest first';
+      try {
+        const [list, sum] = await Promise.all([
+          C.api('GET', `/api/electricity/readings?year=${year}&month=${month}&order=${order}`),
+          C.api('GET', `/api/electricity/summary?year=${year}&month=${month}`),
+        ]);
+        rows = list.readings || [];
+        summary = sum.summary || null;
+        latest = sum.latest || null;
+        renderCards();
+        renderTable();
+      } catch (err) {
+        scroll.innerHTML = C.errorHtml(err.message, 'elReload');
+        document.getElementById('elCards').innerHTML = '';
+        document.getElementById('elCount').textContent = '';
+      }
+    }
+    window.elReload = load;
+
+    async function removeRow(id) {
+      const r = rows.find(x => Number(x.id) === id);
+      if (!window.confirm(
+        `Delete the reading for ${r ? C.fmtDate(r.reading_date) : 'this day'}?\n\n`
+        + `The next day measured against it will be recalculated automatically.`)) return;
+      try {
+        const res = await C.api('DELETE', `/api/electricity/readings/${id}`);
+        const again = (res.recalculated || []);
+        C.toast('Reading deleted.' + (again.length ? ` Recalculated: ${again.join(', ')}.` : ''));
+        await load();
+      } catch (err) {
+        C.toast(`Could not delete: ${err.message}`, 'error');
+      }
+    }
+
+    /* ── Add / Edit ── */
+
+    const FIELDS = ['reading_date', 'day_type', 'note',
+                    'rseb_kwh', 'rseb_kvah', 'solar1_kwh', 'solar1_kvah', 'solar2_kwh', 'solar2_kvah'];
+
+    function openModal(id) {
+      editingId = id || null;
+      const r = editingId ? rows.find(x => Number(x.id) === editingId) : null;
+      document.getElementById('elModalTitle').textContent = editingId ? 'Edit Reading' : 'Add Reading';
+      document.getElementById('elFormError').className = 'ac-form-error';
+      FIELDS.forEach(f => {
+        const el = document.getElementById('el_' + f);
+        if (el) el.value = r && r[f] != null ? r[f] : '';
+      });
+      if (!r) {
+        document.getElementById('el_reading_date').value = C.todayISO();
+        document.getElementById('el_day_type').value = 'NORMAL';
+        suggestDayType();
+      }
+      document.getElementById('elModal').classList.add('is-open');
+      refreshPreview();
+    }
+
+    function closeModal() {
+      document.getElementById('elModal').classList.remove('is-open');
+      editingId = null;
+    }
+
+    /**
+     * Sunday is only ever a SUGGESTION. If the plant ran, the user overrides it
+     * and the reading is treated as valid like any other — validity is decided
+     * by the presence of readings, not by the label.
+     */
+    function suggestDayType() {
+      const v = document.getElementById('el_reading_date').value;
+      const sel = document.getElementById('el_day_type');
+      if (!v || editingId) return;
+      const p = v.split('-');
+      const isSunday = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])).getDay() === 0;
+      if (isSunday && sel.value === 'NORMAL') sel.value = 'SUNDAY';
+      if (!isSunday && sel.value === 'SUNDAY') sel.value = 'NORMAL';
+    }
+
+    function formPayload() {
+      const out = {};
+      FIELDS.forEach(f => {
+        const el = document.getElementById('el_' + f);
+        if (el) out[f] = el.value.trim();
+      });
+      return out;
+    }
+
+    /**
+     * Live preview. Asks the SERVER, using the same code path save uses, so the
+     * preview cannot drift from what will be stored. Save recomputes regardless.
+     */
+    async function refreshPreview() {
+      const payload = formPayload();
+      const set = (id, v) => { document.getElementById(id).textContent = v === null || v === undefined ? '—' : v; };
+      if (!payload.reading_date) {
+        ['pv_pf', 'pv_s1', 'pv_s2', 'pv_total'].forEach(i => set(i, '—'));
+        document.getElementById('pv_basis').textContent = '';
+        return;
+      }
+      try {
+        const res = await C.api('POST', '/api/electricity/preview', payload);
+        const p = res.preview || {};
+        set('pv_pf', num(p.rseb_pf, 6));
+        set('pv_s1', num(p.solar1_per_day_unit, 2));
+        set('pv_s2', num(p.solar2_per_day_unit, 2));
+        set('pv_total', num(p.total_unit, 2));
+        const b = p._basis || {};
+        const parts = [];
+        if (b.pf) parts.push(`PF against ${C.fmtDate(b.pf)}`);
+        if (b.solar1) parts.push(`Solar 1 against ${C.fmtDate(b.solar1)}`);
+        if (b.solar2) parts.push(`Solar 2 against ${C.fmtDate(b.solar2)}`);
+        document.getElementById('pv_basis').textContent = parts.length
+          ? 'Measured from — ' + parts.join(' · ')
+          : 'No earlier reading to measure against yet, so nothing can be calculated for this day.';
+      } catch (err) {
+        document.getElementById('pv_basis').textContent = `Preview unavailable: ${err.message}`;
+      }
+    }
+
+    function queuePreview() {
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(refreshPreview, 350);
+    }
+
+    async function save() {
+      if (busy) return;
+      const payload = formPayload();
+      const err = document.getElementById('elFormError');
+      if (!payload.reading_date) {
+        err.textContent = 'Date is required.';
+        err.className = 'ac-form-error is-open';
+        return;
+      }
+      busy = true;
+      const btn = document.getElementById('elSaveBtn');
+      btn.disabled = true; btn.textContent = 'Saving…';
+      try {
+        const res = editingId
+          ? await C.api('PUT', `/api/electricity/readings/${editingId}`, payload)
+          : await C.api('POST', '/api/electricity/readings', payload);
+        const again = ((res.reading || {}).recalculated) || [];
+        closeModal();
+        C.toast((editingId ? 'Reading updated.' : 'Reading saved.')
+          + (again.length ? ` Recalculated: ${again.join(', ')}.` : ''));
+        // Jump to the month just saved into, so the row is actually visible.
+        const p = payload.reading_date.split('-');
+        year = Number(p[0]); month = Number(p[1]);
+        await load();
+      } catch (e2) {
+        err.textContent = e2.message;
+        err.className = 'ac-form-error is-open';
+      } finally {
+        busy = false;
+        btn.disabled = false; btn.textContent = 'Save Reading';
+      }
+    }
+
+    document.getElementById('elAddBtn').addEventListener('click', () => openModal(null));
+    document.getElementById('elCancelBtn').addEventListener('click', closeModal);
+    document.getElementById('elSaveBtn').addEventListener('click', save);
+    document.getElementById('elModal').addEventListener('click', e => { if (e.target.id === 'elModal') closeModal(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+    document.getElementById('el_reading_date').addEventListener('change', () => { suggestDayType(); refreshPreview(); });
+    ['rseb_kwh', 'rseb_kvah', 'solar1_kwh', 'solar1_kvah', 'solar2_kwh', 'solar2_kvah']
+      .forEach(f => document.getElementById('el_' + f).addEventListener('input', queuePreview));
+
+    document.getElementById('elPrev').addEventListener('click', () => {
+      month -= 1; if (month < 1) { month = 12; year -= 1; } load();
+    });
+    document.getElementById('elNext').addEventListener('click', () => {
+      month += 1; if (month > 12) { month = 1; year += 1; } load();
+    });
+    document.getElementById('elToday').addEventListener('click', () => {
+      const d = new Date(); year = d.getFullYear(); month = d.getMonth() + 1; load();
+    });
+    document.getElementById('elOrder').addEventListener('click', () => {
+      order = order === 'desc' ? 'asc' : 'desc'; load();
+    });
+    monthSel.addEventListener('change', () => { month = Number(monthSel.value); load(); });
+    yearSel.addEventListener('change', () => { year = Number(yearSel.value); load(); });
+
+    load();
+  })();
+  </script>
+</body>
+</html>

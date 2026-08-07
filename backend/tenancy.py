@@ -92,6 +92,7 @@ TENANT_TABLES = (
     "accounts_inward_entries",
     "accounts_payment_due_dates",
     "accounts_forward_report",
+    "electricity_daily_readings",
 )
 
 # Child tables scoped via parent FK (no company_id column required).
@@ -784,6 +785,7 @@ def delete_demo_tenant_data(con=None) -> int:
             "accounts_inward_entries",
             "accounts_payment_due_dates",
             "accounts_forward_report",
+            "electricity_daily_readings",
             "export_entries",
             "final_invoice_upload_lines",
             "final_invoice_uploads",

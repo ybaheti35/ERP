@@ -38,6 +38,7 @@ import final_invoice_parser
 import export_buyers
 import export_entries
 import accounts_reports
+import electricity_readings
 import vision_extract
 
 from paths import FRONTEND_DIR, UPLOADS_DIR, PROJECT_ROOT
@@ -884,6 +885,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_bundle_doc(
                 order_docs.DOC_BUYER_PO if m.group(1) == 'buyer-po' else order_docs.DOC_FINAL_INVOICE,
                 int(m.group(2)))
+        elif path == '/api/electricity/readings':
+            self._get_electricity_readings()
+        elif path == '/api/electricity/summary':
+            self._get_electricity_summary()
         elif path == '/api/accounts/checklist':
             self._get_accounts_checklist()
         elif (m := re.match(r'^/api/accounts/(inward|forward|due-dates)$', path)):
@@ -1017,6 +1022,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_bundle_confirm_link(
                 order_docs.DOC_BUYER_PO if m.group(1) == 'buyer-po' else order_docs.DOC_FINAL_INVOICE,
                 int(m.group(2)))
+        elif path == '/api/electricity/readings':
+            self._post_electricity_reading()
+        elif path == '/api/electricity/preview':
+            self._post_electricity_preview()
         elif (m := re.match(r'^/api/accounts/(inward|forward|due-dates)$', path)):
             self._post_accounts_sheet(m.group(1))
         elif path == '/api/export-entries':
@@ -1164,6 +1173,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 self._put_pi_upload(item_id)
             except (ValueError, IndexError):
                 self._send_error(400)
+        elif (m := re.match(r'^/api/electricity/readings/(\d+)$', path)):
+            self._put_electricity_reading(int(m.group(1)))
         elif path == '/api/accounts/checklist/record':
             self._put_accounts_checklist_record()
         elif (m := re.match(r'^/api/accounts/(inward|forward|due-dates)/(\d+)$', path)):
@@ -1211,7 +1222,9 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             if not permissions.ensure_api_permission(self, 'DELETE', path, SESSIONS):
                 return
 
-        if (m := re.match(r'^/api/accounts/(inward|forward|due-dates)/(\d+)$', path)):
+        if (m := re.match(r'^/api/electricity/readings/(\d+)$', path)):
+            self._delete_electricity_reading(int(m.group(1)))
+        elif (m := re.match(r'^/api/accounts/(inward|forward|due-dates)/(\d+)$', path)):
             self._delete_accounts_sheet(m.group(1), int(m.group(2)))
         elif (m := re.match(r'^/api/export-entries/(\d+)$', path)):
             self._delete_export_entry(int(m.group(1)))
@@ -3046,6 +3059,99 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         except Exception as exc:
             traceback.print_exc()
             self._accounts_error(exc, 500)
+
+    # ── Electricity & Maintenance: Solar / Main Power Supply readings ────
+    # Authorization and tenant binding already happened in
+    # permissions.ensure_api_permission (module "electricity", owner-only).
+    # Every calculation lives in electricity_readings; these handlers only
+    # marshal, so the workbook's arithmetic has exactly one home.
+
+    def _electricity_query(self):
+        from urllib.parse import parse_qs, urlparse
+        return parse_qs(urlparse(self.path).query)
+
+    def _get_electricity_readings(self):
+        try:
+            q = self._electricity_query()
+            one = lambda k: (q.get(k, [''])[0] or '').strip() or None
+            year, month = one('year'), one('month')
+            self.send_json({'ok': True, 'readings': electricity_readings.list_readings(
+                year=int(year) if year else None,
+                month=int(month) if month else None,
+                date_from=one('from'), date_to=one('to'),
+                order=one('order') or 'desc',
+            )})
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=400)
+        except Exception as exc:
+            traceback.print_exc()
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _get_electricity_summary(self):
+        try:
+            q = self._electricity_query()
+            today = date.today()
+            year = int((q.get('year', [today.year])[0]))
+            month = int((q.get('month', [today.month])[0]))
+            self.send_json({
+                'ok': True,
+                'summary': electricity_readings.monthly_summary(year, month),
+                'latest': electricity_readings.latest_reading(),
+            })
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=400)
+        except Exception as exc:
+            traceback.print_exc()
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _post_electricity_preview(self):
+        """Derived figures for readings not yet saved — same code path as save."""
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            self.send_json({'ok': True, 'preview': electricity_readings.preview(
+                body.get('reading_date'), body)})
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=400)
+        except Exception as exc:
+            traceback.print_exc()
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _post_electricity_reading(self):
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            row = electricity_readings.create_reading(body, self._get_session_user())
+            self.send_json({'ok': True, 'reading': row})
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=400)
+        except Exception as exc:
+            traceback.print_exc()
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _put_electricity_reading(self, row_id: int):
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            row = electricity_readings.update_reading(row_id, body, self._get_session_user())
+            self.send_json({'ok': True, 'reading': row})
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=400)
+        except Exception as exc:
+            traceback.print_exc()
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _delete_electricity_reading(self, row_id: int):
+        try:
+            self.send_json({'ok': True, **electricity_readings.delete_reading(row_id)})
+        except ValueError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=400)
+        except Exception as exc:
+            traceback.print_exc()
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
 
     def _post_export_entry(self):
         try:
@@ -7465,6 +7571,10 @@ try:
     accounts_reports.ensure_schema()
 except Exception as _accounts_exc:
     print(f'[startup] accounts reports schema ERROR: {_accounts_exc}', flush=True)
+try:
+    electricity_readings.ensure_schema()
+except Exception as _elec_exc:
+    print(f'[startup] electricity readings schema ERROR: {_elec_exc}', flush=True)
 try:
     import tenancy as _tenancy
     _tenancy.ensure_tenant_schema()

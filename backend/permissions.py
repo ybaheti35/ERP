@@ -30,7 +30,7 @@ ACTIONS = frozenset({"view", "add", "edit", "delete", "export", "confirm"})
 # role matrix says. po_approvals was already handled this way; "accounts" joins
 # it because the Accounts pages sit behind auth.js OWNER_ONLY_PAGES and the API
 # has to agree with the page guard rather than being a way around it.
-OWNER_ONLY_MODULES = frozenset({"po_approvals", "accounts"})
+OWNER_ONLY_MODULES = frozenset({"po_approvals", "accounts", "electricity"})
 
 # Staff / employee (unchanged broad access).
 STAFF_MATRIX: dict[str, frozenset[str]] = {
@@ -346,6 +346,18 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
         if m == "PUT":
             return ("accounts", "edit")
         return ("accounts", "view")
+
+    # ── Electricity & Maintenance: Solar / Main Power Supply readings ──
+    # Owner-only, matching owner-electricity-maintenance.html's place in auth.js
+    # OWNER_ONLY_PAGES. Same shape as the accounts block above.
+    if path.startswith("/api/electricity/"):
+        if m == "DELETE":
+            return ("electricity", "delete")
+        if m == "POST":
+            return ("electricity", "add")
+        if m == "PUT":
+            return ("electricity", "edit")
+        return ("electricity", "view")
 
     # ── SPL export entries ──
     # "exports" existed in both permission matrices but no route ever returned

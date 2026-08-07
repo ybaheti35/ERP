@@ -143,6 +143,9 @@ const OWNER_ONLY_PAGES = [
   'owner-directors-document.html',
   'owner-ea-to-director.html',
   'owner-electricity-maintenance.html',
+  // Electricity & Maintenance submodule. Owner-only like its hub; the API
+  // agrees via permissions.OWNER_ONLY_MODULES rather than relying on this.
+  'electricity-solar-supply.html',
 ];
 
 function pageBasename() {

@@ -60,6 +60,33 @@
       font-weight: 700; color: var(--text); letter-spacing: -0.02em; margin-bottom: 8px;
     }
     .modules-sub { font-size: 0.92rem; color: var(--muted); margin-bottom: 36px; }
+    .modules-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; align-items: start; }
+    .feature-card {
+      background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 20px 22px; box-shadow: var(--shadow-sm); display: flex; align-items: center; gap: 14px;
+      text-decoration: none; color: inherit; cursor: pointer;
+      transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+    }
+    .feature-card:hover {
+      border-color: rgba(26,101,240,0.36); transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(14,23,38,0.10), 0 0 0 1px rgba(26,101,240,0.09);
+    }
+    .feature-icon {
+      width: 40px; height: 40px; border-radius: 11px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center; font-size: 1.15rem;
+      background: rgba(201,109,30,0.10); border: 1px solid rgba(201,109,30,0.16);
+    }
+    .feature-body { flex: 1; min-width: 0; }
+    .feature-title { font-family: var(--font2); font-size: 0.94rem; font-weight: 600; color: var(--text); line-height: 1.3; }
+    .feature-note { font-size: 0.76rem; color: var(--muted); margin-top: 3px; }
+    .card-arrow {
+      width: 26px; height: 26px; border-radius: 7px; flex-shrink: 0;
+      background: var(--blue-lt); border: 1px solid rgba(26,101,240,0.16);
+      display: flex; align-items: center; justify-content: center; color: var(--blue);
+      opacity: 0; transform: translateX(-4px); transition: opacity 0.22s, transform 0.22s;
+    }
+    .feature-card:hover .card-arrow { opacity: 1; transform: translateX(0); }
+    @media (max-width: 860px) { .modules-grid { grid-template-columns: 1fr; } }
     .coming-card {
       background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius);
       box-shadow: var(--shadow-sm); padding: 56px 28px; text-align: center; max-width: 640px;
@@ -88,11 +115,16 @@
       <div class="breadcrumb"><a href="index.html">Home</a><span>›</span><span>Electricity and Maintenance</span></div>
       <div class="modules-eyebrow">Owner Module</div>
       <h1 class="modules-title">Electricity and Maintenance</h1>
-      <p class="modules-sub">Workflows for this module will be added later.</p>
-      <div class="coming-card">
-        <div class="coming-label">Coming Soon</div>
-        <div class="coming-title">Electricity and Maintenance</div>
-        <div class="coming-copy">This module is reserved on the owner dashboard. No operational submodules are available yet.</div>
+      <p class="modules-sub">Meter readings and plant generation for the group.</p>
+      <div class="modules-grid">
+        <a class="feature-card" href="electricity-solar-supply.html">
+          <div class="feature-icon">&#9889;</div>
+          <div class="feature-body">
+            <div class="feature-title">Solar Unit Generation &amp; Main Power Supply</div>
+            <div class="feature-note">Daily RSEB and solar meter readings, PF and per-day generation</div>
+          </div>
+          <div class="card-arrow"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        </a>
       </div>
     </div>
   </div>
