@@ -603,6 +603,9 @@ def create_entry(data: dict, actor: dict | None) -> dict:
             ),
         )
         new_id = int(cur.fetchone()["id"])
+        # This dispatch changed the line's outstanding balance, so the earlier
+        # instalments' rows are now stale. Same transaction as the insert.
+        _resync_pending(cur, pi_line_id)
         con.commit()
     except Exception:
         con.rollback()
@@ -816,6 +819,36 @@ def _unit_digit(exporting_unit) -> str | None:
     return digit.group(1) if digit else None
 
 
+def _resync_pending(cur, pi_line_id) -> None:
+    """
+    Recompute pending_qty on EVERY entry of a PI line.
+
+    A large order ships in instalments, one invoice each, so a PI line
+    accumulates several entries over time. pending_qty is computed when a row is
+    written, which froze each row at the balance as it stood that day — the
+    first invoice's row would still claim the full outstanding quantity months
+    after the last shipment closed the line out.
+
+    The line has one outstanding balance, not one per row, so all of its rows
+    are re-derived together from the current sum whenever that sum changes.
+    """
+    if not pi_line_id:
+        return
+    cur.execute(
+        f"""
+        UPDATE export_entries e
+           SET pending_qty = ROUND(e.order_qty - t.total, 6), updated_at = NOW()
+          FROM (
+                SELECT COALESCE(SUM(dispatch_qty), 0) AS total
+                  FROM export_entries
+                 WHERE pi_line_id = %s AND {_TENANT_PRED}
+               ) t
+         WHERE e.pi_line_id = %s AND {tenancy.tenant_pred('e')}
+        """,
+        (pi_line_id, pi_line_id),
+    )
+
+
 def get_entry(entry_id: int) -> dict | None:
     ensure_schema()
     con = _get_conn()
@@ -938,9 +971,17 @@ def delete_entry(entry_id: int) -> bool:
     cur = con.cursor()
     try:
         cur.execute(
+            f"SELECT pi_line_id FROM export_entries WHERE id = %s AND {_TENANT_PRED}",
+            (entry_id,),
+        )
+        pi_line_id = (cur.fetchone() or {}).get("pi_line_id")
+        cur.execute(
             f"DELETE FROM export_entries WHERE id = %s AND {_TENANT_PRED}", (entry_id,)
         )
         deleted = cur.rowcount > 0
+        if deleted:
+            # Removing a dispatch gives the quantity back to the line.
+            _resync_pending(cur, pi_line_id)
         con.commit()
         return deleted
     except Exception:

@@ -295,6 +295,29 @@
     /* Product name is the one field that can be genuinely long — let it wrap
        rather than force a horizontal scrollbar back into existence. */
     #export-table.is-collapsed td.col-product { white-space: normal; min-width: 220px; }
+    /* ── Part-shipment groups: one PI line, one invoice per instalment ── */
+    .grp-toggle {
+      width: 16px; height: 16px; padding: 0; margin-right: 4px; vertical-align: middle;
+      border: 1px solid rgba(26,101,240,0.24); border-radius: 4px; background: rgba(26,101,240,0.07);
+      color: var(--blue); cursor: pointer; line-height: 1; font-size: 0.6rem;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .grp-toggle:hover { background: rgba(26,101,240,0.16); }
+    .grp-toggle .chev { display: inline-block; transition: transform 0.18s; }
+    .grp-toggle.is-open .chev { transform: rotate(90deg); }
+    /* Count badge in the invoice cell — how many invoices this line has. */
+    .inv-count {
+      display: inline-block; min-width: 15px; padding: 0 4px; margin-right: 5px;
+      border-radius: 4px; background: rgba(8,145,178,0.12); color: #0e7490;
+      font-size: 0.63rem; font-weight: 800; text-align: center; vertical-align: middle;
+    }
+    /* Instalments read as attached to the row above, not as new lines. Only
+       while expanded — a collapsed group is one ordinary row and keeps its
+       bottom border. */
+    tr.row-parent.is-open > td { border-bottom-color: transparent; }
+    tr.row-child > td { background: rgba(8,145,178,0.028); }
+    tr.row-child > td.td-idx { box-shadow: inset 2px 0 0 rgba(8,145,178,0.34); }
+    .td-subidx { color: var(--muted); font-size: 0.7rem; font-variant-numeric: tabular-nums; }
     .btn-expand { font-size: 0.7rem; }
     .btn-expand .chev { display: inline-block; transition: transform 0.18s; }
     .btn-expand.is-open .chev { transform: rotate(90deg); }
@@ -1083,6 +1106,10 @@
         rodtep: r.rodtep || 'applicable', unit: txt(r.unit),
         piUploadId: r.pi_upload_id, invoiceUploadId: r.invoice_upload_id,
         buyerPoUploadId: r.buyer_po_upload_id,
+        // Identifies the PI line this dispatch is against. A part-shipped line
+        // has one row per invoice, all sharing this id — that is what groups
+        // them into a single expandable row in the table.
+        piLineId: r.pi_line_id,
       };
     }
 
@@ -1320,6 +1347,62 @@
     }
     window.toggleColumns = toggleColumns;
 
+    /* ── Part-shipment groups ────────────────────────────────────────────
+       A PI line too large to ship at once goes out in instalments, one invoice
+       each, so it holds several export rows. They belong together: same party,
+       PI, product and order quantity, differing only in invoice, quantity and
+       the shipment details (B/L, ETD, ETA) of that particular sailing.
+
+       So the group shows as ONE row for its first invoice with a chevron, and
+       the remaining instalments expand underneath it. Grouping is by PI LINE,
+       never by product name, for the same reason remaining quantity is: one PI
+       can carry the same product on two lines dispatched independently. */
+    const openGroups = new Set();
+
+    function groupKeyOf(r) {
+      return r.piLineId ? `L${r.piLineId}` : `E${r.id}`;
+    }
+
+    function toggleGroup(key) {
+      if (openGroups.has(key)) openGroups.delete(key); else openGroups.add(key);
+      applyFilters();
+    }
+    window.toggleGroup = toggleGroup;
+
+    /**
+     * Flatten rows into render order: each group's first instalment, then its
+     * siblings immediately after it, tagged with their position in the group.
+     * Order within a group is by invoice date, so instalment 1 really is the
+     * one that shipped first.
+     */
+    function groupRows(data) {
+      const groups = new Map();
+      data.forEach((r) => {
+        const key = groupKeyOf(r);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(r);
+      });
+      groups.forEach((rows) => rows.sort((a, b) => {
+        const da = a.invDate === DASH ? '' : a.invDate, db = b.invDate === DASH ? '' : b.invDate;
+        return da === db ? a.id - b.id : String(da).localeCompare(String(db));
+      }));
+
+      const out = [];
+      const seen = new Set();
+      data.forEach((r) => {
+        const key = groupKeyOf(r);
+        if (seen.has(key)) return;
+        seen.add(key);
+        const rows = groups.get(key);
+        rows.forEach((row, i) => out.push({
+          row, key, seq: i + 1, size: rows.length,
+          isChild: i > 0,
+          hidden: i > 0 && !openGroups.has(key),
+        }));
+      });
+      return out;
+    }
+
     function renderRows(data) {
       const tbody = document.getElementById('export-tbody');
       if (data.length === 0) {
@@ -1332,7 +1415,10 @@
       // escaped and every number coerced: a null rate used to throw on
       // .toFixed(), and unescaped text would have been stored XSS.
       const money2 = (n) => new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(numOf(n));
-      tbody.innerHTML = data.map((r, idx) => {
+      let visibleNo = 0;
+      tbody.innerHTML = groupRows(data).map((g) => {
+        const r = g.row;
+        const idx = g.isChild ? visibleNo - 1 : visibleNo++;
         const rate = numOf(r.rate);
         const invAmt = rate * numOf(r.dispatchQty);
         const pendingDisplay = numOf(r.pendingQty) > 0
@@ -1351,12 +1437,25 @@
           ? `<span class="link-pill link-pill-docs" style="cursor:pointer;" title="Open the linked Final Invoice" onclick="openLinkedPdf('final-invoice', ${Number(r.invoiceUploadId)})">View Docs</span>`
           : `<span class="td-muted">${DASH}</span>`;
 
-        return `<tr class="${idx % 2 === 1 ? 'row-alt' : ''}">
-          <td class="td-idx">${idx + 1}</td>
+        // The group's expander lives in the # cell: first thing on the row, and
+        // visible in both the collapsed and expanded column layouts.
+        const idxCell = g.size > 1 && !g.isChild
+          ? `<button type="button" class="grp-toggle${openGroups.has(g.key) ? ' is-open' : ''}"
+                     title="${openGroups.has(g.key) ? 'Hide' : 'Show'} the other ${g.size - 1} invoice${g.size > 2 ? 's' : ''} for this line"
+                     onclick="toggleGroup('${esc(g.key)}')"><span class="chev">&#x25B8;</span></button>${idx + 1}`
+          : g.isChild ? `<span class="td-subidx">${idx + 1}.${g.seq}</span>` : `${idx + 1}`;
+        // Instalment count first, then this row's own invoice number — every
+        // row of the line says how many invoices the line has.
+        const invCell = g.size > 1
+          ? `<span class="inv-count" title="Invoice ${g.seq} of ${g.size} for this line">${g.size}</span>${esc(r.invoice)}`
+          : esc(r.invoice);
+
+        return `<tr class="${idx % 2 === 1 ? 'row-alt' : ''}${g.isChild ? ' row-child' : ''}${g.size > 1 && !g.isChild ? ' row-parent' + (openGroups.has(g.key) ? ' is-open' : '') : ''}"${g.hidden ? ' style="display:none;"' : ''}>
+          <td class="td-idx">${idxCell}</td>
           <td class="td-party">${esc(r.party)}</td>
           <td class="pi-chip">${esc(r.pi)}</td>
           <td>${linkPill(r.po)}</td>
-          <td class="inv-chip">${esc(r.invoice)}</td>
+          <td class="inv-chip">${invCell}</td>
           <td class="date-val">${esc(r.invDate)}</td>
           <td>${docsCell}</td>
           <td class="sep-billing" style="color:var(--steel);">${esc(r.seaPort)}</td>

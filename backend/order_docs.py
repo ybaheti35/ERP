@@ -578,11 +578,16 @@ def get_final_invoice(invoice_id: int) -> dict | None:
 
 def bundles_for_pis(pi_ids: list[int]) -> dict[int, dict]:
     """
-    Current Buyer PO + Final Invoice summary for each PI id, keyed by PI id.
+    Current Buyer PO + Final Invoice summaries for each PI id, keyed by PI id.
 
     Returns compact summaries only (identifiers, status, totals, line count) —
     the PI Upload cards render these directly and fetch the full extraction
     lazily via get_buyer_po / get_final_invoice when a user opens Show Details.
+
+    `final_invoices` is the full list of live invoices on the PI, oldest first,
+    because a large order ships in instalments and each instalment has its own
+    invoice. `final_invoice` remains the single most recent one so existing
+    readers keep working.
     """
     ensure_schema()
     if not pi_ids:
@@ -590,7 +595,10 @@ def bundles_for_pis(pi_ids: list[int]) -> dict[int, dict]:
     con = _get_conn()
     try:
         cur = con.cursor()
-        out: dict[int, dict] = {int(p): {"buyer_po": None, "final_invoice": None} for p in pi_ids}
+        out: dict[int, dict] = {
+            int(p): {"buyer_po": None, "final_invoice": None, "final_invoices": []}
+            for p in pi_ids
+        }
 
         cur.execute(
             f"""
@@ -631,15 +639,15 @@ def bundles_for_pis(pi_ids: list[int]) -> dict[int, dict]:
             ) AS line_count
             FROM final_invoice_uploads i
             WHERE i.pi_upload_id = ANY(%s) AND i.superseded_by_id IS NULL AND {tenancy.tenant_pred('i')}
-            ORDER BY i.id DESC
+            ORDER BY i.id ASC
             """,
             (list(pi_ids),),
         )
         for r in cur.fetchall() or []:
             row = _row(r)
             pid = int(row["pi_upload_id"])
-            if pid in out and out[pid]["final_invoice"] is None:
-                out[pid]["final_invoice"] = {
+            if pid in out:
+                summary = {
                     "id": row["id"],
                     "invoice_no": row.get("invoice_no"),
                     "invoice_date": row.get("invoice_date"),
@@ -658,6 +666,9 @@ def bundles_for_pis(pi_ids: list[int]) -> dict[int, dict]:
                     "source_file_name": row.get("source_file_name"),
                     "uploaded_by_username": row.get("uploaded_by_username"),
                 }
+                out[pid]["final_invoices"].append(summary)
+                # Oldest-first above, so the last one seen is the newest.
+                out[pid]["final_invoice"] = summary
         return out
     finally:
         con.close()
@@ -692,13 +703,29 @@ def _load_pi_for_compare(cur, pi_upload_id: int) -> dict:
     return pi
 
 
-def _supersede(cur, table: str, pi_upload_id: int, new_id: int) -> None:
+def _supersede(cur, table: str, pi_upload_id: int, new_id: int,
+               target_id: int | None = None) -> None:
     """
-    Mark the previously-current document of this kind as replaced.
+    Mark a previously-current document of this kind as replaced.
 
     The old row and its PDF are kept deliberately: 'Replace' must not destroy
     the original document or the values that were extracted from it.
+
+    `target_id` names the ONE document being replaced. A PI can legitimately
+    carry several live final invoices — 500 t ships in four or five parts, each
+    with its own invoice — so replacing one of them must not retire its
+    siblings. Without a target the old whole-PI behaviour applies, which is
+    still what a Buyer PO wants and what a first invoice's Replace means.
     """
+    if target_id is not None:
+        cur.execute(
+            f"""
+            UPDATE {table} SET superseded_by_id = %s, updated_at = NOW()
+            WHERE id = %s AND pi_upload_id = %s AND superseded_by_id IS NULL
+            """,
+            (new_id, target_id, pi_upload_id),
+        )
+        return
     cur.execute(
         f"""
         UPDATE {table} SET superseded_by_id = %s, updated_at = NOW()
@@ -780,7 +807,16 @@ def create_buyer_po(pi_upload_id: int, source_file_name: str, source_saved_name:
 
 
 def create_final_invoice(pi_upload_id: int, source_file_name: str, source_saved_name: str,
-                         extracted_text: str, parsed: dict, actor: dict | None) -> dict:
+                         extracted_text: str, parsed: dict, actor: dict | None,
+                         *, replaces_id: int | None = None, add: bool = False) -> dict:
+    """
+    Store a Final Invoice against a PI.
+
+    Three dispositions, because one PI can ship in instalments:
+      add=True                 — an ADDITIONAL invoice; nothing is superseded
+      replaces_id=<id>         — replaces that one invoice; siblings survive
+      neither                  — replaces every live invoice on the PI (legacy)
+    """
     ensure_schema()
     con = _get_conn()
     cur = con.cursor()
@@ -858,7 +894,11 @@ def create_final_invoice(pi_upload_id: int, source_file_name: str, source_saved_
                 ),
             )
 
-        _supersede(cur, "final_invoice_uploads", pi_upload_id, inv_id)
+        if not add:
+            _supersede(cur, "final_invoice_uploads", pi_upload_id, inv_id, replaces_id)
+        # The pointer names the most recent invoice. It is no longer "the"
+        # invoice — see bundles_for_pis().final_invoices for the full set — but
+        # readers that want a single representative still get a live one.
         cur.execute(
             "UPDATE customer_pi_uploads SET final_invoice_upload_id = %s, updated_at = NOW() WHERE id = %s",
             (inv_id, pi_upload_id),

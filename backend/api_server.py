@@ -2649,6 +2649,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                     b = bundles.get(int(r['id'])) or {}
                     r['buyer_po'] = b.get('buyer_po')
                     r['final_invoice'] = b.get('final_invoice')
+                    r['final_invoices'] = b.get('final_invoices') or []
                     r['dispatch'] = dispatch.get(int(r['id']))
                     r['buyer'] = buyers.get(int(r['id']))
             except Exception as bundle_exc:
@@ -2657,6 +2658,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 for r in rows:
                     r.setdefault('buyer_po', None)
                     r.setdefault('final_invoice', None)
+                    r.setdefault('final_invoices', [])
                     r.setdefault('dispatch', None)
                     r.setdefault('buyer', None)
             self.send_json(rows)
@@ -2816,10 +2818,22 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             if read is None:
                 return
             original_name, save_name, save_path = read
+            # One PI can ship in instalments — 500 t goes out as four or five
+            # part-shipments, each with its own invoice — so an upload is either
+            # an additional invoice or a replacement for one specific existing
+            # one. Passed on the query string to leave the multipart body alone.
+            from urllib.parse import parse_qs, urlparse
+            q = parse_qs(urlparse(self.path).query)
+            add = (q.get('mode', [''])[0] or '').lower() == 'add'
+            try:
+                replaces_id = int(q.get('replaces', [''])[0])
+            except (TypeError, ValueError):
+                replaces_id = None
             parsed = final_invoice_parser.parse_final_invoice_file(save_path)
             detail = order_docs.create_final_invoice(
                 pi_upload_id, original_name, save_name,
                 vision_extract.pdf_text(save_path), parsed, self._get_session_user(),
+                add=add, replaces_id=replaces_id,
             )
             # The invoice states the party, PI, products and shipped quantities,
             # so raise the export entries straight away rather than making the

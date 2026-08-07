@@ -151,6 +151,23 @@
     .bundle-row .k { color:var(--muted); min-width:74px; flex-shrink:0; }
     .bundle-row .v { color:var(--text-2); font-weight:600; word-break:break-word; }
     .bundle-empty { font-size:.8rem; color:var(--muted); font-style:italic; }
+    /* Numbered tabs for a PI that ships in instalments — one per live invoice. */
+    .inv-tabs { display:inline-flex; align-items:center; gap:4px; margin-left:auto; flex-wrap:wrap; }
+    .inv-tabs-label { font-size:.66rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); margin-right:2px; }
+    .inv-tab {
+      width:20px; height:20px; padding:0; border-radius:6px; cursor:pointer;
+      border:1px solid var(--border); background:#fff; color:var(--steel);
+      font-family:var(--font2); font-size:.68rem; font-weight:800; line-height:1;
+      display:inline-flex; align-items:center; justify-content:center; transition:all .14s;
+    }
+    .inv-tab:hover { border-color:rgba(26,101,240,.4); color:var(--blue); }
+    .inv-tab.is-active { background:var(--blue); border-color:var(--blue); color:#fff; }
+    /* A flagged instalment stays visible as a dot even while another tab is active. */
+    .inv-tab.is-flagged { position:relative; }
+    .inv-tab.is-flagged::after {
+      content:''; position:absolute; top:-2px; right:-2px; width:6px; height:6px;
+      border-radius:50%; background:var(--amber); border:1px solid #fff;
+    }
     .bundle-actions { display:flex; gap:6px; flex-wrap:wrap; margin-top:auto; padding-top:4px; }
     .btn-mini { padding:5px 10px; border-radius:7px; border:1px solid var(--border-md); background:var(--white); color:var(--steel); font:inherit; font-size:.74rem; font-weight:600; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; }
     .btn-mini:hover { border-color:var(--blue); color:var(--blue); background:var(--blue-lt); }
@@ -382,7 +399,7 @@
 
   <script>
     const BASE = window.location.origin;
-    const state = { rows: [], openIds: new Set(), detailIds: new Set(), openDateKeys: new Set(), datesSeeded: false, editingIds: new Set(), search: '', status: 'all', parties: [], products: [], savingId: null, approvingId: null, deletingId: null, uploading: false, uploadName: '', bundleUploading: '', buyerMatchingId: null };
+    const state = { rows: [], openIds: new Set(), detailIds: new Set(), openDateKeys: new Set(), datesSeeded: false, invoiceIdx: new Map(), editingIds: new Set(), search: '', status: 'all', parties: [], products: [], savingId: null, approvingId: null, deletingId: null, uploading: false, uploadName: '', bundleUploading: '', buyerMatchingId: null };
 
     /* Approve-time buyer link modal. Opened when POST .../approve comes back
        with needs_buyer_link: true instead of a plain error. */
@@ -497,12 +514,20 @@
     }
     window.openDocPdf = openDocPdf;
 
-    /** Presence chip for the summary line: is the document there, and is it clean? */
-    function docChip(doc, label) {
+    /**
+     * Presence chip for the summary line: is the document there, and is it clean?
+     *
+     * `count` > 1 means a PI shipping in instalments; the chip then reports how
+     * many invoices there are and stays warn until every one of them is clean,
+     * because one unreviewed instalment still needs attention.
+     */
+    function docChip(doc, label, count) {
+      const n = count || (doc ? 1 : 0);
+      const suffix = n > 1 ? ` ×${n}` : '';
       if (!doc) return `<span class="doc-chip missing">${esc(label)} not uploaded</span>`;
-      if (doc.extraction_status === 'failed') return `<span class="doc-chip warn">${esc(label)} unreadable</span>`;
-      if (doc.link_status !== 'linked') return `<span class="doc-chip warn">${esc(label)} needs review</span>`;
-      return `<span class="doc-chip ok">${esc(label)} uploaded</span>`;
+      if (doc.extraction_status === 'failed') return `<span class="doc-chip warn">${esc(label)}${suffix} unreadable</span>`;
+      if (doc.link_status !== 'linked') return `<span class="doc-chip warn">${esc(label)}${suffix} needs review</span>`;
+      return `<span class="doc-chip ok">${esc(label)}${suffix} uploaded</span>`;
     }
 
     /**
@@ -534,16 +559,27 @@
     }
 
     /**
+     * The invoice a summary should speak for: the first one still needing
+     * attention, else the first. One clean instalment does not make the PI
+     * clean, so a flagged sibling has to win.
+     */
+    function worstInvoice(row) {
+      const invs = invoicesOf(row);
+      return invs.find(i => i.extraction_status === 'failed' || i.link_status !== 'linked') || invs[0] || null;
+    }
+
+    /**
      * Overall bundle readiness. Order matters: the earliest unmet prerequisite
      * wins, so the chip always names the next thing a user has to do.
      */
     function readinessFor(row) {
       const d = row.dispatch || {};
+      const invs = invoicesOf(row);
       if (d.state === 'full') return ['rd-done', 'Fully Dispatched'];
       if (statusValue(row) !== 'approved') return ['rd-blocked', 'Awaiting PI approval'];
       if (!row.buyer_po) return ['rd-blocked', 'Awaiting Buyer PO'];
-      if (!row.final_invoice) return ['rd-blocked', 'Awaiting Final Invoice'];
-      if (row.final_invoice.link_status !== 'linked' || row.buyer_po.link_status !== 'linked') {
+      if (!invs.length) return ['rd-blocked', 'Awaiting Final Invoice'];
+      if (invs.some(i => i.link_status !== 'linked') || row.buyer_po.link_status !== 'linked') {
         return ['rd-attention', 'Invoice review required'];
       }
       if (d.state === 'partial') return ['rd-attention', 'Partially Dispatched'];
@@ -597,14 +633,52 @@
         </div>`;
     }
 
+    /**
+     * Every live invoice on a PI, oldest first.
+     *
+     * A 500 t order ships in instalments and each part-shipment carries its own
+     * invoice, so this is a list. Falls back to the single-invoice field for a
+     * response from a server that predates final_invoices.
+     */
+    function invoicesOf(row) {
+      if (Array.isArray(row.final_invoices) && row.final_invoices.length) return row.final_invoices;
+      return row.final_invoice ? [row.final_invoice] : [];
+    }
+
+    /** Which invoice of a multi-invoice PI is on screen. Defaults to the first. */
+    function invoiceIdx(row) {
+      const n = invoicesOf(row).length;
+      const i = state.invoiceIdx.get(row.id) || 0;
+      return i < n ? i : 0;
+    }
+
+    function selectInvoice(piId, idx) {
+      state.invoiceIdx.set(piId, idx);
+      render();
+    }
+    window.selectInvoice = selectInvoice;
+
+    /** Numbered tabs — one per invoice — shown only once there is a choice. */
+    function invoiceTabs(row, invs, active) {
+      if (invs.length < 2) return '';
+      const tabs = invs.map((iv, i) => {
+        const bad = iv.link_status !== 'linked' || iv.extraction_status === 'failed';
+        return `<button type="button" class="inv-tab${i === active ? ' is-active' : ''}${bad ? ' is-flagged' : ''}"
+                 title="${escAttr(iv.invoice_no || 'Invoice ' + (i + 1))}"
+                 onclick="selectInvoice(${row.id},${i})">${i + 1}</button>`;
+      }).join('');
+      return `<div class="inv-tabs"><span class="inv-tabs-label">${invs.length} invoices</span>${tabs}</div>`;
+    }
+
     function finalInvoiceStage(row) {
-      const inv = row.final_invoice;
+      const invs = invoicesOf(row);
+      const active = invoiceIdx(row);
+      const inv = invs[active];
       const canWrite = canEditDraft(row) || isOwnerUser();
-      const uploadLabel = inv ? 'Replace Invoice' : 'Upload Final Invoice';
-      const uploadBtn = canWrite
-        ? `<button type="button" class="btn-mini ${inv ? '' : 'primary'}" onclick="pickBundleFile(${row.id},'final-invoice')">${uploadLabel}</button>`
-        : '';
       if (!inv) {
+        const uploadBtn = canWrite
+          ? `<button type="button" class="btn-mini primary" onclick="pickBundleFile(${row.id},'final-invoice')">Upload Final Invoice</button>`
+          : '';
         return `
           <div class="bundle-stage">
             <div class="bundle-stage-head">
@@ -617,14 +691,21 @@
           </div>`;
       }
       const needsConfirm = inv.link_status !== 'linked';
+      // Replace targets the invoice on screen; Add is how a part-shipment's
+      // invoice joins the PI without retiring the earlier ones.
+      const writeBtns = canWrite ? `
+            <button type="button" class="btn-mini" onclick="pickBundleFile(${row.id},'final-invoice',{replaces:${inv.id}})">Replace Invoice</button>
+            <button type="button" class="btn-mini primary" onclick="pickBundleFile(${row.id},'final-invoice',{add:true})">+ Add Invoice</button>` : '';
       return `
         <div class="bundle-stage">
           <div class="bundle-stage-head">
             <span class="bundle-stage-step">3</span>
             <span class="bundle-stage-name">Final Invoice</span>
             ${linkChip(inv, 'Invoice not uploaded')}
+            ${invoiceTabs(row, invs, active)}
           </div>
           <div class="bundle-summary">
+            ${invs.length > 1 ? bundleRow('Showing', `Invoice ${active + 1} of ${invs.length}`) : ''}
             ${bundleRow('Invoice No.', inv.invoice_no)}
             ${bundleRow('Inv. Date', fmtDate(inv.invoice_date))}
             ${bundleRow('Linked PI', inv.referenced_pi_no)}
@@ -637,7 +718,7 @@
             <button type="button" class="btn-mini" onclick="openDocPdf('${BASE}/api/order-bundle/final-invoice/${inv.id}/file','invoice')">Open Invoice</button>
             <button type="button" class="btn-mini" onclick="showDocDetails('final-invoice',${inv.id})">Show Details</button>
             ${needsConfirm && canWrite ? `<button type="button" class="btn-mini primary" onclick="confirmDocLink('final-invoice',${inv.id})">Confirm link</button>` : ''}
-            ${uploadBtn}
+            ${writeBtns}
           </div>
         </div>`;
     }
@@ -676,23 +757,32 @@
 
     /* ── Bundle document upload / link actions ── */
 
-    function pickBundleFile(piId, kind) {
+    function pickBundleFile(piId, kind, opts) {
       const input = document.getElementById('bundleFileInput');
       input.value = '';
       input.dataset.piId = String(piId);
       input.dataset.kind = kind;
+      // Blank unless told otherwise, so a stale dataset from a previous pick
+      // cannot turn a Replace into an Add.
+      input.dataset.mode = (opts && opts.add) ? 'add' : '';
+      input.dataset.replaces = (opts && opts.replaces) ? String(opts.replaces) : '';
       input.click();
     }
     window.pickBundleFile = pickBundleFile;
 
-    async function uploadBundleFile(piId, kind, file) {
+    async function uploadBundleFile(piId, kind, file, opts) {
       const label = kind === 'buyer-po' ? 'Buyer PO' : 'Final Invoice';
       state.bundleUploading = `${label} — ${file.name}`;
       render();
       try {
         const fd = new FormData();
         fd.append('file', file);
-        const res = await authFetch(`${BASE}/api/order-bundle/pi/${piId}/${kind}`, { method: 'POST', body: fd });
+        const qs = [];
+        if (opts && opts.add) qs.push('mode=add');
+        if (opts && opts.replaces) qs.push('replaces=' + encodeURIComponent(opts.replaces));
+        const res = await authFetch(
+          `${BASE}/api/order-bundle/pi/${piId}/${kind}${qs.length ? '?' + qs.join('&') : ''}`,
+          { method: 'POST', body: fd });
         const json = await res.json();
         if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
         const doc = json.buyer_po || json.final_invoice || {};
@@ -726,6 +816,13 @@
           showToast(`Some invoice lines were not turned into export entries:\n• ${skipped.join('\n• ')}`, 'error');
         }
         await loadRows();
+        // Land on the invoice just uploaded rather than leaving the user on
+        // whichever tab happened to be open.
+        if (json.final_invoice && json.final_invoice.id) {
+          const fresh = state.rows.find(r => r.id === piId);
+          const at = fresh ? invoicesOf(fresh).findIndex(i => i.id === json.final_invoice.id) : -1;
+          if (at >= 0) { state.invoiceIdx.set(piId, at); render(); }
+        }
       } catch (err) {
         showToast(`${label} upload failed: ${err.message}`, 'error');
       } finally {
@@ -1259,7 +1356,7 @@
             <span class="readiness ${readiness[0]}"><span class="readiness-dot"></span>${esc(readiness[1])}</span>
             <span class="pi-buyer">${esc(row.party_name || row.buyer_raw_name || 'Unknown buyer')}</span>
             ${docChip(row.buyer_po, 'PO')}
-            ${docChip(row.final_invoice, 'Invoice')}
+            ${docChip(worstInvoice(row), 'Invoice', invoicesOf(row).length)}
             <span class="pi-total">${fmtMoney(totalFor(row), row.currency || row.currency_raw || 'USD')}</span>
             <span class="pi-chev">▶</span>
           </div>
@@ -1877,9 +1974,10 @@
       const file = e.target.files && e.target.files[0];
       const piId = Number(e.target.dataset.piId || 0);
       const kind = e.target.dataset.kind || '';
+      const opts = { add: e.target.dataset.mode === 'add', replaces: e.target.dataset.replaces || '' };
       e.target.value = '';
       if (!file || !piId || !kind) return;
-      await uploadBundleFile(piId, kind, file);
+      await uploadBundleFile(piId, kind, file, opts);
     });
     document.getElementById('docModal').addEventListener('click', (e) => {
       if (e.target.id === 'docModal') closeDocModal();
