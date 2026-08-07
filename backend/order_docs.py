@@ -375,10 +375,11 @@ def compare_to_pi(pi: dict, doc: dict, doc_kind: str) -> tuple[str, list[str]]:
     reasons: list[str] = []
     hard_mismatch = False
     positive_signals = 0
-    # Invoice lines this PI never ordered. Not a contradiction (they belong to a
-    # sibling PI on a combined shipment) but not something to auto-link over
-    # either — a person should agree that is what they are.
-    deferred_products = False
+    # Findings that are not contradictions but that a person should still look
+    # at before the link is treated as settled: lines belonging to a sibling PI
+    # on a combined shipment, quantities shipped over what was ordered. They
+    # block the auto-link without ever forcing a mismatch.
+    needs_review = False
 
     # ── Referenced PI number ──
     pi_no_key = _norm_key(pi.get("pi_no"))
@@ -463,6 +464,7 @@ def compare_to_pi(pi: dict, doc: dict, doc_kind: str) -> tuple[str, list[str]]:
 
         unmatched_products = []
         qty_conflicts = []
+        over_shipped = []
         for ln in doc_lines:
             nm = (ln.get("product_name") or ln.get("product_description")
                   or ln.get("raw_product_description"))
@@ -477,13 +479,17 @@ def compare_to_pi(pi: dict, doc: dict, doc_kind: str) -> tuple[str, list[str]]:
                 continue
             key, pi_by_product = group["name"], {group["name"]: group["qty"]}
             doc_qty = ln.get("quantity") if ln.get("quantity") is not None else ln.get("raw_quantity")
-            # An invoice legitimately ships a partial quantity, so only a
-            # quantity ABOVE what the PI ordered is a contradiction there.
+            # An invoice legitimately ships a partial quantity. It also, just as
+            # legitimately, ships slightly MORE: a container is loaded to
+            # capacity, so a line ordered at 1000 goes out at 1020 and the
+            # invoice the buyer pays against says 1020. Worth pointing out —
+            # never a contradiction, because the invoice records what physically
+            # left, and the PI is only what was asked for.
             if doc_kind == DOC_FINAL_INVOICE:
                 try:
                     if doc_qty is not None and float(doc_qty) > pi_by_product[key] * (1 + _QTY_TOLERANCE_RATIO):
-                        qty_conflicts.append(
-                            f"{key}: invoice {doc_qty} exceeds PI {pi_by_product[key]}"
+                        over_shipped.append(
+                            f"{key}: invoice {doc_qty} vs PI {pi_by_product[key]}"
                         )
                 except (TypeError, ValueError):
                     pass
@@ -494,7 +500,7 @@ def compare_to_pi(pi: dict, doc: dict, doc_kind: str) -> tuple[str, list[str]]:
             shown = ", ".join(str(p) for p in unmatched_products[:5])
             more = "…" if len(unmatched_products) > 5 else ""
             if doc_kind == DOC_FINAL_INVOICE:
-                deferred_products = True
+                needs_review = True
                 # One invoice routinely covers several PIs from the same buyer —
                 # they order twice and we ship it all in one container. Products
                 # this PI never ordered therefore belong to a SIBLING PI, not to
@@ -511,7 +517,13 @@ def compare_to_pi(pi: dict, doc: dict, doc_kind: str) -> tuple[str, list[str]]:
         if qty_conflicts:
             hard_mismatch = True
             reasons.append("Quantity conflict — " + "; ".join(qty_conflicts[:5]) + ".")
-        if not unmatched_products and not qty_conflicts:
+        if over_shipped:
+            needs_review = True
+            reasons.append(
+                "Ships more than the PI ordered (over-shipment, recorded as-is) — "
+                + "; ".join(over_shipped[:5]) + "."
+            )
+        if not unmatched_products and not qty_conflicts and not over_shipped:
             positive_signals += 1
             reasons.append("All product lines reconcile with the PI.")
     else:
@@ -523,7 +535,7 @@ def compare_to_pi(pi: dict, doc: dict, doc_kind: str) -> tuple[str, list[str]]:
     # exact PI, names this exact buyer, and its lines reconcile. Anything less
     # waits for a person.
     if positive_signals >= 3 and ref_pi_key and pi_party_key == doc_party_key \
-            and not deferred_products:
+            and not needs_review:
         return LINK_LINKED, reasons
     return LINK_REVIEW, reasons
 

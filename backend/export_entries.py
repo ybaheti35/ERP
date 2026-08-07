@@ -529,13 +529,15 @@ def create_entry(data: dict, actor: dict | None) -> dict:
             )
             previously = _num((cur.fetchone() or {}).get("qty"))
 
-            remaining_before = order_qty - previously
-            if dispatch_qty > remaining_before + 1e-9:
-                raise ValueError(
-                    f"Dispatch Quantity {dispatch_qty:g} exceeds the {remaining_before:g} "
-                    f"remaining on this PI line "
-                    f"(ordered {order_qty:g}, already dispatched {previously:g})."
-                )
+            # Over-shipping is NOT rejected. A container is filled to capacity,
+            # so a line ordered at 1000 routinely goes out at 1020, and the
+            # invoice — which is what the buyer actually pays against — says
+            # 1020. Refusing the entry did not prevent the over-shipment, it
+            # only kept the shipment out of the tracker after the fact.
+            #
+            # pending_qty goes negative and the exports table reports it as an
+            # excess rather than hiding it. The duplicate check below is the
+            # real double-entry guard and it stays.
 
             # Idempotency: the same PI line dispatched off the same invoice for
             # the same quantity is almost certainly a double submit.
@@ -722,7 +724,7 @@ def create_entries_from_invoice(invoice_upload_id: int, actor: dict | None) -> d
                 seed[field] = value
                 break
 
-    created, skipped, deferred = [], [], []
+    created, skipped, deferred, over_shipped = [], [], [], []
     consumed: set[int] = set()   # prior entries already accounted for, by identity
     for inv_line in invoice.get("lines") or []:
         label = inv_line.get("product_name") or inv_line.get("product_description") or "line"
@@ -792,6 +794,9 @@ def create_entries_from_invoice(invoice_upload_id: int, actor: dict | None) -> d
             )
             created.append(entry)
             prior.append(entry)  # guard the rest of this batch too
+            excess = -_num(entry.get("pending_qty"))
+            if excess > 1e-9:
+                over_shipped.append(f"{label}: {excess:g} more than PI {pi.get('pi_no')} ordered")
         except ValueError as exc:
             # Over-dispatch, duplicate, bad enum — all readable, all per-line.
             skipped.append(f"{label}: {exc}")
@@ -804,6 +809,9 @@ def create_entries_from_invoice(invoice_upload_id: int, actor: dict | None) -> d
         # Not failures: these lines belong to another PI from the same buyer and
         # are raised when that PI is uploaded and this invoice re-uploaded to it.
         "deferred": deferred,
+        # Also not failures — the entry WAS created. A container loaded to
+        # capacity ships past the ordered quantity and the invoice says so.
+        "over_shipped": over_shipped,
         "seeded_shipment": bool(seed),
     }
 

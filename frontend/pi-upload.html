@@ -452,6 +452,20 @@
       if (typeof window.can === 'function' && window.can('production_pi', 'edit')) return true;
       return isOwnerUser();
     }
+    /**
+     * May this user attach / replace the bundle documents (Buyer PO, Final
+     * Invoice)?
+     *
+     * Deliberately NOT canEditDraft. That guards the PI's own extracted fields,
+     * which freeze on approval — but a buyer PO arrives AFTER we approve the PI,
+     * and the invoice only exists once the goods ship. Gating documents on the
+     * draft state locked every non-owner out of the whole downstream workflow
+     * at exactly the point it starts.
+     */
+    function canManageDocs(row) {
+      if (typeof window.can === 'function' && window.can('production_pi', 'edit')) return true;
+      return isOwnerUser();
+    }
     function showToast(text, cls) {
       const el = document.getElementById('toast');
       el.textContent = text;
@@ -592,7 +606,7 @@
 
     function buyerPoStage(row) {
       const po = row.buyer_po;
-      const canWrite = canEditDraft(row) || isOwnerUser();
+      const canWrite = canManageDocs(row);
       const uploadLabel = po ? 'Replace Buyer PO' : 'Upload Buyer PO';
       const uploadBtn = canWrite
         ? `<button type="button" class="btn-mini ${po ? '' : 'primary'}" onclick="pickBundleFile(${row.id},'buyer-po')">${uploadLabel}</button>`
@@ -674,7 +688,7 @@
       const invs = invoicesOf(row);
       const active = invoiceIdx(row);
       const inv = invs[active];
-      const canWrite = canEditDraft(row) || isOwnerUser();
+      const canWrite = canManageDocs(row);
       if (!inv) {
         const uploadBtn = canWrite
           ? `<button type="button" class="btn-mini primary" onclick="pickBundleFile(${row.id},'final-invoice')">Upload Final Invoice</button>`
@@ -790,6 +804,7 @@
         const ex = json.export_entries;
         const skipped = (ex && ex.skipped) || [];
         const deferred = (ex && ex.deferred) || [];
+        const overShipped = (ex && ex.over_shipped) || [];
         const exNote = ex
           ? ` ${ex.created_count} export entr${ex.created_count === 1 ? 'y' : 'ies'} created`
             + (deferred.length ? `, ${deferred.length} deferred to another PI` : '')
@@ -808,6 +823,13 @@
             `These lines are on the invoice but not on this PI, so no export entry was made yet:\n• `
             + deferred.join('\n• ')
             + `\n\nUpload the PI that carries them, then upload this invoice against it.`,
+            'success');
+        }
+        if (overShipped.length) {
+          // The entries WERE created — this just says the shipment ran over the
+          // ordered quantity, which is normal when a container is filled up.
+          showToast(
+            `Shipped over the ordered quantity (recorded as-is):\n• ` + overShipped.join('\n• '),
             'success');
         }
         if (skipped.length) {

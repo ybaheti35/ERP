@@ -318,6 +318,11 @@
     tr.row-child > td { background: rgba(8,145,178,0.028); }
     tr.row-child > td.td-idx { box-shadow: inset 2px 0 0 rgba(8,145,178,0.34); }
     .td-subidx { color: var(--muted); font-size: 0.7rem; font-variant-numeric: tabular-nums; }
+    /* Shipped beyond the ordered quantity — noted, not treated as an error. */
+    .qty-excess {
+      display: inline-block; padding: 1px 6px; border-radius: 4px; white-space: nowrap;
+      background: rgba(180,83,9,0.10); color: #b45309; font-size: 0.7rem; font-weight: 700;
+    }
     .btn-expand { font-size: 0.7rem; }
     .btn-expand .chev { display: inline-block; transition: transform 0.18s; }
     .btn-expand.is-open .chev { transform: rotate(90deg); }
@@ -1421,9 +1426,15 @@
         const idx = g.isChild ? visibleNo - 1 : visibleNo++;
         const rate = numOf(r.rate);
         const invAmt = rate * numOf(r.dispatchQty);
-        const pendingDisplay = numOf(r.pendingQty) > 0
-          ? `<span style="color:var(--red);font-weight:600;">${fmt(numOf(r.pendingQty))}</span>`
-          : `<span style="color:var(--muted);">${DASH}</span>`;
+        // Negative pending means we shipped more than the PI ordered — routine
+        // when a container is filled to capacity. Show it as an excess instead
+        // of the "nothing outstanding" dash, which would hide it entirely.
+        const pend = numOf(r.pendingQty);
+        const pendingDisplay = pend > 0
+          ? `<span style="color:var(--red);font-weight:600;">${fmt(pend)}</span>`
+          : pend < 0
+            ? `<span class="qty-excess" title="Shipped ${fmt(-pend)} more than this PI line ordered">+${fmt(-pend)} over</span>`
+            : `<span style="color:var(--muted);">${DASH}</span>`;
         const blDisplay = r.blNumber && r.blNumber !== DASH
           ? `<span class="bl-chip">${esc(r.blNumber)}</span>${r.carrierName && r.carrierName !== DASH ? `<div class="bl-carrier">${esc(r.carrierName)}</div>` : ''}`
           : `<span class="td-muted">${DASH}</span>`;
@@ -1652,14 +1663,20 @@
 
         renderLinkedDocs(ctx);
 
-        const lines = (ctx.lines || []).filter((l) => l.remaining_qty > 0);
+        // Fully-dispatched lines stay selectable: a container filled to capacity
+        // over-ships a line that the ledger already considers closed, and that
+        // shipment still has to be recorded.
+        const lines = ctx.lines || [];
         if (!lines.length) {
-          lineSel.innerHTML = '<option value="">Every line on this PI is fully dispatched</option>';
+          lineSel.innerHTML = '<option value="">This PI has no product lines</option>';
           lineSel.disabled = true;
         } else {
-          lineSel.innerHTML = '<option value="">Select a product…</option>' + lines.map((l) =>
-            `<option value="${esc(l.id)}">${esc(l.product_name || 'Product')} — ${l.remaining_qty} ${esc(l.unit || '')} remaining</option>`
-          ).join('');
+          lineSel.innerHTML = '<option value="">Select a product…</option>' + lines.map((l) => {
+            const tail = l.remaining_qty > 0
+              ? `${l.remaining_qty} ${l.unit || ''} remaining`
+              : 'fully dispatched';
+            return `<option value="${esc(l.id)}">${esc(l.product_name || 'Product')} — ${esc(tail)}</option>`;
+          }).join('');
           lineSel.disabled = false;
         }
 
@@ -1754,9 +1771,12 @@
       const pending = l.order_qty - l.dispatched_qty - (Number.isFinite(entered) ? entered : 0);
       setVal('pendingQty', Math.round(pending * 1000) / 1000);
       if (entered > l.remaining_qty + 1e-9) {
-        hint.className = 'me-field-hint err';
-        hint.textContent = `Exceeds the ${l.remaining_qty} remaining on this line.`;
-        saveBtn.disabled = true;
+        // A warning, not a blocker. Containers get filled to capacity, so a
+        // line ordered at 1000 genuinely ships at 1020 and the invoice says so.
+        hint.className = 'me-field-hint warn';
+        const over = Math.round((entered - l.remaining_qty) * 1000) / 1000;
+        hint.textContent = `${over} over the ${l.remaining_qty} remaining — this will record an over-shipment.`;
+        updateSaveState();
       } else if (entered > 0) {
         hint.className = 'me-field-hint';
         hint.textContent = `${Math.max(pending, 0)} will remain after this dispatch.`;
@@ -1822,9 +1842,9 @@
       }
       const entered = Number(($me('dispatchQty') || {}).value || 0);
       if (meCtx.line && !(entered > 0)) reasons.push('Enter a Dispatch Qty greater than zero.');
-      if (meCtx.line && entered > meCtx.line.remaining_qty + 1e-9) {
-        reasons.push(`Dispatch Qty exceeds the ${meCtx.line.remaining_qty} remaining on this line.`);
-      }
+      // Exceeding the remaining quantity is no longer a blocker — see
+      // recomputePending(). Over-shipment is a real thing that happens and the
+      // tracker has to be able to record it.
       return reasons;
     }
 
