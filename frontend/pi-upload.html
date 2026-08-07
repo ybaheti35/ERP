@@ -399,7 +399,7 @@
 
   <script>
     const BASE = window.location.origin;
-    const state = { rows: [], openIds: new Set(), detailIds: new Set(), openDateKeys: new Set(), datesSeeded: false, invoiceIdx: new Map(), editingIds: new Set(), search: '', status: 'all', parties: [], products: [], savingId: null, approvingId: null, deletingId: null, uploading: false, uploadName: '', bundleUploading: '', buyerMatchingId: null };
+    const state = { rows: [], openIds: new Set(), detailIds: new Set(), openDateKeys: new Set(), datesSeeded: false, invoiceIdx: new Map(), entryBuildId: null, editingIds: new Set(), search: '', status: 'all', parties: [], products: [], savingId: null, approvingId: null, deletingId: null, uploading: false, uploadName: '', bundleUploading: '', buyerMatchingId: null };
 
     /* Approve-time buyer link modal. Opened when POST .../approve comes back
        with needs_buyer_link: true instead of a plain error. */
@@ -558,7 +558,10 @@
       if (owner && statusValue(row) === 'pending') {
         parts.push(`<button type="button" class="btn-mini primary" onclick="approveRow(${row.id})" ${state.approvingId === row.id ? 'disabled' : ''}>${state.approvingId === row.id ? 'Approving…' : 'Approve PI'}</button>`);
       }
-      if (statusValue(row) !== 'approved') {
+      // Approving a PI is what puts the order into the Order Sheet, so an
+      // approved PI is normally undeletable. The owner signs the approval off,
+      // so the owner can undo it — the backend enforces the same rule.
+      if (statusValue(row) !== 'approved' || owner) {
         parts.push(`<button type="button" class="btn-mini" onclick="deleteRow(${row.id})" ${state.deletingId === row.id ? 'disabled' : ''}>${state.deletingId === row.id ? 'Deleting…' : 'Delete PI'}</button>`);
       }
       return parts.join('');
@@ -705,6 +708,16 @@
           </div>`;
       }
       const needsConfirm = inv.link_status !== 'linked';
+      // How many export rows this invoice produced. Shown on the card because
+      // "nothing appeared on the export page" was previously only discoverable
+      // by going and looking at the export page.
+      const made = Number(inv.export_entry_count || 0);
+      const entryLine = made > 0
+        ? `<div class="bundle-row"><span class="k">Export rows</span><span class="v" style="color:#0f766e;">${made} created</span></div>`
+        : `<div class="bundle-row"><span class="k">Export rows</span><span class="v" style="color:#b45309;">None yet — use “Create Export Entries”</span></div>`;
+      const retryBtn = canWrite
+        ? `<button type="button" class="btn-mini${made ? '' : ' primary'}" onclick="createExportEntries(${inv.id})" ${state.entryBuildId === inv.id ? 'disabled' : ''}>${state.entryBuildId === inv.id ? 'Working…' : 'Create Export Entries'}</button>`
+        : '';
       // Replace targets the invoice on screen; Add is how a part-shipment's
       // invoice joins the PI without retiring the earlier ones.
       const writeBtns = canWrite ? `
@@ -727,10 +740,12 @@
             ${bundleRow('Port', inv.port_of_loading)}
             ${bundleRow('Total', inv.total_amount != null ? fmtMoney(inv.total_amount, inv.currency || 'USD') : '—')}
             ${bundleRow('Items', inv.line_count)}
+            ${entryLine}
           </div>
           <div class="bundle-actions">
             <button type="button" class="btn-mini" onclick="openDocPdf('${BASE}/api/order-bundle/final-invoice/${inv.id}/file','invoice')">Open Invoice</button>
             <button type="button" class="btn-mini" onclick="showDocDetails('final-invoice',${inv.id})">Show Details</button>
+            ${retryBtn}
             ${needsConfirm && canWrite ? `<button type="button" class="btn-mini primary" onclick="confirmDocLink('final-invoice',${inv.id})">Confirm link</button>` : ''}
             ${writeBtns}
           </div>
@@ -771,6 +786,66 @@
 
     /* ── Bundle document upload / link actions ── */
 
+    /**
+     * Raise the export entries for an invoice that is already uploaded.
+     *
+     * Auto-create runs once, at upload. If it produced nothing — an extraction
+     * that read no product lines, products not yet matched to the PI, a
+     * transient failure — there was no way to retry short of re-uploading the
+     * PDF. Safe to press again: the duplicate guards mean an already-recorded
+     * line is skipped, never doubled.
+     */
+    async function createExportEntries(invoiceId) {
+      state.entryBuildId = invoiceId;
+      render();
+      try {
+        const res = await authFetch(`${BASE}/api/order-bundle/final-invoice/${invoiceId}/export-entries`, { method: 'POST' });
+        const json = await res.json();
+        if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
+        reportExportResult(json.export_entries, 'Export entries');
+        await loadRows();
+      } catch (err) {
+        showToast(`Could not create export entries: ${err.message}`, 'error');
+      } finally {
+        state.entryBuildId = null;
+        render();
+      }
+    }
+    window.createExportEntries = createExportEntries;
+
+    /**
+     * One place that explains an auto-create result, used by both the upload
+     * and the manual retry. Deferred lines are expected on a combined invoice;
+     * skipped lines are a real problem and say why.
+     */
+    function reportExportResult(ex, label) {
+      if (!ex) return;
+      const skipped = ex.skipped || [];
+      const deferred = ex.deferred || [];
+      const overShipped = ex.over_shipped || [];
+      const made = Number(ex.created_count || 0);
+
+      if (made > 0) {
+        showToast(`${label}: ${made} row${made === 1 ? '' : 's'} created.`, 'success');
+      } else if (!skipped.length && !deferred.length) {
+        showToast(`${label}: nothing to create — this invoice has no product lines.`, 'error');
+      }
+      if (deferred.length) {
+        showToast(
+          `These lines are on the invoice but not on this PI, so no export row was made yet:\n• `
+          + deferred.join('\n• ')
+          + `\n\nUpload the PI that carries them, then upload this invoice against it.`,
+          'success');
+      }
+      if (overShipped.length) {
+        showToast(`Shipped over the ordered quantity (recorded as-is):\n• ` + overShipped.join('\n• '), 'success');
+      }
+      if (skipped.length) {
+        console.warn('[pi-upload] export entries skipped:', skipped);
+        showToast(`Not turned into export rows:\n• ${skipped.join('\n• ')}`, 'error');
+      }
+    }
+
     function pickBundleFile(piId, kind, opts) {
       const input = document.getElementById('bundleFileInput');
       input.value = '';
@@ -802,41 +877,15 @@
         const doc = json.buyer_po || json.final_invoice || {};
         // Uploading an invoice also raises the export entries for its lines.
         const ex = json.export_entries;
-        const skipped = (ex && ex.skipped) || [];
-        const deferred = (ex && ex.deferred) || [];
-        const overShipped = (ex && ex.over_shipped) || [];
-        const exNote = ex
-          ? ` ${ex.created_count} export entr${ex.created_count === 1 ? 'y' : 'ies'} created`
-            + (deferred.length ? `, ${deferred.length} deferred to another PI` : '')
-            + (skipped.length ? `, ${skipped.length} skipped` : '') + '.'
-          : '';
         if (doc.link_status === 'mismatch') {
-          showToast(`${label} uploaded, but it does not reconcile with this PI — review required.${exNote}`, 'error');
+          showToast(`${label} uploaded, but it does not reconcile with this PI — review required.`, 'error');
         } else if (doc.link_status === 'review') {
-          showToast(`${label} uploaded — confirm the link to this PI.${exNote}`, 'success');
+          showToast(`${label} uploaded — confirm the link to this PI.`, 'success');
         } else {
-          showToast(`${label} uploaded and linked.${exNote}`, 'success');
+          showToast(`${label} uploaded and linked.`, 'success');
         }
-        if (deferred.length) {
-          // Expected on a combined invoice covering several PIs — not an error.
-          showToast(
-            `These lines are on the invoice but not on this PI, so no export entry was made yet:\n• `
-            + deferred.join('\n• ')
-            + `\n\nUpload the PI that carries them, then upload this invoice against it.`,
-            'success');
-        }
-        if (overShipped.length) {
-          // The entries WERE created — this just says the shipment ran over the
-          // ordered quantity, which is normal when a container is filled up.
-          showToast(
-            `Shipped over the ordered quantity (recorded as-is):\n• ` + overShipped.join('\n• '),
-            'success');
-        }
-        if (skipped.length) {
-          // Skipped lines are a data problem worth reading, not a silent drop.
-          console.warn('[pi-upload] export entries skipped:', skipped);
-          showToast(`Some invoice lines were not turned into export entries:\n• ${skipped.join('\n• ')}`, 'error');
-        }
+        // One reporter for both the upload and the manual retry.
+        reportExportResult(ex, 'Export entries');
         await loadRows();
         // Land on the invoice just uploaded rather than leaving the user on
         // whichever tab happened to be open.
@@ -1941,9 +1990,15 @@
       // Export entries can be raised before approval, so a PI may be carrying
       // recorded dispatches. Deleting it takes those with it — say so first.
       const shipped = ((row.dispatch || {}).entry_count) || 0;
-      const warn = shipped
+      let warn = shipped
         ? `\n\n${shipped} export entr${shipped === 1 ? 'y' : 'ies'} recorded against this PI will be deleted too.`
         : '';
+      if (statusValue(row) === 'approved') {
+        // Be explicit about what survives: the Order Sheet row is a separate
+        // confirmed order and is deliberately left alone.
+        warn += `\n\nThis PI is APPROVED. The Order Sheet entry it created will NOT be removed — `
+              + `delete that separately if the order is genuinely cancelled.`;
+      }
       if (!window.confirm(`Delete ${label}? This cannot be undone.${warn}`)) return;
       state.deletingId = rowId;
       render();

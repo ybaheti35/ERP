@@ -753,7 +753,22 @@ def create_entries_from_invoice(invoice_upload_id: int, actor: dict | None) -> d
 
     created, skipped, deferred, over_shipped = [], [], [], []
     consumed: set[int] = set()   # prior entries already accounted for, by identity
-    for inv_line in invoice.get("lines") or []:
+
+    # An invoice whose extraction found no product lines produced a silent zero:
+    # the loop below ran no iterations, so nothing landed in created, deferred or
+    # skipped and the page reported "0 export entries created" with no reason at
+    # all. Say it plainly instead — this is the single most likely explanation
+    # for lines not appearing, and it is fixable by re-uploading a clearer PDF
+    # or entering the rows by hand.
+    invoice_lines = invoice.get("lines") or []
+    if not invoice_lines:
+        skipped.append(
+            f"Invoice {invoice.get('invoice_no') or '(no number read)'} has no product "
+            f"lines — the PDF text could not be read well enough to extract them. "
+            f"Replace the invoice with a clearer copy, or add the export rows by hand."
+        )
+
+    for inv_line in invoice_lines:
         label = inv_line.get("product_name") or inv_line.get("product_description") or "line"
         pi_line_id = inv_line.get("pi_line_id")
         if not pi_line_id or int(pi_line_id) not in lines_by_id:
@@ -827,6 +842,12 @@ def create_entries_from_invoice(invoice_upload_id: int, actor: dict | None) -> d
         except ValueError as exc:
             # Over-dispatch, duplicate, bad enum — all readable, all per-line.
             skipped.append(f"{label}: {exc}")
+        except Exception as exc:
+            # Anything else — a driver or constraint error — used to escape this
+            # loop, abort the whole batch and reach only the server log, so a
+            # single bad line silently cost every other line on the invoice.
+            # Report it against the line that caused it and keep going.
+            skipped.append(f"{label}: could not be created ({exc.__class__.__name__}: {exc})")
 
     return {
         "invoice_upload_id": invoice_upload_id,
@@ -841,6 +862,28 @@ def create_entries_from_invoice(invoice_upload_id: int, actor: dict | None) -> d
         "over_shipped": over_shipped,
         "seeded_shipment": bool(seed),
     }
+
+
+def entry_counts_by_invoice(invoice_ids: list[int]) -> dict[int, int]:
+    """How many export entries each invoice has produced. For the PI card."""
+    ensure_schema()
+    if not invoice_ids:
+        return {}
+    con = _get_conn()
+    try:
+        cur = con.cursor()
+        cur.execute(
+            f"""
+            SELECT invoice_upload_id, COUNT(*) AS n
+            FROM export_entries
+            WHERE invoice_upload_id = ANY(%s) AND {_TENANT_PRED}
+            GROUP BY invoice_upload_id
+            """,
+            ([int(i) for i in invoice_ids],),
+        )
+        return {int(r["invoice_upload_id"]): int(r["n"]) for r in (cur.fetchall() or [])}
+    finally:
+        con.close()
 
 
 def _unit_digit(exporting_unit) -> str | None:

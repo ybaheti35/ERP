@@ -1011,6 +1011,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_bundle_buyer_po(int(m.group(1)))
         elif (m := re.match(r'^/api/order-bundle/pi/(\d+)/final-invoice$', path)):
             self._post_bundle_final_invoice(int(m.group(1)))
+        elif (m := re.match(r'^/api/order-bundle/final-invoice/(\d+)/export-entries$', path)):
+            self._post_bundle_export_entries(int(m.group(1)))
         elif (m := re.match(r'^/api/order-bundle/(buyer-po|final-invoice)/(\d+)/confirm-link$', path)):
             self._post_bundle_confirm_link(
                 order_docs.DOC_BUYER_PO if m.group(1) == 'buyer-po' else order_docs.DOC_FINAL_INVOICE,
@@ -2658,11 +2660,25 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 dispatch = export_entries.dispatch_summary_for_pis(ids)
                 export_buyers.ensure_backfill()
                 buyers = export_buyers.buyer_summaries_for_pis(ids)
+                inv_ids = [
+                    int(i['id'])
+                    for b in bundles.values()
+                    for i in (b.get('final_invoices') or [])
+                ]
+                # How many export rows each invoice actually produced, so the
+                # card can say "no export entries yet" instead of leaving the
+                # user to notice their absence over on the export page.
+                inv_counts = export_entries.entry_counts_by_invoice(inv_ids)
                 for r in rows:
                     b = bundles.get(int(r['id'])) or {}
                     r['buyer_po'] = b.get('buyer_po')
                     r['final_invoice'] = b.get('final_invoice')
                     r['final_invoices'] = b.get('final_invoices') or []
+                    for inv in r['final_invoices']:
+                        inv['export_entry_count'] = inv_counts.get(int(inv['id']), 0)
+                    if r['final_invoice']:
+                        r['final_invoice']['export_entry_count'] = \
+                            inv_counts.get(int(r['final_invoice']['id']), 0)
                     r['dispatch'] = dispatch.get(int(r['id']))
                     r['buyer'] = buyers.get(int(r['id']))
             except Exception as bundle_exc:
@@ -2860,6 +2876,27 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 print(f'[order-bundle] export entry auto-create failed: {exc}', flush=True)
                 export_result = {'created_count': 0, 'skipped': [str(exc)]}
             self.send_json({'ok': True, 'final_invoice': detail, 'export_entries': export_result})
+        except ValueError as exc:
+            self.send_json({'error': str(exc)}, status=400)
+        except Exception as exc:
+            traceback.print_exc()
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _post_bundle_export_entries(self, invoice_id: int):
+        """
+        Raise the export entries for an invoice that is already uploaded.
+
+        The same call the upload makes, on demand. Auto-create runs once, at
+        upload, and anything that stopped it then — an extraction that read no
+        product lines, a PI whose products had not been matched yet, a transient
+        failure — left the user with no way to try again short of re-uploading
+        the PDF. It is safe to repeat: create_entry's duplicate check and the
+        cross-invoice guard mean a line already recorded is skipped, not doubled.
+        """
+        try:
+            result = export_entries.create_entries_from_invoice(
+                invoice_id, self._get_session_user())
+            self.send_json({'ok': True, 'export_entries': result})
         except ValueError as exc:
             self.send_json({'error': str(exc)}, status=400)
         except Exception as exc:

@@ -921,8 +921,21 @@ def delete_upload(upload_id: int, actor: dict | None = None) -> dict:
         if not row:
             raise ValueError("Uploaded PI not found")
         current = str(row.get("approval_status") or STATUS_PENDING).strip().lower()
-        if current == STATUS_APPROVED:
-            raise ValueError("Approved uploaded PI cannot be deleted")
+        # An approved PI is normally undeletable — approving it is what puts the
+        # order into the Order Sheet, so removing the upload afterwards is not a
+        # correction, it is a reversal. The owner is the role that signs the
+        # approval off, so the owner is the role that may undo it.
+        #
+        # The Order Sheet row this PI produced is deliberately NOT removed. It is
+        # a separate confirmed order that production may already be working
+        # against; unpicking it as a side effect of deleting a PDF upload would
+        # be far more destructive than the request. The frontend says so before
+        # asking for confirmation.
+        is_owner = str((actor or {}).get("role") or "").strip().lower() == "owner"
+        if current == STATUS_APPROVED and not is_owner:
+            raise ValueError(
+                "Approved uploaded PI cannot be deleted. Ask an owner if it has to be removed."
+            )
         _history(cur, upload_id, "deleted", actor, row.get("source_file_name"))
         # export_entries.pi_upload_id is ON DELETE SET NULL, so without this the
         # dispatch rows would survive the PI as orphans no one can trace back.
