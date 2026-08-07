@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="js/auth-gate.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Payment Due Dates | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tracker-page.css" />
+  <link rel="stylesheet" href="css/accounts-page.css" />
+</head>
+<body>
+  <script src="js/auth.js"></script>
+  <div id="ac-root"></div>
+  <script src="js/accounts-common.js"></script>
+  <script>
+  (async () => {
+    'use strict';
+    try { await window.__erpAuthReady; } catch (_) {}
+
+    const C = window.AccountsCommon;
+    const esc = C.esc;
+
+    let rows = [];
+    let summary = { total: 0, completed: 0 };
+    let filter = 'all';       // all | open | completed
+    let search = '';
+    let editingId = null;
+    let busy = false;
+
+    // "Due soon" window. Three working days is the point at which an unpaid
+    // item stops being a plan and starts being a risk.
+    const SOON_DAYS = 3;
+
+    const body = C.chrome({
+      title: 'Payment Due Dates',
+      subtitle: 'Payment tasks tracked to completion. Ticking a task stamps today’s date if it has not already been completed.',
+      toolbarHtml: `
+        <input type="search" id="dSearch" class="ac-search" placeholder="Search task or month…" />
+        <button type="button" class="btn-add-entry" id="dAddBtn">+ Add Task</button>
+      `,
+    });
+
+    body.innerHTML = `
+      <div class="ac-todo-head">
+        <span class="ac-todo-title">To Do</span>
+        <span class="ac-todo-count" id="dCount">0/0 completed</span>
+        <div class="ac-progress"><div class="ac-progress-bar" id="dBar" style="width:0%"></div></div>
+        <div class="ac-filters">
+          <button type="button" class="ac-filter is-active" data-filter="all">All</button>
+          <button type="button" class="ac-filter" data-filter="open">Open</button>
+          <button type="button" class="ac-filter" data-filter="completed">Completed</button>
+        </div>
+      </div>
+      <div class="tp-table-card"><div class="tp-table-scroll" id="dScroll"></div></div>
+      <div class="ac-rowcount" id="dRowCount"></div>
+
+      <div class="modal-overlay" id="dModal">
+        <div class="modal-box">
+          <div class="modal-head">
+            <div class="modal-title" id="dModalTitle">Add Task</div>
+            <div class="modal-sub">Payment Due Dates</div>
+          </div>
+          <div class="modal-body">
+            <div class="ac-form-error" id="dFormError"></div>
+            <div class="tp-field-grid">
+              <div class="tp-field">
+                <label class="field-label" for="df_month_label">Month</label>
+                <input type="text" id="df_month_label" class="field-input" placeholder="e.g. August 2026" />
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="df_due_date">Due Date</label>
+                <input type="date" id="df_due_date" class="field-input" />
+              </div>
+              <div class="tp-field ac-field-wide">
+                <label class="field-label" for="df_task">Task <span class="ac-req">*</span></label>
+                <input type="text" id="df_task" class="field-input" placeholder="What has to be paid" />
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="df_completed_date">Completed Date</label>
+                <input type="date" id="df_completed_date" class="field-input" />
+              </div>
+            </div>
+          </div>
+          <div class="modal-foot">
+            <button class="btn-cancel" id="dCancelBtn">Cancel</button>
+            <button class="btn-save" id="dSaveBtn">Save</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    /* ── Derived state. The server sorts; this only classifies for display. ── */
+
+    function daysUntil(iso) {
+      if (!iso) return null;
+      const parts = String(iso).split('-');
+      if (parts.length !== 3) return null;
+      const due = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      return Math.round((due - today) / 86400000);
+    }
+
+    function classify(row) {
+      if (row.is_completed) return 'done';
+      const d = daysUntil(row.due_date);
+      if (d === null) return 'open';
+      if (d < 0) return 'overdue';
+      if (d <= SOON_DAYS) return 'soon';
+      return 'open';
+    }
+
+    function visibleRows() {
+      return rows.filter((r) => {
+        if (filter === 'open' && r.is_completed) return false;
+        if (filter === 'completed' && !r.is_completed) return false;
+        return true;
+      });
+    }
+
+    function render() {
+      const scroll = document.getElementById('dScroll');
+      const view = visibleRows();
+
+      document.getElementById('dCount').textContent =
+        `${summary.completed}/${summary.total} completed`;
+      document.getElementById('dBar').style.width =
+        summary.total > 0 ? `${Math.round(summary.completed * 100 / summary.total)}%` : '0%';
+
+      if (!view.length) {
+        scroll.innerHTML = search
+          ? C.emptyHtml('No matches', `Nothing matches “${search}”.`)
+          : filter === 'completed'
+            ? C.emptyHtml('Nothing completed yet', 'Tick a task to mark it done.')
+            : filter === 'open'
+              ? C.emptyHtml('Nothing outstanding', 'Every payment task has been completed.')
+              : C.emptyHtml('No payment tasks yet', 'Use “+ Add Task” to add the first one.');
+        document.getElementById('dRowCount').textContent = '';
+        return;
+      }
+
+      const bodyRows = view.map((row) => {
+        const state = classify(row);
+        const days = daysUntil(row.due_date);
+        let flag = '';
+        if (state === 'overdue') flag = `<span class="ac-due-flag overdue">${Math.abs(days)}d overdue</span>`;
+        else if (state === 'soon') flag = `<span class="ac-due-flag soon">${days === 0 ? 'due today' : `in ${days}d`}</span>`;
+        return `<tr class="${state === 'done' ? 'ac-done' : ''} ${state === 'overdue' ? 'ac-overdue' : ''} ${state === 'soon' ? 'ac-soon' : ''}">
+          <td style="width:44px;text-align:center;">
+            <input type="checkbox" class="ac-check" data-toggle="${Number(row.id)}" ${row.is_completed ? 'checked' : ''} />
+          </td>
+          <td>${row.month_label ? esc(row.month_label) : C.DASH}</td>
+          <td class="ac-due-cell ac-date">${row.due_date ? esc(C.fmtDate(row.due_date)) : C.DASH}${flag}</td>
+          <td class="ac-task-text">${esc(row.task)}</td>
+          <td class="ac-date">${row.completed_date ? esc(C.fmtDate(row.completed_date)) : C.DASH}</td>
+          <td class="ac-td-actions">
+            <div class="ac-actions">
+              <button type="button" class="ac-btn-icon ac-edit" title="Edit task" data-edit="${Number(row.id)}">✏️</button>
+              <button type="button" class="ac-btn-icon ac-delete" title="Delete task" data-delete="${Number(row.id)}">🗑️</button>
+            </div>
+          </td></tr>`;
+      }).join('');
+
+      scroll.innerHTML = `<table class="tp-table">
+        <thead><tr>
+          <th style="width:44px;text-align:center;">✓</th>
+          <th>Month</th><th>Due Date</th><th>Task</th><th>Completed Date</th>
+          <th class="ac-th-actions">Actions</th>
+        </tr></thead>
+        <tbody>${bodyRows}</tbody></table>`;
+      document.getElementById('dRowCount').textContent =
+        `${view.length} task${view.length === 1 ? '' : 's'} shown`;
+
+      scroll.querySelectorAll('[data-toggle]').forEach((cb) => {
+        cb.addEventListener('change', () => toggle(Number(cb.getAttribute('data-toggle')), cb.checked, cb));
+      });
+      scroll.querySelectorAll('[data-edit]').forEach((b) => {
+        b.addEventListener('click', () => openModal(Number(b.getAttribute('data-edit'))));
+      });
+      scroll.querySelectorAll('[data-delete]').forEach((b) => {
+        b.addEventListener('click', () => removeRow(Number(b.getAttribute('data-delete'))));
+      });
+    }
+
+    async function load() {
+      const scroll = document.getElementById('dScroll');
+      scroll.innerHTML = C.loadingHtml('Loading tasks…');
+      try {
+        const qs = search ? `?q=${encodeURIComponent(search)}` : '';
+        const data = await C.api('GET', `/api/accounts/due-dates${qs}`);
+        rows = data.rows || [];
+        summary = data.summary || { total: 0, completed: 0 };
+        render();
+      } catch (err) {
+        rows = [];
+        scroll.innerHTML = C.errorHtml(err.message, 'dReload');
+      }
+    }
+    window.dReload = load;
+
+    /**
+     * Tick / untick. The server owns the completion-date rule — it stamps today
+     * only when nothing is on record, and keeps the date on untick so an
+     * accidental click cannot erase when the payment actually happened.
+     */
+    async function toggle(id, checked, el) {
+      el.disabled = true;
+      try {
+        await C.api('PUT', `/api/accounts/due-dates/${id}`, { is_completed: checked });
+        await load();
+      } catch (err) {
+        el.checked = !checked;   // put the box back the way it was
+        C.toast(`Could not update: ${err.message}`, 'error');
+      } finally {
+        el.disabled = false;
+      }
+    }
+
+    async function removeRow(id) {
+      const row = rows.find((r) => Number(r.id) === id);
+      if (!window.confirm(`Delete “${row ? row.task : 'this task'}”? This cannot be undone.`)) return;
+      try {
+        await C.api('DELETE', `/api/accounts/due-dates/${id}`);
+        C.toast('Task deleted.');
+        await load();
+      } catch (err) {
+        C.toast(`Could not delete: ${err.message}`, 'error');
+      }
+    }
+
+    const FIELDS = ['month_label', 'due_date', 'task', 'completed_date'];
+
+    function openModal(id) {
+      editingId = id || null;
+      const row = editingId ? rows.find((r) => Number(r.id) === editingId) : null;
+      document.getElementById('dModalTitle').textContent = editingId ? 'Edit Task' : 'Add Task';
+      document.getElementById('dFormError').className = 'ac-form-error';
+      FIELDS.forEach((f) => {
+        document.getElementById('df_' + f).value = row && row[f] != null ? row[f] : '';
+      });
+      document.getElementById('dModal').classList.add('is-open');
+      document.getElementById('df_task').focus();
+    }
+
+    function closeModal() {
+      document.getElementById('dModal').classList.remove('is-open');
+      editingId = null;
+    }
+
+    async function save() {
+      if (busy) return;
+      const payload = {};
+      FIELDS.forEach((f) => { payload[f] = document.getElementById('df_' + f).value.trim(); });
+      if (!payload.task) {
+        const el = document.getElementById('dFormError');
+        el.textContent = 'Task is required.';
+        el.className = 'ac-form-error is-open';
+        return;
+      }
+      busy = true;
+      const btn = document.getElementById('dSaveBtn');
+      btn.disabled = true; btn.textContent = 'Saving…';
+      try {
+        if (editingId) await C.api('PUT', `/api/accounts/due-dates/${editingId}`, payload);
+        else await C.api('POST', '/api/accounts/due-dates', payload);
+        closeModal();
+        C.toast(editingId ? 'Task updated.' : 'Task added.');
+        await load();
+      } catch (err) {
+        const el = document.getElementById('dFormError');
+        el.textContent = err.message;
+        el.className = 'ac-form-error is-open';
+      } finally {
+        busy = false;
+        btn.disabled = false; btn.textContent = 'Save';
+      }
+    }
+
+    document.getElementById('dAddBtn').addEventListener('click', () => openModal(null));
+    document.getElementById('dCancelBtn').addEventListener('click', closeModal);
+    document.getElementById('dSaveBtn').addEventListener('click', save);
+    document.getElementById('dModal').addEventListener('click', (e) => {
+      if (e.target.id === 'dModal') closeModal();
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+
+    document.querySelectorAll('.ac-filter').forEach((b) => {
+      b.addEventListener('click', () => {
+        document.querySelectorAll('.ac-filter').forEach((x) => x.classList.remove('is-active'));
+        b.classList.add('is-active');
+        filter = b.getAttribute('data-filter');
+        render();
+      });
+    });
+
+    let searchTimer = null;
+    document.getElementById('dSearch').addEventListener('input', (e) => {
+      search = e.target.value.trim();
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(load, 250);
+    });
+
+    load();
+  })();
+  </script>
+</body>
+</html>

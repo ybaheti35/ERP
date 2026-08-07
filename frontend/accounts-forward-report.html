@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="js/auth-gate.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Accounts Forward Report | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tracker-page.css" />
+  <link rel="stylesheet" href="css/accounts-page.css" />
+</head>
+<body>
+  <script src="js/auth.js"></script>
+  <div id="ac-root"></div>
+  <script src="js/accounts-common.js"></script>
+  <script src="js/accounts-sheet.js"></script>
+  <script>
+    (async () => {
+      try { await window.__erpAuthReady; } catch (_) {}
+      AccountsSheet.init({
+        apiKey: 'forward',
+        title: 'Accounts Forward Report',
+        subtitle: 'Forward contract register. Every figure is stored as entered by Accounts — Balance, Diff., Close rate and Debit from CC A/c are not derived, because no formula for them exists in this system.',
+        addLabel: 'Add Row',
+        searchPlaceholder: 'Search status, contract, name…',
+        emptyTitle: 'No forward contracts yet',
+        emptyHint: 'Use “+ Add Row” to record the first forward contract.',
+        stickyFirstColumn: true,
+        columns: [
+          { key: 'status',              label: 'Status',            type: 'status' },
+          // Text, not integer — contract references carry letters and slashes.
+          { key: 'contract_id',         label: 'ContractID',        type: 'text' },
+          { key: 'contract',            label: 'Contract',          type: 'text' },
+          { key: 'booking_date',        label: 'Booking Date',      type: 'date' },
+          { key: 'name',                label: 'Name',              type: 'text' },
+          { key: 'currency',            label: 'Currency',          type: 'text', placeholder: 'USD' },
+          { key: 'buy_amount',          label: 'Buy Amount',        type: 'money' },
+          { key: 'rate',                label: 'Rate',              type: 'rate', placeholder: '0.00000000' },
+          { key: 'option_date',         label: 'Option Date',       type: 'date' },
+          { key: 'maturity_date',       label: 'Maturity Date',     type: 'date' },
+          { key: 'underlying_exposure', label: 'Underlying Exposure', type: 'number' },
+          { key: 'used',                label: 'Used',              type: 'number' },
+          { key: 'balance',             label: 'Balance',           type: 'number' },
+          { key: 'close_rate',          label: 'Close rate',        type: 'rate', placeholder: '0.00000000' },
+          { key: 'diff',                label: 'Diff.',             type: 'number' },
+          { key: 'debit_from_cc_ac',    label: 'Debit from CC A/c', type: 'money' },
+        ],
+      });
+    })();
+  </script>
+</body>
+</html>

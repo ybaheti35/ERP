@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="js/auth-gate.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Accounts Checklist | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tracker-page.css" />
+  <link rel="stylesheet" href="css/accounts-page.css" />
+</head>
+<body>
+  <script src="js/auth.js"></script>
+  <div id="ac-root"></div>
+  <script src="js/accounts-common.js"></script>
+  <script>
+  (async () => {
+    'use strict';
+    try { await window.__erpAuthReady; } catch (_) {}
+
+    const C = window.AccountsCommon;
+    const esc = C.esc;
+
+    const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
+                         'July', 'August', 'September', 'October', 'November', 'December'];
+
+    /* A quarter at a time. Twelve months of four columns each is 48 columns —
+       unusable — and the legacy sheet was itself only three months wide. */
+    const WINDOW = 3;
+
+    const now = new Date();
+    let year = now.getFullYear();
+    let startMonth = Math.floor(now.getMonth() / WINDOW) * WINDOW + 1;
+    let data = null;
+
+    const body = C.chrome({
+      title: 'Accounts Checklist',
+      subtitle: 'Recurring compliance and accounting tasks by accountable person. Edits save as you type.',
+    });
+
+    body.innerHTML = `
+      <div class="ac-toolbar">
+        <span class="ac-toolbar-label">Period</span>
+        <button type="button" class="ac-step" id="clPrev" title="Previous quarter">‹</button>
+        <span class="ac-period" id="clPeriod">—</span>
+        <button type="button" class="ac-step" id="clNext" title="Next quarter">›</button>
+        <select class="ac-select" id="clYear" title="Year"></select>
+        <button type="button" class="ac-step" id="clToday" title="Jump to the current quarter" style="width:auto;padding:0 11px;font-size:0.78rem;font-weight:600;">Today</button>
+        <div class="ac-legend">
+          <span><b>Y</b> Annually</span><span><b>HF</b> Half Yearly</span>
+          <span><b>Q</b> Quarterly</span><span><b>M</b> Monthly</span>
+        </div>
+      </div>
+      <div class="ac-month-cards" id="clCards"></div>
+      <div class="tp-table-card"><div class="tp-table-scroll" id="clScroll"></div></div>
+      <div class="ac-rowcount" id="clNote"></div>
+      <div class="ac-savedot" id="clSaveDot"></div>
+    `;
+
+    // Year selector: a sensible window around now rather than a hardcoded 2023.
+    const yearSel = document.getElementById('clYear');
+    for (let y = now.getFullYear() - 5; y <= now.getFullYear() + 2; y++) {
+      const opt = document.createElement('option');
+      opt.value = String(y);
+      opt.textContent = String(y);
+      yearSel.appendChild(opt);
+    }
+    yearSel.value = String(year);
+
+    function months() {
+      // Clamp so the window never runs past December into an implied next year.
+      const start = Math.min(Math.max(startMonth, 1), 12 - WINDOW + 1);
+      return Array.from({ length: WINDOW }, (_, i) => start + i);
+    }
+
+    function periodLabel() {
+      const m = months();
+      return `${MONTH_NAMES[m[0] - 1]} – ${MONTH_NAMES[m[m.length - 1] - 1]} ${year}`;
+    }
+
+    /* ── Save indicator ── */
+    let dotTimer = null;
+    function dot(text, sticky) {
+      const el = document.getElementById('clSaveDot');
+      el.textContent = text;
+      el.className = 'ac-savedot is-open';
+      clearTimeout(dotTimer);
+      if (!sticky) dotTimer = setTimeout(() => { el.className = 'ac-savedot'; }, 1400);
+    }
+
+    /* ── Rendering ── */
+
+    function pct(value) {
+      return value === null || value === undefined ? '—' : `${value}%`;
+    }
+
+    function renderCards() {
+      const wrap = document.getElementById('clCards');
+      const m = months();
+      wrap.style.gridTemplateColumns = `repeat(${m.length}, minmax(0, 1fr))`;
+      wrap.innerHTML = m.map((month) => {
+        const s = (data.stats && data.stats[String(month)]) || {};
+        return `<div class="ac-month-card">
+          <div class="ac-month-name">${esc(MONTH_NAMES[month - 1])} ${year}</div>
+          <div class="ac-pcts">
+            <div>
+              <div class="ac-pct-label">On Time</div>
+              <div class="ac-pct-value ontime">${esc(pct(s.on_time_pct))}</div>
+            </div>
+            <div>
+              <div class="ac-pct-label">Delayed</div>
+              <div class="ac-pct-value delayed">${esc(pct(s.delayed_pct))}</div>
+            </div>
+          </div>
+          <div class="ac-mini">
+            <span>Applicable <b>${Number(s.total_applicable || 0)}</b></span>
+            <span>Completed <b>${Number(s.completed || 0)}</b></span>
+            <span>Pending <b>${Number(s.pending || 0)}</b></span>
+            <span>Delayed <b>${Number(s.delayed || 0)}</b></span>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    function delayCellHtml(cell) {
+      const n = Number(cell.delayed_by_days || 0);
+      if (cell.status === 'not_applicable') return `<span class="ac-delay zero">—</span>`;
+      return `<span class="ac-delay ${n > 0 ? 'late' : 'zero'}">${n > 0 ? n : '0'}</span>`;
+    }
+
+    function monthCellsHtml(def, month) {
+      const cell = data.cells[`${def.id}:${month}`] || {};
+      const key = `${def.id}:${month}`;
+      const cls = `ac-m-${cell.status || 'not_applicable'}`;
+      return `
+        <td class="${cls} ac-month-group">
+          <input type="date" class="ac-cell-input" data-cell="${esc(key)}" data-field="last_date"
+                 value="${esc(cell.last_date || '')}" title="Last Date" />
+        </td>
+        <td class="${cls}">
+          <input type="date" class="ac-cell-input" data-cell="${esc(key)}" data-field="completed_date"
+                 value="${esc(cell.completed_date || '')}" title="Completed Date" />
+        </td>
+        <td class="${cls}" data-delay="${esc(key)}">${delayCellHtml(cell)}</td>
+        <td class="${cls}">
+          <input type="text" class="ac-cell-input ac-remark" data-cell="${esc(key)}" data-field="remark"
+                 value="${esc(cell.remark || '')}" placeholder="—" title="Remark" />
+        </td>`;
+    }
+
+    function renderTable() {
+      const scroll = document.getElementById('clScroll');
+      const m = months();
+
+      if (!data.people || !data.people.length) {
+        scroll.innerHTML = C.emptyHtml('No checklist tasks defined',
+          'The standard task definitions install automatically the first time this page loads.');
+        return;
+      }
+
+      const monthHead = m.map((month) =>
+        `<th colspan="4" class="ac-month-group">${esc(MONTH_NAMES[month - 1])}-${String(year).slice(2)}</th>`
+      ).join('');
+      const fieldHead = m.map(() =>
+        `<th class="ac-month-group">Last Date</th><th>Completed Date</th><th>Delayed by Days</th><th>Remark</th>`
+      ).join('');
+
+      // Person labels come from the stored definition, so renaming an
+      // accountable person is a data edit and needs no code change.
+      const bodyHtml = data.people.map((person) => {
+        const header = `<tr class="ac-person-row">
+          <td colspan="${4 + m.length * 4}">${esc(person.label)}</td>
+        </tr>`;
+        const taskRows = person.definitions.map((def) => `
+          <tr class="ac-task-row">
+            <td class="ac-c-person"><span class="tp-muted">${esc(person.label)}</span></td>
+            <td class="ac-c-freq"><span class="ac-freq-tag" title="${esc(data.frequency_labels[def.frequency] || '')}">${esc(def.frequency)}</span></td>
+            <td class="ac-c-rule"><span class="ac-rule">${def.last_date_rule ? esc(def.last_date_rule) : '—'}</span></td>
+            <td class="ac-c-part ac-part">${esc(def.particulars)}</td>
+            ${m.map((month) => monthCellsHtml(def, month)).join('')}
+          </tr>`).join('');
+        return header + taskRows;
+      }).join('');
+
+      scroll.innerHTML = `<table class="ac-check-table">
+        <thead>
+          <tr class="ac-monthrow">
+            <th class="ac-c-person" rowspan="2">Accountability</th>
+            <th class="ac-c-freq" rowspan="2">Freq.</th>
+            <th class="ac-c-rule" rowspan="2">Last Date / Due Rule</th>
+            <th class="ac-c-part" rowspan="2">Particulars</th>
+            ${monthHead}
+          </tr>
+          <tr class="ac-fieldrow">${fieldHead}</tr>
+        </thead>
+        <tbody>${bodyHtml}</tbody>
+      </table>`;
+
+      scroll.querySelectorAll('[data-cell]').forEach((input) => {
+        // Dates commit on change; free text waits for the typing to stop.
+        if (input.getAttribute('data-field') === 'remark') {
+          input.addEventListener('input', () => queueSave(input));
+          input.addEventListener('blur', () => flush(input));
+        } else {
+          input.addEventListener('change', () => flush(input));
+        }
+      });
+
+      const total = data.people.reduce((n, p) => n + p.definitions.length, 0);
+      document.getElementById('clNote').textContent =
+        `${total} task${total === 1 ? '' : 's'} across ${data.people.length} accountable ` +
+        `${data.people.length === 1 ? 'person' : 'people'} · showing ${m.length} months · ` +
+        `a task counts towards the month’s figures once it has a Last Date.`;
+    }
+
+    /* ── Autosave ──
+       Debounced per cell, no per-cell Save button. The server recomputes
+       delayed-by-days and status on every write and returns them, so the grid
+       shows the stored truth rather than a local guess. A failure is loud: the
+       cell keeps a red outline until the next successful save of that cell. */
+
+    const timers = new Map();
+
+    function queueSave(input) {
+      const key = input.getAttribute('data-cell');
+      clearTimeout(timers.get(key + input.getAttribute('data-field')));
+      timers.set(key + input.getAttribute('data-field'),
+        setTimeout(() => flush(input), 700));
+    }
+
+    async function flush(input) {
+      const key = input.getAttribute('data-cell');
+      clearTimeout(timers.get(key + input.getAttribute('data-field')));
+      const [definitionId, month] = key.split(':').map(Number);
+      const scroll = document.getElementById('clScroll');
+      const inputs = scroll.querySelectorAll(`[data-cell="${key}"]`);
+
+      const payload = {
+        definition_id: definitionId,
+        period_year: year,
+        period_month: month,
+        last_date: '', completed_date: '', remark: '',
+      };
+      inputs.forEach((el) => { payload[el.getAttribute('data-field')] = el.value; });
+
+      const before = data.cells[key] || {};
+      // Nothing changed (a change event can fire without a real edit).
+      if ((before.last_date || '') === payload.last_date
+        && (before.completed_date || '') === payload.completed_date
+        && (before.remark || '') === payload.remark) return;
+
+      inputs.forEach((el) => el.classList.add('ac-saving'));
+      dot('Saving…', true);
+      try {
+        const res = await C.api('PUT', '/api/accounts/checklist/record', payload);
+        data.cells[key] = res.record;
+        inputs.forEach((el) => el.classList.remove('ac-saving', 'ac-savefail'));
+
+        // Repaint just this cell group: delay figure and the state tint.
+        const cellCls = `ac-m-${res.record.status}`;
+        inputs.forEach((el) => {
+          const td = el.closest('td');
+          td.className = td.className.replace(/ac-m-\w+/, cellCls);
+        });
+        const delayTd = scroll.querySelector(`[data-delay="${key}"]`);
+        if (delayTd) {
+          delayTd.innerHTML = delayCellHtml(res.record);
+          delayTd.className = delayTd.className.replace(/ac-m-\w+/, cellCls);
+        }
+        await refreshStats();
+        dot('Saved');
+      } catch (err) {
+        inputs.forEach((el) => { el.classList.remove('ac-saving'); el.classList.add('ac-savefail'); });
+        dot('Not saved', true);
+        C.toast(`Could not save that change: ${err.message}`, 'error');
+      }
+    }
+
+    /** Percentages are derived from the month's records, so a save moves them. */
+    async function refreshStats() {
+      try {
+        const fresh = await C.api('GET',
+          `/api/accounts/checklist?year=${year}&months=${months().join(',')}`);
+        data.stats = fresh.stats;
+        data.cells = fresh.cells;
+        renderCards();
+      } catch (_) {
+        // The edit itself succeeded; a stale headline is not worth an alarm.
+      }
+    }
+
+    async function load() {
+      const scroll = document.getElementById('clScroll');
+      scroll.innerHTML = C.loadingHtml('Loading checklist…');
+      document.getElementById('clCards').innerHTML = '';
+      document.getElementById('clPeriod').textContent = periodLabel();
+      try {
+        data = await C.api('GET',
+          `/api/accounts/checklist?year=${year}&months=${months().join(',')}`);
+        renderCards();
+        renderTable();
+      } catch (err) {
+        scroll.innerHTML = C.errorHtml(err.message, 'clReload');
+        document.getElementById('clNote').textContent = '';
+      }
+    }
+    window.clReload = load;
+
+    document.getElementById('clPrev').addEventListener('click', () => {
+      startMonth -= WINDOW;
+      if (startMonth < 1) { year -= 1; startMonth = 12 - WINDOW + 1; yearSel.value = String(year); }
+      load();
+    });
+    document.getElementById('clNext').addEventListener('click', () => {
+      startMonth += WINDOW;
+      if (startMonth > 12 - WINDOW + 1) { year += 1; startMonth = 1; yearSel.value = String(year); }
+      load();
+    });
+    document.getElementById('clToday').addEventListener('click', () => {
+      const d = new Date();
+      year = d.getFullYear();
+      startMonth = Math.floor(d.getMonth() / WINDOW) * WINDOW + 1;
+      yearSel.value = String(year);
+      load();
+    });
+    yearSel.addEventListener('change', () => { year = Number(yearSel.value); load(); });
+
+    load();
+  })();
+  </script>
+</body>
+</html>

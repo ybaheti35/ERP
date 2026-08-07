@@ -37,6 +37,7 @@ import buyer_po_parser
 import final_invoice_parser
 import export_buyers
 import export_entries
+import accounts_reports
 import vision_extract
 
 from paths import FRONTEND_DIR, UPLOADS_DIR, PROJECT_ROOT
@@ -883,6 +884,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_bundle_doc(
                 order_docs.DOC_BUYER_PO if m.group(1) == 'buyer-po' else order_docs.DOC_FINAL_INVOICE,
                 int(m.group(2)))
+        elif path == '/api/accounts/checklist':
+            self._get_accounts_checklist()
+        elif (m := re.match(r'^/api/accounts/(inward|forward|due-dates)$', path)):
+            self._get_accounts_sheet(m.group(1))
         elif path == '/api/export-entries':
             self._get_export_entries()
         elif path == '/api/export-buyers':
@@ -1010,6 +1015,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_bundle_confirm_link(
                 order_docs.DOC_BUYER_PO if m.group(1) == 'buyer-po' else order_docs.DOC_FINAL_INVOICE,
                 int(m.group(2)))
+        elif (m := re.match(r'^/api/accounts/(inward|forward|due-dates)$', path)):
+            self._post_accounts_sheet(m.group(1))
         elif path == '/api/export-entries':
             self._post_export_entry()
         elif path == '/api/step2/supplier-details':
@@ -1155,6 +1162,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 self._put_pi_upload(item_id)
             except (ValueError, IndexError):
                 self._send_error(400)
+        elif path == '/api/accounts/checklist/record':
+            self._put_accounts_checklist_record()
+        elif (m := re.match(r'^/api/accounts/(inward|forward|due-dates)/(\d+)$', path)):
+            self._put_accounts_sheet(m.group(1), int(m.group(2)))
         elif (m := re.match(r'^/api/export-entries/(\d+)$', path)):
             self._put_export_entry(int(m.group(1)))
         elif path.startswith('/api/production-sheet/'):
@@ -1198,7 +1209,9 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             if not permissions.ensure_api_permission(self, 'DELETE', path, SESSIONS):
                 return
 
-        if (m := re.match(r'^/api/export-entries/(\d+)$', path)):
+        if (m := re.match(r'^/api/accounts/(inward|forward|due-dates)/(\d+)$', path)):
+            self._delete_accounts_sheet(m.group(1), int(m.group(2)))
+        elif (m := re.match(r'^/api/export-entries/(\d+)$', path)):
             self._delete_export_entry(int(m.group(1)))
         elif (m := re.match(r'^/api/ims/transfers/(\d+)$', path)):
             self._delete_transfer(int(m.group(1)))
@@ -2899,6 +2912,103 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self.send_json(export_entries.list_entries())
         except Exception as exc:
             self.send_json({'error': str(exc)}, status=500)
+
+    # ── Accounts Reports ─────────────────────────────────────────────────
+    # Four owner-module sheets behind owner-accounts.html. Authorization and
+    # tenant binding already happened in permissions.ensure_api_permission
+    # (module "accounts", owner-only); these handlers only marshal and let
+    # accounts_reports do the validating, which is where the rules live so the
+    # frontend cannot be the only thing enforcing them.
+
+    def _accounts_error(self, exc: Exception, status: int = 400):
+        self.send_json({'ok': False, 'error': str(exc)}, status=status)
+
+    def _get_accounts_checklist(self):
+        try:
+            from urllib.parse import parse_qs, urlparse
+            qs = parse_qs(urlparse(self.path).query)
+            today = date.today()
+            year = int(qs.get('year', [today.year])[0])
+            raw_months = (qs.get('months', [''])[0] or '').strip()
+            if raw_months:
+                months = [int(m) for m in raw_months.split(',') if m.strip()]
+            else:
+                # Default to the quarter containing the current month, so the
+                # table opens at a readable width rather than 12 months wide.
+                start = ((today.month - 1) // 3) * 3 + 1
+                months = [start, start + 1, start + 2]
+            self.send_json(accounts_reports.get_checklist(year, months))
+        except ValueError as exc:
+            self._accounts_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._accounts_error(exc, 500)
+
+    def _put_accounts_checklist_record(self):
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            saved = accounts_reports.save_checklist_record(body, self._get_session_user())
+            self.send_json({'ok': True, 'record': saved})
+        except ValueError as exc:
+            self._accounts_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._accounts_error(exc, 500)
+
+    def _get_accounts_sheet(self, key: str):
+        try:
+            from urllib.parse import parse_qs, urlparse
+            qs = parse_qs(urlparse(self.path).query)
+            rows = accounts_reports.list_sheet(key, qs.get('q', [''])[0])
+            payload = {'ok': True, 'rows': rows}
+            if key == 'due-dates':
+                payload['summary'] = accounts_reports.due_date_summary()
+            self.send_json(payload)
+        except ValueError as exc:
+            self._accounts_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._accounts_error(exc, 500)
+
+    def _post_accounts_sheet(self, key: str):
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            row = accounts_reports.create_sheet_row(key, body, self._get_session_user())
+            self.send_json({'ok': True, 'row': row})
+        except ValueError as exc:
+            self._accounts_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._accounts_error(exc, 500)
+
+    def _put_accounts_sheet(self, key: str, row_id: int):
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            row = accounts_reports.update_sheet_row(key, row_id, body, self._get_session_user())
+            self.send_json({'ok': True, 'row': row})
+        except ValueError as exc:
+            self._accounts_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._accounts_error(exc, 500)
+
+    def _delete_accounts_sheet(self, key: str, row_id: int):
+        try:
+            if not accounts_reports.delete_sheet_row(key, row_id):
+                self.send_json({'ok': False, 'error': 'Row not found'}, status=404)
+                return
+            self.send_json({'ok': True})
+        except ValueError as exc:
+            self._accounts_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._accounts_error(exc, 500)
 
     def _post_export_entry(self):
         try:
@@ -7314,6 +7424,10 @@ try:
     export_entries.ensure_schema()
 except Exception as _export_exc:
     print(f'[startup] export entries schema ERROR: {_export_exc}', flush=True)
+try:
+    accounts_reports.ensure_schema()
+except Exception as _accounts_exc:
+    print(f'[startup] accounts reports schema ERROR: {_accounts_exc}', flush=True)
 try:
     import tenancy as _tenancy
     _tenancy.ensure_tenant_schema()

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="js/auth-gate.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Plastfab Inward Sheet | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tracker-page.css" />
+  <link rel="stylesheet" href="css/accounts-page.css" />
+</head>
+<body>
+  <!-- auth.js first: the page script calls authFetch on load, and loading it
+       last (the mistake exports.html made) leaves authFetch undefined. -->
+  <script src="js/auth.js"></script>
+  <div id="ac-root"></div>
+  <script src="js/accounts-common.js"></script>
+  <script src="js/accounts-sheet.js"></script>
+  <script>
+    (async () => {
+      try { await window.__erpAuthReady; } catch (_) {}
+      AccountsSheet.init({
+        apiKey: 'inward',
+        title: 'Plastfab Inward Sheet',
+        subtitle: 'Inward remittances recorded by Accounts. Amounts are stored exactly as entered — no exchange rate is applied and USD is never converted to EUR.',
+        addLabel: 'Add Row',
+        searchPlaceholder: 'Search bank, country or ref no…',
+        emptyTitle: 'No inward entries yet',
+        emptyHint: 'Use “+ Add Row” to record the first inward remittance.',
+        stickyFirstColumn: true,
+        columns: [
+          // "RECEIVED IN BANK" stays free text: existing records use bank names,
+          // references and account descriptions interchangeably.
+          { key: 'received_in_bank', label: 'Received in Bank', type: 'text', placeholder: 'Bank / reference' },
+          { key: 'amount_usd',       label: 'Amount USD',       type: 'money', placeholder: '0.00' },
+          { key: 'country',          label: 'Country',          type: 'text' },
+          { key: 'amount_euro',      label: 'Amount in Euro',   type: 'money', placeholder: '0.00' },
+          { key: 'inward_ref_no',    label: 'Inward Ref No',    type: 'text' },
+        ],
+      });
+    })();
+  </script>
+</body>
+</html>

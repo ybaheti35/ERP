@@ -60,6 +60,47 @@
       font-weight: 700; color: var(--text); letter-spacing: -0.02em; margin-bottom: 8px;
     }
     .modules-sub { font-size: 0.92rem; color: var(--muted); margin-bottom: 36px; }
+    .modules-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; align-items: start; }
+    .modules-col { display: flex; flex-direction: column; gap: 18px; }
+    .feature-card {
+      background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 20px 22px; position: relative; overflow: hidden; box-shadow: var(--shadow-sm);
+      display: flex; align-items: center; gap: 14px; text-decoration: none; color: inherit; cursor: pointer;
+      transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+    }
+    .feature-card:hover {
+      border-color: rgba(26,101,240,0.36); transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(14,23,38,0.10), 0 0 0 1px rgba(26,101,240,0.09);
+    }
+    .feature-icon {
+      width: 40px; height: 40px; border-radius: 11px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center; font-size: 1.15rem;
+      background: rgba(26,101,240,0.10); border: 1px solid rgba(26,101,240,0.16);
+    }
+    .icon-cyan { background: rgba(8,145,178,0.10); border-color: rgba(8,145,178,0.16); }
+    .icon-orange { background: rgba(201,109,30,0.10); border-color: rgba(201,109,30,0.16); }
+    .feature-body { flex: 1; min-width: 0; }
+    .feature-title { font-family: var(--font2); font-size: 0.94rem; font-weight: 600; color: var(--text); line-height: 1.3; }
+    .feature-note { font-size: 0.76rem; color: var(--muted); margin-top: 3px; }
+    .card-arrow {
+      width: 26px; height: 26px; border-radius: 7px; flex-shrink: 0;
+      background: var(--blue-lt); border: 1px solid rgba(26,101,240,0.16);
+      display: flex; align-items: center; justify-content: center; color: var(--blue);
+      opacity: 0; transform: translateX(-4px); transition: opacity 0.22s, transform 0.22s;
+    }
+    .feature-card:hover .card-arrow { opacity: 1; transform: translateX(0); }
+    /* Not yet built. Still listed, in place, but plainly not a link. */
+    .feature-card.is-soon { cursor: default; background: #fbfcfe; }
+    .feature-card.is-soon:hover { transform: none; border-color: var(--border); box-shadow: var(--shadow-sm); }
+    .feature-card.is-soon .feature-icon { background: rgba(71,85,105,0.07); border-color: rgba(71,85,105,0.16); filter: grayscale(1); }
+    .feature-card.is-soon .feature-title { color: var(--steel); }
+    .soon-tag {
+      display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px;
+      font-size: 0.66rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+      background: rgba(71,85,105,0.08); border: 1px solid rgba(71,85,105,0.18); color: var(--steel);
+      flex-shrink: 0;
+    }
+    @media (max-width: 860px) { .modules-grid { grid-template-columns: 1fr; } }
     .coming-card {
       background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius);
       box-shadow: var(--shadow-sm); padding: 56px 28px; text-align: center; max-width: 640px;
@@ -88,11 +129,63 @@
       <div class="breadcrumb"><a href="index.html">Home</a><span>›</span><span>Accounts</span></div>
       <div class="modules-eyebrow">Owner Module</div>
       <h1 class="modules-title">Accounts</h1>
-      <p class="modules-sub">Workflows for this module will be added later.</p>
-      <div class="coming-card">
-        <div class="coming-label">Coming Soon</div>
-        <div class="coming-title">Accounts</div>
-        <div class="coming-copy">This module is reserved on the owner dashboard. No operational submodules are available yet.</div>
+      <p class="modules-sub">Accounts reports and trackers. Each sheet is stored in the ERP database and scoped to this company.</p>
+
+      <div class="modules-grid">
+        <!-- Left column -->
+        <div class="modules-col">
+        <a class="feature-card" href="accounts-checklist.html">
+          <div class="feature-icon icon-blue">&#9989;</div>
+          <div class="feature-body">
+            <div class="feature-title">Accounts Checklist</div>
+            <div class="feature-note">Recurring compliance tasks by person, with monthly on-time tracking</div>
+          </div>
+          <div class="card-arrow"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        </a>
+        <a class="feature-card" href="accounts-inward-sheet.html">
+          <div class="feature-icon icon-cyan">&#128179;</div>
+          <div class="feature-body">
+            <div class="feature-title">Plastfab Inward Sheet</div>
+            <div class="feature-note">Inward remittances in USD and EUR</div>
+          </div>
+          <div class="card-arrow"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        </a>
+        <div class="feature-card is-soon">
+          <div class="feature-icon">&#128202;</div>
+          <div class="feature-body"><div class="feature-title">SPPL Debtors Sheet</div></div>
+          <span class="soon-tag">Coming Soon</span>
+        </div>
+        <a class="feature-card" href="accounts-payment-due-dates.html">
+          <div class="feature-icon icon-orange">&#128197;</div>
+          <div class="feature-body">
+            <div class="feature-title">Payment Due Dates</div>
+            <div class="feature-note">To Do list of payment tasks and their due dates</div>
+          </div>
+          <div class="card-arrow"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        </a>
+        </div>
+
+        <!-- Right column -->
+        <div class="modules-col">
+        <a class="feature-card" href="accounts-forward-report.html">
+          <div class="feature-icon icon-blue">&#128200;</div>
+          <div class="feature-body">
+            <div class="feature-title">Accounts Forward Report</div>
+            <div class="feature-note">Forward contract register with rates and maturities</div>
+          </div>
+          <div class="card-arrow"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        </a>
+        <div class="feature-card is-soon">
+          <div class="feature-icon">&#128737;&#65039;</div>
+          <div class="feature-body"><div class="feature-title">Satyam Group Insurance Policies</div></div>
+          <span class="soon-tag">Coming Soon</span>
+        </div>
+        <div class="feature-card is-soon">
+          <div class="feature-icon">&#129534;</div>
+          <div class="feature-body"><div class="feature-title">Bifurcated Final Payment</div></div>
+          <span class="soon-tag">Coming Soon</span>
+        </div>
+        </div>
       </div>
     </div>
   </div>

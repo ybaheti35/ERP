@@ -26,6 +26,12 @@ ROLE_EXPORT = "export"
 
 ACTIONS = frozenset({"view", "add", "edit", "delete", "export", "confirm"})
 
+# Modules the owner/manager bypass does NOT open up: owner only, whatever the
+# role matrix says. po_approvals was already handled this way; "accounts" joins
+# it because the Accounts pages sit behind auth.js OWNER_ONLY_PAGES and the API
+# has to agree with the page guard rather than being a way around it.
+OWNER_ONLY_MODULES = frozenset({"po_approvals", "accounts"})
+
 # Staff / employee (unchanged broad access).
 STAFF_MATRIX: dict[str, frozenset[str]] = {
     "dashboard": frozenset({"view"}),
@@ -326,6 +332,20 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
         if m == "POST":
             return ("production_pi", "edit")
         return ("production_pi", "edit")
+
+    # ── Accounts Reports (owner module: Checklist, Inward, Due Dates, Forward) ──
+    # Owner-only in practice — "accounts" appears in no staff matrix and is
+    # listed in OWNER_ONLY_MODULES below, matching owner-accounts.html's place
+    # in auth.js OWNER_ONLY_PAGES. The action still varies by verb so the grant
+    # stays meaningful if the module is ever delegated.
+    if path.startswith("/api/accounts/"):
+        if m == "DELETE":
+            return ("accounts", "delete")
+        if m == "POST":
+            return ("accounts", "add")
+        if m == "PUT":
+            return ("accounts", "edit")
+        return ("accounts", "view")
 
     # ── SPL export entries ──
     # "exports" existed in both permission matrices but no route ever returned
@@ -648,7 +668,7 @@ def ensure_api_permission(handler, method: str, path: str, sessions: dict) -> bo
 
     role = normalize_role(user.get("role"))
     route_module, _route_action = route_requires_permission(method, path_clean)
-    if route_module == "po_approvals" and role != ROLE_OWNER:
+    if route_module in OWNER_ONLY_MODULES and role != ROLE_OWNER:
         handler.send_json({"ok": False, "error": "Forbidden"}, status=403)
         return False
     # The Store invoice-matching review queue shares the "ims_in" module tag with

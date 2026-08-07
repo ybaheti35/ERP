@@ -1,0 +1,238 @@
+/* ─── Accounts Reports pages ──────────────────────────────────────────────
+   Loaded ON TOP OF css/tracker-page.css, which already supplies the ERP design
+   tokens, nav, page header, table card, modal and form fields. Only what those
+   pages need beyond that lives here — states, status pills, the checklist grid
+   and the To Do list. Nothing here overrides a shared rule. */
+
+.ac-breadcrumb {
+  display: flex; gap: 8px; align-items: center;
+  font-size: 0.78rem; color: var(--muted); margin-bottom: 16px;
+}
+.ac-breadcrumb a { color: var(--muted); }
+.ac-breadcrumb a:hover { color: var(--blue); }
+
+.ac-header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ac-search {
+  padding: 9px 14px; border: 1px solid var(--border-md); border-radius: 8px;
+  font-family: var(--font); font-size: 0.83rem; color: var(--text);
+  background: var(--white); outline: none; min-width: 220px;
+}
+.ac-search:focus { border-color: rgba(26,101,240,0.4); box-shadow: 0 0 0 3px rgba(26,101,240,0.07); }
+.ac-rowcount { margin-top: 10px; font-size: 0.76rem; color: var(--muted); }
+
+/* ─── Loading / empty / error ───────────────────────────────── */
+.ac-state {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; padding: 64px 24px; text-align: center; color: var(--muted);
+}
+.ac-state-icon { font-size: 1.7rem; opacity: 0.75; }
+.ac-state-title { font-family: var(--font2); font-size: 0.98rem; font-weight: 600; color: var(--text-2); }
+.ac-state-hint { font-size: 0.83rem; color: var(--muted); max-width: 460px; line-height: 1.55; }
+.ac-state.is-error .ac-state-title { color: #b91c1c; }
+.ac-retry { margin-top: 6px; }
+.ac-spinner {
+  width: 26px; height: 26px; border-radius: 50%;
+  border: 2.5px solid rgba(26,101,240,0.18); border-top-color: var(--blue);
+  animation: ac-spin 0.7s linear infinite;
+}
+@keyframes ac-spin { to { transform: rotate(360deg); } }
+
+/* ─── Table extras ──────────────────────────────────────────── */
+.ac-sortable { cursor: pointer; user-select: none; }
+.ac-sortable:hover { color: var(--blue); }
+.ac-sortable.is-sorted { color: var(--blue); }
+.ac-num, .ac-td-num { font-variant-numeric: tabular-nums; }
+.ac-td-num { text-align: right; }
+.ac-date { white-space: nowrap; }
+.ac-pill {
+  display: inline-block; padding: 2px 9px; border-radius: 999px;
+  background: var(--blue-lt); border: 1px solid rgba(26,101,240,0.16);
+  color: var(--blue); font-size: 0.71rem; font-weight: 700;
+}
+.tp-table thead th.ac-th-actions,
+.tp-table tbody td.ac-td-actions {
+  position: sticky; right: 0; background: #fff; z-index: 2;
+  box-shadow: -2px 0 4px rgba(14,23,38,0.05); text-align: right; width: 92px;
+}
+.tp-table thead th.ac-th-actions { background: #f4f7fc; z-index: 4; }
+.tp-table tbody tr:hover td.ac-td-actions { background: #fbfdff; }
+.ac-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.ac-btn-icon {
+  width: 26px; height: 26px; border-radius: 7px; cursor: pointer;
+  border: 1px solid var(--border-md); background: #fff;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 0.72rem; line-height: 1; transition: all 0.15s; padding: 0;
+}
+.ac-btn-icon:hover { border-color: rgba(26,101,240,0.35); background: var(--blue-lt); }
+.ac-btn-icon.ac-delete:hover { border-color: rgba(185,28,28,0.35); background: rgba(185,28,28,0.06); }
+
+/* ─── Modal form ────────────────────────────────────────────── */
+.ac-field-wide { grid-column: 1 / -1; }
+.ac-req { color: #b91c1c; }
+.ac-form-error {
+  display: none; margin-bottom: 14px; padding: 10px 13px; border-radius: 8px;
+  background: rgba(185,28,28,0.07); border: 1px solid rgba(185,28,28,0.22);
+  color: #b91c1c; font-size: 0.81rem; font-weight: 600; line-height: 1.45;
+}
+.ac-form-error.is-open { display: block; }
+.ac-num-input { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ─── Toast ─────────────────────────────────────────────────── */
+.ac-toast {
+  position: fixed; right: 22px; bottom: 22px; z-index: 900;
+  max-width: 460px; padding: 12px 16px; border-radius: 10px;
+  font-size: 0.83rem; font-weight: 600; line-height: 1.5; white-space: pre-line;
+  box-shadow: var(--shadow-lg); opacity: 0; transform: translateY(8px);
+  pointer-events: none; transition: opacity 0.2s, transform 0.2s;
+}
+.ac-toast.is-open { opacity: 1; transform: translateY(0); }
+.ac-toast.is-ok { background: #0f766e; color: #fff; }
+.ac-toast.is-error { background: #b91c1c; color: #fff; }
+
+/* ─── Status vocabulary, shared by the Checklist and the To Do list ──
+   One colour per state everywhere: on time green, delayed red, pending amber,
+   not applicable grey. */
+.ac-status {
+  display: inline-block; padding: 2px 9px; border-radius: 999px;
+  font-size: 0.69rem; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap;
+}
+.ac-status.on_time      { background: rgba(15,118,110,0.10); border: 1px solid rgba(15,118,110,0.22); color: #0f766e; }
+.ac-status.delayed      { background: rgba(185,28,28,0.09);  border: 1px solid rgba(185,28,28,0.22);  color: #b91c1c; }
+.ac-status.pending      { background: rgba(180,83,9,0.10);   border: 1px solid rgba(180,83,9,0.22);   color: #b45309; }
+.ac-status.not_applicable { background: rgba(71,85,105,0.07); border: 1px solid rgba(71,85,105,0.16); color: var(--steel); }
+
+/* ─── Accounts Checklist ────────────────────────────────────── */
+.ac-toolbar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin-bottom: 14px; padding: 12px 14px; background: var(--white);
+  border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-sm);
+}
+.ac-toolbar-label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--steel); }
+.ac-step {
+  width: 30px; height: 30px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--border-md); background: #fff; color: var(--steel);
+  font-size: 0.85rem; display: inline-flex; align-items: center; justify-content: center;
+}
+.ac-step:hover { border-color: rgba(26,101,240,0.4); color: var(--blue); background: var(--blue-lt); }
+.ac-period { font-family: var(--font2); font-weight: 700; font-size: 0.92rem; min-width: 190px; text-align: center; }
+.ac-select {
+  padding: 7px 11px; border: 1px solid var(--border-md); border-radius: 8px;
+  font-family: var(--font); font-size: 0.82rem; background: #fff; color: var(--text); outline: none;
+}
+.ac-legend { margin-left: auto; display: flex; gap: 12px; flex-wrap: wrap; font-size: 0.72rem; color: var(--muted); }
+.ac-legend b { color: var(--steel); font-family: var(--font2); }
+
+/* Month summary strip above the table */
+.ac-month-cards { display: grid; gap: 12px; margin-bottom: 14px; }
+.ac-month-card {
+  background: var(--white); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: var(--shadow-sm); padding: 13px 15px;
+}
+.ac-month-name { font-family: var(--font2); font-weight: 700; font-size: 0.88rem; margin-bottom: 9px; }
+.ac-pcts { display: flex; gap: 16px; margin-bottom: 9px; }
+.ac-pct-label { font-size: 0.65rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.ac-pct-value { font-family: var(--font2); font-size: 1.15rem; font-weight: 700; line-height: 1.1; }
+.ac-pct-value.ontime { color: #0f766e; }
+.ac-pct-value.delayed { color: #b91c1c; }
+.ac-mini { display: flex; gap: 10px; flex-wrap: wrap; font-size: 0.71rem; color: var(--muted); }
+.ac-mini b { color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+/* The wide grid itself */
+.ac-check-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
+.ac-check-table th, .ac-check-table td {
+  border-bottom: 1px solid rgba(14,23,38,0.06);
+  border-right: 1px solid rgba(14,23,38,0.05); padding: 7px 9px; vertical-align: middle;
+}
+.ac-check-table thead th {
+  position: sticky; top: 0; z-index: 3; background: #f4f7fc;
+  font-size: 0.67rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase;
+  color: var(--steel); text-align: left; border-bottom: 2px solid rgba(14,23,38,0.1);
+}
+.ac-check-table thead tr.ac-monthrow th { top: 0; z-index: 4; text-align: center; background: #eef3fb; }
+.ac-check-table thead tr.ac-fieldrow th { top: 30px; z-index: 3; }
+.ac-month-group { border-left: 2px solid rgba(26,101,240,0.22); }
+/* Base columns pinned so a task stays identifiable while months scroll past. */
+.ac-c-person   { position: sticky; left: 0;     z-index: 2; background: #fff; min-width: 108px; }
+.ac-c-freq     { position: sticky; left: 108px; z-index: 2; background: #fff; width: 54px; text-align: center; }
+.ac-c-rule     { position: sticky; left: 162px; z-index: 2; background: #fff; min-width: 118px; }
+.ac-c-part     { position: sticky; left: 280px; z-index: 2; background: #fff; min-width: 260px;
+                 box-shadow: 2px 0 4px rgba(14,23,38,0.05); }
+.ac-check-table thead th.ac-c-person,
+.ac-check-table thead th.ac-c-freq,
+.ac-check-table thead th.ac-c-rule,
+.ac-check-table thead th.ac-c-part { background: #f4f7fc; z-index: 5; }
+.ac-person-row td {
+  background: #eef3fb; font-family: var(--font2); font-weight: 700;
+  font-size: 0.78rem; color: var(--blue); letter-spacing: 0.03em;
+  position: sticky; left: 0; z-index: 2;
+}
+.ac-freq-tag {
+  display: inline-block; min-width: 26px; padding: 1px 6px; border-radius: 5px;
+  background: rgba(8,145,178,0.10); border: 1px solid rgba(8,145,178,0.18);
+  color: #0e7490; font-size: 0.66rem; font-weight: 800; text-align: center;
+}
+.ac-rule { color: var(--muted); font-size: 0.73rem; }
+.ac-part { color: var(--text); font-weight: 500; white-space: normal; line-height: 1.35; }
+.ac-cell-input {
+  width: 100%; min-width: 116px; padding: 5px 7px; border-radius: 6px;
+  border: 1px solid transparent; background: transparent;
+  font-family: var(--font); font-size: 0.75rem; color: var(--text); outline: none;
+}
+.ac-cell-input:hover { border-color: var(--border-md); background: #fff; }
+.ac-cell-input:focus { border-color: rgba(26,101,240,0.45); background: #fff; box-shadow: 0 0 0 2px rgba(26,101,240,0.08); }
+.ac-cell-input.ac-remark { min-width: 150px; }
+.ac-delay { font-variant-numeric: tabular-nums; text-align: center; font-weight: 700; min-width: 62px; }
+.ac-delay.zero { color: #94a3b8; font-weight: 500; }
+.ac-delay.late { color: #b91c1c; }
+/* Row tint by state so the grid is scannable without reading every number. */
+tr.ac-task-row td.ac-m-delayed { background: rgba(185,28,28,0.045); }
+tr.ac-task-row td.ac-m-on_time { background: rgba(15,118,110,0.04); }
+tr.ac-task-row td.ac-m-pending { background: rgba(180,83,9,0.035); }
+.ac-saving { outline: 2px solid rgba(26,101,240,0.35); }
+.ac-savefail { outline: 2px solid rgba(185,28,28,0.55); background: rgba(185,28,28,0.06) !important; }
+.ac-savedot {
+  position: fixed; right: 22px; bottom: 74px; z-index: 900;
+  padding: 6px 12px; border-radius: 999px; font-size: 0.73rem; font-weight: 700;
+  background: rgba(14,23,38,0.82); color: #fff; opacity: 0;
+  transition: opacity 0.18s; pointer-events: none;
+}
+.ac-savedot.is-open { opacity: 1; }
+
+/* ─── Payment Due Dates (To Do) ─────────────────────────────── */
+.ac-todo-head {
+  display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap;
+  padding: 16px 18px; background: var(--white); border: 1px solid var(--border);
+  border-radius: 10px; box-shadow: var(--shadow-sm); margin-bottom: 14px;
+}
+.ac-todo-title { font-family: var(--font2); font-size: 1.15rem; font-weight: 700; }
+.ac-todo-count { font-size: 0.92rem; font-weight: 700; color: var(--blue); font-variant-numeric: tabular-nums; }
+.ac-progress { flex: 1 1 180px; height: 7px; border-radius: 999px; background: rgba(14,23,38,0.07); overflow: hidden; min-width: 140px; }
+.ac-progress-bar { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--blue), var(--cyan)); transition: width 0.3s; }
+.ac-filters { display: flex; gap: 6px; }
+.ac-filter {
+  padding: 6px 13px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border-md); background: #fff; color: var(--steel);
+  font-family: var(--font); font-size: 0.77rem; font-weight: 600;
+}
+.ac-filter:hover { border-color: rgba(26,101,240,0.35); color: var(--blue); }
+.ac-filter.is-active { background: var(--blue); border-color: var(--blue); color: #fff; }
+.ac-check {
+  width: 17px; height: 17px; cursor: pointer; accent-color: var(--blue); vertical-align: middle;
+}
+tr.ac-done td { background: rgba(15,118,110,0.035); }
+tr.ac-done .ac-task-text { text-decoration: line-through; color: var(--muted); }
+tr.ac-overdue td.ac-due-cell { color: #b91c1c; font-weight: 700; }
+tr.ac-soon td.ac-due-cell { color: #b45309; font-weight: 700; }
+.ac-task-text { white-space: normal; line-height: 1.4; }
+.ac-due-flag {
+  display: inline-block; margin-left: 7px; padding: 1px 7px; border-radius: 999px;
+  font-size: 0.65rem; font-weight: 800; letter-spacing: 0.02em;
+}
+.ac-due-flag.overdue { background: rgba(185,28,28,0.10); color: #b91c1c; border: 1px solid rgba(185,28,28,0.2); }
+.ac-due-flag.soon    { background: rgba(180,83,9,0.10);  color: #b45309; border: 1px solid rgba(180,83,9,0.2); }
+
+@media (max-width: 860px) {
+  .ac-header-actions { width: 100%; }
+  .ac-search { min-width: 0; flex: 1; }
+  .ac-legend { margin-left: 0; width: 100%; }
+}

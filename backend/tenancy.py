@@ -87,6 +87,11 @@ TENANT_TABLES = (
     "final_invoice_uploads",
     "export_entries",
     "export_buyers",
+    "accounts_checklist_definitions",
+    "accounts_checklist_records",
+    "accounts_inward_entries",
+    "accounts_payment_due_dates",
+    "accounts_forward_report",
 )
 
 # Child tables scoped via parent FK (no company_id column required).
@@ -773,6 +778,12 @@ def delete_demo_tenant_data(con=None) -> int:
             return 0
         demo_id = int(row["id"])
         ordered = [
+            # Accounts sheets first: records reference definitions.
+            "accounts_checklist_records",
+            "accounts_checklist_definitions",
+            "accounts_inward_entries",
+            "accounts_payment_due_dates",
+            "accounts_forward_report",
             "export_entries",
             "final_invoice_upload_lines",
             "final_invoice_uploads",

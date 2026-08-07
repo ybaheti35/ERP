@@ -134,6 +134,12 @@ const OWNER_ONLY_PAGES = [
   'owner-hr-mdo.html',
   'owner-checklists.html',
   'owner-accounts.html',
+  // Accounts Reports sheets. Owner-only like the hub they hang off; the API
+  // agrees via permissions.OWNER_ONLY_MODULES rather than relying on this.
+  'accounts-checklist.html',
+  'accounts-inward-sheet.html',
+  'accounts-payment-due-dates.html',
+  'accounts-forward-report.html',
   'owner-directors-document.html',
   'owner-ea-to-director.html',
   'owner-electricity-maintenance.html',
