@@ -5,33 +5,6 @@ const API_ORIGIN  = window.location.origin;
 
 const PERMS_ALL = ['view', 'add', 'edit', 'delete', 'export', 'confirm'];
 
-/** Mirrors backend STAFF_MATRIX (owner/manager bypass via can()). */
-const STAFF_MATRIX = {
-  dashboard: ['view'],
-  ims_master: [],
-  ims_inventory: ['view'],
-  ims_in: ['view', 'add', 'edit'],
-  ims_out: ['view', 'add', 'edit'],
-  ims_transfers: [],
-  ims_grade_wise: [],
-  ims_month_wise_consumption: ['view'],
-  ims_stock_history: ['view'],
-  ims_rm: [],
-  ims_dropdown: ['view', 'add', 'edit', 'delete'],
-  ims_finished_goods: ['view'],
-  receiving_processing: ['view', 'add', 'edit', 'delete', 'export', 'confirm'],
-  production_pi: PERMS_ALL,
-  production_sheet: PERMS_ALL,
-  job_card: PERMS_ALL,
-  orders: ['view', 'add', 'edit', 'delete', 'export', 'confirm'],
-  invoices: ['view', 'add', 'edit', 'delete', 'export', 'confirm'],
-  exports: ['view', 'add', 'edit', 'delete', 'export', 'confirm'],
-  palletization: ['view', 'add', 'edit', 'delete', 'export', 'confirm'],
-  zone_placement: ['view', 'add', 'edit', 'delete', 'export', 'confirm'],
-  users: [],
-  po_approvals: [],
-};
-
 const MARKETING_MATRIX = {
   production_pi: PERMS_ALL,
 };
@@ -39,20 +12,6 @@ const MARKETING_MATRIX = {
 const PRODUCTION_MATRIX = {
   production_sheet: PERMS_ALL,
   job_card: ['view'],
-};
-
-/**
- * Production Manager: Inventory (view-only) + WIP In/Out + WIP transfer requests
- * + full Job Card access + read-only confirmed production orders (production_sheet,
- * distinct from production_pi/Order Sheet CRUD which stays ungranted).
- */
-const PRODUCTION_MANAGER_MATRIX = {
-  ims_inventory: ['view'],
-  ims_in: ['view', 'add', 'edit'],
-  ims_out: ['view', 'add', 'edit'],
-  ims_transfers: ['view', 'add'],
-  job_card: PERMS_ALL,
-  production_sheet: ['view'],
 };
 
 /**
@@ -74,6 +33,35 @@ const INVENTORY_MATRIX = {
   ims_dropdown: PERMS_ALL,
   ims_finished_goods: PERMS_ALL,
   receiving_processing: PERMS_ALL,
+};
+
+/**
+ * Inventory Manager: the whole of IMS SEZ (including Grade Wise and Month Wise,
+ * which plain Inventory does not get), Receiving & Processing, the Electricity
+ * meter readings and Job Card. Mirrors backend INVENTORY_MANAGER_MATRIX.
+ * production_sheet view is what job-card.html reads to populate; Order Sheet
+ * CRUD (production_pi) stays ungranted.
+ */
+const INVENTORY_MANAGER_MATRIX = {
+  ims_master: PERMS_ALL,
+  ims_inventory: PERMS_ALL,
+  ims_in: PERMS_ALL,
+  ims_out: PERMS_ALL,
+  ims_transfers: PERMS_ALL,
+  ims_grade_wise: PERMS_ALL,
+  ims_month_wise_consumption: PERMS_ALL,
+  ims_stock_history: PERMS_ALL,
+  ims_rm: PERMS_ALL,
+  ims_dropdown: PERMS_ALL,
+  ims_finished_goods: PERMS_ALL,
+  receiving_processing: PERMS_ALL,
+  orders: PERMS_ALL,
+  invoices: PERMS_ALL,
+  palletization: PERMS_ALL,
+  zone_placement: PERMS_ALL,
+  electricity: PERMS_ALL,
+  job_card: PERMS_ALL,
+  production_sheet: ['view'],
 };
 
 /**
@@ -124,6 +112,10 @@ const PAGE_GUARD_RULES = [
   { file: 'pi-upload.html', module: 'production_pi', redirect: 'index.html' },
   { file: 'exports.html', module: 'exports', redirect: 'index.html' },
   { file: 'production-pi.html', module: 'production_pi', redirect: 'index.html' },
+  // Electricity & Maintenance is module-gated rather than owner-only, so
+  // Inventory Manager can reach it. Backend agrees via the "electricity" module.
+  { file: 'owner-electricity-maintenance.html', module: 'electricity', redirect: 'index.html' },
+  { file: 'electricity-solar-supply.html', module: 'electricity', redirect: 'index.html' },
 ];
 
 /** Owner homepage module hub pages — not for other roles. */
@@ -142,10 +134,6 @@ const OWNER_ONLY_PAGES = [
   'accounts-forward-report.html',
   'owner-directors-document.html',
   'owner-ea-to-director.html',
-  'owner-electricity-maintenance.html',
-  // Electricity & Maintenance submodule. Owner-only like its hub; the API
-  // agrees via permissions.OWNER_ONLY_MODULES rather than relying on this.
-  'electricity-solar-supply.html',
 ];
 
 function pageBasename() {
@@ -166,18 +154,14 @@ function navigateAway(href) {
   window.location.replace(href);
 }
 
+/** Live roles. Anything else — including a removed role still on an account —
+ *  becomes 'none' and is granted nothing. Mirrors backend normalize_role. */
+const ROLES = ['owner', 'marketing', 'production', 'inventory', 'inventory_manager', 'export'];
+
 function normalizeRole(role) {
-  if (!role) return 'staff';
+  if (!role) return 'none';
   const r = String(role).trim().toLowerCase();
-  if (r === 'owner') return 'owner';
-  if (r === 'manager') return 'manager';
-  if (r === 'staff' || r === 'employee') return 'staff';
-  if (r === 'marketing') return 'marketing';
-  if (r === 'production') return 'production';
-  if (r === 'production_manager') return 'production_manager';
-  if (r === 'inventory') return 'inventory';
-  if (r === 'export') return 'export';
-  return 'staff';
+  return ROLES.includes(r) ? r : 'none';
 }
 
 function getCurrentUser() {
@@ -188,32 +172,32 @@ function currentUserRole() {
   return normalizeRole(getCurrentUser()?.role);
 }
 
-function isManager() {
-  return currentUserRole() === 'manager';
-}
-
 function isOwner() {
   return currentUserRole() === 'owner';
 }
 
+/** User administration is owner-only now that manager has been removed. */
 function isAdminRole() {
-  const role = currentUserRole();
-  return role === 'owner' || role === 'manager';
+  return currentUserRole() === 'owner';
 }
 
+const ROLE_MATRICES = {
+  marketing: MARKETING_MATRIX,
+  production: PRODUCTION_MATRIX,
+  inventory: INVENTORY_MATRIX,
+  inventory_manager: INVENTORY_MANAGER_MATRIX,
+  export: EXPORT_MATRIX,
+};
+
+/** Empty matrix for anything unrecognised — deny by default. */
 function matrixForRole(role) {
-  if (role === 'marketing') return MARKETING_MATRIX;
-  if (role === 'production') return PRODUCTION_MATRIX;
-  if (role === 'production_manager') return PRODUCTION_MANAGER_MATRIX;
-  if (role === 'inventory') return INVENTORY_MATRIX;
-  if (role === 'export') return EXPORT_MATRIX;
-  return STAFF_MATRIX;
+  return ROLE_MATRICES[role] || {};
 }
 
 function can(module, action) {
   const role = currentUserRole();
-  if (module === 'po_approvals') return role === 'owner';
-  if (role === 'owner' || role === 'manager') return true;
+  if (module === 'po_approvals' || module === 'accounts') return role === 'owner';
+  if (role === 'owner') return true;
   const matrix = matrixForRole(role);
   const allowed = matrix[module];
   if (!allowed || !allowed.length) return false;
@@ -294,8 +278,7 @@ function loginLandingHref(user) {
   if (r === 'owner') return (user && user.is_demo) ? 'index.html' : 'owner-group-home.html';
   if (r === 'marketing') return 'production-pi.html';
   if (r === 'production') return 'job-card.html';
-  if (r === 'production_manager') return 'index.html';
-  if (r === 'inventory') return 'index.html';
+  if (r === 'inventory' || r === 'inventory_manager') return 'index.html';
   if (r === 'export') return 'index.html';
   return 'index.html';
 }
@@ -572,7 +555,6 @@ window.applyTenantBranding = applyTenantBranding;
 
 window.getCurrentUser = getCurrentUser;
 window.currentUserRole = currentUserRole;
-window.isManager = isManager;
 window.isOwner = isOwner;
 window.isAdminRole = isAdminRole;
 window.can = can;

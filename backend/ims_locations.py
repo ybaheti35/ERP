@@ -404,25 +404,20 @@ def get_location_stock(cur, product_name: str, location: str = LOC_STORE) -> flo
 def can_use_location_action(role: Optional[str], action: str) -> bool:
     """
     Hook for future location permissions.
-    Managers always allowed; other roles currently allowed for compatibility
-    except actions explicitly reserved for managers in FUTURE_MANAGER_ONLY.
+    The reserved Store/WIP actions below are held to roles that own the whole
+    of IMS; everything else stays open for compatibility.
     """
-    from permissions import normalize_role, ROLE_MANAGER, ROLE_PRODUCTION_MANAGER, ROLE_INVENTORY
+    from permissions import (normalize_role, ROLE_OWNER, ROLE_INVENTORY,
+                             ROLE_INVENTORY_MANAGER)
 
     normalized = normalize_role(role)
-    if normalized == ROLE_MANAGER:
+    # Owner, Inventory and Inventory Manager all hold full Store+WIP scope, so
+    # every reserved action below is theirs. (Manager and Production Manager
+    # used to be handled here; both roles have been removed.)
+    if normalized in (ROLE_OWNER, ROLE_INVENTORY, ROLE_INVENTORY_MANAGER):
         return True
-    # Inventory keeps full Store+WIP functionality (unlike Production Manager,
-    # which is WIP-only) — grant it every reserved action below, matching
-    # manager-level operational access to Transfers/In/Out.
-    if normalized == ROLE_INVENTORY:
-        return True
-    # Production Manager is allocated WIP In/Out specifically (allowed here), but
-    # not the broader Store/transfer actions below (still manager-only for them).
-    if normalized == ROLE_PRODUCTION_MANAGER and action in ("manual_wip_in", "manual_wip_out"):
-        return True
-    # Until roles are allocated, non-managers keep existing page access but
-    # reserved WIP/transfer actions stay manager-only.
+    # Other roles keep existing page access, but the reserved WIP/transfer
+    # actions stay with the IMS-owning roles above.
     manager_only = {
         "manual_wip_in",
         "manual_wip_out",

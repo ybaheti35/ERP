@@ -48,7 +48,7 @@ def ensure_demo_user(cur, demo_company_id: int) -> dict:
         cur.execute(
             """
             UPDATE erp_users
-               SET password_hash=%s, full_name=%s, role='manager',
+               SET password_hash=%s, full_name=%s, role='owner',
                    is_active=TRUE, company_id=%s, updated_at=NOW()
              WHERE id=%s
             """,
@@ -60,7 +60,7 @@ def ensure_demo_user(cur, demo_company_id: int) -> dict:
             """
             INSERT INTO erp_users
                 (username, password_hash, full_name, role, is_active, company_id, created_at, updated_at)
-            VALUES (%s,%s,%s,'manager',TRUE,%s,NOW(),NOW())
+            VALUES (%s,%s,%s,'owner',TRUE,%s,NOW(),NOW())
             RETURNING id
             """,
             (username, password, full_name, demo_company_id),

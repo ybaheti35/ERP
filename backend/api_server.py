@@ -53,16 +53,17 @@ CORS_HEADERS = {
 
 SESSIONS = {}
 
+# Roles a user may be created or edited with. manager, staff, employee and
+# production_manager were removed; an account still holding one of them
+# normalises to permissions.ROLE_NONE and is refused everywhere until an owner
+# reassigns it (see permissions.normalize_role).
 ERP_ALLOWED_USER_ROLES = frozenset(
     {
         "owner",
-        "manager",
-        "staff",
-        "employee",
         "marketing",
         "production",
-        "production_manager",
         "inventory",
+        "inventory_manager",
         "export",
     }
 )
@@ -79,7 +80,7 @@ def _ensure_erp_users_role_constraint(cur):
         cur.execute("ALTER TABLE erp_users DROP CONSTRAINT IF EXISTS erp_users_role_check")
         cur.execute(
             """ALTER TABLE erp_users ADD CONSTRAINT erp_users_role_check
-               CHECK (role IN ('owner','manager','staff','employee','marketing','production','production_manager','inventory','export'))"""
+               CHECK (role IN ('owner','marketing','production','inventory','inventory_manager','export'))"""
         )
     except Exception as exc:
         print(f"[erp_users] role constraint migrate: {exc}", flush=True)
@@ -7017,7 +7018,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         return out
 
     def _get_users(self):
-        mu = permissions.require_manager(self, SESSIONS)
+        mu = permissions.require_user_admin(self, SESSIONS)
         if mu is None:
             return
         from urllib.parse import parse_qs, urlparse
@@ -7061,7 +7062,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'ok': False, 'error': str(exc)}, status=500)
 
     def _post_users_create(self):
-        mu = permissions.require_manager(self, SESSIONS)
+        mu = permissions.require_user_admin(self, SESSIONS)
         if mu is None:
             return
         import tenancy
@@ -7108,7 +7109,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'ok': False, 'error': str(exc)}, status=500)
 
     def _put_users(self, user_id):
-        mu = permissions.require_manager(self, SESSIONS)
+        mu = permissions.require_user_admin(self, SESSIONS)
         if mu is None:
             return
         import tenancy
@@ -7198,7 +7199,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'ok': False, 'error': str(exc)}, status=500)
 
     def _post_users_reset_password(self, user_id):
-        mu = permissions.require_manager(self, SESSIONS)
+        mu = permissions.require_user_admin(self, SESSIONS)
         if mu is None:
             return
         import tenancy
@@ -7232,7 +7233,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'ok': False, 'error': str(exc)}, status=500)
 
     def _delete_users(self, user_id):
-        mu = permissions.require_manager(self, SESSIONS)
+        mu = permissions.require_user_admin(self, SESSIONS)
         if mu is None:
             return
         import tenancy
@@ -7464,39 +7465,6 @@ def _seed_out_custom_values():
     finally:
         con.close()
 
-def _seed_production_manager_user():
-    """
-    Ensure the default Production Manager login exists for the Satyam tenant.
-    Idempotent: reuses the existing user by username if already present and never
-    touches its password — only inserts when no such user exists yet.
-
-    Note: password_hash currently stores the plaintext password everywhere in this
-    app (login compares it directly, see the login handler) — there is no hashing
-    helper to reuse yet, so this matches existing (if insecure) behavior rather
-    than silently introducing a differently-secured account.
-    """
-    import tenancy
-    ids = tenancy.ensure_tenant_schema()
-    satyam_id = ids["satyam_id"]
-    con = tenancy._raw_conn()
-    try:
-        tenancy.enable_tenant_bypass(con)
-        cur = con.cursor()
-        _ensure_erp_users_role_constraint(cur)
-        cur.execute("SELECT id FROM erp_users WHERE username = %s", ("Production",))
-        if not cur.fetchone():
-            cur.execute(
-                """
-                INSERT INTO erp_users
-                    (username, password_hash, full_name, role, is_active, company_id, created_at, updated_at)
-                VALUES (%s, %s, %s, 'production_manager', TRUE, %s, NOW(), NOW())
-                """,
-                ("Production", "Production", "Production Manager", satyam_id),
-            )
-        con.commit()
-    finally:
-        con.close()
-
 def _seed_export_user():
     """
     Ensure the default Export login exists for the Satyam tenant.
@@ -7583,10 +7551,6 @@ except Exception as _tenancy_exc:
 _seed_category_values()
 _seed_party_name_values()
 _seed_out_custom_values()
-try:
-    _seed_production_manager_user()
-except Exception as _pm_seed_exc:
-    print(f'[startup] production_manager seed ERROR: {_pm_seed_exc}', flush=True)
 try:
     _seed_inventory_user()
 except Exception as _inv_seed_exc:

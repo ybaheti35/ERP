@@ -125,7 +125,7 @@
 
   <div class="page-shell">
     <h1 class="page-title">Users</h1>
-    <p class="page-sub">Manage ERP accounts (owner and manager roles)</p>
+    <p class="page-sub">Manage ERP accounts (owner only)</p>
 
     <div class="toolbar">
       <div>
@@ -137,9 +137,9 @@
         <select id="filterRole" class="inp">
           <option value="">All roles</option>
           <option value="owner">Owner</option>
-          <option value="manager">Manager</option>
-          <option value="staff">Staff</option>
-          <option value="employee">Employee</option>
+          <option value="inventory_manager">Inventory Manager</option>
+          <option value="inventory">Inventory</option>
+          <option value="export">Export</option>
           <option value="marketing">Marketing</option>
           <option value="production">Production</option>
         </select>
@@ -189,11 +189,11 @@
       <div class="field"><label for="add_role">Role *</label>
         <select id="add_role">
           <option value="owner">Owner</option>
-          <option value="staff">Staff</option>
-          <option value="employee">Employee</option>
+          <option value="inventory_manager">Inventory Manager</option>
+          <option value="inventory">Inventory</option>
+          <option value="export">Export</option>
           <option value="marketing">Marketing</option>
           <option value="production">Production</option>
-          <option value="manager">Manager</option>
         </select>
       </div>
       <div class="field"><label for="add_password">Password *</label><input id="add_password" type="password" autocomplete="new-password" /></div>
@@ -219,11 +219,11 @@
       <div class="field"><label for="edit_role">Role *</label>
         <select id="edit_role">
           <option value="owner">Owner</option>
-          <option value="staff">Staff</option>
-          <option value="employee">Employee</option>
+          <option value="inventory_manager">Inventory Manager</option>
+          <option value="inventory">Inventory</option>
+          <option value="export">Export</option>
           <option value="marketing">Marketing</option>
           <option value="production">Production</option>
-          <option value="manager">Manager</option>
         </select>
       </div>
       <div class="field-inline">
@@ -271,11 +271,19 @@
 
     function roleBadge(role) {
       const r = (role || '').toLowerCase();
+      const LIVE = ['owner', 'marketing', 'production', 'inventory', 'inventory_manager', 'export'];
       let cls = 'badge badge-staff';
       if (r === 'owner') cls = 'badge badge-owner';
-      else if (r === 'manager') cls = 'badge badge-mgr';
+      else if (r === 'inventory_manager') cls = 'badge badge-mgr';
       else if (r === 'marketing') cls = 'badge badge-mkt';
       else if (r === 'production') cls = 'badge badge-prod';
+      // manager / staff / employee / production_manager were removed. An
+      // account still holding one is refused everywhere, so flag it here rather
+      // than letting it look like a working login.
+      if (r && !LIVE.includes(r)) {
+        return `<span class="badge badge-mgr" style="background:rgba(185,28,28,0.10);border-color:rgba(185,28,28,0.25);color:#b91c1c;"
+                title="This role no longer exists — the account cannot sign in to anything until it is reassigned.">${esc(role)} — retired</span>`;
+      }
       return `<span class="${cls}">${esc(role || '—')}</span>`;
     }
 
@@ -342,7 +350,7 @@
       showErr('addErr', '');
       document.getElementById('add_username').value = '';
       document.getElementById('add_full_name').value = '';
-      document.getElementById('add_role').value = 'staff';
+      document.getElementById('add_role').value = 'inventory';
       document.getElementById('add_password').value = '';
       document.getElementById('add_active').checked = true;
       document.getElementById('modalAdd').classList.add('visible');
@@ -388,7 +396,7 @@
       document.getElementById('edit_id').value = row.id;
       document.getElementById('edit_username').value = row.username || '';
       document.getElementById('edit_full_name').value = row.full_name || '';
-      document.getElementById('edit_role').value = (row.role || 'staff').toLowerCase();
+      document.getElementById('edit_role').value = (row.role || 'inventory').toLowerCase();
       document.getElementById('edit_active').checked = !!row.is_active;
       document.getElementById('edit_password').value = '';
       document.getElementById('modalEdit').classList.add('visible');

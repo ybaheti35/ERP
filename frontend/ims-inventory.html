@@ -384,8 +384,7 @@
     let LOC_VIEW = 'total';
 
     function canLocation(action) {
-      // Future hooks: view_store / view_wip. Managers always pass via can().
-      if (typeof isManager === 'function' && isManager()) return true;
+      // Future hooks: view_store / view_wip.
       if (typeof can === 'function' && can('ims_inventory', 'view')) return true;
       return true;
     }

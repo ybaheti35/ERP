@@ -15,49 +15,31 @@ from __future__ import annotations
 import re
 from typing import Any, Optional
 
-ROLE_MANAGER = "manager"
 ROLE_OWNER = "owner"
-ROLE_STAFF = "staff"
 ROLE_MARKETING = "marketing"
 ROLE_PRODUCTION = "production"
-ROLE_PRODUCTION_MANAGER = "production_manager"
 ROLE_INVENTORY = "inventory"
+ROLE_INVENTORY_MANAGER = "inventory_manager"
 ROLE_EXPORT = "export"
+
+# Fail-closed fallback. An account whose stored role is not one of the above —
+# including one left behind by a role that has since been removed — normalises
+# to this and is granted nothing. Silently mapping an unknown role onto a real
+# one is how a retired role quietly keeps its access.
+ROLE_NONE = "none"
+
+ROLES = (ROLE_OWNER, ROLE_MARKETING, ROLE_PRODUCTION, ROLE_INVENTORY,
+         ROLE_INVENTORY_MANAGER, ROLE_EXPORT)
 
 ACTIONS = frozenset({"view", "add", "edit", "delete", "export", "confirm"})
 
-# Modules the owner/manager bypass does NOT open up: owner only, whatever the
-# role matrix says. po_approvals was already handled this way; "accounts" joins
-# it because the Accounts pages sit behind auth.js OWNER_ONLY_PAGES and the API
-# has to agree with the page guard rather than being a way around it.
-OWNER_ONLY_MODULES = frozenset({"po_approvals", "accounts", "electricity"})
+# Modules no matrix can grant: owner only, full stop. po_approvals was already
+# handled this way and "accounts" joins it, because the Accounts pages sit
+# behind auth.js OWNER_ONLY_PAGES and the API has to agree with the page guard
+# rather than being a way around it. "electricity" is deliberately NOT here —
+# Inventory Manager holds it through its matrix.
+OWNER_ONLY_MODULES = frozenset({"po_approvals", "accounts"})
 
-# Staff / employee (unchanged broad access).
-STAFF_MATRIX: dict[str, frozenset[str]] = {
-    "dashboard": frozenset({"view"}),
-    "ims_master": frozenset(),
-    "ims_inventory": frozenset({"view"}),
-    "ims_in": frozenset({"view", "add", "edit"}),
-    "ims_out": frozenset({"view", "add", "edit"}),
-    "ims_transfers": frozenset(),  # manager-only until location roles are assigned
-    "ims_grade_wise": frozenset(),
-    "ims_month_wise_consumption": frozenset({"view"}),
-    "ims_stock_history": frozenset({"view"}),
-    "ims_rm": frozenset(),
-    "ims_dropdown": frozenset({"view", "add", "edit", "delete"}),
-    "ims_finished_goods": frozenset({"view"}),
-    "receiving_processing": frozenset(ACTIONS),
-    "production_pi": frozenset(ACTIONS),
-    "production_sheet": frozenset(ACTIONS),
-    "job_card": frozenset(ACTIONS),
-    "orders": frozenset(ACTIONS),
-    "invoices": frozenset(ACTIONS),
-    "exports": frozenset(ACTIONS),
-    "palletization": frozenset(ACTIONS),
-    "zone_placement": frozenset(ACTIONS),
-    "users": frozenset(),
-    "po_approvals": frozenset(),
-}
 
 # Future Store/WIP location permission keys (not assigned to non-manager roles yet).
 # See ims_locations.FUTURE_LOCATION_PERMISSIONS for the canonical list.
@@ -85,27 +67,6 @@ PRODUCTION_MATRIX: dict[str, frozenset[str]] = {
     "job_card": frozenset({"view"}),
 }
 
-# Production Manager: view-only Inventory totals, WIP-scoped In/Out (WIP scoping is
-# enforced in the api_server IMS In/Out handlers, not here — this matrix only gates
-# whether the module is reachable at all), full Job Card access, read-only visibility
-# into confirmed production orders (production_sheet — the approved-order feed
-# job-card.html reads; distinct from production_pi, the manual Order Sheet CRUD
-# module, which stays ungranted), and WIP transfer requests (Store<->WIP material
-# movement — every row here is inherently WIP-relevant, there is no unrelated-Store
-# subset to leak; the "add" grant covers the workflow's POST sub-actions — dispatch,
-# receive, cancel, reject, return-to-store — since the route table maps all of them
-# to the same (ims_transfers, add) pair; manager-only discrepancy resolution stays
-# blocked via ims_locations.can_use_location_action's own inner check).
-# No Order Sheet (production_pi), no Master/Grade Wise/RM/Dropdown/Finished Goods,
-# no Store invoice-matching suggestions (denied explicitly below).
-PRODUCTION_MANAGER_MATRIX: dict[str, frozenset[str]] = {
-    "ims_inventory": frozenset({"view"}),
-    "ims_in": frozenset({"view", "add", "edit"}),
-    "ims_out": frozenset({"view", "add", "edit"}),
-    "ims_transfers": frozenset({"view", "add"}),
-    "job_card": frozenset(ACTIONS),
-    "production_sheet": frozenset({"view"}),
-}
 
 # Inventory: full Store+WIP IMS access (Master, Inventory, In, Out, Transfers,
 # Stock History, RM, Dropdown, Finished Goods) except Grade Wise Stock and
@@ -134,6 +95,45 @@ INVENTORY_MATRIX: dict[str, frozenset[str]] = {
     "palletization": frozenset(ACTIONS),
 }
 
+# Inventory Manager: the whole of IMS SEZ with nothing held back — including
+# Grade Wise Stock and Month Wise Consumption, which the plain Inventory role
+# does not get — plus Receiving & Processing, the Electricity & Maintenance
+# meter readings, and Job Card.
+#
+# Two entries are here because the pages need them, not as extra reach:
+#   * orders / invoices / palletization / zone_placement are the module keys
+#     the Receiving & Processing pages route through, so R&P is unusable
+#     without them.
+#   * production_sheet view is the approved-order feed job-card.html reads; the
+#     Job Card page cannot populate without it. Order Sheet CRUD
+#     (production_pi) stays ungranted.
+#
+# Unlike the plain Inventory role this one is NOT in _is_blocked_po_write, so it
+# may create and edit Purchase Orders — that is the difference the "manager" in
+# the name buys. It is not in WIP_ONLY_ROLES either, so it holds both Store and
+# WIP scope.
+INVENTORY_MANAGER_MATRIX: dict[str, frozenset[str]] = {
+    "ims_master": frozenset(ACTIONS),
+    "ims_inventory": frozenset(ACTIONS),
+    "ims_in": frozenset(ACTIONS),
+    "ims_out": frozenset(ACTIONS),
+    "ims_transfers": frozenset(ACTIONS),
+    "ims_grade_wise": frozenset(ACTIONS),
+    "ims_month_wise_consumption": frozenset(ACTIONS),
+    "ims_stock_history": frozenset(ACTIONS),
+    "ims_rm": frozenset(ACTIONS),
+    "ims_dropdown": frozenset(ACTIONS),
+    "ims_finished_goods": frozenset(ACTIONS),
+    "receiving_processing": frozenset(ACTIONS),
+    "orders": frozenset(ACTIONS),
+    "invoices": frozenset(ACTIONS),
+    "palletization": frozenset(ACTIONS),
+    "zone_placement": frozenset(ACTIONS),
+    "electricity": frozenset(ACTIONS),
+    "job_card": frozenset(ACTIONS),
+    "production_sheet": frozenset({"view"}),
+}
+
 # Export desk: the SPL export tracker and the two order pages its cards link to
 # (Order Sheet and PI Upload, incl. the Buyer PO / Final Invoice bundle, which
 # rides on the production_pi module). Deliberately no IMS, no inbound
@@ -148,7 +148,9 @@ EXPORT_MATRIX: dict[str, frozenset[str]] = {
 
 # Roles restricted to WIP-only inventory movements — checked by api_server's IMS
 # In/Out handlers to force/validate location scope on every read and write.
-WIP_ONLY_ROLES = frozenset({ROLE_PRODUCTION_MANAGER})
+# Empty since production_manager was removed; the mechanism is kept because the
+# handlers call is_wip_scoped_role() and a future role may need it.
+WIP_ONLY_ROLES: frozenset[str] = frozenset()
 
 # Purchase Order write endpoints the Inventory role must never reach — it can
 # view/reference existing POs (and use them within invoices, remaining-quantity,
@@ -179,46 +181,39 @@ def is_wip_scoped_role(role: Optional[str]) -> bool:
 
 
 def normalize_role(role: Optional[str]) -> str:
+    """
+    A stored role string mapped onto a live role, or ROLE_NONE.
+
+    The fallback is deliberately ROLE_NONE rather than any real role. Accounts
+    still carrying manager / staff / employee / production_manager — roles this
+    system no longer has — therefore land on an empty matrix and are refused
+    everywhere until an owner reassigns them, instead of silently inheriting
+    whatever role happened to be the default.
+    """
     if not role:
-        return ROLE_STAFF
+        return ROLE_NONE
     r = str(role).strip().lower()
-    if r == ROLE_OWNER:
-        return ROLE_OWNER
-    if r == ROLE_MANAGER:
-        return ROLE_MANAGER
-    if r in (ROLE_STAFF, "employee"):
-        return ROLE_STAFF
-    if r == ROLE_MARKETING:
-        return ROLE_MARKETING
-    if r == ROLE_PRODUCTION:
-        return ROLE_PRODUCTION
-    if r == ROLE_PRODUCTION_MANAGER:
-        return ROLE_PRODUCTION_MANAGER
-    if r == ROLE_INVENTORY:
-        return ROLE_INVENTORY
-    if r == ROLE_EXPORT:
-        return ROLE_EXPORT
-    return ROLE_STAFF
+    return r if r in ROLES else ROLE_NONE
+
+
+_MATRICES: dict[str, dict[str, frozenset[str]]] = {
+    ROLE_MARKETING: MARKETING_MATRIX,
+    ROLE_PRODUCTION: PRODUCTION_MATRIX,
+    ROLE_INVENTORY: INVENTORY_MATRIX,
+    ROLE_INVENTORY_MANAGER: INVENTORY_MANAGER_MATRIX,
+    ROLE_EXPORT: EXPORT_MATRIX,
+}
 
 
 def _matrix_for_role(role_normalized: str) -> dict[str, frozenset[str]]:
-    if role_normalized == ROLE_MARKETING:
-        return MARKETING_MATRIX
-    if role_normalized == ROLE_PRODUCTION:
-        return PRODUCTION_MATRIX
-    if role_normalized == ROLE_PRODUCTION_MANAGER:
-        return PRODUCTION_MANAGER_MATRIX
-    if role_normalized == ROLE_INVENTORY:
-        return INVENTORY_MATRIX
-    if role_normalized == ROLE_EXPORT:
-        return EXPORT_MATRIX
-    return STAFF_MATRIX
+    """Empty matrix for anything unrecognised — deny by default."""
+    return _MATRICES.get(role_normalized, {})
 
 
 def staff_has(role: str, module: str, action: str) -> bool:
     """Permission check for non-admin users (name kept for callers)."""
     r = normalize_role(role)
-    if r in (ROLE_OWNER, ROLE_MANAGER):
+    if r == ROLE_OWNER:
         return True
     matrix = _matrix_for_role(r)
     allowed = matrix.get(module)
@@ -683,19 +678,13 @@ def ensure_api_permission(handler, method: str, path: str, sessions: dict) -> bo
     if route_module in OWNER_ONLY_MODULES and role != ROLE_OWNER:
         handler.send_json({"ok": False, "error": "Forbidden"}, status=403)
         return False
-    # The Store invoice-matching review queue shares the "ims_in" module tag with
-    # plain IMS In, but it's a Store-only workflow — deny it explicitly for the
-    # WIP-only role rather than widening its ims_in grant to cover it.
-    if role == ROLE_PRODUCTION_MANAGER and path_clean.startswith("/api/ims/in-suggestions"):
-        handler.send_json({"ok": False, "error": "Forbidden"}, status=403)
-        return False
     # Inventory may reference existing POs everywhere (view, PDF, use within
     # invoices/palletization/zone placement) but never create/edit/delete/
     # import one — see _is_blocked_po_write for the exact endpoint list.
     if _is_blocked_po_write(role, method, path_clean):
         handler.send_json({"ok": False, "error": "Forbidden"}, status=403)
         return False
-    if role in (ROLE_OWNER, ROLE_MANAGER):
+    if role == ROLE_OWNER:
         return True
 
     if staff_request_allowed(method, path_clean, role):
@@ -713,11 +702,15 @@ def require_auth(handler, sessions: dict) -> Optional[dict]:
     return user
 
 
-def require_manager(handler, sessions: dict) -> Optional[dict]:
+def require_user_admin(handler, sessions: dict) -> Optional[dict]:
+    """
+    Gate for user administration. Owner only, since manager no longer exists —
+    it was the other role this used to admit.
+    """
     user = require_auth(handler, sessions)
     if user is None:
         return None
-    if normalize_role(user.get("role")) not in (ROLE_OWNER, ROLE_MANAGER):
+    if normalize_role(user.get("role")) != ROLE_OWNER:
         handler.send_json({"ok": False, "error": "Forbidden"}, status=403)
         return None
     return user

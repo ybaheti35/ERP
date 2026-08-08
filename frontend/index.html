@@ -788,14 +788,16 @@
       </div>
 
       <!-- Production Manager homepage — Inventory Management + Order Sheet only -->
-      <div class="modules-grid" id="modulesGridProdMgr" style="display:none;">
+      <!-- Inventory Manager homepage — all of IMS SEZ, Receiving & Processing,
+           Electricity & Maintenance and Job Card. -->
+      <div class="modules-grid" id="modulesGridInvMgr" style="display:none;">
 
         <a class="feature-card clickable reveal" href="ims-inventory.html">
           <div class="feature-icon icon-blue">
             <div class="feature-icon-inner"></div>
             📦
           </div>
-          <div class="feature-title">Inventory Management</div>
+          <div class="feature-title">IMS SEZ</div>
           <div class="card-arrow">
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
               <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -803,13 +805,38 @@
           </div>
         </a>
 
-        <!-- Order Sheet card opens the Job Card page directly for this role -->
-        <a class="feature-card clickable reveal reveal-delay-1" href="job-card.html">
+        <a class="feature-card clickable reveal reveal-delay-1" href="step2.html">
+          <div class="feature-icon icon-cyan">
+            <div class="feature-icon-inner"></div>
+            📥
+          </div>
+          <div class="feature-title">Receiving and Processing</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </a>
+
+        <a class="feature-card clickable reveal reveal-delay-2" href="owner-electricity-maintenance.html">
+          <div class="feature-icon icon-orange">
+            <div class="feature-icon-inner"></div>
+            ⚡
+          </div>
+          <div class="feature-title">Electricity and Maintenance</div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </a>
+
+        <a class="feature-card clickable reveal reveal-delay-3" href="job-card.html">
           <div class="feature-icon icon-orange">
             <div class="feature-icon-inner"></div>
             🏭
           </div>
-          <div class="feature-title">Order Sheet</div>
+          <div class="feature-title">Job Card</div>
           <div class="card-arrow">
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
               <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -1147,7 +1174,7 @@
 
         // ── Role-specific module grid ──
         const GRID_FOR_ROLE = {
-          production_manager: 'modulesGridProdMgr',
+          inventory_manager: 'modulesGridInvMgr',
           inventory: 'modulesGridInventory',
           export: 'modulesGridExport',
           owner: 'modulesGridOwner',

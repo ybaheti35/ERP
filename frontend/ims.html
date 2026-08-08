@@ -9,11 +9,9 @@
   <script src="js/auth.js"></script>
   <script>
     window.__erpAuthReady.then(function () {
-      if (typeof window.isManager === 'function' && window.isManager()) {
-        window.location.replace('ims-grade-wise.html');
-      } else {
-        window.location.replace('ims-inventory.html');
-      }
+      // Was: manager -> grade-wise, everyone else -> inventory. The manager
+      // role has been removed, so only the second branch was ever reachable.
+      window.location.replace('ims-inventory.html');
     });
   </script>
 </body>
