@@ -17,7 +17,6 @@ from typing import Any, Optional
 
 ROLE_OWNER = "owner"
 ROLE_MARKETING = "marketing"
-ROLE_PRODUCTION = "production"
 ROLE_PRODUCTION_MANAGER = "production_manager"
 ROLE_INVENTORY = "inventory"
 ROLE_INVENTORY_MANAGER = "inventory_manager"
@@ -29,7 +28,7 @@ ROLE_EXPORT = "export"
 # one is how a retired role quietly keeps its access.
 ROLE_NONE = "none"
 
-ROLES = (ROLE_OWNER, ROLE_MARKETING, ROLE_PRODUCTION, ROLE_PRODUCTION_MANAGER,
+ROLES = (ROLE_OWNER, ROLE_MARKETING, ROLE_PRODUCTION_MANAGER,
          ROLE_INVENTORY, ROLE_INVENTORY_MANAGER, ROLE_EXPORT)
 
 ACTIONS = frozenset({"view", "add", "edit", "delete", "export", "confirm"})
@@ -61,11 +60,6 @@ FUTURE_IMS_LOCATION_ACTIONS = frozenset(
 
 MARKETING_MATRIX: dict[str, frozenset[str]] = {
     "production_pi": frozenset(ACTIONS),
-}
-
-PRODUCTION_MATRIX: dict[str, frozenset[str]] = {
-    "production_sheet": frozenset(ACTIONS),
-    "job_card": frozenset({"view"}),
 }
 
 
@@ -219,7 +213,6 @@ def normalize_role(role: Optional[str]) -> str:
 
 _MATRICES: dict[str, dict[str, frozenset[str]]] = {
     ROLE_MARKETING: MARKETING_MATRIX,
-    ROLE_PRODUCTION: PRODUCTION_MATRIX,
     ROLE_PRODUCTION_MANAGER: PRODUCTION_MANAGER_MATRIX,
     ROLE_INVENTORY: INVENTORY_MATRIX,
     ROLE_INVENTORY_MANAGER: INVENTORY_MANAGER_MATRIX,

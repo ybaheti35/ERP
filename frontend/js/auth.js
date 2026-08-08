@@ -9,11 +9,6 @@ const MARKETING_MATRIX = {
   production_pi: PERMS_ALL,
 };
 
-const PRODUCTION_MATRIX = {
-  production_sheet: PERMS_ALL,
-  job_card: ['view'],
-};
-
 /**
  * Inventory: full Store+WIP IMS access except Grade Wise Stock and Month Wise
  * Consumption (omitted below), plus full Receiving & Processing access.
@@ -170,7 +165,7 @@ function navigateAway(href) {
 
 /** Live roles. Anything else — including a removed role still on an account —
  *  becomes 'none' and is granted nothing. Mirrors backend normalize_role. */
-const ROLES = ['owner', 'marketing', 'production', 'production_manager', 'inventory', 'inventory_manager', 'export'];
+const ROLES = ['owner', 'marketing', 'production_manager', 'inventory', 'inventory_manager', 'export'];
 
 function normalizeRole(role) {
   if (!role) return 'none';
@@ -197,7 +192,6 @@ function isAdminRole() {
 
 const ROLE_MATRICES = {
   marketing: MARKETING_MATRIX,
-  production: PRODUCTION_MATRIX,
   production_manager: PRODUCTION_MANAGER_MATRIX,
   inventory: INVENTORY_MATRIX,
   inventory_manager: INVENTORY_MANAGER_MATRIX,
@@ -292,7 +286,6 @@ function loginLandingHref(user) {
   // company names that wouldn't make sense for a white-labeled demo account.
   if (r === 'owner') return (user && user.is_demo) ? 'index.html' : 'owner-group-home.html';
   if (r === 'marketing') return 'production-pi.html';
-  if (r === 'production') return 'job-card.html';
   if (r === 'production_manager') return 'index.html';
   if (r === 'inventory' || r === 'inventory_manager') return 'index.html';
   if (r === 'export') return 'index.html';
@@ -342,16 +335,6 @@ function enforcePagePermission() {
   if (role === 'marketing') {
     if (base !== 'production-pi.html') {
       navigateAway('production-pi.html');
-    }
-    return;
-  }
-  if (role === 'production') {
-    if (base === 'production-sheet.html') {
-      navigateAway('job-card.html');
-      return;
-    }
-    if (base !== 'job-card.html' && base !== 'production-pi.html') {
-      navigateAway('job-card.html');
     }
     return;
   }

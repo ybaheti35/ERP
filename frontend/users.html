@@ -141,7 +141,6 @@
           <option value="inventory">Inventory</option>
           <option value="export">Export</option>
           <option value="marketing">Marketing</option>
-          <option value="production">Production</option>
           <option value="production_manager">Production Manager</option>
         </select>
       </div>
@@ -194,7 +193,6 @@
           <option value="inventory">Inventory</option>
           <option value="export">Export</option>
           <option value="marketing">Marketing</option>
-          <option value="production">Production</option>
           <option value="production_manager">Production Manager</option>
         </select>
       </div>
@@ -225,7 +223,6 @@
           <option value="inventory">Inventory</option>
           <option value="export">Export</option>
           <option value="marketing">Marketing</option>
-          <option value="production">Production</option>
           <option value="production_manager">Production Manager</option>
         </select>
       </div>
@@ -274,7 +271,7 @@
 
     function roleBadge(role) {
       const r = (role || '').toLowerCase();
-      const LIVE = ['owner', 'marketing', 'production', 'production_manager', 'inventory', 'inventory_manager', 'export'];
+      const LIVE = ['owner', 'marketing', 'production_manager', 'inventory', 'inventory_manager', 'export'];
       let cls = 'badge badge-staff';
       if (r === 'owner') cls = 'badge badge-owner';
       else if (r === 'inventory_manager') cls = 'badge badge-mgr';

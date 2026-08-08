@@ -53,15 +53,14 @@ CORS_HEADERS = {
 
 SESSIONS = {}
 
-# Roles a user may be created or edited with. manager, staff and employee
-# were removed; an account still holding one of them
+# Roles a user may be created or edited with. manager, staff, employee and
+# the read-only production role were removed; an account still holding one of them
 # normalises to permissions.ROLE_NONE and is refused everywhere until an owner
 # reassigns it (see permissions.normalize_role).
 ERP_ALLOWED_USER_ROLES = frozenset(
     {
         "owner",
         "marketing",
-        "production",
         "production_manager",
         "inventory",
         "inventory_manager",
@@ -81,7 +80,7 @@ def _ensure_erp_users_role_constraint(cur):
         cur.execute("ALTER TABLE erp_users DROP CONSTRAINT IF EXISTS erp_users_role_check")
         cur.execute(
             """ALTER TABLE erp_users ADD CONSTRAINT erp_users_role_check
-               CHECK (role IN ('owner','marketing','production','production_manager','inventory','inventory_manager','export'))"""
+               CHECK (role IN ('owner','marketing','production_manager','inventory','inventory_manager','export'))"""
         )
     except Exception as exc:
         print(f"[erp_users] role constraint migrate: {exc}", flush=True)
