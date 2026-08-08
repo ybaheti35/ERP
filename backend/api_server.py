@@ -57,35 +57,57 @@ SESSIONS = {}
 # the read-only production role were removed; an account still holding one of them
 # normalises to permissions.ROLE_NONE and is refused everywhere until an owner
 # reassigns it (see permissions.normalize_role).
-ERP_ALLOWED_USER_ROLES = frozenset(
-    {
-        "owner",
-        "marketing",
-        "production_manager",
-        "inventory",
-        "inventory_manager",
-        "export",
-    }
-)
+# Derived from permissions.ROLES rather than restated. Keeping a second hand-
+# written list here is what let the DB CHECK constraint fall behind the code and
+# reject inventory_manager.
+ERP_ALLOWED_USER_ROLES = frozenset(permissions.ROLES)
 
 _ERP_USERS_ROLE_CONSTRAINT_ATTEMPTED = False
 
 
 def _ensure_erp_users_role_constraint(cur):
-    """Widen erp_users.role CHECK to include all supported ERP roles."""
+    """
+    Point erp_users.role CHECK at the current role list.
+
+    NOT VALID, and that is the whole point. A plain ADD CONSTRAINT validates the
+    existing table, so the moment a role was retired every account still holding
+    it made the ALTER fail. The failure aborted the transaction, which rolled the
+    preceding DROP back, so the OLD constraint survived — one that predated
+    inventory_manager and rejected it. That is what "violates check constraint
+    erp_users_role_check" on a brand-new Inventory Manager was.
+
+    Worse, the aborted transaction poisoned the caller: _seed_*_user() calls this
+    on a shared cursor and then INSERTs, so a failure here took the seeders down
+    with it.
+
+    NOT VALID enforces the list on every INSERT and UPDATE from now on while
+    leaving legacy rows untouched — which is what we want, since an account on a
+    retired role has to stay visible on the Users page to be reassigned. It is
+    not silently rewritten to some other role.
+
+    The SAVEPOINT keeps any remaining failure local to this statement.
+    """
     global _ERP_USERS_ROLE_CONSTRAINT_ATTEMPTED
     if _ERP_USERS_ROLE_CONSTRAINT_ATTEMPTED:
         return
+    allowed = ",".join(f"'{r}'" for r in sorted(ERP_ALLOWED_USER_ROLES))
     try:
+        cur.execute("SAVEPOINT erp_role_check")
         cur.execute("ALTER TABLE erp_users DROP CONSTRAINT IF EXISTS erp_users_role_check")
         cur.execute(
-            """ALTER TABLE erp_users ADD CONSTRAINT erp_users_role_check
-               CHECK (role IN ('owner','marketing','production_manager','inventory','inventory_manager','export'))"""
+            f"""ALTER TABLE erp_users ADD CONSTRAINT erp_users_role_check
+                CHECK (role IN ({allowed})) NOT VALID"""
         )
-    except Exception as exc:
-        print(f"[erp_users] role constraint migrate: {exc}", flush=True)
-    finally:
+        cur.execute("RELEASE SAVEPOINT erp_role_check")
+        # Only now — a failed attempt should be retried by the next caller
+        # rather than being remembered as done for the life of the process.
         _ERP_USERS_ROLE_CONSTRAINT_ATTEMPTED = True
+    except Exception as exc:
+        try:
+            cur.execute("ROLLBACK TO SAVEPOINT erp_role_check")
+        except Exception:
+            pass
+        print(f"[erp_users] role constraint migrate: {exc}", flush=True)
 
 
 # Ensured once per process so Order Sheet → Production Sheet sync can persist confirm_date.
