@@ -307,27 +307,56 @@ def product_tokens(name: str | None) -> frozenset[str]:
     return frozenset(t for t in _re.split(r"[^a-z0-9]+", raw) if t)
 
 
+def product_codes(name: str | None) -> frozenset[str]:
+    """
+    The product/SKU codes inside a name — RAI1000, ST91A0142, 10B004S.
+
+    A code is a token carrying BOTH letters and digits. That is what
+    distinguishes an identifier from a word, and it excludes pure numbers so an
+    HS code (32041900) or a quantity can never be read as one.
+    """
+    return frozenset(t for t in product_tokens(name)
+                     if len(t) >= 5 and any(c.isdigit() for c in t) and any(c.isalpha() for c in t))
+
+
 def products_match(a: str | None, b: str | None) -> bool:
     """
     Are these two names the same product?
 
-    Deliberately conservative — this drives automatic linking, so a false
-    positive silently attaches an invoice line to the wrong PI line:
+    Codes decide it when both sides have them, because a code is an exact
+    identifier and beats any amount of word overlap:
 
-      * identical once normalised                       -> match
-      * identical word SETS, any order                  -> match
-      * anything else, including one name containing
-        the other                                       -> NO match
+      "HIGH GLOSS BLACK MASTERBATCH RAI1000 E (ST91A0142)"   <- PI
+      "HIGH GLOSS BLACK MASTERBATCH RAI1000 E"               <- invoice
 
-    That last exclusion matters here. "CALCIUM CARBONATE POLYCHEM" and
-    "CALCIUM CARBONATE CC PARA EXTRUSION RAFFIA 10B004S" share two words and
-    are different products; a subset or overlap rule would wrongly fuse them.
+    The PI carries the internal SKU and the invoice does not, so requiring
+    identical word sets — as this used to — rejected an obvious match on the
+    strength of one extra token. Both share RAI1000, so they are the same
+    product. Equally, two names sharing every word but holding DIFFERENT codes
+    (RAI1000 vs RAI2000) are different products, and codes settle that too.
+
+    With no codes to go on it falls back to word-set equality, order-insensitive
+    but not subset-tolerant. That last part still matters: "CALCIUM CARBONATE
+    POLYCHEM" and "CALCIUM CARBONATE CC PARA EXTRUSION RAFFIA 10B004S" share
+    two words and are different products, so a subset or overlap rule would
+    wrongly fuse them.
     """
     if not a or not b:
         return False
     if _norm_key(a) == _norm_key(b):
         return True
-    ta, tb = product_tokens(a), product_tokens(b)
+
+    ca, cb = product_codes(a), product_codes(b)
+    if ca and cb:
+        # Both identified. Sharing a code settles it; not sharing one settles it
+        # the other way — do not fall through to word comparison, or two
+        # different codes with the same descriptive words would match.
+        return bool(ca & cb)
+
+    # At most one side is coded, so strip codes and compare what is left. That
+    # is what lets a bare invoice name meet a PI name that carries the SKU.
+    ta = product_tokens(a) - ca
+    tb = product_tokens(b) - cb
     return bool(ta) and ta == tb
 
 
@@ -339,11 +368,22 @@ def product_similarity(a: str | None, b: str | None) -> float:
     return len(ta & tb) / len(ta | tb)
 
 
-def match_pi_line(pi_lines: list[dict], name: str | None) -> dict | None:
-    """First PI line whose product is the same as `name`, else None."""
-    for ln in pi_lines or []:
-        if products_match(ln.get("product_name") or ln.get("raw_product_description"), name):
-            return ln
+def match_pi_line(pi_lines: list[dict], name: str | None,
+                  description: str | None = None) -> dict | None:
+    """
+    First PI line that is the same product, else None.
+
+    The description is tried after the name because an invoice often abbreviates
+    the product but spells the SKU out in the line description — "(ST91A0142)"
+    appears there even when the name omits it. Name first, so the more precise
+    field wins when both would match.
+    """
+    for candidate in (name, description):
+        if not candidate:
+            continue
+        for ln in pi_lines or []:
+            if products_match(ln.get("product_name") or ln.get("raw_product_description"), candidate):
+                return ln
     return None
 
 
@@ -887,7 +927,8 @@ def create_final_invoice(pi_upload_id: int, source_file_name: str, source_saved_
         for idx, line in enumerate(parsed.get("lines") or [], start=1):
             matched = match_pi_line(
                 pi_lines_for_match,
-                line.get("product_name") or line.get("product_description"),
+                line.get("product_name"),
+                line.get("product_description"),
             )
             cur.execute(
                 """

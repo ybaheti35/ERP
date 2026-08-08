@@ -713,10 +713,13 @@
       // by going and looking at the export page.
       const made = Number(inv.export_entry_count || 0);
       const entryLine = made > 0
-        ? `<div class="bundle-row"><span class="k">Export rows</span><span class="v" style="color:#0f766e;">${made} created</span></div>`
-        : `<div class="bundle-row"><span class="k">Export rows</span><span class="v" style="color:#b45309;">None yet — use “Create Export Entries”</span></div>`;
-      const retryBtn = canWrite
-        ? `<button type="button" class="btn-mini${made ? '' : ' primary'}" onclick="createExportEntries(${inv.id})" ${state.entryBuildId === inv.id ? 'disabled' : ''}>${state.entryBuildId === inv.id ? 'Working…' : 'Create Export Entries'}</button>`
+        ? `<div class="bundle-row"><span class="k">Export rows</span><span class="v" style="color:#0f766e;">${made} created automatically</span></div>`
+        : `<div class="bundle-row"><span class="k">Export rows</span><span class="v" style="color:#b45309;">None — no line on this invoice matched this PI</span></div>`;
+      // Export rows are raised automatically when the invoice is uploaded, so
+      // there is normally nothing to press. This is a recovery action for the
+      // case where that produced nothing — it only appears when it is needed.
+      const retryBtn = (canWrite && made === 0)
+        ? `<button type="button" class="btn-mini primary" onclick="createExportEntries(${inv.id})" ${state.entryBuildId === inv.id ? 'disabled' : ''} title="Export rows are normally created on upload. Use this if that produced nothing.">${state.entryBuildId === inv.id ? 'Working…' : 'Retry Export Rows'}</button>`
         : '';
       // Replace targets the invoice on screen; Add is how a part-shipment's
       // invoice joins the PI without retiring the earlier ones.
