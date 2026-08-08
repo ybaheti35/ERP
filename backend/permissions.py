@@ -414,9 +414,10 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
             return ("lookup_master_options", "view")
 
         if "/api/ims/dropdown/" in path:
-            # Order Sheet party list: GET only, scoped to production_pi viewers.
+            # Handover-to names: GET only. Read by IMS Out, the IMS Dropdown
+            # manager and the Order Sheet party picker alike.
             if path.rstrip("/") == "/api/ims/dropdown/handover-details" and m == "GET":
-                return ("lookup_handover_order_sheet", "view")
+                return ("lookup_handover", "view")
             if m == "GET":
                 return ("lookup_dropdown", "view")
             if m == "POST":
@@ -583,8 +584,18 @@ def _resolve_staff(route_module: str, route_action: str, role: str) -> bool:
             or staff_has(role, "receiving_processing", "view")
         )
 
-    if route_module == "lookup_handover_order_sheet":
-        return staff_has(role, "production_pi", "view")
+    if route_module == "lookup_handover":
+        # This list is the "Handover To" picker on IMS Out and the list the IMS
+        # Dropdown page maintains, as well as the Order Sheet party picker. It
+        # used to require production_pi alone, which is the Order Sheet's
+        # module — so Inventory, who owns IMS Out and the dropdown page, got a
+        # 403 and an empty Handover To list with nothing to explain it.
+        return (
+            staff_has(role, "ims_out", "view")
+            or staff_has(role, "ims_in", "view")
+            or staff_has(role, "ims_dropdown", "view")
+            or staff_has(role, "production_pi", "view")
+        )
 
     if route_module == "lookup_export_entry":
         # Anyone who can see the export tracker, or the PI bundle that feeds it,
