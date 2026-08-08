@@ -965,6 +965,77 @@ def create_final_invoice(pi_upload_id: int, source_file_name: str, source_saved_
         con.close()
 
 
+def remap_invoice_lines(invoice_upload_id: int) -> dict:
+    """
+    Re-derive which PI line each invoice line dispatches against, and save it.
+
+    pi_line_id is written once, by create_final_invoice, using whatever matching
+    logic existed the day the PDF was uploaded. That makes it a CACHE, and it
+    goes stale the moment the matcher improves: an invoice stored under an older
+    rule keeps its NULLs forever, and re-running export-entry creation just
+    re-reads the same NULL and defers the line again. Retrying could not fix
+    what it was not recomputing.
+
+    So the mapping is recomputed here from the current rules before entries are
+    raised. Only lines whose answer actually changes are written.
+
+    Returns {linked, unlinked, changed} for the caller to report.
+    """
+    ensure_schema()
+    con = _get_conn()
+    cur = con.cursor()
+    try:
+        cur.execute(
+            f"SELECT id, pi_upload_id FROM final_invoice_uploads "
+            f"WHERE id = %s AND {_TENANT_PRED}",
+            (invoice_upload_id,),
+        )
+        header = cur.fetchone()
+        if not header or not header.get("pi_upload_id"):
+            return {"linked": 0, "unlinked": 0, "changed": 0}
+        pi_upload_id = int(header["pi_upload_id"])
+
+        cur.execute(
+            "SELECT * FROM customer_pi_upload_lines WHERE upload_id = %s "
+            "ORDER BY line_no ASC NULLS LAST, id ASC",
+            (pi_upload_id,),
+        )
+        pi_lines = [_row(r) for r in (cur.fetchall() or [])]
+
+        cur.execute(
+            "SELECT id, pi_line_id, product_name, product_description "
+            "FROM final_invoice_upload_lines WHERE invoice_upload_id = %s",
+            (invoice_upload_id,),
+        )
+        inv_lines = [_row(r) for r in (cur.fetchall() or [])]
+
+        linked = unlinked = changed = 0
+        for line in inv_lines:
+            matched = match_pi_line(
+                pi_lines, line.get("product_name"), line.get("product_description")
+            )
+            new_id = int(matched["id"]) if matched else None
+            old_id = int(line["pi_line_id"]) if line.get("pi_line_id") else None
+            if new_id != old_id:
+                cur.execute(
+                    "UPDATE final_invoice_upload_lines SET pi_line_id = %s, updated_at = NOW() "
+                    "WHERE id = %s AND invoice_upload_id = %s",
+                    (new_id, line["id"], invoice_upload_id),
+                )
+                changed += 1
+            if new_id:
+                linked += 1
+            else:
+                unlinked += 1
+        con.commit()
+        return {"linked": linked, "unlinked": unlinked, "changed": changed}
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
 def confirm_link(doc_kind: str, doc_id: int, actor: dict | None) -> dict:
     """
     Record an explicit human confirmation that this document belongs to its PI.

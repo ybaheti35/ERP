@@ -719,6 +719,17 @@ def create_entries_from_invoice(invoice_upload_id: int, actor: dict | None) -> d
     ensure_schema()
     import order_docs
 
+    # Re-derive the invoice-line -> PI-line mapping FIRST. It is a cache written
+    # at upload time by whatever matcher existed then, so an invoice uploaded
+    # under an older rule carries stale NULLs and every retry would otherwise
+    # re-read them and defer the same lines again — a retry that recomputes
+    # nothing cannot fix anything.
+    try:
+        order_docs.remap_invoice_lines(invoice_upload_id)
+    except Exception as exc:
+        # Never fatal: fall through and use whatever mapping is already stored.
+        print(f'[export-entries] remap failed for invoice {invoice_upload_id}: {exc}', flush=True)
+
     invoice = order_docs.get_final_invoice(invoice_upload_id)
     if not invoice:
         raise ValueError("Final Invoice not found")
