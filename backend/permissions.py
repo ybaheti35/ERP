@@ -18,6 +18,7 @@ from typing import Any, Optional
 ROLE_OWNER = "owner"
 ROLE_MARKETING = "marketing"
 ROLE_PRODUCTION = "production"
+ROLE_PRODUCTION_MANAGER = "production_manager"
 ROLE_INVENTORY = "inventory"
 ROLE_INVENTORY_MANAGER = "inventory_manager"
 ROLE_EXPORT = "export"
@@ -28,8 +29,8 @@ ROLE_EXPORT = "export"
 # one is how a retired role quietly keeps its access.
 ROLE_NONE = "none"
 
-ROLES = (ROLE_OWNER, ROLE_MARKETING, ROLE_PRODUCTION, ROLE_INVENTORY,
-         ROLE_INVENTORY_MANAGER, ROLE_EXPORT)
+ROLES = (ROLE_OWNER, ROLE_MARKETING, ROLE_PRODUCTION, ROLE_PRODUCTION_MANAGER,
+         ROLE_INVENTORY, ROLE_INVENTORY_MANAGER, ROLE_EXPORT)
 
 ACTIONS = frozenset({"view", "add", "edit", "delete", "export", "confirm"})
 
@@ -67,6 +68,28 @@ PRODUCTION_MATRIX: dict[str, frozenset[str]] = {
     "job_card": frozenset({"view"}),
 }
 
+
+# Production Manager: view-only Inventory totals, WIP-scoped In/Out (WIP scoping is
+# enforced in the api_server IMS In/Out handlers, not here — this matrix only gates
+# whether the module is reachable at all), full Job Card access, read-only visibility
+# into confirmed production orders (production_sheet — the approved-order feed
+# job-card.html reads; distinct from production_pi, the manual Order Sheet CRUD
+# module, which stays ungranted), and WIP transfer requests (Store<->WIP material
+# movement — every row here is inherently WIP-relevant, there is no unrelated-Store
+# subset to leak; the "add" grant covers the workflow's POST sub-actions — dispatch,
+# receive, cancel, reject, return-to-store — since the route table maps all of them
+# to the same (ims_transfers, add) pair; manager-only discrepancy resolution stays
+# blocked via ims_locations.can_use_location_action's own inner check).
+# No Order Sheet (production_pi), no Master/Grade Wise/RM/Dropdown/Finished Goods,
+# no Store invoice-matching suggestions (denied explicitly below).
+PRODUCTION_MANAGER_MATRIX: dict[str, frozenset[str]] = {
+    "ims_inventory": frozenset({"view"}),
+    "ims_in": frozenset({"view", "add", "edit"}),
+    "ims_out": frozenset({"view", "add", "edit"}),
+    "ims_transfers": frozenset({"view", "add"}),
+    "job_card": frozenset(ACTIONS),
+    "production_sheet": frozenset({"view"}),
+}
 
 # Inventory: full Store+WIP IMS access (Master, Inventory, In, Out, Transfers,
 # Stock History, RM, Dropdown, Finished Goods) except Grade Wise Stock and
@@ -148,9 +171,7 @@ EXPORT_MATRIX: dict[str, frozenset[str]] = {
 
 # Roles restricted to WIP-only inventory movements — checked by api_server's IMS
 # In/Out handlers to force/validate location scope on every read and write.
-# Empty since production_manager was removed; the mechanism is kept because the
-# handlers call is_wip_scoped_role() and a future role may need it.
-WIP_ONLY_ROLES: frozenset[str] = frozenset()
+WIP_ONLY_ROLES = frozenset({ROLE_PRODUCTION_MANAGER})
 
 # Purchase Order write endpoints the Inventory role must never reach — it can
 # view/reference existing POs (and use them within invoices, remaining-quantity,
@@ -199,6 +220,7 @@ def normalize_role(role: Optional[str]) -> str:
 _MATRICES: dict[str, dict[str, frozenset[str]]] = {
     ROLE_MARKETING: MARKETING_MATRIX,
     ROLE_PRODUCTION: PRODUCTION_MATRIX,
+    ROLE_PRODUCTION_MANAGER: PRODUCTION_MANAGER_MATRIX,
     ROLE_INVENTORY: INVENTORY_MATRIX,
     ROLE_INVENTORY_MANAGER: INVENTORY_MANAGER_MATRIX,
     ROLE_EXPORT: EXPORT_MATRIX,
@@ -687,6 +709,12 @@ def ensure_api_permission(handler, method: str, path: str, sessions: dict) -> bo
     role = normalize_role(user.get("role"))
     route_module, _route_action = route_requires_permission(method, path_clean)
     if route_module in OWNER_ONLY_MODULES and role != ROLE_OWNER:
+        handler.send_json({"ok": False, "error": "Forbidden"}, status=403)
+        return False
+    # The Store invoice-matching review queue shares the "ims_in" module tag with
+    # plain IMS In, but it's a Store-only workflow — deny it explicitly for the
+    # WIP-only role rather than widening its ims_in grant to cover it.
+    if role == ROLE_PRODUCTION_MANAGER and path_clean.startswith("/api/ims/in-suggestions"):
         handler.send_json({"ok": False, "error": "Forbidden"}, status=403)
         return False
     # Inventory may reference existing POs everywhere (view, PDF, use within

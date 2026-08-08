@@ -36,6 +36,20 @@ const INVENTORY_MATRIX = {
 };
 
 /**
+ * Production Manager: Inventory (view-only) + WIP In/Out + WIP transfer requests
+ * + full Job Card access + read-only confirmed production orders (production_sheet,
+ * distinct from production_pi/Order Sheet CRUD which stays ungranted).
+ */
+const PRODUCTION_MANAGER_MATRIX = {
+  ims_inventory: ['view'],
+  ims_in: ['view', 'add', 'edit'],
+  ims_out: ['view', 'add', 'edit'],
+  ims_transfers: ['view', 'add'],
+  job_card: PERMS_ALL,
+  production_sheet: ['view'],
+};
+
+/**
  * Inventory Manager: the whole of IMS SEZ (including Grade Wise and Month Wise,
  * which plain Inventory does not get), Receiving & Processing, the Electricity
  * meter readings and Job Card. Mirrors backend INVENTORY_MANAGER_MATRIX.
@@ -156,7 +170,7 @@ function navigateAway(href) {
 
 /** Live roles. Anything else — including a removed role still on an account —
  *  becomes 'none' and is granted nothing. Mirrors backend normalize_role. */
-const ROLES = ['owner', 'marketing', 'production', 'inventory', 'inventory_manager', 'export'];
+const ROLES = ['owner', 'marketing', 'production', 'production_manager', 'inventory', 'inventory_manager', 'export'];
 
 function normalizeRole(role) {
   if (!role) return 'none';
@@ -184,6 +198,7 @@ function isAdminRole() {
 const ROLE_MATRICES = {
   marketing: MARKETING_MATRIX,
   production: PRODUCTION_MATRIX,
+  production_manager: PRODUCTION_MANAGER_MATRIX,
   inventory: INVENTORY_MATRIX,
   inventory_manager: INVENTORY_MANAGER_MATRIX,
   export: EXPORT_MATRIX,
@@ -278,6 +293,7 @@ function loginLandingHref(user) {
   if (r === 'owner') return (user && user.is_demo) ? 'index.html' : 'owner-group-home.html';
   if (r === 'marketing') return 'production-pi.html';
   if (r === 'production') return 'job-card.html';
+  if (r === 'production_manager') return 'index.html';
   if (r === 'inventory' || r === 'inventory_manager') return 'index.html';
   if (r === 'export') return 'index.html';
   return 'index.html';

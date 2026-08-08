@@ -408,13 +408,17 @@ def can_use_location_action(role: Optional[str], action: str) -> bool:
     of IMS; everything else stays open for compatibility.
     """
     from permissions import (normalize_role, ROLE_OWNER, ROLE_INVENTORY,
-                             ROLE_INVENTORY_MANAGER)
+                             ROLE_INVENTORY_MANAGER, ROLE_PRODUCTION_MANAGER)
 
     normalized = normalize_role(role)
     # Owner, Inventory and Inventory Manager all hold full Store+WIP scope, so
-    # every reserved action below is theirs. (Manager and Production Manager
-    # used to be handled here; both roles have been removed.)
+    # every reserved action below is theirs. (The removed manager role used to
+    # be handled here too.)
     if normalized in (ROLE_OWNER, ROLE_INVENTORY, ROLE_INVENTORY_MANAGER):
+        return True
+    # Production Manager is allocated WIP In/Out specifically, but not the
+    # broader Store/transfer actions below.
+    if normalized == ROLE_PRODUCTION_MANAGER and action in ("manual_wip_in", "manual_wip_out"):
         return True
     # Other roles keep existing page access, but the reserved WIP/transfer
     # actions stay with the IMS-owning roles above.

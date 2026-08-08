@@ -53,8 +53,8 @@ CORS_HEADERS = {
 
 SESSIONS = {}
 
-# Roles a user may be created or edited with. manager, staff, employee and
-# production_manager were removed; an account still holding one of them
+# Roles a user may be created or edited with. manager, staff and employee
+# were removed; an account still holding one of them
 # normalises to permissions.ROLE_NONE and is refused everywhere until an owner
 # reassigns it (see permissions.normalize_role).
 ERP_ALLOWED_USER_ROLES = frozenset(
@@ -62,6 +62,7 @@ ERP_ALLOWED_USER_ROLES = frozenset(
         "owner",
         "marketing",
         "production",
+        "production_manager",
         "inventory",
         "inventory_manager",
         "export",
@@ -80,7 +81,7 @@ def _ensure_erp_users_role_constraint(cur):
         cur.execute("ALTER TABLE erp_users DROP CONSTRAINT IF EXISTS erp_users_role_check")
         cur.execute(
             """ALTER TABLE erp_users ADD CONSTRAINT erp_users_role_check
-               CHECK (role IN ('owner','marketing','production','inventory','inventory_manager','export'))"""
+               CHECK (role IN ('owner','marketing','production','production_manager','inventory','inventory_manager','export'))"""
         )
     except Exception as exc:
         print(f"[erp_users] role constraint migrate: {exc}", flush=True)
@@ -7523,6 +7524,35 @@ def _seed_inventory_user():
         con.close()
 
 
+def _seed_production_manager_user():
+    """
+    Ensure the default Production Manager login exists for the Satyam tenant.
+    Idempotent: reuses the existing user by username if already present and never
+    touches its password — only inserts when no such user exists yet.
+    """
+    import tenancy
+    ids = tenancy.ensure_tenant_schema()
+    satyam_id = ids["satyam_id"]
+    con = tenancy._raw_conn()
+    try:
+        tenancy.enable_tenant_bypass(con)
+        cur = con.cursor()
+        _ensure_erp_users_role_constraint(cur)
+        cur.execute("SELECT id FROM erp_users WHERE username = %s", ("Sandip",))
+        if not cur.fetchone():
+            cur.execute(
+                """
+                INSERT INTO erp_users
+                    (username, password_hash, full_name, role, is_active, company_id, created_at, updated_at)
+                VALUES (%s, %s, %s, 'production_manager', TRUE, %s, NOW(), NOW())
+                """,
+                ("Sandip", "production", "Sandip", satyam_id),
+            )
+        con.commit()
+    finally:
+        con.close()
+
+
 def _seed_inventory_manager_user():
     """
     Ensure the default Inventory Manager login exists for the Satyam tenant.
@@ -7588,6 +7618,10 @@ try:
     _seed_inventory_manager_user()
 except Exception as _invmgr_seed_exc:
     print(f'[startup] inventory_manager seed ERROR: {_invmgr_seed_exc}', flush=True)
+try:
+    _seed_production_manager_user()
+except Exception as _pm_seed_exc:
+    print(f'[startup] production_manager seed ERROR: {_pm_seed_exc}', flush=True)
 try:
     _seed_export_user()
 except Exception as _exp_seed_exc:

@@ -3011,10 +3011,11 @@
       const body = document.getElementById('wipProdSugBody');
       const badge = document.getElementById('wipInSugBadge');
       if (!card || !body) return;
-      // Lives on the Store tab, because approving books the finished goods into
-      // Store. (A Production Manager exception used to keep it visible off-tab
-      // for that role; the role has been removed.)
-      if (LOC_VIEW !== 'store') { card.style.display = 'none'; return; }
+      // Lives on the Store tab now, because approving books the finished goods
+      // into Store. Production Manager is pinned to the WIP view but still owns
+      // the job cards these come from, so keep it visible for that role too.
+      const isProdMgr = window.currentUserRole && window.currentUserRole() === 'production_manager';
+      if (LOC_VIEW !== 'store' && !isProdMgr) { card.style.display = 'none'; return; }
       card.style.display = '';
       body.textContent = 'Loading…';
       try {
@@ -3259,9 +3260,33 @@
     loadFormOptions();
     loadPartyNames();
 
-    // A Production Manager block used to pin this page to the WIP view and
-    // hide the location tabs. That role has been removed; every remaining
-    // role holds both Store and WIP scope, so the tabs stay as they are.
+    // Production Manager is WIP-only on this page: hide the Store/WIP toggle and
+    // force WIP mode. The backend independently enforces this scope regardless
+    // of what this page requests, so this is UX-only, not the security boundary.
+    // Also hide the Store-only suggestions section (its earlier unconditional
+    // load above fires before this resolves and is correctly denied server-side —
+    // hiding the container removes that stale error text) and populate the
+    // WIP-relevant cards this role is actually allowed to see.
+    window.__erpAuthReady && window.__erpAuthReady.then((user) => {
+      if (!user || !window.currentUserRole || window.currentUserRole() !== 'production_manager') return;
+      LOC_VIEW = 'wip';
+      const tabs = document.getElementById('locTabs');
+      if (tabs) tabs.style.display = 'none';
+      document.querySelectorAll('.loc-tab').forEach((b) => {
+        b.classList.toggle('active', b.dataset.loc === 'wip');
+      });
+      const sugSec = document.getElementById('suggestionsSection');
+      if (sugSec) sugSec.style.display = 'none';
+      const storePending = document.getElementById('storePendingReturns');
+      if (storePending) storePending.style.display = 'none';
+      const pending = document.getElementById('wipPendingTransfers');
+      if (pending) pending.style.display = '';
+      const prodSug = document.getElementById('wipProdSuggestions');
+      if (prodSug) prodSug.style.display = '';
+      loadWipPendingTransfers();
+      loadWipProdInSuggestions();
+      loadData();
+    });
   </script>
   <script src="js/ims-export.js"></script>
 </body>
