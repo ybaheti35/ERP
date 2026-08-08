@@ -7522,6 +7522,35 @@ def _seed_inventory_user():
     finally:
         con.close()
 
+
+def _seed_inventory_manager_user():
+    """
+    Ensure the default Inventory Manager login exists for the Satyam tenant.
+    Idempotent: reuses the existing user by username if already present and never
+    touches its password — only inserts when no such user exists yet.
+    """
+    import tenancy
+    ids = tenancy.ensure_tenant_schema()
+    satyam_id = ids["satyam_id"]
+    con = tenancy._raw_conn()
+    try:
+        tenancy.enable_tenant_bypass(con)
+        cur = con.cursor()
+        _ensure_erp_users_role_constraint(cur)
+        cur.execute("SELECT id FROM erp_users WHERE username = %s", ("Shivom",))
+        if not cur.fetchone():
+            cur.execute(
+                """
+                INSERT INTO erp_users
+                    (username, password_hash, full_name, role, is_active, company_id, created_at, updated_at)
+                VALUES (%s, %s, %s, 'inventory_manager', TRUE, %s, NOW(), NOW())
+                """,
+                ("Shivom", "Inventory", "Shivom", satyam_id),
+            )
+        con.commit()
+    finally:
+        con.close()
+
 po_db.ensure_po_tables()
 invoice_db.ensure_invoice_tables()
 invoice_in_suggestions.ensure_invoice_in_suggestions_table()
@@ -7555,6 +7584,10 @@ try:
     _seed_inventory_user()
 except Exception as _inv_seed_exc:
     print(f'[startup] inventory seed ERROR: {_inv_seed_exc}', flush=True)
+try:
+    _seed_inventory_manager_user()
+except Exception as _invmgr_seed_exc:
+    print(f'[startup] inventory_manager seed ERROR: {_invmgr_seed_exc}', flush=True)
 try:
     _seed_export_user()
 except Exception as _exp_seed_exc:
