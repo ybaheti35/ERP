@@ -45,6 +45,27 @@ FREQUENCY_LABELS = {"Y": "Annually", "HF": "Half Yearly", "Q": "Quarterly", "M":
 _MAX_TEXT = 500
 _MAX_REMARK = 2000
 
+# ── Controlled vocabularies for the two financial sheets ────────────────────
+# A forward contract is either bought or sold, and that decides the SIGN of
+# Diff — see _derive_forward.
+FORWARD_DEAL_TYPES = ("BUY", "SELL")
+FORWARD_DEAL_LABELS = {"BUY": "Buy Amount", "SELL": "Sell Amount"}
+FORWARD_USED_STATUSES = ("USED", "CANCEL")
+FORWARD_USED_LABELS = {"USED": "Used", "CANCEL": "Cancel"}
+
+INWARD_BANKS = ("SBI", "HDFC")
+INWARD_CREDIT_ACCOUNTS = ("CC", "USD")
+
+# Currencies offered on the inward sheet. INR first because it is the base:
+# picking it makes the rate 1 and the conversion a no-op.
+CURRENCIES = (
+    "INR", "USD", "EUR", "GBP", "AED", "AUD", "CAD", "CHF", "CNY", "JPY",
+    "SGD", "SAR", "ZAR", "NZD", "HKD", "SEK", "NOK", "DKK", "THB", "MYR",
+    "KRW", "RUB", "BRL", "TRY", "KES", "NGN", "EGP", "BDT", "LKR", "NPR",
+    "PKR", "VND", "IDR", "PHP", "QAR", "KWD", "BHD", "OMR", "JOD", "ILS",
+    "MXN", "PLN", "CZK", "HUF",
+)
+
 
 def _get_conn():
     return tenancy.get_conn()
@@ -127,6 +148,18 @@ def _rate(value, field: str) -> Optional[Decimal]:
 
 def _qty(value, field: str) -> Optional[Decimal]:
     return _decimal(value, field, places=4, max_digits=20)
+
+
+def _choice(allowed: tuple[str, ...]):
+    """Coercer for a fixed vocabulary. Blank stays blank; anything else must fit."""
+    def coerce(value, field: str) -> Optional[str]:
+        if value in (None, ""):
+            return None
+        text = str(value).strip().upper()
+        if text not in allowed:
+            raise ValueError(f"{field} must be one of: {', '.join(allowed)}.")
+        return text
+    return coerce
 
 
 def _int(value, field: str, *, lo: int, hi: int) -> int:
@@ -282,6 +315,43 @@ def ensure_schema(con=None) -> None:
             "ON accounts_payment_due_dates(company_id, is_completed, due_date)",
             "CREATE INDEX IF NOT EXISTS idx_accounts_forward_company "
             "ON accounts_forward_report(company_id, id DESC)",
+        ):
+            cur.execute(ddl)
+
+        # ── Converging migrations for the two financial sheets ──
+        # Renames first, guarded on the old name still being present so they
+        # run once and are safe to re-run. ADD COLUMN IF NOT EXISTS covers the
+        # rest. "country" is deliberately NOT dropped: it is gone from the API
+        # and the page, but dropping a column destroys whatever is in it and
+        # nothing here needs it gone.
+        cur.execute(
+            """
+            DO $$
+            BEGIN
+              IF EXISTS (SELECT 1 FROM information_schema.columns
+                         WHERE table_name='accounts_inward_entries' AND column_name='amount_usd')
+                 AND NOT EXISTS (SELECT 1 FROM information_schema.columns
+                         WHERE table_name='accounts_inward_entries' AND column_name='amount') THEN
+                ALTER TABLE accounts_inward_entries RENAME COLUMN amount_usd TO amount;
+              END IF;
+              IF EXISTS (SELECT 1 FROM information_schema.columns
+                         WHERE table_name='accounts_inward_entries' AND column_name='amount_euro')
+                 AND NOT EXISTS (SELECT 1 FROM information_schema.columns
+                         WHERE table_name='accounts_inward_entries' AND column_name='amount_inr') THEN
+                ALTER TABLE accounts_inward_entries RENAME COLUMN amount_euro TO amount_inr;
+              END IF;
+            END $$;
+            """
+        )
+        for ddl in (
+            "ALTER TABLE accounts_inward_entries ADD COLUMN IF NOT EXISTS amount NUMERIC(20,2)",
+            "ALTER TABLE accounts_inward_entries ADD COLUMN IF NOT EXISTS amount_inr NUMERIC(20,2)",
+            "ALTER TABLE accounts_inward_entries ADD COLUMN IF NOT EXISTS currency TEXT",
+            # Six places: an FX rate is not money and needs the extra precision.
+            "ALTER TABLE accounts_inward_entries ADD COLUMN IF NOT EXISTS fx_rate NUMERIC(20,6)",
+            "ALTER TABLE accounts_inward_entries ADD COLUMN IF NOT EXISTS credit_account TEXT",
+            "ALTER TABLE accounts_forward_report ADD COLUMN IF NOT EXISTS deal_type TEXT",
+            "ALTER TABLE accounts_forward_report ADD COLUMN IF NOT EXISTS used_status TEXT",
         ):
             cur.execute(ddl)
 
@@ -671,14 +741,16 @@ class _Sheet:
 _INWARD = _Sheet(
     table="accounts_inward_entries",
     fields={
-        "received_in_bank": (lambda v, f: _text(v, f), "Received in Bank"),
-        "amount_usd": (_money, "Amount USD"),
-        "country": (lambda v, f: _text(v, f, max_len=120), "Country"),
-        "amount_euro": (_money, "Amount in Euro"),
+        "received_in_bank": (_choice(INWARD_BANKS), "Received in Bank"),
+        "currency": (_choice(CURRENCIES), "Currency"),
+        "amount": (_money, "Amount"),
+        "fx_rate": (lambda v, f: _decimal(v, f, places=6, max_digits=20), "Rate"),
+        "amount_inr": (_money, "Amount in INR"),
         "inward_ref_no": (lambda v, f: _text(v, f, max_len=120), "Inward Ref No"),
+        "credit_account": (_choice(INWARD_CREDIT_ACCOUNTS), "Credit Account"),
     },
     order_by="id DESC",
-    search_columns=("received_in_bank", "country", "inward_ref_no"),
+    search_columns=("received_in_bank", "currency", "inward_ref_no", "credit_account"),
 )
 
 _FORWARD = _Sheet(
@@ -691,11 +763,14 @@ _FORWARD = _Sheet(
         "booking_date": (_date, "Booking Date"),
         "name": (lambda v, f: _text(v, f), "Name"),
         "currency": (lambda v, f: _text(v, f, max_len=20), "Currency"),
-        "buy_amount": (_money, "Buy Amount"),
+        # Buy or sell. Not cosmetic — it flips the sign of Diff.
+        "deal_type": (_choice(FORWARD_DEAL_TYPES), "Buy / Sell"),
+        "buy_amount": (_money, "Amount"),
         "rate": (_rate, "Rate"),
         "option_date": (_date, "Option Date"),
         "maturity_date": (_date, "Maturity Date"),
         "underlying_exposure": (_qty, "Underlying Exposure"),
+        "used_status": (_choice(FORWARD_USED_STATUSES), "Used / Cancel"),
         "used": (_qty, "Used"),
         "balance": (_qty, "Balance"),
         "close_rate": (_rate, "Close rate"),
@@ -720,6 +795,98 @@ _DUE_DATES = _Sheet(
 )
 
 SHEETS = {"inward": _INWARD, "forward": _FORWARD, "due-dates": _DUE_DATES}
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Derived values
+#
+# Every one of these is a DEFAULT, not a lock. The rule is the same throughout:
+# a value the user actually supplied is kept as-is, and the formula only fills a
+# field that was left blank. That is what "auto-calculated but still editable"
+# has to mean — otherwise the next save would quietly overwrite the correction.
+#
+# A user who wants a derived field genuinely empty can clear the input it is
+# derived FROM; clearing only the result re-derives it.
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _blank(values: dict, key: str, payload: dict) -> bool:
+    """Was this field left empty by the caller (or not sent at all)?"""
+    if key in values:
+        return values[key] is None
+    return payload.get(key) in (None, "")
+
+
+def _derive_forward(values: dict, payload: dict, existing: Optional[dict]) -> dict:
+    """
+    Diff and Debit from CC A/c for a forward contract.
+
+        BUY   Diff = Rate - Close rate
+        SELL  Diff = Close rate - Rate
+        Debit from CC A/c = Diff
+
+    Selling reverses the sign because a gain on a sold contract is a loss on a
+    bought one at the same two rates.
+    """
+    def current(key):
+        if key in values:
+            return values[key]
+        raw = (existing or {}).get(key)
+        return None if raw in (None, "") else Decimal(str(raw))
+
+    rate, close_rate = current("rate"), current("close_rate")
+    deal = values.get("deal_type") if "deal_type" in values else (existing or {}).get("deal_type")
+
+    if _blank(values, "diff", payload) and rate is not None and close_rate is not None:
+        values["diff"] = ((close_rate - rate) if deal == "SELL" else (rate - close_rate)
+                          ).quantize(Decimal("0.0001"))
+
+    # Debit mirrors Diff, including a Diff the user typed by hand.
+    if _blank(values, "debit_from_cc_ac", payload):
+        diff = values.get("diff") if "diff" in values else current("diff")
+        if diff is not None:
+            values["debit_from_cc_ac"] = Decimal(str(diff)).quantize(Decimal("0.01"))
+    return values
+
+
+def inward_is_na(currency: Optional[str], credit_account: Optional[str]) -> bool:
+    """
+    The one case with no conversion to make: money received in USD and credited
+    straight to the USD account never touches rupees, so a rate and an INR
+    amount would both be fictions. The sheet shows NA for both.
+    """
+    return (currency or "").upper() == "USD" and (credit_account or "").upper() == "USD"
+
+
+def _derive_inward(values: dict, payload: dict, existing: Optional[dict]) -> dict:
+    """Rate and Amount in INR. NA case wins over everything else."""
+    def current(key):
+        if key in values:
+            return values[key]
+        raw = (existing or {}).get(key)
+        if raw in (None, ""):
+            return None
+        return Decimal(str(raw)) if key in ("amount", "fx_rate", "amount_inr") else raw
+
+    currency = values.get("currency") if "currency" in values else (existing or {}).get("currency")
+    credit = (values.get("credit_account") if "credit_account" in values
+              else (existing or {}).get("credit_account"))
+
+    if inward_is_na(currency, credit):
+        # Forced, not defaulted: leaving a stale rate behind would misstate the
+        # row, so this overrides anything supplied.
+        values["fx_rate"] = None
+        values["amount_inr"] = None
+        return values
+
+    # INR to INR is 1 by definition — no lookup, no chance of a wrong rate.
+    if _blank(values, "fx_rate", payload) and (currency or "").upper() == "INR":
+        values["fx_rate"] = Decimal("1.000000")
+
+    if _blank(values, "amount_inr", payload):
+        amount, fx = current("amount"), values.get("fx_rate", current("fx_rate"))
+        if amount is not None and fx is not None:
+            values["amount_inr"] = (amount * fx).quantize(Decimal("0.01"))
+    return values
 
 
 def _select_columns(sheet: _Sheet) -> str:
@@ -758,6 +925,10 @@ def create_sheet_row(key: str, payload: dict, actor: Optional[dict]) -> dict:
     values = sheet.coerce(payload, partial=False)
     if sheet.table == "accounts_payment_due_dates":
         values = _apply_completion(values, payload, existing_completed=None)
+    elif sheet.table == "accounts_forward_report":
+        values = _derive_forward(values, payload, None)
+    elif sheet.table == "accounts_inward_entries":
+        values = _derive_inward(values, payload, None)
 
     columns = list(values.keys())
     con = _get_conn()
@@ -806,11 +977,17 @@ def update_sheet_row(key: str, row_id: int, payload: dict, actor: Optional[dict]
     ensure_schema()
     sheet = SHEETS[key]
     values = sheet.coerce(payload, partial=True)
-    if sheet.table == "accounts_payment_due_dates":
+    if sheet.table in ("accounts_payment_due_dates", "accounts_forward_report",
+                       "accounts_inward_entries"):
         current = get_sheet_row(key, row_id)
         if current is None:
             raise ValueError("Row not found.")
-        values = _apply_completion(values, payload, existing_completed=current.get("completed_date"))
+        if sheet.table == "accounts_payment_due_dates":
+            values = _apply_completion(values, payload, existing_completed=current.get("completed_date"))
+        elif sheet.table == "accounts_forward_report":
+            values = _derive_forward(values, payload, current)
+        else:
+            values = _derive_inward(values, payload, current)
 
     assignments = ", ".join(f"{c} = %s" for c in values) + ", updated_at = NOW()"
     con = _get_conn()
@@ -871,6 +1048,84 @@ def _apply_completion(values: dict, payload: dict, existing_completed) -> dict:
         # A date typed directly into the field is itself a completion signal.
         values["is_completed"] = values["completed_date"] is not None
     return values
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Live FX rates for the inward sheet
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Rates move slowly enough that a 30-minute cache is plenty, and it keeps a
+# page of rows from firing one outbound request per line.
+_FX_CACHE: dict[str, tuple[float, Decimal, str]] = {}
+_FX_TTL_SECONDS = 1800
+
+# Two independent free providers, no API key on either. The second is only
+# reached if the first fails, so an outage on one does not take the field out.
+_FX_PROVIDERS = (
+    ("open.er-api.com", "https://open.er-api.com/v6/latest/{base}", ("rates", "INR")),
+    ("frankfurter.app", "https://api.frankfurter.app/latest?from={base}&to=INR", ("rates", "INR")),
+)
+
+
+def fx_rate_to_inr(currency: str) -> dict:
+    """
+    Current rate from `currency` to INR.
+
+    Convenience only. The rate is written onto the row when it is saved, so a
+    historical entry keeps the rate it was actually converted at rather than
+    being silently restated by a later lookup — and the field stays editable, so
+    a provider being unreachable never blocks the work. That is why a failure
+    here returns a reason instead of raising.
+    """
+    import json as _json
+    import time
+    import urllib.request
+
+    code = (currency or "").strip().upper()
+    if code not in CURRENCIES:
+        raise ValueError(f"Unknown currency: {currency}")
+    if code == "INR":
+        return {"currency": code, "rate": "1.000000", "source": "base currency", "cached": False}
+
+    hit = _FX_CACHE.get(code)
+    if hit and (time.time() - hit[0]) < _FX_TTL_SECONDS:
+        return {"currency": code, "rate": _serialise(hit[1]), "source": hit[2], "cached": True}
+
+    errors = []
+    for name, template, path in _FX_PROVIDERS:
+        try:
+            req = urllib.request.Request(
+                template.format(base=code), headers={"User-Agent": "satyam-erp"}
+            )
+            with urllib.request.urlopen(req, timeout=6) as resp:
+                payload = _json.loads(resp.read().decode("utf-8"))
+            node: Any = payload
+            for step in path:
+                node = node[step]
+            rate = Decimal(str(node)).quantize(Decimal("0.000001"))
+            if rate <= 0:
+                raise ValueError("non-positive rate")
+            _FX_CACHE[code] = (time.time(), rate, name)
+            return {"currency": code, "rate": _serialise(rate), "source": name, "cached": False}
+        except Exception as exc:
+            errors.append(f"{name}: {exc.__class__.__name__}")
+    return {
+        "currency": code,
+        "rate": None,
+        "source": None,
+        "error": "Could not fetch a live rate (" + "; ".join(errors) + "). Enter it by hand.",
+    }
+
+
+def sheet_options() -> dict:
+    """The vocabularies the two financial sheets render as dropdowns."""
+    return {
+        "currencies": list(CURRENCIES),
+        "inward_banks": list(INWARD_BANKS),
+        "inward_credit_accounts": list(INWARD_CREDIT_ACCOUNTS),
+        "forward_deal_types": [{"value": v, "label": FORWARD_DEAL_LABELS[v]} for v in FORWARD_DEAL_TYPES],
+        "forward_used_statuses": [{"value": v, "label": FORWARD_USED_LABELS[v]} for v in FORWARD_USED_STATUSES],
+    }
 
 
 def due_date_summary() -> dict:

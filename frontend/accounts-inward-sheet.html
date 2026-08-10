@@ -21,24 +21,64 @@
   <script>
     (async () => {
       try { await window.__erpAuthReady; } catch (_) {}
+
+      /**
+       * Money received in USD and credited straight to the USD account never
+       * touches rupees, so a rate and a rupee amount would both be inventions.
+       * Both read NA. Mirrors accounts_reports.inward_is_na, which enforces it.
+       */
+      const isNa = (row) =>
+        String(row.currency || '').toUpperCase() === 'USD' &&
+        String(row.credit_account || '').toUpperCase() === 'USD';
+
       AccountsSheet.init({
         apiKey: 'inward',
         title: 'Plastfab Inward Sheet',
-        subtitle: 'Inward remittances recorded by Accounts. Amounts are stored exactly as entered — no exchange rate is applied and USD is never converted to EUR.',
+        subtitle: 'Inward remittances recorded by Accounts. The rate is fetched live against INR and the rupee amount follows from it — both stay editable.',
         addLabel: 'Add Row',
-        searchPlaceholder: 'Search bank, country or ref no…',
+        searchPlaceholder: 'Search bank, currency or ref no…',
         emptyTitle: 'No inward entries yet',
         emptyHint: 'Use “+ Add Row” to record the first inward remittance.',
         stickyFirstColumn: true,
         columns: [
-          // "RECEIVED IN BANK" stays free text: existing records use bank names,
-          // references and account descriptions interchangeably.
-          { key: 'received_in_bank', label: 'Received in Bank', type: 'text', placeholder: 'Bank / reference' },
-          { key: 'amount_usd',       label: 'Amount USD',       type: 'money', placeholder: '0.00' },
-          { key: 'country',          label: 'Country',          type: 'text' },
-          { key: 'amount_euro',      label: 'Amount in Euro',   type: 'money', placeholder: '0.00' },
+          { key: 'received_in_bank', label: 'Received in Bank', type: 'select', optionsKey: 'inward_banks' },
+          { key: 'currency',         label: 'Currency',         type: 'select', optionsKey: 'currencies' },
+          { key: 'amount',           label: 'Amount',           type: 'money', placeholder: '0.00' },
+          { key: 'fx_rate',          label: 'Rate',             type: 'rate', derived: true,
+            derivedHint: 'Live rate to INR for the selected currency. Edit to override.',
+            naWhen: isNa },
+          { key: 'amount_inr',       label: 'Amount in INR',    type: 'money', derived: true,
+            derivedHint: 'Amount × Rate. Edit to override.', naWhen: isNa },
           { key: 'inward_ref_no',    label: 'Inward Ref No',    type: 'text' },
+          { key: 'credit_account',   label: 'Credit Account',   type: 'select', optionsKey: 'inward_credit_accounts' },
         ],
+
+        /**
+         * Live preview of Rate and Amount in INR.
+         *
+         * Mirrors accounts_reports._derive_inward, which re-applies the same
+         * rule on save and is the authority. The rate is fetched from the
+         * server (cached there), so a provider outage leaves the field blank
+         * and typeable rather than blocking the entry.
+         */
+        async derive(form, { api }) {
+          if (isNa(form)) return { fx_rate: '', amount_inr: '' };
+          let rate = form.fx_rate;
+          if (!rate && form.currency) {
+            if (form.currency === 'INR') {
+              rate = '1.000000';
+            } else {
+              try {
+                const res = await api('GET', `/api/accounts/fx-rate?currency=${encodeURIComponent(form.currency)}`);
+                rate = res.rate || '';
+              } catch (_) { rate = ''; }
+            }
+          }
+          const amount = parseFloat(form.amount), r = parseFloat(rate);
+          const inr = (Number.isFinite(amount) && Number.isFinite(r))
+            ? String(Math.round(amount * r * 100) / 100) : '';
+          return { fx_rate: rate || '', amount_inr: inr };
+        },
       });
     })();
   </script>

@@ -31,6 +31,7 @@
     let sortDir = 1;
     let editingId = null;
     let busy = false;
+    let SERVER_OPTIONS = {};
 
     const body = C.chrome({
       title,
@@ -66,14 +67,35 @@
 
     /* ── Rendering ── */
 
+    /** A select's stored value mapped to the label the user picked it by. */
+    function labelFor(col, value) {
+      const found = (optionsFor(col) || []).find(
+        (o) => String(typeof o === 'object' ? o.value : o) === String(value));
+      if (!found) return value;
+      return typeof found === 'object' ? found.label : found;
+    }
+
+    /** Options come either inline on the column or from /api/accounts/options. */
+    function optionsFor(col) {
+      if (Array.isArray(col.options)) return col.options;
+      if (col.optionsKey) return SERVER_OPTIONS[col.optionsKey] || [];
+      return [];
+    }
+
     function cellHtml(col, row) {
       const raw = row[col.key];
+      // A derived field that is deliberately empty reads as NA, not as a gap —
+      // e.g. USD credited to the USD account has no rupee value to state.
+      if ((raw === null || raw === undefined || raw === '') && col.naWhen && col.naWhen(row)) {
+        return `<span class="ac-na">NA</span>`;
+      }
       if (raw === null || raw === undefined || raw === '') return C.DASH;
       if (col.type === 'money') return `<span class="ac-num">${esc(C.fmtMoney(raw))}</span>`;
       if (col.type === 'rate') return `<span class="ac-num">${esc(C.fmtRate(raw))}</span>`;
       if (col.type === 'number') return `<span class="ac-num">${esc(C.fmtMoney(raw, 4).replace(/\.?0+$/, ''))}</span>`;
       if (col.type === 'date') return `<span class="ac-date">${esc(C.fmtDate(raw))}</span>`;
       if (col.type === 'status') return `<span class="ac-pill">${esc(raw)}</span>`;
+      if (col.type === 'select') return `<span class="ac-pill">${esc(labelFor(col, raw))}</span>`;
       return esc(raw);
     }
 
@@ -157,6 +179,16 @@
 
     /* ── Data ── */
 
+    async function loadOptions() {
+      if (!columns.some((c) => c.optionsKey)) return;
+      try {
+        const res = await C.api('GET', '/api/accounts/options');
+        SERVER_OPTIONS = res.options || {};
+      } catch (_) {
+        // Selects fall back to empty; the backend still validates on save.
+      }
+    }
+
     async function load() {
       const scroll = document.getElementById('acScroll');
       scroll.innerHTML = C.loadingHtml('Loading rows…');
@@ -192,15 +224,29 @@
 
     function fieldHtml(col) {
       const id = 'acf_' + col.key;
+      if (col.type === 'select') {
+        const opts = optionsFor(col).map((o) => {
+          const v = typeof o === 'object' ? o.value : o;
+          const l = typeof o === 'object' ? o.label : o;
+          return `<option value="${esc(v)}">${esc(l)}</option>`;
+        }).join('');
+        return `<div class="tp-field${col.wide ? ' ac-field-wide' : ''}">
+          <label class="field-label" for="${id}">${esc(col.label)}${col.required ? ' <span class="ac-req">*</span>' : ''}</label>
+          <select id="${id}" data-key="${esc(col.key)}" class="field-select"><option value="">—</option>${opts}</select>
+        </div>`;
+      }
       const type = INPUT_TYPE[col.type] || 'text';
       // Money and rates use a text input with a numeric pattern rather than
       // <input type=number>: a number input hands back a JS float, which is
       // exactly what must not happen to a currency value.
       const extra = ['money', 'rate', 'number'].includes(col.type)
         ? ' inputmode="decimal" class="field-input ac-num-input"' : ' class="field-input"';
+      const hint = col.derivedHint
+        ? `<div class="ac-derived-hint">${esc(col.derivedHint)}</div>` : '';
       return `<div class="tp-field${col.wide ? ' ac-field-wide' : ''}">
         <label class="field-label" for="${id}">${esc(col.label)}${col.required ? ' <span class="ac-req">*</span>' : ''}</label>
         <input type="${type}" id="${id}" data-key="${esc(col.key)}"${extra} placeholder="${esc(col.placeholder || '')}" />
+        ${hint}
       </div>`;
     }
 
@@ -216,8 +262,42 @@
         // display value — round-tripping "1,234.50" would be a parse problem.
         if (el) el.value = row && row[col.key] != null ? row[col.key] : '';
       });
+      // Recompute derived fields as the inputs they depend on change. Editing a
+      // derived field itself marks it as the user's, so it stops being
+      // recomputed — auto-fill must never fight a deliberate correction.
+      if (typeof config.derive === 'function') {
+        const touched = new Set();
+        const readForm = () => {
+          const out = {};
+          columns.forEach((c) => {
+            const el = document.getElementById('acf_' + c.key);
+            if (el) out[c.key] = el.value.trim();
+          });
+          return out;
+        };
+        const recompute = async () => {
+          const patch = await config.derive(readForm(), { api: C.api }) || {};
+          Object.entries(patch).forEach(([k, v]) => {
+            if (touched.has(k)) return;
+            const el = document.getElementById('acf_' + k);
+            if (el && String(el.value) !== String(v ?? '')) el.value = v ?? '';
+          });
+        };
+        columns.forEach((c) => {
+          const el = document.getElementById('acf_' + c.key);
+          if (!el) return;
+          if (c.derived) {
+            el.addEventListener('input', () => touched.add(c.key));
+          } else {
+            el.addEventListener(c.type === 'select' ? 'change' : 'input', recompute);
+            if (c.type === 'select') el.addEventListener('input', recompute);
+          }
+        });
+        recompute();
+      }
+
       document.getElementById('acModal').classList.add('is-open');
-      const first = document.querySelector('#acFields input');
+      const first = document.querySelector('#acFields input, #acFields select');
       if (first) first.focus();
     }
 
@@ -237,7 +317,7 @@
       const payload = {};
       columns.forEach((col) => {
         const el = document.getElementById('acf_' + col.key);
-        if (el) payload[col.key] = el.value.trim();
+        if (el) payload[col.key] = String(el.value).trim();
       });
       const missing = columns.find((c) => c.required && !payload[c.key]);
       if (missing) { showFormError(`${missing.label} is required.`); return; }
@@ -280,7 +360,7 @@
       searchTimer = setTimeout(load, 250);
     });
 
-    load();
+    loadOptions().then(load);
   }
 
   window.AccountsSheet = { init };

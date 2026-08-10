@@ -76,6 +76,13 @@
 }
 .ac-form-error.is-open { display: block; }
 .ac-num-input { text-align: right; font-variant-numeric: tabular-nums; }
+/* A derived field that is deliberately blank — not missing data. */
+.ac-na {
+  display: inline-block; padding: 1px 8px; border-radius: 5px;
+  background: rgba(71,85,105,0.08); border: 1px solid rgba(71,85,105,0.16);
+  color: var(--steel); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.03em;
+}
+.ac-derived-hint { font-size: 0.68rem; color: var(--muted); margin-top: 4px; line-height: 1.35; }
 
 /* ─── Toast ─────────────────────────────────────────────────── */
 .ac-toast {

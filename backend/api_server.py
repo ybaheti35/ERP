@@ -912,6 +912,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_electricity_readings()
         elif path == '/api/electricity/summary':
             self._get_electricity_summary()
+        elif path == '/api/accounts/fx-rate':
+            self._get_accounts_fx_rate()
+        elif path == '/api/accounts/options':
+            self._get_accounts_options()
         elif path == '/api/accounts/checklist':
             self._get_accounts_checklist()
         elif (m := re.match(r'^/api/accounts/(inward|forward|due-dates)$', path)):
@@ -3026,6 +3030,26 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self.send_json({'ok': True, 'record': saved})
         except ValueError as exc:
             self._accounts_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._accounts_error(exc, 500)
+
+    def _get_accounts_fx_rate(self):
+        """Live rate to INR. Convenience for the form — the field stays editable."""
+        try:
+            from urllib.parse import parse_qs, urlparse
+            q = parse_qs(urlparse(self.path).query)
+            currency = (q.get('currency', [''])[0] or '').strip()
+            self.send_json({'ok': True, **accounts_reports.fx_rate_to_inr(currency)})
+        except ValueError as exc:
+            self._accounts_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._accounts_error(exc, 500)
+
+    def _get_accounts_options(self):
+        try:
+            self.send_json({'ok': True, 'options': accounts_reports.sheet_options()})
         except Exception as exc:
             traceback.print_exc()
             self._accounts_error(exc, 500)
