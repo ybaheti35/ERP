@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="js/auth-gate.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Satyam Group Insurance Policies | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tracker-page.css" />
+  <link rel="stylesheet" href="css/accounts-page.css" />
+  <style>
+    /* Only what the shared Accounts sheets do not already cover. */
+    .ins-status {
+      display: inline-block; padding: 2px 9px; border-radius: 999px;
+      font-size: 0.67rem; font-weight: 800; letter-spacing: 0.03em; white-space: nowrap;
+    }
+    .ins-status.active   { background: rgba(15,118,110,0.10); border: 1px solid rgba(15,118,110,0.22); color: #0f766e; }
+    .ins-status.expiring { background: rgba(180,83,9,0.10);   border: 1px solid rgba(180,83,9,0.22);   color: #b45309; }
+    .ins-status.expired  { background: rgba(185,28,28,0.09);  border: 1px solid rgba(185,28,28,0.22);  color: #b91c1c; }
+    .ins-status.unknown  { background: rgba(71,85,105,0.07);  border: 1px solid rgba(71,85,105,0.16);  color: var(--steel); }
+    .ins-addr { max-width: 230px; white-space: normal; font-size: 0.75rem; color: var(--muted); line-height: 1.35; }
+    .ins-name { font-weight: 600; color: var(--text); white-space: normal; max-width: 190px; line-height: 1.3; }
+    .ins-expiry { white-space: nowrap; }
+    .ins-expiry small { display: block; font-size: 0.68rem; color: var(--muted); }
+    /* A policy with a coverage breakdown expands in place. */
+    .ins-cov-toggle {
+      width: 16px; height: 16px; padding: 0; margin-right: 5px; vertical-align: middle;
+      border: 1px solid rgba(26,101,240,0.24); border-radius: 4px; background: rgba(26,101,240,0.07);
+      color: var(--blue); cursor: pointer; font-size: 0.6rem; line-height: 1;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .ins-cov-toggle .chev { transition: transform 0.18s; display: inline-block; }
+    .ins-cov-toggle.is-open .chev { transform: rotate(90deg); }
+    tr.ins-cov-row > td { background: rgba(8,145,178,0.035); padding: 0; }
+    .ins-cov-wrap { padding: 10px 16px 12px 46px; }
+    .ins-cov-title {
+      font-size: 0.66rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
+      color: #0e7490; margin-bottom: 6px;
+    }
+    .ins-cov-line { display: flex; gap: 10px; font-size: 0.78rem; padding: 2px 0; }
+    .ins-cov-line .k { min-width: 220px; color: var(--text-2); }
+    .ins-cov-line .v { font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+
+    /* Coverage editor inside the modal */
+    .ins-cov-editor { grid-column: 1 / -1; margin-top: 6px; }
+    .ins-cov-head {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 8px; padding-bottom: 7px; border-bottom: 1px solid var(--border);
+    }
+    .ins-cov-head-title {
+      font-family: var(--font2); font-size: 0.78rem; font-weight: 700; color: var(--blue);
+      text-transform: uppercase; letter-spacing: 0.05em;
+    }
+    .ins-cov-edit-row { display: grid; grid-template-columns: 1fr 1fr 34px; gap: 8px; margin-bottom: 8px; }
+    .btn-mini-ins {
+      padding: 5px 11px; border-radius: 7px; border: 1px solid var(--border-md);
+      background: #fff; color: var(--steel); font-family: var(--font);
+      font-size: 0.76rem; font-weight: 600; cursor: pointer;
+    }
+    .btn-mini-ins:hover { border-color: rgba(26,101,240,0.35); color: var(--blue); background: var(--blue-lt); }
+    .ins-cov-empty { font-size: 0.77rem; color: var(--muted); font-style: italic; padding: 4px 0 8px; }
+    .ins-name-row { display: flex; gap: 8px; align-items: flex-start; }
+    .ins-name-row .field-select { flex: 1; }
+    .ins-pdf-link { color: var(--blue); font-weight: 500; }
+    .ins-pdf-link:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <script src="js/auth.js"></script>
+  <div id="ac-root"></div>
+  <!-- Shared ERP page chrome (nav/header/api/toast/states); module-neutral
+       despite living in accounts-common.js. -->
+  <script src="js/accounts-common.js"></script>
+  <script>
+  (async () => {
+    'use strict';
+    try { await window.__erpAuthReady; } catch (_) {}
+
+    const C = window.AccountsCommon;
+    const esc = C.esc;
+    const MONTHS = ['January','February','March','April','May','June',
+                    'July','August','September','October','November','December'];
+
+    let policies = [];
+    let filters = { names_in_use: [], types: [], years: [], name_options: [] };
+    let q = { search: '', month: '', year: '', name: '', type: '' };
+    let editingId = null;
+    let busy = false;
+    const openCoverage = new Set();
+
+    const body = C.chrome({
+      title: 'Satyam Group Insurance Policies',
+      subtitle: 'The group insurance portfolio. Expiry month is derived from the expiry date — policies are listed soonest-first so renewals surface at the top.',
+      toolbarHtml: `<button type="button" class="btn-add-entry" id="insAddBtn">+ Add Insurance Policy</button>`,
+    });
+
+    body.innerHTML = `
+      <div class="ac-toolbar">
+        <input type="search" id="insSearch" class="ac-search" placeholder="Search name, vehicle, company, policy no, type…" />
+        <select class="ac-select" id="insMonth"><option value="">All months</option>
+          ${MONTHS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('')}
+        </select>
+        <select class="ac-select" id="insYear"><option value="">All years</option></select>
+        <select class="ac-select" id="insName"><option value="">All names</option></select>
+        <select class="ac-select" id="insType"><option value="">All types</option></select>
+        <button type="button" class="ac-step" id="insClear" style="width:auto;padding:0 11px;font-size:0.78rem;font-weight:600;">Clear</button>
+      </div>
+      <div class="tp-table-card"><div class="tp-table-scroll" id="insScroll"></div></div>
+      <div class="ac-rowcount" id="insCount"></div>
+
+      <div class="modal-overlay" id="insModal">
+        <div class="modal-box modal-wide">
+          <div class="modal-head">
+            <div class="modal-title" id="insModalTitle">Add Insurance Policy</div>
+            <div class="modal-sub">Satyam Group Insurance Policies</div>
+          </div>
+          <div class="modal-body">
+            <div class="ac-form-error" id="insFormError"></div>
+            <div class="tp-field-grid">
+              <div class="tp-field ac-field-wide">
+                <label class="field-label" for="f_name">Name <span class="ac-req">*</span></label>
+                <div class="ins-name-row">
+                  <select id="f_name" class="field-select"></select>
+                  <button type="button" class="btn-mini-ins" id="insAddName">+ Add New Name</button>
+                </div>
+              </div>
+              <div class="tp-field ac-field-wide">
+                <label class="field-label" for="f_address">Address</label>
+                <textarea id="f_address" class="field-input" rows="2" style="resize:vertical;"></textarea>
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="f_insurance_type">Type of Insurance</label>
+                <input type="text" id="f_insurance_type" class="field-input" placeholder="FIRE / MOTOR CAR / HEALTH" />
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="f_sum_assured">Sum Assured</label>
+                <input type="text" id="f_sum_assured" class="field-input" placeholder="e.g. 10 Lacs, 1 Crore, 430000" />
+                <div class="ac-derived-hint">Free text — the workbook mixes “10 Lacs”, “15 CRORES” and plain numbers.</div>
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="f_vehicle_no">Vehicle No.</label>
+                <input type="text" id="f_vehicle_no" class="field-input" placeholder="Optional" />
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="f_expiry_date">Expiry Date</label>
+                <input type="date" id="f_expiry_date" class="field-input" />
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="f_premium">Premium</label>
+                <input type="text" inputmode="decimal" id="f_premium" class="field-input ac-num-input" />
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="f_current_ncb">Current NCB</label>
+                <input type="text" inputmode="decimal" id="f_current_ncb" class="field-input ac-num-input" />
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="f_company_name">Company Name</label>
+                <input type="text" id="f_company_name" class="field-input" />
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="f_policy_no">Policy No.</label>
+                <input type="text" id="f_policy_no" class="field-input" />
+              </div>
+              <div class="tp-field ac-field-wide">
+                <label class="field-label" for="f_policy_pdf_link">Policy PDF</label>
+                <input type="text" id="f_policy_pdf_link" class="field-input" placeholder="Link, or the reference used in the workbook" />
+              </div>
+
+              <div class="ins-cov-editor">
+                <div class="ins-cov-head">
+                  <span class="ins-cov-head-title">Coverage Breakdown</span>
+                  <button type="button" class="btn-mini-ins" id="insAddCoverage">+ Add Coverage</button>
+                </div>
+                <div id="insCovRows"></div>
+                <div class="ins-cov-empty" id="insCovEmpty">No coverage lines. Fire policies usually break down into Building / Stock / Plant &amp; Machinery.</div>
+              </div>
+            </div>
+          </div>
+          <div class="modal-foot">
+            <button class="btn-cancel" id="insCancel">Cancel</button>
+            <button class="btn-save" id="insSave">Save Policy</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    /* ── Rendering ── */
+
+    const FIELDS = ['name', 'address', 'insurance_type', 'sum_assured', 'vehicle_no',
+                    'expiry_date', 'premium', 'current_ncb', 'company_name',
+                    'policy_no', 'policy_pdf_link'];
+
+    const money = (v) => (v === null || v === undefined || v === '') ? null : C.fmtMoney(v);
+    const plain = (v) => (v === null || v === undefined || v === '') ? null : String(v);
+
+    function statusBadge(p) {
+      const label = { active: 'Active', expiring: 'Expiring', expired: 'Expired', unknown: 'No date' }[p.status];
+      return `<span class="ins-status ${esc(p.status)}">${esc(label)}</span>`;
+    }
+
+    /** A stored link is clickable; the workbook's "POLICY COPY" text is not. */
+    function pdfCell(p) {
+      const v = p.policy_pdf_link;
+      if (!v) return C.DASH;
+      if (/^https?:\/\//i.test(v)) {
+        return `<a class="ins-pdf-link" href="${esc(v)}" target="_blank" rel="noopener">Open PDF</a>`;
+      }
+      return `<span class="tp-muted">${esc(v)}</span>`;
+    }
+
+    function render() {
+      const scroll = document.getElementById('insScroll');
+      if (!policies.length) {
+        scroll.innerHTML = anyFilter()
+          ? C.emptyHtml('No policies match', 'Adjust or clear the filters above.')
+          : C.emptyHtml('No insurance policies yet', 'Use “+ Add Insurance Policy” to record the first one.');
+        document.getElementById('insCount').textContent = '';
+        return;
+      }
+
+      const rows = policies.map((p, i) => {
+        const hasCov = (p.coverages || []).length > 0;
+        const open = openCoverage.has(Number(p.id));
+        const srCell = hasCov
+          ? `<button type="button" class="ins-cov-toggle${open ? ' is-open' : ''}"
+                title="${open ? 'Hide' : 'Show'} coverage breakdown"
+                data-cov="${Number(p.id)}"><span class="chev">&#x25B8;</span></button>${i + 1}`
+          : `${i + 1}`;
+        const days = p.days_to_expiry;
+        const dayNote = (days === null || days === undefined) ? ''
+          : days < 0 ? `<small>${Math.abs(days)} days ago</small>`
+          : `<small>in ${days} days</small>`;
+
+        const main = `<tr>
+          <td class="tp-sticky-col">${srCell}</td>
+          <td class="ins-name">${esc(p.name || '')}</td>
+          <td class="ins-addr">${p.address ? esc(p.address) : C.DASH}</td>
+          <td>${plain(p.insurance_type) ? esc(p.insurance_type) : C.DASH}</td>
+          <td>${plain(p.sum_assured) ? esc(p.sum_assured) : C.DASH}</td>
+          <td>${plain(p.vehicle_no) ? esc(p.vehicle_no) : C.DASH}</td>
+          <td class="ins-expiry">${p.expiry_date ? esc(C.fmtDate(p.expiry_date)) : C.DASH}
+              ${statusBadge(p)}${dayNote}</td>
+          <td class="ac-td-num">${money(p.premium) ? esc(money(p.premium)) : C.DASH}</td>
+          <td class="ac-td-num">${plain(p.current_ncb) ? esc(p.current_ncb) : C.DASH}</td>
+          <td>${plain(p.company_name) ? esc(p.company_name) : C.DASH}</td>
+          <td>${plain(p.policy_no) ? esc(p.policy_no) : C.DASH}</td>
+          <td>${pdfCell(p)}</td>
+          <td class="ac-td-actions">
+            <div class="ac-actions">
+              <button type="button" class="ac-btn-icon ac-edit" title="Edit policy" data-edit="${Number(p.id)}">✏️</button>
+              <button type="button" class="ac-btn-icon ac-delete" title="Delete policy" data-delete="${Number(p.id)}">🗑️</button>
+            </div>
+          </td></tr>`;
+
+        if (!hasCov || !open) return main;
+        const lines = p.coverages.map((c) =>
+          `<div class="ins-cov-line"><span class="k">${esc(c.coverage_type || '—')}</span>
+             <span class="v">${esc(c.sum_assured || '—')}</span></div>`).join('');
+        return main + `<tr class="ins-cov-row"><td colspan="13">
+          <div class="ins-cov-wrap"><div class="ins-cov-title">Coverage Breakdown</div>${lines}</div>
+        </td></tr>`;
+      }).join('');
+
+      scroll.innerHTML = `<table class="tp-table">
+        <thead><tr>
+          <th class="tp-sticky-col">SR.NO.</th><th>Name</th><th>Address</th>
+          <th>Type of Insurance</th><th>Sum Assured</th><th>Vehicle No.</th>
+          <th>Expiry Date</th><th>Premium</th><th>Current NCB</th>
+          <th>Company Name</th><th>Policy No.</th><th>Policy PDF</th>
+          <th class="ac-th-actions">Actions</th>
+        </tr></thead><tbody>${rows}</tbody></table>`;
+
+      const expiring = policies.filter((p) => p.status === 'expiring').length;
+      const expired = policies.filter((p) => p.status === 'expired').length;
+      document.getElementById('insCount').textContent =
+        `${policies.length} polic${policies.length === 1 ? 'y' : 'ies'}`
+        + (expiring ? ` · ${expiring} expiring within 30 days` : '')
+        + (expired ? ` · ${expired} expired` : '');
+
+      scroll.querySelectorAll('[data-cov]').forEach((b) => b.addEventListener('click', () => {
+        const id = Number(b.getAttribute('data-cov'));
+        if (openCoverage.has(id)) openCoverage.delete(id); else openCoverage.add(id);
+        render();
+      }));
+      scroll.querySelectorAll('[data-edit]').forEach((b) =>
+        b.addEventListener('click', () => openModal(Number(b.getAttribute('data-edit')))));
+      scroll.querySelectorAll('[data-delete]').forEach((b) =>
+        b.addEventListener('click', () => removePolicy(Number(b.getAttribute('data-delete')))));
+    }
+
+    function anyFilter() {
+      return Boolean(q.search || q.month || q.year || q.name || q.type);
+    }
+
+    function syncFilterSelects() {
+      const fill = (id, values, current) => {
+        const el = document.getElementById(id);
+        const first = el.options[0].outerHTML;
+        el.innerHTML = first + values.map((v) =>
+          `<option value="${esc(v)}"${String(v) === String(current) ? ' selected' : ''}>${esc(v)}</option>`).join('');
+        el.value = current || '';
+      };
+      fill('insYear', filters.years || [], q.year);
+      fill('insName', filters.names_in_use || [], q.name);
+      fill('insType', filters.types || [], q.type);
+      document.getElementById('insMonth').value = q.month || '';
+    }
+
+    async function load() {
+      const scroll = document.getElementById('insScroll');
+      scroll.innerHTML = C.loadingHtml('Loading policies…');
+      try {
+        const params = new URLSearchParams();
+        if (q.search) params.set('q', q.search);
+        if (q.month) params.set('month', q.month);
+        if (q.year) params.set('year', q.year);
+        if (q.name) params.set('name', q.name);
+        if (q.type) params.set('type', q.type);
+        const res = await C.api('GET', `/api/accounts/insurance${params.toString() ? '?' + params : ''}`);
+        policies = res.policies || [];
+        filters = res.filters || filters;
+        syncFilterSelects();
+        render();
+      } catch (err) {
+        scroll.innerHTML = C.errorHtml(err.message, 'insReload');
+        document.getElementById('insCount').textContent = '';
+      }
+    }
+    window.insReload = load;
+
+    async function removePolicy(id) {
+      const p = policies.find((x) => Number(x.id) === id);
+      const covNote = p && (p.coverages || []).length
+        ? `\n\nIts ${p.coverages.length} coverage line(s) will be deleted with it.` : '';
+      if (!window.confirm(
+        `Delete the policy ${p ? (p.policy_no || p.insurance_type || '') : ''} for ${p ? p.name : 'this row'}?`
+        + `\n\nThis cannot be undone.${covNote}`)) return;
+      try {
+        await C.api('DELETE', `/api/accounts/insurance/${id}`);
+        C.toast('Policy deleted.');
+        await load();
+      } catch (err) {
+        C.toast(`Could not delete: ${err.message}`, 'error');
+      }
+    }
+
+    /* ── Coverage editor ── */
+
+    function coverageRowHtml(cov) {
+      return `<div class="ins-cov-edit-row">
+        <input type="text" class="field-input cov-type" placeholder="Coverage type (e.g. Building)" value="${esc((cov && cov.coverage_type) || '')}" />
+        <input type="text" class="field-input cov-sum" placeholder="Sum assured (e.g. 5.75 CRORE)" value="${esc((cov && cov.sum_assured) || '')}" />
+        <button type="button" class="ac-btn-icon ac-delete cov-del" title="Remove this coverage line">🗑️</button>
+      </div>`;
+    }
+
+    function renderCoverageRows(list) {
+      const wrap = document.getElementById('insCovRows');
+      wrap.innerHTML = (list || []).map(coverageRowHtml).join('');
+      document.getElementById('insCovEmpty').style.display = wrap.children.length ? 'none' : '';
+      wrap.querySelectorAll('.cov-del').forEach((b) => b.addEventListener('click', () => {
+        b.closest('.ins-cov-edit-row').remove();
+        document.getElementById('insCovEmpty').style.display =
+          document.getElementById('insCovRows').children.length ? 'none' : '';
+      }));
+    }
+
+    function readCoverages() {
+      return Array.from(document.querySelectorAll('#insCovRows .ins-cov-edit-row')).map((r) => ({
+        coverage_type: r.querySelector('.cov-type').value.trim(),
+        sum_assured: r.querySelector('.cov-sum').value.trim(),
+      })).filter((c) => c.coverage_type || c.sum_assured);
+    }
+
+    /* ── Add / Edit ── */
+
+    function fillNameSelect(selected) {
+      const el = document.getElementById('f_name');
+      const opts = filters.name_options || [];
+      // Keep a name that is on the policy but missing from the master list, so
+      // editing an old row cannot silently change who it belongs to.
+      const all = opts.includes(selected) || !selected ? opts : [selected, ...opts];
+      el.innerHTML = `<option value="">Select a name…</option>` + all.map((n) =>
+        `<option value="${esc(n)}"${n === selected ? ' selected' : ''}>${esc(n)}</option>`).join('');
+      el.value = selected || '';
+    }
+
+    function openModal(id) {
+      editingId = id || null;
+      const p = editingId ? policies.find((x) => Number(x.id) === editingId) : null;
+      document.getElementById('insModalTitle').textContent = editingId ? 'Edit Insurance Policy' : 'Add Insurance Policy';
+      document.getElementById('insFormError').className = 'ac-form-error';
+      FIELDS.forEach((f) => {
+        if (f === 'name') return;
+        const el = document.getElementById('f_' + f);
+        if (el) el.value = p && p[f] != null ? p[f] : '';
+      });
+      fillNameSelect(p ? p.name : '');
+      renderCoverageRows(p ? p.coverages : []);
+      document.getElementById('insModal').classList.add('is-open');
+      document.getElementById('f_name').focus();
+    }
+
+    function closeModal() {
+      document.getElementById('insModal').classList.remove('is-open');
+      editingId = null;
+    }
+
+    function showFormError(message) {
+      const el = document.getElementById('insFormError');
+      el.textContent = message;
+      el.className = 'ac-form-error is-open';
+    }
+
+    async function addName() {
+      const value = window.prompt('New name for the dropdown:');
+      if (value === null) return;
+      const name = value.trim();
+      if (!name) return;
+      try {
+        await C.api('POST', '/api/accounts/insurance/names', { name });
+        if (!(filters.name_options || []).includes(name)) {
+          filters.name_options = [...(filters.name_options || []), name].sort();
+        }
+        fillNameSelect(name);           // immediately selectable
+        C.toast(`“${name}” added to the dropdown.`);
+      } catch (err) {
+        C.toast(`Could not add the name: ${err.message}`, 'error');
+      }
+    }
+
+    async function save() {
+      if (busy) return;
+      const payload = { coverages: readCoverages() };
+      FIELDS.forEach((f) => {
+        const el = document.getElementById('f_' + f);
+        if (el) payload[f] = String(el.value).trim();
+      });
+      if (!payload.name) { showFormError('Name is required — pick one from the dropdown.'); return; }
+
+      busy = true;
+      const btn = document.getElementById('insSave');
+      btn.disabled = true; btn.textContent = 'Saving…';
+      try {
+        if (editingId) await C.api('PUT', `/api/accounts/insurance/${editingId}`, payload);
+        else await C.api('POST', '/api/accounts/insurance', payload);
+        closeModal();
+        C.toast(editingId ? 'Policy updated.' : 'Policy added.');
+        await load();
+      } catch (err) {
+        showFormError(err.message);
+      } finally {
+        busy = false;
+        btn.disabled = false; btn.textContent = 'Save Policy';
+      }
+    }
+
+    document.getElementById('insAddBtn').addEventListener('click', () => openModal(null));
+    document.getElementById('insCancel').addEventListener('click', closeModal);
+    document.getElementById('insSave').addEventListener('click', save);
+    document.getElementById('insAddName').addEventListener('click', addName);
+    document.getElementById('insAddCoverage').addEventListener('click', () => {
+      document.getElementById('insCovRows').insertAdjacentHTML('beforeend', coverageRowHtml(null));
+      document.getElementById('insCovEmpty').style.display = 'none';
+      const rows = document.querySelectorAll('#insCovRows .ins-cov-edit-row');
+      const last = rows[rows.length - 1];
+      last.querySelector('.cov-del').addEventListener('click', () => {
+        last.remove();
+        document.getElementById('insCovEmpty').style.display =
+          document.getElementById('insCovRows').children.length ? 'none' : '';
+      });
+      last.querySelector('.cov-type').focus();
+    });
+    document.getElementById('insModal').addEventListener('click', (e) => {
+      if (e.target.id === 'insModal') closeModal();
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+
+    let searchTimer = null;
+    document.getElementById('insSearch').addEventListener('input', (e) => {
+      q.search = e.target.value.trim();
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(load, 250);
+    });
+    [['insMonth', 'month'], ['insYear', 'year'], ['insName', 'name'], ['insType', 'type']]
+      .forEach(([id, key]) => document.getElementById(id).addEventListener('change', (e) => {
+        q[key] = e.target.value; load();
+      }));
+    document.getElementById('insClear').addEventListener('click', () => {
+      q = { search: '', month: '', year: '', name: '', type: '' };
+      document.getElementById('insSearch').value = '';
+      load();
+    });
+
+    load();
+  })();
+  </script>
+</body>
+</html>

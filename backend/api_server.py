@@ -39,6 +39,7 @@ import export_buyers
 import export_entries
 import accounts_reports
 import electricity_readings
+import insurance
 import vision_extract
 
 from paths import FRONTEND_DIR, UPLOADS_DIR, PROJECT_ROOT
@@ -912,6 +913,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_electricity_readings()
         elif path == '/api/electricity/summary':
             self._get_electricity_summary()
+        elif path == '/api/accounts/insurance':
+            self._get_insurance_policies()
         elif path == '/api/accounts/fx-rate':
             self._get_accounts_fx_rate()
         elif path == '/api/accounts/options':
@@ -1053,6 +1056,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_electricity_reading()
         elif path == '/api/electricity/preview':
             self._post_electricity_preview()
+        elif path == '/api/accounts/insurance':
+            self._post_insurance_policy()
+        elif path == '/api/accounts/insurance/names':
+            self._post_insurance_name()
         elif (m := re.match(r'^/api/accounts/(inward|forward|due-dates)$', path)):
             self._post_accounts_sheet(m.group(1))
         elif path == '/api/export-entries':
@@ -1202,6 +1209,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 self._send_error(400)
         elif (m := re.match(r'^/api/electricity/readings/(\d+)$', path)):
             self._put_electricity_reading(int(m.group(1)))
+        elif (m := re.match(r'^/api/accounts/insurance/(\d+)$', path)):
+            self._put_insurance_policy(int(m.group(1)))
         elif path == '/api/accounts/checklist/record':
             self._put_accounts_checklist_record()
         elif (m := re.match(r'^/api/accounts/(inward|forward|due-dates)/(\d+)$', path)):
@@ -1251,6 +1260,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
         if (m := re.match(r'^/api/electricity/readings/(\d+)$', path)):
             self._delete_electricity_reading(int(m.group(1)))
+        elif (m := re.match(r'^/api/accounts/insurance/(\d+)$', path)):
+            self._delete_insurance_policy(int(m.group(1)))
         elif (m := re.match(r'^/api/accounts/(inward|forward|due-dates)/(\d+)$', path)):
             self._delete_accounts_sheet(m.group(1), int(m.group(2)))
         elif (m := re.match(r'^/api/export-entries/(\d+)$', path)):
@@ -3050,6 +3061,83 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     def _get_accounts_options(self):
         try:
             self.send_json({'ok': True, 'options': accounts_reports.sheet_options()})
+        except Exception as exc:
+            traceback.print_exc()
+            self._accounts_error(exc, 500)
+
+    # ── Satyam Group Insurance Policies ──
+    # Rides on the existing "accounts" permission module (owner-only) — the
+    # route table already maps everything under /api/accounts/.
+
+    def _get_insurance_policies(self):
+        try:
+            from urllib.parse import parse_qs, urlparse
+            q = parse_qs(urlparse(self.path).query)
+            one = lambda k: (q.get(k, [''])[0] or '').strip() or None
+            self.send_json({
+                'ok': True,
+                'policies': insurance.list_policies(
+                    search=one('q'),
+                    month=int(one('month')) if one('month') else None,
+                    year=int(one('year')) if one('year') else None,
+                    name=one('name'),
+                    insurance_type=one('type'),
+                ),
+                'filters': insurance.filter_options(),
+            })
+        except ValueError as exc:
+            self._accounts_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._accounts_error(exc, 500)
+
+    def _post_insurance_policy(self):
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            self.send_json({'ok': True, 'policy': insurance.create_policy(
+                body, self._get_session_user())})
+        except ValueError as exc:
+            self._accounts_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._accounts_error(exc, 500)
+
+    def _put_insurance_policy(self, policy_id: int):
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            self.send_json({'ok': True, 'policy': insurance.update_policy(
+                policy_id, body, self._get_session_user())})
+        except ValueError as exc:
+            self._accounts_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._accounts_error(exc, 500)
+
+    def _delete_insurance_policy(self, policy_id: int):
+        try:
+            if not insurance.delete_policy(policy_id):
+                self.send_json({'ok': False, 'error': 'Policy not found'}, status=404)
+                return
+            self.send_json({'ok': True})
+        except ValueError as exc:
+            self._accounts_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._accounts_error(exc, 500)
+
+    def _post_insurance_name(self):
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            self.send_json({'ok': True, **insurance.add_name(
+                body.get('name'), self._get_session_user())})
+        except ValueError as exc:
+            self._accounts_error(exc)
         except Exception as exc:
             traceback.print_exc()
             self._accounts_error(exc, 500)
@@ -7643,6 +7731,10 @@ try:
     accounts_reports.ensure_schema()
 except Exception as _accounts_exc:
     print(f'[startup] accounts reports schema ERROR: {_accounts_exc}', flush=True)
+try:
+    insurance.ensure_schema()
+except Exception as _ins_exc:
+    print(f'[startup] insurance schema ERROR: {_ins_exc}', flush=True)
 try:
     electricity_readings.ensure_schema()
 except Exception as _elec_exc:

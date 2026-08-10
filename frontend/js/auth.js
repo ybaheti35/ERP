@@ -141,6 +141,7 @@ const OWNER_ONLY_PAGES = [
   'accounts-inward-sheet.html',
   'accounts-payment-due-dates.html',
   'accounts-forward-report.html',
+  'accounts-insurance.html',
   'owner-directors-document.html',
   'owner-ea-to-director.html',
 ];
