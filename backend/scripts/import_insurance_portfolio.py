@@ -171,6 +171,18 @@ def main() -> int:
         print(f"not found: {args.workbook}", file=sys.stderr)
         return 2
 
+    # Checked before the workbook is parsed, so a missing connection string is
+    # one readable line instead of a KeyError traceback after a page of report.
+    if not os.environ.get("SUPABASE_DB_URL"):
+        print(
+            "SUPABASE_DB_URL is not set.\n\n"
+            "  Copy it from the Render dashboard (the ERP service -> Environment)\n"
+            "  and run:\n\n"
+            "    export SUPABASE_DB_URL='postgresql://...'\n",
+            file=sys.stderr,
+        )
+        return 2
+
     policies, headings, orphans = read_workbook(args.workbook)
     coverage_count = sum(len(p["coverages"]) for p in policies)
     names = sorted({p["values"]["name"] for p in policies if p["values"]["name"]})

@@ -165,6 +165,18 @@ def main() -> int:
         print(f"not found: {args.workbook}", file=sys.stderr)
         return 2
 
+    # Checked up front so a missing connection string is one readable line
+    # rather than a KeyError traceback after the parse report.
+    if not os.environ.get("SUPABASE_DB_URL"):
+        print(
+            "SUPABASE_DB_URL is not set.\n\n"
+            "  Copy it from the Render dashboard (the ERP service -> Environment)\n"
+            "  and run:\n\n"
+            "    export SUPABASE_DB_URL='postgresql://...'\n",
+            file=sys.stderr,
+        )
+        return 2
+
     parsed = read_workbook(args.workbook)
     if not parsed:
         print("No dated rows found — check that the sheet layout matches A..K.")
