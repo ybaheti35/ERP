@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="js/auth-gate.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RAI Product Development and Status | Satyam Group ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tracker-page.css" />
+  <link rel="stylesheet" href="css/accounts-page.css" />
+  <style>
+    /* Thirteen business columns: scroll horizontally at a readable width rather
+       than shrinking everything to fit one screen. */
+    .dev-table { min-width: 2100px; }
+    .dev-wrap { white-space: normal; line-height: 1.4; }
+    .dev-w-app   { min-width: 220px; }
+    .dev-w-resin { min-width: 190px; }
+    .dev-w-poly  { min-width: 180px; }
+    .dev-w-match { min-width: 200px; }
+    .dev-w-rem   { min-width: 240px; font-size: 0.76rem; color: var(--muted); }
+    .dev-cmr { font-family: var(--font2); font-weight: 700; white-space: nowrap; }
+    .dev-date { white-space: nowrap; }
+    .dev-fda {
+      display: inline-block; padding: 2px 9px; border-radius: 999px;
+      font-size: 0.67rem; font-weight: 800; letter-spacing: 0.03em;
+    }
+    .dev-fda.YES { background: rgba(15,118,110,0.10); border: 1px solid rgba(15,118,110,0.22); color: #0f766e; }
+    .dev-fda.NO  { background: rgba(185,28,28,0.09);  border: 1px solid rgba(185,28,28,0.22);  color: #b91c1c; }
+    .dev-fda.NA  { background: rgba(71,85,105,0.07);  border: 1px solid rgba(71,85,105,0.16);  color: var(--steel); }
+    .dev-colour-swatch {
+      display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+      margin-right: 6px; border: 1px solid rgba(14,23,38,0.18); vertical-align: baseline;
+    }
+  </style>
+</head>
+<body>
+  <script src="js/auth.js"></script>
+  <div id="ac-root"></div>
+  <script src="js/accounts-common.js"></script>
+  <script>
+  (async () => {
+    'use strict';
+    try { await window.__erpAuthReady; } catch (_) {}
+
+    const C = window.AccountsCommon;
+    const esc = C.esc;
+
+    let rows = [];
+    let options = { fda: [] };
+    let q = { search: '', from: '', to: '' };
+    let editingId = null;
+    let busy = false;
+
+    const body = C.chrome({
+      title: 'RAI Product Development and Status',
+      subtitle: 'Development requests and their status. Newest date first.',
+      moduleTag: 'CRM Module',
+      backHref: 'crm-home.html',
+      backLabel: 'Back to CRM',
+      toolbarHtml: `
+        <input type="search" id="devSearch" class="ac-search" placeholder="Search CMR, colour, application, resin, polymer…" />
+        <button type="button" class="btn-add-entry" id="devAdd">+ Add Development Entry</button>
+      `,
+    });
+
+    body.innerHTML = `
+      <div class="ac-toolbar">
+        <span class="ac-toolbar-label">Date</span>
+        <input type="date" id="devFrom" class="ac-select" title="From date" />
+        <span style="color:var(--muted);font-size:0.8rem;">to</span>
+        <input type="date" id="devTo" class="ac-select" title="To date" />
+        <button type="button" class="ac-step" id="devClear" style="width:auto;padding:0 11px;font-size:0.78rem;font-weight:600;">Clear</button>
+      </div>
+      <div class="tp-table-card"><div class="tp-table-scroll" id="devScroll"></div></div>
+      <div class="ac-rowcount" id="devCount"></div>
+
+      <div class="modal-overlay" id="devModal">
+        <div class="modal-box modal-wide">
+          <div class="modal-head">
+            <div class="modal-title" id="devModalTitle">Add Development Entry</div>
+            <div class="modal-sub">RAI Product Development and Status</div>
+          </div>
+          <div class="modal-body">
+            <div class="ac-form-error" id="devError"></div>
+            <div class="tp-field-grid">
+              <div class="tp-field">
+                <label class="field-label" for="f_entry_date">Date</label>
+                <input type="date" id="f_entry_date" class="field-input" />
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="f_rai_cmr_no">RAI CMR No.</label>
+                <input type="text" id="f_rai_cmr_no" class="field-input" />
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="f_colour">Colour</label>
+                <input type="text" id="f_colour" class="field-input" />
+              </div>
+              <div class="tp-field ac-field-wide">
+                <label class="field-label" for="f_application">Application</label>
+                <textarea id="f_application" class="field-input" rows="2" style="resize:vertical;"></textarea>
+              </div>
+              <div class="tp-field ac-field-wide">
+                <label class="field-label" for="f_base_resin_required_mb">Base Resin Required in MB</label>
+                <input type="text" id="f_base_resin_required_mb" class="field-input" />
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="f_heat_stability_c">Heat Stability (°C)</label>
+                <input type="text" inputmode="decimal" id="f_heat_stability_c" class="field-input ac-num-input" />
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="f_light_fastness">Light Fastness</label>
+                <input type="text" id="f_light_fastness" class="field-input" />
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="f_fda">FDA</label>
+                <select id="f_fda" class="field-select"></select>
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="f_sample_quantity_kg">Quantity of Sample Requirement (KG)</label>
+                <input type="text" inputmode="decimal" id="f_sample_quantity_kg" class="field-input ac-num-input" />
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="f_ldr_percent">LDR %</label>
+                <input type="text" inputmode="decimal" id="f_ldr_percent" class="field-input ac-num-input" />
+              </div>
+              <div class="tp-field ac-field-wide">
+                <label class="field-label" for="f_polymer_to_be_used">Polymer to be Used</label>
+                <input type="text" id="f_polymer_to_be_used" class="field-input" />
+              </div>
+              <div class="tp-field ac-field-wide">
+                <label class="field-label" for="f_matching_to_be_done">Matching to be Done</label>
+                <textarea id="f_matching_to_be_done" class="field-input" rows="2" style="resize:vertical;"></textarea>
+              </div>
+              <div class="tp-field ac-field-wide">
+                <label class="field-label" for="f_additional_remarks">Additional Remarks</label>
+                <textarea id="f_additional_remarks" class="field-input" rows="3" style="resize:vertical;"></textarea>
+              </div>
+            </div>
+          </div>
+          <div class="modal-foot">
+            <button class="btn-cancel" id="devCancel">Cancel</button>
+            <button class="btn-save" id="devSave">Save Entry</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const FIELDS = ['entry_date', 'rai_cmr_no', 'colour', 'application', 'base_resin_required_mb',
+                    'heat_stability_c', 'light_fastness', 'fda', 'sample_quantity_kg',
+                    'polymer_to_be_used', 'matching_to_be_done', 'ldr_percent', 'additional_remarks'];
+
+    /* ── Rendering ── */
+
+    const cell = (v) => (v === null || v === undefined || v === '') ? C.DASH : esc(String(v));
+
+    function fdaCell(v) {
+      if (!v) return C.DASH;
+      const label = { YES: 'Yes', NO: 'No', NA: 'N/A' }[v] || v;
+      return `<span class="dev-fda ${esc(v)}">${esc(label)}</span>`;
+    }
+
+    /** Trailing zeros trimmed for reading; the stored value is untouched. */
+    function num(v, suffix) {
+      if (v === null || v === undefined || v === '') return C.DASH;
+      const n = Number(v);
+      const text = Number.isFinite(n) ? String(n) : String(v);
+      return esc(text + (suffix || ''));
+    }
+
+    function render() {
+      const scroll = document.getElementById('devScroll');
+      if (!rows.length) {
+        scroll.innerHTML = (q.search || q.from || q.to)
+          ? C.emptyHtml('No matches', 'Adjust the search or date range above.')
+          : C.emptyHtml('No development entries yet', 'Use “+ Add Development Entry” to record the first one.');
+        document.getElementById('devCount').textContent = '';
+        return;
+      }
+
+      const bodyRows = rows.map((r) => `<tr>
+        <td class="tp-sticky-col dev-date">${r.entry_date ? esc(C.fmtDate(r.entry_date)) : C.DASH}</td>
+        <td class="dev-cmr">${cell(r.rai_cmr_no)}</td>
+        <td>${r.colour ? `<span class="dev-colour-swatch" style="background:${esc(String(r.colour).toLowerCase())}"></span>${esc(r.colour)}` : C.DASH}</td>
+        <td class="dev-wrap dev-w-app">${cell(r.application)}</td>
+        <td class="dev-wrap dev-w-resin">${cell(r.base_resin_required_mb)}</td>
+        <td class="ac-td-num">${num(r.heat_stability_c)}</td>
+        <td>${cell(r.light_fastness)}</td>
+        <td class="td-center">${fdaCell(r.fda)}</td>
+        <td class="ac-td-num">${num(r.sample_quantity_kg)}</td>
+        <td class="dev-wrap dev-w-poly">${cell(r.polymer_to_be_used)}</td>
+        <td class="dev-wrap dev-w-match">${cell(r.matching_to_be_done)}</td>
+        <td class="ac-td-num">${num(r.ldr_percent, '%')}</td>
+        <td class="dev-wrap dev-w-rem">${cell(r.additional_remarks)}</td>
+        <td class="ac-td-actions">
+          <div class="ac-actions">
+            <button type="button" class="ac-btn-icon ac-edit" title="Edit entry" data-edit="${Number(r.id)}">✏️</button>
+            <button type="button" class="ac-btn-icon ac-delete" title="Delete entry" data-delete="${Number(r.id)}">🗑️</button>
+          </div>
+        </td></tr>`).join('');
+
+      scroll.innerHTML = `<table class="tp-table dev-table">
+        <thead><tr>
+          <th class="tp-sticky-col">Date</th>
+          <th>RAI CMR No.</th><th>Colour</th><th>Application</th>
+          <th>Base Resin Required in MB</th><th>Heat Stability (°C)</th>
+          <th>Light Fastness</th><th>FDA</th>
+          <th>Qty of Sample Requirement (KG)</th><th>Polymer to be Used</th>
+          <th>Matching to be Done</th><th>LDR %</th><th>Additional Remarks</th>
+          <th class="ac-th-actions">Actions</th>
+        </tr></thead><tbody>${bodyRows}</tbody></table>`;
+      document.getElementById('devCount').textContent =
+        `${rows.length} entr${rows.length === 1 ? 'y' : 'ies'}`;
+
+      scroll.querySelectorAll('[data-edit]').forEach((b) =>
+        b.addEventListener('click', () => openModal(Number(b.getAttribute('data-edit')))));
+      scroll.querySelectorAll('[data-delete]').forEach((b) =>
+        b.addEventListener('click', () => removeRow(Number(b.getAttribute('data-delete')))));
+    }
+
+    async function load() {
+      const scroll = document.getElementById('devScroll');
+      scroll.innerHTML = C.loadingHtml('Loading entries…');
+      try {
+        const params = new URLSearchParams();
+        if (q.search) params.set('q', q.search);
+        if (q.from) params.set('from', q.from);
+        if (q.to) params.set('to', q.to);
+        const res = await C.api('GET', `/api/crm/rai-development${params.toString() ? '?' + params : ''}`);
+        rows = res.entries || [];
+        options = res.options || options;
+        render();
+      } catch (err) {
+        scroll.innerHTML = C.errorHtml(err.message, 'devReload');
+        document.getElementById('devCount').textContent = '';
+      }
+    }
+    window.devReload = load;
+
+    async function removeRow(id) {
+      const r = rows.find((x) => Number(x.id) === id);
+      if (!window.confirm(`Delete the entry ${r ? (r.rai_cmr_no || r.colour || '') : ''}?\n\nThis cannot be undone.`)) return;
+      try {
+        await C.api('DELETE', `/api/crm/rai-development/${id}`);
+        C.toast('Entry deleted.');
+        await load();
+      } catch (err) {
+        C.toast(`Could not delete: ${err.message}`, 'error');
+      }
+    }
+
+    /* ── Add / Edit ── */
+
+    function fillFda(selected) {
+      const el = document.getElementById('f_fda');
+      el.innerHTML = `<option value="">—</option>` + (options.fda || []).map((o) =>
+        `<option value="${esc(o.value)}"${o.value === selected ? ' selected' : ''}>${esc(o.label)}</option>`).join('');
+      el.value = selected || '';
+    }
+
+    function openModal(id) {
+      editingId = id || null;
+      const r = editingId ? rows.find((x) => Number(x.id) === editingId) : null;
+      document.getElementById('devModalTitle').textContent = editingId ? 'Edit Development Entry' : 'Add Development Entry';
+      document.getElementById('devError').className = 'ac-form-error';
+      FIELDS.forEach((f) => {
+        if (f === 'fda') return;
+        const el = document.getElementById('f_' + f);
+        if (el) el.value = r && r[f] != null ? r[f] : '';
+      });
+      if (!r) document.getElementById('f_entry_date').value = C.todayISO();
+      fillFda(r ? r.fda : '');
+      document.getElementById('devModal').classList.add('is-open');
+      document.getElementById('f_rai_cmr_no').focus();
+    }
+
+    function closeModal() {
+      document.getElementById('devModal').classList.remove('is-open');
+      editingId = null;
+    }
+
+    async function save() {
+      if (busy) return;
+      const payload = {};
+      FIELDS.forEach((f) => {
+        const el = document.getElementById('f_' + f);
+        if (el) payload[f] = String(el.value).trim();
+      });
+      busy = true;
+      const btn = document.getElementById('devSave');
+      btn.disabled = true; btn.textContent = 'Saving…';
+      try {
+        if (editingId) await C.api('PUT', `/api/crm/rai-development/${editingId}`, payload);
+        else await C.api('POST', '/api/crm/rai-development', payload);
+        closeModal();
+        C.toast(editingId ? 'Entry updated.' : 'Entry added.');
+        await load();
+      } catch (err) {
+        const el = document.getElementById('devError');
+        el.textContent = err.message;
+        el.className = 'ac-form-error is-open';
+      } finally {
+        busy = false;
+        btn.disabled = false; btn.textContent = 'Save Entry';
+      }
+    }
+
+    document.getElementById('devAdd').addEventListener('click', () => openModal(null));
+    document.getElementById('devCancel').addEventListener('click', closeModal);
+    document.getElementById('devSave').addEventListener('click', save);
+    document.getElementById('devModal').addEventListener('click', (e) => {
+      if (e.target.id === 'devModal') closeModal();
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+
+    let searchTimer = null;
+    document.getElementById('devSearch').addEventListener('input', (e) => {
+      q.search = e.target.value.trim();
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(load, 250);
+    });
+    document.getElementById('devFrom').addEventListener('change', (e) => { q.from = e.target.value; load(); });
+    document.getElementById('devTo').addEventListener('change', (e) => { q.to = e.target.value; load(); });
+    document.getElementById('devClear').addEventListener('click', () => {
+      q = { search: '', from: '', to: '' };
+      document.getElementById('devSearch').value = '';
+      document.getElementById('devFrom').value = '';
+      document.getElementById('devTo').value = '';
+      load();
+    });
+
+    load();
+  })();
+  </script>
+</body>
+</html>

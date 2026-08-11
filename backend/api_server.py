@@ -40,6 +40,7 @@ import export_entries
 import accounts_reports
 import electricity_readings
 import insurance
+import crm
 import vision_extract
 
 from paths import FRONTEND_DIR, UPLOADS_DIR, PROJECT_ROOT
@@ -913,6 +914,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_electricity_readings()
         elif path == '/api/electricity/summary':
             self._get_electricity_summary()
+        elif path == '/api/crm/rai-products':
+            self._get_crm_products()
+        elif (m := re.match(r'^/api/crm/rai-products/(\d+)/file/(tds|msds)$', path)):
+            self._get_crm_product_file(int(m.group(1)), m.group(2))
+        elif path == '/api/crm/rai-development':
+            self._get_crm_development()
         elif path == '/api/accounts/insurance':
             self._get_insurance_policies()
         elif path == '/api/accounts/fx-rate':
@@ -1056,6 +1063,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_electricity_reading()
         elif path == '/api/electricity/preview':
             self._post_electricity_preview()
+        elif path == '/api/crm/rai-products':
+            self._post_crm_product()
+        elif (m := re.match(r'^/api/crm/rai-products/(\d+)/file/(tds|msds)$', path)):
+            self._post_crm_product_file(int(m.group(1)), m.group(2))
+        elif path == '/api/crm/rai-development':
+            self._post_crm_development()
         elif path == '/api/accounts/insurance':
             self._post_insurance_policy()
         elif path == '/api/accounts/insurance/names':
@@ -1209,6 +1222,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 self._send_error(400)
         elif (m := re.match(r'^/api/electricity/readings/(\d+)$', path)):
             self._put_electricity_reading(int(m.group(1)))
+        elif (m := re.match(r'^/api/crm/rai-products/(\d+)$', path)):
+            self._put_crm_product(int(m.group(1)))
+        elif (m := re.match(r'^/api/crm/rai-development/(\d+)$', path)):
+            self._put_crm_development(int(m.group(1)))
         elif (m := re.match(r'^/api/accounts/insurance/(\d+)$', path)):
             self._put_insurance_policy(int(m.group(1)))
         elif path == '/api/accounts/checklist/record':
@@ -1260,6 +1277,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
         if (m := re.match(r'^/api/electricity/readings/(\d+)$', path)):
             self._delete_electricity_reading(int(m.group(1)))
+        elif (m := re.match(r'^/api/crm/rai-products/(\d+)$', path)):
+            self._delete_crm_product(int(m.group(1)))
+        elif (m := re.match(r'^/api/crm/rai-development/(\d+)$', path)):
+            self._delete_crm_development(int(m.group(1)))
         elif (m := re.match(r'^/api/accounts/insurance/(\d+)$', path)):
             self._delete_insurance_policy(int(m.group(1)))
         elif (m := re.match(r'^/api/accounts/(inward|forward|due-dates)/(\d+)$', path)):
@@ -3064,6 +3085,169 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         except Exception as exc:
             traceback.print_exc()
             self._accounts_error(exc, 500)
+
+    # ── CRM: RAI product management ──────────────────────────────────────
+    # Authorization and tenant binding already happened in
+    # permissions.ensure_api_permission (module "crm"). These handlers only
+    # marshal; every rule lives in crm.py so the frontend is never the only
+    # thing enforcing it.
+
+    def _crm_error(self, exc: Exception, status: int = 400):
+        self.send_json({'ok': False, 'error': str(exc)}, status=status)
+
+    def _crm_query(self, key: str):
+        from urllib.parse import parse_qs, urlparse
+        q = parse_qs(urlparse(self.path).query)
+        return (q.get(key, [''])[0] or '').strip() or None
+
+    def _get_crm_products(self):
+        try:
+            self.send_json({'ok': True, 'products': crm.list_products(self._crm_query('q')),
+                            'options': crm.options()})
+        except ValueError as exc:
+            self._crm_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._crm_error(exc, 500)
+
+    def _post_crm_product(self):
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            self.send_json({'ok': True, 'product': crm.create_product(
+                body, self._get_session_user())})
+        except ValueError as exc:
+            self._crm_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._crm_error(exc, 500)
+
+    def _put_crm_product(self, product_id: int):
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            self.send_json({'ok': True, 'product': crm.update_product(
+                product_id, body, self._get_session_user())})
+        except ValueError as exc:
+            self._crm_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._crm_error(exc, 500)
+
+    def _delete_crm_product(self, product_id: int):
+        try:
+            if not crm.delete_product(product_id):
+                self.send_json({'ok': False, 'error': 'Product not found'}, status=404)
+                return
+            self.send_json({'ok': True})
+        except ValueError as exc:
+            self._crm_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._crm_error(exc, 500)
+
+    def _post_crm_product_file(self, product_id: int, kind: str):
+        """
+        Attach a TDS / MSDS PDF.
+
+        Reuses _read_bundle_upload, which is the project's existing document
+        intake: same multipart reader, same PDF sniffing, same UPLOADS_DIR and
+        the same timestamped filename convention as the PI / Buyer PO / Final
+        Invoice attachments. No second storage mechanism.
+        """
+        try:
+            if kind not in crm.DOC_KINDS:
+                self.send_json({'ok': False, 'error': 'Unknown document kind'}, status=400)
+                return
+            if crm.get_product(product_id) is None:
+                self.send_json({'ok': False, 'error': 'Product not found'}, status=404)
+                return
+            read = self._read_bundle_upload(kind.upper())
+            if read is None:
+                return
+            original_name, save_name, _ = read
+            self.send_json({'ok': True, 'product': crm.set_product_document(
+                product_id, kind, original_name, save_name, self._get_session_user())})
+        except ValueError as exc:
+            self._crm_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._crm_error(exc, 500)
+
+    def _get_crm_product_file(self, product_id: int, kind: str):
+        """Serve a stored TDS / MSDS, same shape as the bundle document route."""
+        try:
+            if kind not in crm.DOC_KINDS:
+                self.send_json({'error': 'Unknown document kind'}, status=400)
+                return
+            product = crm.get_product(product_id)
+            if not product:
+                self.send_json({'error': 'Product not found'}, status=404)
+                return
+            path = self._resolve_upload_path(product.get(f'{kind}_saved_name'))
+            if not path or not os.path.isfile(path):
+                self.send_json({'error': f'No {kind.upper()} file stored for this product'}, status=404)
+                return
+            with open(path, 'rb') as fh:
+                payload = fh.read()
+            name = os.path.basename(product.get(f'{kind}_file_name')
+                                    or product.get(f'{kind}_saved_name') or f'{kind}.pdf')
+            self.send_bytes(payload, content_type='application/pdf',
+                            disposition=f'inline; filename="{name}"')
+        except Exception as exc:
+            self.send_json({'error': str(exc)}, status=500)
+
+    def _get_crm_development(self):
+        try:
+            self.send_json({'ok': True, 'entries': crm.list_development(
+                search=self._crm_query('q'),
+                date_from=self._crm_query('from'), date_to=self._crm_query('to')),
+                'options': crm.options()})
+        except ValueError as exc:
+            self._crm_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._crm_error(exc, 500)
+
+    def _post_crm_development(self):
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            self.send_json({'ok': True, 'entry': crm.create_development(
+                body, self._get_session_user())})
+        except ValueError as exc:
+            self._crm_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._crm_error(exc, 500)
+
+    def _put_crm_development(self, entry_id: int):
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            self.send_json({'ok': True, 'entry': crm.update_development(
+                entry_id, body, self._get_session_user())})
+        except ValueError as exc:
+            self._crm_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._crm_error(exc, 500)
+
+    def _delete_crm_development(self, entry_id: int):
+        try:
+            if not crm.delete_development(entry_id):
+                self.send_json({'ok': False, 'error': 'Entry not found'}, status=404)
+                return
+            self.send_json({'ok': True})
+        except ValueError as exc:
+            self._crm_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._crm_error(exc, 500)
 
     # ── Satyam Group Insurance Policies ──
     # Rides on the existing "accounts" permission module (owner-only) — the
@@ -7731,6 +7915,10 @@ try:
     accounts_reports.ensure_schema()
 except Exception as _accounts_exc:
     print(f'[startup] accounts reports schema ERROR: {_accounts_exc}', flush=True)
+try:
+    crm.ensure_schema()
+except Exception as _crm_exc:
+    print(f'[startup] crm schema ERROR: {_crm_exc}', flush=True)
 try:
     insurance.ensure_schema()
 except Exception as _ins_exc:

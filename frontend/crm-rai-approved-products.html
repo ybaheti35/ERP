@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="js/auth-gate.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RAI Approved Product | Satyam Group ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tracker-page.css" />
+  <link rel="stylesheet" href="css/accounts-page.css" />
+  <style>
+    .rai-detail { white-space: normal; max-width: 320px; line-height: 1.4; }
+    .rai-remark { white-space: normal; max-width: 260px; font-size: 0.76rem; color: var(--muted); line-height: 1.4; }
+    .rai-code { font-family: var(--font2); font-weight: 700; }
+    .rai-doc { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .rai-doc-link { color: var(--blue); font-weight: 600; font-size: 0.76rem; }
+    .rai-doc-link:hover { text-decoration: underline; }
+    .rai-doc-none { color: #94a3b8; font-size: 0.76rem; }
+    .rai-upload-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+    .rai-upload-state { font-size: 0.72rem; color: var(--muted); }
+    .btn-mini-rai {
+      padding: 5px 11px; border-radius: 7px; border: 1px solid var(--border-md);
+      background: #fff; color: var(--steel); font-family: var(--font);
+      font-size: 0.75rem; font-weight: 600; cursor: pointer;
+    }
+    .btn-mini-rai:hover { border-color: rgba(26,101,240,0.35); color: var(--blue); background: var(--blue-lt); }
+    .btn-mini-rai:disabled { opacity: 0.55; cursor: default; }
+  </style>
+</head>
+<body>
+  <script src="js/auth.js"></script>
+  <div id="ac-root"></div>
+  <!-- Shared ERP page chrome (nav/header/api/toast/states). Module-neutral
+       despite living in accounts-common.js — reused rather than copied. -->
+  <script src="js/accounts-common.js"></script>
+  <script>
+  (async () => {
+    'use strict';
+    try { await window.__erpAuthReady; } catch (_) {}
+
+    const C = window.AccountsCommon;
+    const esc = C.esc;
+
+    let rows = [];
+    let search = '';
+    let sortKey = null, sortDir = 1;
+    let editingId = null;
+    let busy = false;
+
+    const body = C.chrome({
+      title: 'RAI Approved Product',
+      subtitle: 'The approved RAI product list. TDS and MSDS can be uploaded as PDFs or recorded as links.',
+      moduleTag: 'CRM Module',
+      backHref: 'crm-home.html',
+      backLabel: 'Back to CRM',
+      toolbarHtml: `
+        <input type="search" id="raiSearch" class="ac-search" placeholder="Search code, detail, Satyam code, remark…" />
+        <button type="button" class="btn-add-entry" id="raiAdd">+ Add Product</button>
+      `,
+    });
+
+    body.innerHTML = `
+      <div class="tp-table-card"><div class="tp-table-scroll" id="raiScroll"></div></div>
+      <div class="ac-rowcount" id="raiCount"></div>
+
+      <div class="modal-overlay" id="raiModal">
+        <div class="modal-box modal-wide">
+          <div class="modal-head">
+            <div class="modal-title" id="raiModalTitle">Add Product</div>
+            <div class="modal-sub">RAI Approved Product</div>
+          </div>
+          <div class="modal-body">
+            <div class="ac-form-error" id="raiError"></div>
+            <div class="tp-field-grid">
+              <div class="tp-field">
+                <label class="field-label" for="f_product_code_rai">Product Code RAI</label>
+                <input type="text" id="f_product_code_rai" class="field-input" />
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="f_satyam_code">Satyam Code</label>
+                <input type="text" id="f_satyam_code" class="field-input" />
+              </div>
+              <div class="tp-field ac-field-wide">
+                <label class="field-label" for="f_product_detail">Product Detail</label>
+                <textarea id="f_product_detail" class="field-input" rows="2" style="resize:vertical;"></textarea>
+              </div>
+              <div class="tp-field ac-field-wide">
+                <label class="field-label" for="f_remark">Remark</label>
+                <textarea id="f_remark" class="field-input" rows="2" style="resize:vertical;"></textarea>
+              </div>
+              <div class="tp-field ac-field-wide">
+                <label class="field-label" for="f_formulation">Formulation</label>
+                <textarea id="f_formulation" class="field-input" rows="2" style="resize:vertical;"></textarea>
+              </div>
+
+              <div class="tp-field ac-field-wide">
+                <label class="field-label">TDS</label>
+                <input type="text" id="f_tds_link" class="field-input" placeholder="Link to the TDS, if it lives elsewhere" />
+                <div class="rai-upload-row">
+                  <input type="file" id="f_tds_file" accept="application/pdf" style="display:none" />
+                  <button type="button" class="btn-mini-rai" id="raiTdsBtn">Upload TDS PDF</button>
+                  <span class="rai-upload-state" id="raiTdsState"></span>
+                </div>
+              </div>
+
+              <div class="tp-field ac-field-wide">
+                <label class="field-label">MSDS</label>
+                <input type="text" id="f_msds_link" class="field-input" placeholder="Link to the MSDS, if it lives elsewhere" />
+                <div class="rai-upload-row">
+                  <input type="file" id="f_msds_file" accept="application/pdf" style="display:none" />
+                  <button type="button" class="btn-mini-rai" id="raiMsdsBtn">Upload MSDS PDF</button>
+                  <span class="rai-upload-state" id="raiMsdsState"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="modal-foot">
+            <button class="btn-cancel" id="raiCancel">Cancel</button>
+            <button class="btn-save" id="raiSave">Save Product</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const FIELDS = ['product_code_rai', 'product_detail', 'satyam_code', 'remark',
+                    'formulation', 'tds_link', 'msds_link'];
+
+    /* ── Rendering ── */
+
+    function docCell(row, kind) {
+      const saved = row[`${kind}_saved_name`];
+      const link = row[`${kind}_link`];
+      if (saved) {
+        return `<span class="rai-doc">
+          <a class="rai-doc-link" href="#" data-open="${Number(row.id)}" data-kind="${kind}">Open PDF</a>
+        </span>`;
+      }
+      if (link) {
+        const href = /^https?:\/\//i.test(link) ? link : null;
+        return href
+          ? `<a class="rai-doc-link" href="${esc(href)}" target="_blank" rel="noopener">Open link</a>`
+          : `<span class="rai-doc-none">${esc(link)}</span>`;
+      }
+      return `<span class="rai-doc-none">—</span>`;
+    }
+
+    function sorted(list) {
+      if (!sortKey) return list;
+      return list.slice().sort((a, b) => {
+        const av = a[sortKey] ?? '', bv = b[sortKey] ?? '';
+        if (av === '' && bv === '') return 0;
+        if (av === '') return 1;
+        if (bv === '') return -1;
+        return String(av).localeCompare(String(bv), undefined, { numeric: true }) * sortDir;
+      });
+    }
+
+    const COLUMNS = [
+      { key: 'product_code_rai', label: 'Product Code RAI' },
+      { key: 'product_detail', label: 'Product Detail' },
+      { key: 'satyam_code', label: 'Satyam Code' },
+      { key: 'remark', label: 'Remark' },
+      { key: 'formulation', label: 'Formulation' },
+    ];
+
+    function render() {
+      const scroll = document.getElementById('raiScroll');
+      const view = sorted(rows);
+      if (!view.length) {
+        scroll.innerHTML = search
+          ? C.emptyHtml('No matches', `Nothing matches “${search}”. Clear the search to see all products.`)
+          : C.emptyHtml('No approved products yet', 'Use “+ Add Product” to record the first RAI approved product.');
+        document.getElementById('raiCount').textContent = '';
+        return;
+      }
+
+      const head = COLUMNS.map((c) => {
+        const active = sortKey === c.key;
+        const arrow = active ? (sortDir === 1 ? ' ▲' : ' ▼') : '';
+        return `<th class="ac-sortable${active ? ' is-sorted' : ''}" data-sort="${esc(c.key)}">${esc(c.label)}${arrow}</th>`;
+      }).join('');
+
+      // S. No. is the position in creation order, not a stored column, so it
+      // can never drift out of step with the list.
+      const bodyRows = view.map((r, i) => `<tr>
+        <td class="tp-sticky-col">${i + 1}</td>
+        <td class="rai-code">${r.product_code_rai ? esc(r.product_code_rai) : C.DASH}</td>
+        <td class="rai-detail">${r.product_detail ? esc(r.product_detail) : C.DASH}</td>
+        <td>${r.satyam_code ? esc(r.satyam_code) : C.DASH}</td>
+        <td class="rai-remark">${r.remark ? esc(r.remark) : C.DASH}</td>
+        <td class="rai-remark">${r.formulation ? esc(r.formulation) : C.DASH}</td>
+        <td>${docCell(r, 'tds')}</td>
+        <td>${docCell(r, 'msds')}</td>
+        <td class="ac-td-actions">
+          <div class="ac-actions">
+            <button type="button" class="ac-btn-icon ac-edit" title="Edit product" data-edit="${Number(r.id)}">✏️</button>
+            <button type="button" class="ac-btn-icon ac-delete" title="Delete product" data-delete="${Number(r.id)}">🗑️</button>
+          </div>
+        </td></tr>`).join('');
+
+      scroll.innerHTML = `<table class="tp-table">
+        <thead><tr>
+          <th class="tp-sticky-col">S. No.</th>${head}
+          <th>TDS</th><th>MSDS</th><th class="ac-th-actions">Actions</th>
+        </tr></thead><tbody>${bodyRows}</tbody></table>`;
+      document.getElementById('raiCount').textContent =
+        `${view.length} product${view.length === 1 ? '' : 's'}${search ? ` matching “${search}”` : ''}`;
+
+      scroll.querySelectorAll('th[data-sort]').forEach((th) => th.addEventListener('click', () => {
+        const key = th.getAttribute('data-sort');
+        if (sortKey === key) sortDir = -sortDir; else { sortKey = key; sortDir = 1; }
+        render();
+      }));
+      scroll.querySelectorAll('[data-edit]').forEach((b) =>
+        b.addEventListener('click', () => openModal(Number(b.getAttribute('data-edit')))));
+      scroll.querySelectorAll('[data-delete]').forEach((b) =>
+        b.addEventListener('click', () => removeRow(Number(b.getAttribute('data-delete')))));
+      scroll.querySelectorAll('[data-open]').forEach((a) => a.addEventListener('click', (e) => {
+        e.preventDefault();
+        openDoc(Number(a.getAttribute('data-open')), a.getAttribute('data-kind'));
+      }));
+    }
+
+    /**
+     * The file routes are Bearer-authenticated, so a plain href sends no
+     * Authorization header and comes back 401. Fetch the bytes and hand the
+     * browser an object URL instead — same approach as the PI/invoice PDFs.
+     */
+    async function openDoc(id, kind) {
+      try {
+        const res = await authFetch(`${C.ORIGIN}/api/crm/rai-products/${id}/file/${kind}`);
+        if (!res.ok) {
+          let msg = `HTTP ${res.status}`;
+          try { msg = (await res.json()).error || msg; } catch (_) {}
+          throw new Error(msg);
+        }
+        const url = URL.createObjectURL(await res.blob());
+        window.open(url, '_blank', 'noopener');
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      } catch (err) {
+        C.toast(`Could not open the ${kind.toUpperCase()}: ${err.message}`, 'error');
+      }
+    }
+
+    async function load() {
+      const scroll = document.getElementById('raiScroll');
+      scroll.innerHTML = C.loadingHtml('Loading products…');
+      try {
+        const qs = search ? `?q=${encodeURIComponent(search)}` : '';
+        const res = await C.api('GET', `/api/crm/rai-products${qs}`);
+        rows = res.products || [];
+        render();
+      } catch (err) {
+        scroll.innerHTML = C.errorHtml(err.message, 'raiReload');
+        document.getElementById('raiCount').textContent = '';
+      }
+    }
+    window.raiReload = load;
+
+    async function removeRow(id) {
+      const r = rows.find((x) => Number(x.id) === id);
+      if (!window.confirm(`Delete ${r ? (r.product_code_rai || r.product_detail || 'this product') : 'this product'}?\n\nThis cannot be undone.`)) return;
+      try {
+        await C.api('DELETE', `/api/crm/rai-products/${id}`);
+        C.toast('Product deleted.');
+        await load();
+      } catch (err) {
+        C.toast(`Could not delete: ${err.message}`, 'error');
+      }
+    }
+
+    /* ── Add / Edit ── */
+
+    function docState(row, kind) {
+      const el = document.getElementById(kind === 'tds' ? 'raiTdsState' : 'raiMsdsState');
+      const btn = document.getElementById(kind === 'tds' ? 'raiTdsBtn' : 'raiMsdsBtn');
+      const saved = row && row[`${kind}_file_name`];
+      el.textContent = saved ? `Stored: ${saved}` : (row ? 'No file uploaded' : 'Save the product first, then upload');
+      btn.textContent = saved ? `Replace ${kind.toUpperCase()} PDF` : `Upload ${kind.toUpperCase()} PDF`;
+      // Uploading needs a row to attach to, so it waits until the product exists.
+      btn.disabled = !row;
+    }
+
+    function openModal(id) {
+      editingId = id || null;
+      const r = editingId ? rows.find((x) => Number(x.id) === editingId) : null;
+      document.getElementById('raiModalTitle').textContent = editingId ? 'Edit Product' : 'Add Product';
+      document.getElementById('raiError').className = 'ac-form-error';
+      FIELDS.forEach((f) => {
+        const el = document.getElementById('f_' + f);
+        if (el) el.value = r && r[f] != null ? r[f] : '';
+      });
+      docState(r, 'tds');
+      docState(r, 'msds');
+      document.getElementById('raiModal').classList.add('is-open');
+      document.getElementById('f_product_code_rai').focus();
+    }
+
+    function closeModal() {
+      document.getElementById('raiModal').classList.remove('is-open');
+      editingId = null;
+    }
+
+    function showError(message) {
+      const el = document.getElementById('raiError');
+      el.textContent = message;
+      el.className = 'ac-form-error is-open';
+    }
+
+    async function uploadDoc(kind, file) {
+      if (!editingId) return;
+      const btn = document.getElementById(kind === 'tds' ? 'raiTdsBtn' : 'raiMsdsBtn');
+      const prev = btn.textContent;
+      btn.disabled = true; btn.textContent = 'Uploading…';
+      try {
+        const fd = new FormData();
+        fd.append('file', file);
+        const res = await authFetch(`${C.ORIGIN}/api/crm/rai-products/${editingId}/file/${kind}`,
+                                    { method: 'POST', body: fd });
+        const json = await res.json();
+        if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
+        C.toast(`${kind.toUpperCase()} uploaded.`);
+        await load();
+        const fresh = rows.find((x) => Number(x.id) === editingId);
+        docState(fresh, kind);
+      } catch (err) {
+        C.toast(`Upload failed: ${err.message}`, 'error');
+        btn.textContent = prev;
+        btn.disabled = false;
+      }
+    }
+
+    async function save() {
+      if (busy) return;
+      const payload = {};
+      FIELDS.forEach((f) => {
+        const el = document.getElementById('f_' + f);
+        if (el) payload[f] = String(el.value).trim();
+      });
+      busy = true;
+      const btn = document.getElementById('raiSave');
+      btn.disabled = true; btn.textContent = 'Saving…';
+      try {
+        if (editingId) {
+          await C.api('PUT', `/api/crm/rai-products/${editingId}`, payload);
+          closeModal();
+          C.toast('Product updated.');
+        } else {
+          const res = await C.api('POST', '/api/crm/rai-products', payload);
+          // Stay open on the new row so TDS / MSDS can be attached immediately.
+          editingId = Number((res.product || {}).id) || null;
+          document.getElementById('raiModalTitle').textContent = 'Edit Product';
+          C.toast('Product added — you can attach TDS / MSDS now.');
+        }
+        await load();
+        if (editingId) {
+          const fresh = rows.find((x) => Number(x.id) === editingId);
+          docState(fresh, 'tds'); docState(fresh, 'msds');
+        }
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        busy = false;
+        btn.disabled = false; btn.textContent = 'Save Product';
+      }
+    }
+
+    document.getElementById('raiAdd').addEventListener('click', () => openModal(null));
+    document.getElementById('raiCancel').addEventListener('click', closeModal);
+    document.getElementById('raiSave').addEventListener('click', save);
+    document.getElementById('raiModal').addEventListener('click', (e) => {
+      if (e.target.id === 'raiModal') closeModal();
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+
+    [['tds', 'raiTdsBtn', 'f_tds_file'], ['msds', 'raiMsdsBtn', 'f_msds_file']]
+      .forEach(([kind, btnId, inputId]) => {
+        document.getElementById(btnId).addEventListener('click', () => {
+          const input = document.getElementById(inputId);
+          input.value = '';
+          input.click();
+        });
+        document.getElementById(inputId).addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (file) uploadDoc(kind, file);
+        });
+      });
+
+    let searchTimer = null;
+    document.getElementById('raiSearch').addEventListener('input', (e) => {
+      search = e.target.value.trim();
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(load, 250);
+    });
+
+    load();
+  })();
+  </script>
+</body>
+</html>

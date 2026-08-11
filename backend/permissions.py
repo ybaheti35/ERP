@@ -357,6 +357,20 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
             return ("accounts", "edit")
         return ("accounts", "view")
 
+    # ── CRM: RAI product management (Group Owner Portal) ──
+    # Its own module key rather than riding on "accounts", so it can be
+    # delegated later by adding "crm" to a role matrix — no structural change.
+    # Ungranted everywhere today, which leaves it owner-only via the bypass,
+    # matching the Group Owner Portal it is reached from.
+    if path.startswith("/api/crm/"):
+        if m == "DELETE":
+            return ("crm", "delete")
+        if m == "POST":
+            return ("crm", "add")
+        if m == "PUT":
+            return ("crm", "edit")
+        return ("crm", "view")
+
     # ── Electricity & Maintenance: Solar / Main Power Supply readings ──
     # Owner-only, matching owner-electricity-maintenance.html's place in auth.js
     # OWNER_ONLY_PAGES. Same shape as the accounts block above.

@@ -130,6 +130,12 @@ const PAGE_GUARD_RULES = [
 /** Owner homepage module hub pages — not for other roles. */
 const OWNER_ONLY_PAGES = [
   'owner-group-home.html',
+  // CRM, reached from the Group Owner Portal. Owner-only like the portal
+  // itself; the API agrees via the "crm" permission module, which no role
+  // matrix grants yet.
+  'crm-home.html',
+  'crm-rai-approved-products.html',
+  'crm-rai-product-development.html',
   'owner-export.html',
   'owner-procurement-production.html',
   'owner-hr-mdo.html',
