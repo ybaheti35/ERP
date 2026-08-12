@@ -120,6 +120,9 @@ const PAGE_GUARD_RULES = [
   { file: 'approvals.html', module: 'po_approvals', redirect: 'index.html' },
   { file: 'pi-upload.html', module: 'production_pi', redirect: 'index.html' },
   { file: 'exports.html', module: 'exports', redirect: 'index.html' },
+  // The licences exist to be drawn on by export dispatches, so they share the
+  // export desk's permission rather than getting one of their own.
+  { file: 'advance-license-master.html', module: 'exports', redirect: 'index.html' },
   { file: 'production-pi.html', module: 'production_pi', redirect: 'index.html' },
   // Electricity & Maintenance is module-gated rather than owner-only, so
   // Inventory Manager can reach it. Backend agrees via the "electricity" module.

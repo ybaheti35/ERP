@@ -174,6 +174,11 @@ def ensure_schema(con=None) -> None:
             "ALTER TABLE export_entries ADD COLUMN IF NOT EXISTS thc NUMERIC",
             "ALTER TABLE export_entries ADD COLUMN IF NOT EXISTS bl_charges NUMERIC",
             "ALTER TABLE export_entries ADD COLUMN IF NOT EXISTS agency_charges NUMERIC",
+            # The Advance Authorisation this dispatch draws on. advance_lic
+            # keeps the printed number; this is the link the balance is summed
+            # over. Declared here as well as in advance_licenses.ensure_schema
+            # so neither module depends on the other's startup order.
+            "ALTER TABLE export_entries ADD COLUMN IF NOT EXISTS advance_license_id BIGINT",
         ):
             cur.execute(ddl)
         for ddl in (
@@ -487,7 +492,7 @@ _SELECT_COLS = """
     description, order_qty, dispatch_qty, pending_qty, rate, currency, bl_number, carrier_name,
     etd, eta, container, sea_freight, ihc, thc, bl_charges, agency_charges,
     final_docs_sent, courier, docket, payment_received, balance_payment,
-    payment_date, payment_status, brc_status, advance_lic, rodtep,
+    payment_date, payment_status, brc_status, advance_lic, advance_license_id, rodtep,
     created_by_username, created_at
 """
 
@@ -665,6 +670,10 @@ def create_entry(data: dict, actor: dict | None) -> dict:
         # convention, not a guess — never entered by hand and never invented
         # when the prefix isn't recognized (stays NULL).
         carrier_name = carrier_lookup.detect_carrier(data.get("bl_number"))
+        # Checked against the master inside this transaction, so a dispatch can
+        # only ever point at a licence that exists for this tenant.
+        import advance_licenses
+        licence = advance_licenses.resolve(cur, data.get("advance_license_id"))
 
         cur.execute(
             """
@@ -677,9 +686,10 @@ def create_entry(data: dict, actor: dict | None) -> dict:
                 sea_freight, ihc, thc, bl_charges, agency_charges,
                 final_docs_sent, courier, docket,
                 payment_received, balance_payment, payment_date, payment_status, brc_status,
-                advance_lic, rodtep, created_by_user_id, created_by_username, auto_created
+                advance_lic, advance_license_id, rodtep,
+                created_by_user_id, created_by_username, auto_created
             ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
-                      %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                      %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             RETURNING id
             """,
             (
@@ -699,7 +709,12 @@ def create_entry(data: dict, actor: dict | None) -> dict:
                 payment_received, balance_payment,
                 data.get("payment_date"), (data.get("payment_status") or "pending").strip(),
                 (data.get("brc_status") or "not-applied").strip(),
-                data.get("advance_lic"), (data.get("rodtep") or "applicable").strip(),
+                # The printed number comes from the master whenever a licence is
+                # picked, so it cannot disagree with the link the balance is
+                # summed over. Free text stays allowed for legacy rows.
+                (licence["license_no"] if licence else data.get("advance_lic")),
+                (licence["id"] if licence else None),
+                (data.get("rodtep") or "applicable").strip(),
                 (actor or {}).get("user_id"), (actor or {}).get("username"),
                 bool(data.get("auto_created")),
             ),
@@ -1055,6 +1070,10 @@ def update_entry(entry_id: int, data: dict, actor: dict | None) -> dict:
     for field in _EDITABLE:
         if field not in data:
             continue
+        # advance_lic is derived from the chosen licence when one is supplied;
+        # taking it from the body too would put the column in the SET twice.
+        if field == "advance_lic" and "advance_license_id" in data:
+            continue
         sets.append(f"{field} = %s")
         if field in _EDITABLE_NUMERIC:
             params.append(_num(data.get(field)))
@@ -1062,7 +1081,7 @@ def update_entry(entry_id: int, data: dict, actor: dict | None) -> dict:
             params.append(_num_or_none(data.get(field)))
         else:
             params.append(data.get(field))
-    if not sets:
+    if not sets and "advance_license_id" not in data:
         raise ValueError("No editable fields supplied.")
     if "bl_number" in data:
         sets.append("carrier_name = %s")
@@ -1086,6 +1105,17 @@ def update_entry(entry_id: int, data: dict, actor: dict | None) -> dict:
     con = _get_conn()
     cur = con.cursor()
     try:
+        # Advance licence: the link and the printed number move together, both
+        # validated against the master, so the two can never disagree. Absent
+        # from the request means "leave it alone"; present-but-empty clears it.
+        if "advance_license_id" in data:
+            import advance_licenses
+            licence = advance_licenses.resolve(cur, data.get("advance_license_id"))
+            sets.insert(0, "advance_license_id = %s")
+            params.insert(0, licence["id"] if licence else None)
+            sets.insert(1, "advance_lic = %s")
+            params.insert(1, licence["license_no"] if licence else None)
+
         cur.execute(
             f"UPDATE export_entries SET {', '.join(sets)} WHERE id = %s AND {_TENANT_PRED}",
             params,

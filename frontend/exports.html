@@ -950,7 +950,11 @@
                 <option value="not-applied">Not Applied</option>
               </select>
             </div>
-            <div><label class="me-field-label">Advance LIC No.</label><input class="me-field-input" id="me-advanceLIC" placeholder="e.g., LIC/2526/0000 or —" /></div>
+            <div>
+              <label class="me-field-label">Advance LIC No.</label>
+              <select class="me-field-select" id="me-advanceLIC"><option value="">None</option></select>
+              <div class="me-field-hint" id="me-lic-hint"></div>
+            </div>
             <div><label class="me-field-label">MEIS/RODTEP</label>
               <select class="me-field-select" id="me-rodtep">
                 <option value="applicable">Applicable</option>
@@ -1056,7 +1060,11 @@
                 <option value="not-applied">Not Applied</option>
               </select>
             </div>
-            <div><label class="me-field-label">Advance LIC No.</label><input class="me-field-input" id="ee-advance_lic" placeholder="e.g., LIC/2526/0000" /></div>
+            <div>
+              <label class="me-field-label">Advance LIC No.</label>
+              <select class="me-field-select" id="ee-advance_license_id"><option value="">None</option></select>
+              <div class="me-field-hint" id="ee-lic-hint"></div>
+            </div>
             <div><label class="me-field-label">MEIS/RODTEP</label>
               <select class="me-field-select" id="ee-rodtep">
                 <option value="applicable">Applicable</option>
@@ -1142,6 +1150,9 @@
         paymentReceived: numOf(r.payment_received), balancePayment: numOf(r.balance_payment),
         paymentDate: txt(r.payment_date), paymentStatus: r.payment_status || 'pending',
         brcStatus: r.brc_status || 'not-applied', advanceLIC: txt(r.advance_lic),
+        // Null on rows recorded before the Advance License Master existed;
+        // those keep their free text rather than being cleared.
+        advanceLicenseId: r.advance_license_id,
         rodtep: r.rodtep || 'applicable', unit: txt(r.unit),
         piUploadId: r.pi_upload_id, invoiceUploadId: r.invoice_upload_id,
         buyerPoUploadId: r.buyer_po_upload_id,
@@ -1174,6 +1185,75 @@
     }
     window.deleteExportEntry = deleteExportEntry;
 
+    /* ── Advance licences ────────────────────────────────────────────────
+       The Advance LIC No. field picks from the Advance License Master rather
+       than being typed, so the licence a dispatch draws on is a real link and
+       the master can add up what is left on each one. Rows recorded as free
+       text before the master existed keep their text (see the save paths). */
+    let LICENSES = [];
+
+    async function loadAdvanceLicenses() {
+      try {
+        const res = await authFetch(`${window.location.origin}/api/advance-licenses`);
+        const json = await res.json();
+        if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
+        LICENSES = json.licenses || [];
+      } catch (err) {
+        LICENSES = [];
+        console.warn('Could not load advance licences:', err.message);
+      }
+    }
+
+    function licenseById(id) {
+      return LICENSES.find((l) => String(l.id) === String(id)) || null;
+    }
+
+    /** Options for a licence picker, with the current row's licence selected. */
+    function licenseOptions(selectedId) {
+      return '<option value="">None</option>' + LICENSES.map((l) => {
+        const remaining = l.remaining_export_kg === null || l.remaining_export_kg === undefined
+          ? '' : ` — ${licQty(l.remaining_export_kg, l.qty_unit)} left`;
+        return `<option value="${esc(String(l.id))}"${String(l.id) === String(selectedId) ? ' selected' : ''}>${esc(l.license_no)}${esc(remaining)}</option>`;
+      }).join('');
+    }
+
+    /** KG from the API, shown in the licence's own unit. */
+    function licQty(kg, unit) {
+      const n = Number(kg);
+      if (!Number.isFinite(n)) return '—';
+      const shown = unit === 'MT' ? n / 1000 : n;
+      return `${shown.toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} ${unit || 'KG'}`;
+    }
+
+    /**
+     * Explain the chosen licence: how much is left, and whether this dispatch
+     * fits. Advisory only — the server records the shipment either way, exactly
+     * as it does when a container goes out over the PI quantity.
+     */
+    function licenseHint(hintEl, licenseId, dispatchQty, legacyText) {
+      if (!hintEl) return;
+      const lic = licenseById(licenseId);
+      if (!lic) {
+        hintEl.className = 'me-field-hint';
+        hintEl.textContent = legacyText
+          ? `Currently recorded as free text: ${legacyText}. Leave this as None to keep it.`
+          : (LICENSES.length ? '' : 'No licences in the Advance License Master yet.');
+        return;
+      }
+      const remaining = Number(lic.remaining_export_kg);
+      if (!Number.isFinite(remaining)) {
+        hintEl.className = 'me-field-hint';
+        hintEl.textContent = 'No export allowance recorded on this licence.';
+        return;
+      }
+      const qty = Number(dispatchQty) || 0;
+      const after = remaining - qty;
+      hintEl.className = after < 0 ? 'me-field-hint warn' : 'me-field-hint';
+      hintEl.textContent = after < 0
+        ? `${licQty(remaining, lic.qty_unit)} left — this dispatch exceeds it by ${licQty(-after, lic.qty_unit)}.`
+        : `${licQty(remaining, lic.qty_unit)} left; ${licQty(after, lic.qty_unit)} after this dispatch.`;
+    }
+
     /* ── Edit an existing entry ─────────────────────────────────────────
        Scoped to the fields the server accepts on update; the dispatch itself
        (PI line, product, quantities, rate) is immutable here because it drives
@@ -1182,13 +1262,25 @@
       'sea_port', 'bl_number', 'etd', 'eta', 'container',
       'sea_freight', 'ihc', 'thc', 'bl_charges', 'agency_charges',
       'final_docs_sent', 'courier', 'docket', 'unit', 'payment_received', 'payment_date',
-      'payment_status', 'brc_status', 'advance_lic', 'rodtep',
+      'payment_status', 'brc_status', 'advance_license_id', 'rodtep',
     ];
     // Submitted empty means "not costed", which must reach the server as null
     // rather than being coerced to a 0.00 nobody entered.
     const EE_NULLABLE_NUMERIC = new Set(['sea_freight', 'ihc', 'thc', 'bl_charges', 'agency_charges']);
     let eeRow = null;
+    let eeInitialLicense = '';
     const $ee = (k) => document.getElementById('ee-' + k);
+
+    function eeLicenseHint() {
+      if (!eeRow) return;
+      licenseHint(
+        document.getElementById('ee-lic-hint'),
+        $ee('advance_license_id').value,
+        eeRow.dispatchQty,
+        // Only call it legacy text when there is no link behind it.
+        eeRow.advanceLicenseId ? '' : (eeRow.advanceLIC !== DASH ? eeRow.advanceLIC : ''),
+      );
+    }
 
     function eeShowError(msg) {
       const box = document.getElementById('ee-error');
@@ -1225,8 +1317,11 @@
         final_docs_sent: row.finalDocsSent, courier: row.courier,
         docket: row.docket, unit: row.unit, payment_received: numOf(row.paymentReceived),
         payment_date: row.paymentDate, payment_status: row.paymentStatus,
-        brc_status: row.brcStatus, advance_lic: row.advanceLIC, rodtep: row.rodtep,
+        brc_status: row.brcStatus, advance_license_id: row.advanceLicenseId, rodtep: row.rodtep,
       };
+      // Rebuilt each time so a licence added since the page loaded is offered,
+      // and so the balances in the labels are the ones just fetched.
+      $ee('advance_license_id').innerHTML = licenseOptions(row.advanceLicenseId);
       EE_FIELDS.forEach((k) => {
         const el = $ee(k);
         if (!el) return;
@@ -1235,7 +1330,12 @@
         if (v === DASH || v == null) v = '';
         el.value = v;
       });
+      // What the licence field started as, so an untouched field is left out of
+      // the update entirely — that is what stops a legacy free-text licence
+      // number being wiped by a save that never meant to touch it.
+      eeInitialLicense = $ee('advance_license_id').value;
       eeRecomputeBalance();
+      eeLicenseHint();
       document.getElementById('ee-carrier-hint').textContent = '';
       document.getElementById('edit-entry-modal').classList.add('is-open');
     }
@@ -1250,6 +1350,9 @@
 
     async function loadExportEntries() {
       const tbody = document.getElementById('export-tbody');
+      // Refreshed together: every dispatch changes what is left on its licence,
+      // so a stale balance in the picker would be worse than a second request.
+      await loadAdvanceLicenses();
       try {
         const res = await authFetch(window.location.origin + '/api/export-entries');
         const data = await res.json();
@@ -1952,7 +2055,16 @@
     function openAddEntryModal() {
       addEntryModal.classList.add('is-open');
       showMeError('');
+      // Rebuilt on open so licences added since page load appear, with the
+      // balances as of the last fetch.
+      $me('advanceLIC').innerHTML = licenseOptions('');
+      meLicenseHint();
       loadExportParties();
+    }
+
+    function meLicenseHint() {
+      licenseHint(document.getElementById('me-lic-hint'),
+                  $me('advanceLIC').value, $me('dispatchQty').value, '');
     }
     function closeAddEntryModal() {
       addEntryModal.classList.remove('is-open');
@@ -1981,7 +2093,9 @@
     document.getElementById('me-partySelect').addEventListener('change', onPartyChange);
     document.getElementById('me-piSelect').addEventListener('change', onPiChange);
     document.getElementById('me-lineSelect').addEventListener('change', onLineChange);
+    document.getElementById('me-advanceLIC').addEventListener('change', meLicenseHint);
     document.getElementById('me-dispatchQty').addEventListener('input', () => {
+      meLicenseHint();      // the licence balance depends on this quantity
       recomputePending();
       recomputeBalance();   // invoice amount is rate x dispatch qty
     });
@@ -2057,7 +2171,11 @@
         courier: val('courier'), docket: val('docket'),
         payment_received: num('paymentReceived'), balance_payment: num('balancePayment'),
         payment_date: val('paymentDate'), payment_status: val('paymentStatus'),
-        brc_status: val('brcStatus'), advance_lic: val('advanceLIC'), rodtep: val('rodtep'),
+        brc_status: val('brcStatus'),
+        // The number itself is taken from the master server-side, so the two
+        // can never disagree.
+        advance_license_id: val('advanceLIC') || null,
+        rodtep: val('rodtep'),
       };
 
       try {
@@ -2087,6 +2205,7 @@
       if (e.target.id === 'edit-entry-modal') closeEditEntry();
     });
     document.getElementById('ee-payment_received').addEventListener('input', eeRecomputeBalance);
+    document.getElementById('ee-advance_license_id').addEventListener('change', eeLicenseHint);
     document.getElementById('ee-bl_number').addEventListener('input', (e) => {
       const carrier = detectCarrierClientSide(e.target.value);
       document.getElementById('ee-carrier-hint').textContent = carrier ? `Carrier: ${carrier}` : '';
@@ -2109,6 +2228,13 @@
         const el = $ee(k);
         if (!el) return;
         const raw = el.value.trim();
+        // An untouched licence field is omitted, not sent as "clear it". A row
+        // whose licence was typed as free text before the master existed would
+        // otherwise lose that text on any unrelated save.
+        if (k === 'advance_license_id') {
+          if (raw !== eeInitialLicense) payload[k] = raw === '' ? null : Number(raw);
+          return;
+        }
         if (k === 'payment_received') payload[k] = Number(raw || 0);
         else if (EE_NULLABLE_NUMERIC.has(k)) payload[k] = raw === '' ? null : Number(raw);
         else payload[k] = raw;
@@ -2139,6 +2265,8 @@
     //    redirects to login rather than firing a doomed request)
     (async () => {
       try { await window.__erpAuthReady; } catch (_) {}
+      // loadExportEntries refreshes the licence list too, so the pickers and
+      // the table are always built from the same fetch.
       await loadExportEntries();
     })();
   </script>

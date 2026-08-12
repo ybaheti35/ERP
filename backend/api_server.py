@@ -41,6 +41,7 @@ import accounts_reports
 import electricity_readings
 import insurance
 import crm
+import advance_licenses
 import vision_extract
 
 from paths import FRONTEND_DIR, UPLOADS_DIR, PROJECT_ROOT
@@ -920,6 +921,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_crm_product_file(int(m.group(1)), m.group(2))
         elif path == '/api/crm/rai-development':
             self._get_crm_development()
+        elif path == '/api/advance-licenses':
+            self._get_advance_licenses()
+        elif (m := re.match(r'^/api/advance-licenses/(\d+)/usage$', path)):
+            self._get_advance_license_usage(int(m.group(1)))
         elif path == '/api/crm/tracking/buyers':
             self._get_crm_tracking_buyers()
         elif path == '/api/crm/tracking':
@@ -1073,6 +1078,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_crm_product_file(int(m.group(1)), m.group(2))
         elif path == '/api/crm/rai-development':
             self._post_crm_development()
+        elif path == '/api/advance-licenses':
+            self._post_advance_license()
         elif path == '/api/accounts/insurance':
             self._post_insurance_policy()
         elif path == '/api/accounts/insurance/names':
@@ -1230,6 +1237,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._put_crm_product(int(m.group(1)))
         elif (m := re.match(r'^/api/crm/rai-development/(\d+)$', path)):
             self._put_crm_development(int(m.group(1)))
+        elif (m := re.match(r'^/api/advance-licenses/(\d+)$', path)):
+            self._put_advance_license(int(m.group(1)))
         elif (m := re.match(r'^/api/accounts/insurance/(\d+)$', path)):
             self._put_insurance_policy(int(m.group(1)))
         elif path == '/api/accounts/checklist/record':
@@ -1285,6 +1294,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._delete_crm_product(int(m.group(1)))
         elif (m := re.match(r'^/api/crm/rai-development/(\d+)$', path)):
             self._delete_crm_development(int(m.group(1)))
+        elif (m := re.match(r'^/api/advance-licenses/(\d+)$', path)):
+            self._delete_advance_license(int(m.group(1)))
         elif (m := re.match(r'^/api/accounts/insurance/(\d+)$', path)):
             self._delete_insurance_policy(int(m.group(1)))
         elif (m := re.match(r'^/api/accounts/(inward|forward|due-dates)/(\d+)$', path)):
@@ -3219,6 +3230,70 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 'unassigned_count': crm.unassigned_count('rai_product_development'),
                 'options': crm.options(),
             })
+        except ValueError as exc:
+            self._crm_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._crm_error(exc, 500)
+
+    # ── Advance License Master ────────────────────────────────────────────
+    # Gated as ("exports", ...) by permissions.ensure_api_permission. These
+    # handlers only marshal; every rule lives in advance_licenses.py.
+
+    def _get_advance_licenses(self):
+        try:
+            self.send_json({
+                'ok': True,
+                'licenses': advance_licenses.list_licenses(self._crm_query('q')),
+                'options': advance_licenses.options(),
+            })
+        except ValueError as exc:
+            self._crm_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._crm_error(exc, 500)
+
+    def _get_advance_license_usage(self, license_id: int):
+        try:
+            self.send_json({'ok': True, **advance_licenses.usage(license_id)})
+        except ValueError as exc:
+            self._crm_error(exc, 404)
+        except Exception as exc:
+            traceback.print_exc()
+            self._crm_error(exc, 500)
+
+    def _post_advance_license(self):
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            self.send_json({'ok': True, 'license': advance_licenses.create_license(
+                body, self._get_session_user())})
+        except ValueError as exc:
+            self._crm_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._crm_error(exc, 500)
+
+    def _put_advance_license(self, license_id: int):
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            self.send_json({'ok': True, 'license': advance_licenses.update_license(
+                license_id, body, self._get_session_user())})
+        except ValueError as exc:
+            self._crm_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._crm_error(exc, 500)
+
+    def _delete_advance_license(self, license_id: int):
+        try:
+            if not advance_licenses.delete_license(license_id):
+                self._crm_error(ValueError('Advance licence not found.'), 404)
+                return
+            self.send_json({'ok': True})
         except ValueError as exc:
             self._crm_error(exc)
         except Exception as exc:
@@ -7943,6 +8018,11 @@ try:
     export_entries.ensure_schema()
 except Exception as _export_exc:
     print(f'[startup] export entries schema ERROR: {_export_exc}', flush=True)
+try:
+    # After export_entries: this adds the advance_license_id column to it.
+    advance_licenses.ensure_schema()
+except Exception as _adv_lic_exc:
+    print(f'[startup] advance licenses schema ERROR: {_adv_lic_exc}', flush=True)
 try:
     accounts_reports.ensure_schema()
 except Exception as _accounts_exc:

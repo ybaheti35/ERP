@@ -98,6 +98,7 @@ TENANT_TABLES = (
     "insurance_name_options",
     "rai_approved_products",
     "rai_product_development",
+    "advance_licenses",
 )
 
 # Child tables scoped via parent FK (no company_id column required).
@@ -797,7 +798,9 @@ def delete_demo_tenant_data(con=None) -> int:
             "insurance_name_options",
             "rai_approved_products",
             "rai_product_development",
+            # Export entries before the licences they point at.
             "export_entries",
+            "advance_licenses",
             "final_invoice_upload_lines",
             "final_invoice_uploads",
             "buyer_po_upload_lines",

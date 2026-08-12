@@ -395,6 +395,18 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
             return ("exports", "edit")
         return ("exports", "view")
 
+    # ── Advance License Master ──
+    # Part of the export desk, not a module of its own: the licences exist to be
+    # drawn on by export dispatches, and whoever maintains those maintains these.
+    if path.startswith("/api/advance-licenses"):
+        if m == "DELETE":
+            return ("exports", "delete")
+        if m == "POST":
+            return ("exports", "add")
+        if m == "PUT":
+            return ("exports", "edit")
+        return ("exports", "view")
+
     # Dependent lookups behind the Add Entry flow (party list, open PIs for a
     # party, per-PI dispatch context). Read-only, scoped to export viewers.
     if path.startswith("/api/export-lookup/"):

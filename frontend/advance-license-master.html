@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="js/auth-gate.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Advance License Master | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tracker-page.css" />
+  <link rel="stylesheet" href="css/accounts-page.css" />
+  <style>
+    .al-table { min-width: 1500px; }
+    .al-grp { text-align: center; font-size: 0.66rem; letter-spacing: 0.09em; }
+    .al-grp-commodity { background: rgba(8,145,178,0.08) !important; color: #0e7490 !important; }
+    .al-grp-qty { background: rgba(5,150,105,0.08) !important; color: #047857 !important; }
+    .al-no {
+      font-family: var(--font2); font-weight: 700; color: var(--blue);
+      cursor: pointer; white-space: nowrap;
+    }
+    .al-no:hover { text-decoration: underline; }
+    .al-grades { white-space: normal; min-width: 210px; line-height: 1.7; }
+    .al-grade-chip {
+      display: inline-block; margin: 1px 3px 1px 0; padding: 1px 8px; border-radius: 999px;
+      background: rgba(26,101,240,0.07); border: 1px solid rgba(26,101,240,0.15);
+      font-size: 0.7rem; font-weight: 600; color: var(--blue);
+    }
+    .al-bal { white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .al-bal-low { color: #b91c1c; font-weight: 700; }
+    .al-bal-ok { color: #047857; font-weight: 600; }
+    .al-expired { color: #b91c1c; font-weight: 600; }
+    .ac-field-hint { margin-top: 5px; font-size: 0.72rem; color: var(--muted); line-height: 1.4; }
+
+    /* Grade multi-select: a plain checkbox list in a scroll box. No library,
+       and every chosen grade stays visible instead of hiding behind a count. */
+    .al-picker { border: 1px solid var(--border-md); border-radius: 9px; background: #fff; }
+    .al-picker-search {
+      width: 100%; border: none; border-bottom: 1px solid var(--border);
+      padding: 8px 10px; font: inherit; font-size: 0.82rem; border-radius: 9px 9px 0 0; outline: none;
+    }
+    .al-picker-list { max-height: 168px; overflow-y: auto; padding: 4px 0; }
+    .al-picker-row {
+      display: flex; align-items: center; gap: 8px; padding: 5px 10px;
+      font-size: 0.82rem; cursor: pointer;
+    }
+    .al-picker-row:hover { background: rgba(26,101,240,0.05); }
+    .al-picker-row input { cursor: pointer; }
+    .al-picker-empty { padding: 12px 10px; font-size: 0.8rem; color: var(--muted); text-align: center; }
+    .al-picker-foot {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      padding: 6px 10px; border-top: 1px solid var(--border); font-size: 0.74rem; color: var(--muted);
+    }
+    .al-picker-clear {
+      margin-left: auto; border: none; background: none; color: var(--blue);
+      font: inherit; font-size: 0.74rem; font-weight: 600; cursor: pointer; padding: 0;
+    }
+
+    /* Usage drill-down */
+    .al-usage-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .al-stat { border: 1px solid var(--border); border-radius: 12px; padding: 13px 15px; background: var(--bg3); }
+    .al-stat-label { font-size: 0.66rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+    .al-stat-value { margin-top: 5px; font-family: var(--font2); font-size: 1.25rem; font-weight: 700; color: var(--text); }
+    .al-stat-sub { margin-top: 2px; font-size: 0.72rem; color: var(--muted); }
+    .al-stat.is-remaining .al-stat-value { color: #047857; }
+    .al-stat.is-over .al-stat-value { color: #b91c1c; }
+    .al-usage-note {
+      margin: 0 0 16px; padding: 9px 12px; border-radius: 9px; font-size: 0.78rem;
+      background: rgba(234,179,8,0.08); border: 1px solid rgba(234,179,8,0.3); color: #713f12;
+    }
+    .al-usage-section-title { font-family: var(--font2); font-size: 0.88rem; font-weight: 700; margin: 18px 0 8px; }
+    .al-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .al-total-row td { font-weight: 800; background: rgba(26,101,240,0.04); }
+  </style>
+</head>
+<body>
+  <script src="js/auth.js"></script>
+  <div id="ac-root"></div>
+  <!-- Shared ERP page chrome (nav/header/api/toast/states). Module-neutral
+       despite living in accounts-common.js — reused rather than copied. -->
+  <script src="js/accounts-common.js"></script>
+  <script>
+  (async () => {
+    'use strict';
+    try { await window.__erpAuthReady; } catch (_) {}
+
+    const C = window.AccountsCommon;
+    const esc = C.esc;
+    const DASH = C.DASH;
+
+    /* An Advance Authorisation licence and the export quantity drawn against
+       it. The balance is never stored: the server sums the export entries that
+       point at the licence, so it cannot drift from the shipments, and deleting
+       a dispatch gives the quantity straight back.
+
+       Only the export side is drawn down — nothing in this ERP consumes an
+       import allowance yet, so it is shown as recorded-but-not-tracked rather
+       than as a fabricated zero. */
+    let rows = [];
+    let grades = [];
+    let units = ['KG', 'MT'];
+    let search = '';
+    let editingId = null;
+    let busy = false;
+    // Grades chosen in the open form, per side.
+    let picked = { import: [], export: [] };
+
+    const body = C.chrome({
+      title: 'Advance License Master',
+      subtitle: 'Advance Authorisations and the export quantity drawn against each. Click a licence number to see the invoices that used it.',
+      moduleTag: 'Export Module',
+      backHref: 'owner-export.html',
+      backLabel: 'Back to Export',
+      crumbLabel: 'Export',
+      footerLabel: 'Export module',
+      toolbarHtml: `
+        <input type="search" id="alSearch" class="ac-search" placeholder="Search licence no, HSN, remarks…" />
+        <button type="button" class="btn-add-entry" id="alAdd">+ Add License</button>
+      `,
+    });
+
+    body.innerHTML = `
+      <div class="tp-table-card"><div class="tp-table-scroll" id="alScroll"></div></div>
+      <div class="ac-rowcount" id="alCount"></div>
+
+      <div class="modal-overlay" id="alModal">
+        <div class="modal-box modal-wide">
+          <div class="modal-head">
+            <div class="modal-title" id="alModalTitle">Add License</div>
+            <div class="modal-sub">Advance License Master</div>
+          </div>
+          <div class="modal-body">
+            <div class="ac-form-error" id="alError"></div>
+            <div class="tp-field-grid">
+              <div class="tp-field">
+                <label class="field-label" for="f_license_no">Advance License Number</label>
+                <input type="text" id="f_license_no" class="field-input" />
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="f_date_of_issue">Date of Issue</label>
+                <input type="date" id="f_date_of_issue" class="field-input" />
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="f_validity">Validity</label>
+                <input type="date" id="f_validity" class="field-input" />
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="f_validity_extended">Validity Extended</label>
+                <input type="date" id="f_validity_extended" class="field-input" />
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="f_hsn">HSN</label>
+                <input type="text" id="f_hsn" class="field-input" />
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="f_qty_unit">Quantity Unit</label>
+                <select id="f_qty_unit" class="field-select"></select>
+                <div class="ac-field-hint">Export dispatches are recorded in KG; an MT licence is converted before the balance is worked out.</div>
+              </div>
+
+              <div class="tp-field ac-field-wide">
+                <label class="field-label">Commodity — Import</label>
+                <div class="al-picker" id="pick_import"></div>
+              </div>
+              <div class="tp-field ac-field-wide">
+                <label class="field-label">Commodity — Export</label>
+                <div class="al-picker" id="pick_export"></div>
+              </div>
+
+              <div class="tp-field">
+                <label class="field-label" for="f_qty_import">Commodity Quantity — Import</label>
+                <input type="text" inputmode="decimal" id="f_qty_import" class="field-input ac-num-input" />
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="f_qty_export">Commodity Quantity — Export</label>
+                <input type="text" inputmode="decimal" id="f_qty_export" class="field-input ac-num-input" />
+              </div>
+              <div class="tp-field ac-field-wide">
+                <label class="field-label" for="f_remarks">Remarks</label>
+                <textarea id="f_remarks" class="field-input" rows="2" style="resize:vertical;"></textarea>
+              </div>
+            </div>
+          </div>
+          <div class="modal-foot">
+            <button class="btn-cancel" id="alCancel">Cancel</button>
+            <button class="btn-save" id="alSave">Save License</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-overlay" id="alUsageModal">
+        <div class="modal-box modal-wide">
+          <div class="modal-head">
+            <div class="modal-title" id="alUsageTitle">Licence Usage</div>
+            <div class="modal-sub" id="alUsageSub"></div>
+          </div>
+          <div class="modal-body" id="alUsageBody"></div>
+          <div class="modal-foot">
+            <button class="btn-cancel" id="alUsageClose">Close</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    /* ── Formatting ── */
+
+    const KG_IN_MT = 1000;
+
+    function qtyKg(value) {
+      if (value === null || value === undefined || value === '') return null;
+      const n = Number(value);
+      return Number.isFinite(n) ? n : null;
+    }
+    /** KG shown in the licence's own unit, so it reads the way it was entered. */
+    function inUnit(kg, unit) {
+      if (kg === null) return DASH;
+      const n = unit === 'MT' ? kg / KG_IN_MT : kg;
+      return `${n.toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} ${unit}`;
+    }
+    function plainQty(value, unit) {
+      if (value === null || value === undefined || value === '') return DASH;
+      const n = Number(value);
+      if (!Number.isFinite(n)) return DASH;
+      return `${n.toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} ${unit}`;
+    }
+    function gradeChips(list) {
+      if (!Array.isArray(list) || !list.length) return DASH;
+      return list.map((g) => `<span class="al-grade-chip">${esc(g)}</span>`).join('');
+    }
+    function dateCell(value, { flagExpired } = {}) {
+      if (!value) return DASH;
+      const text = C.fmtDate(value);
+      if (!flagExpired) return esc(text);
+      // Compared as ISO strings — both are YYYY-MM-DD, so no timezone can
+      // shift a licence into or out of expiry.
+      return value < C.todayISO()
+        ? `<span class="al-expired">${esc(text)}</span>`
+        : esc(text);
+    }
+
+    /* ── Table ── */
+
+    function render() {
+      const scroll = document.getElementById('alScroll');
+      if (!rows.length) {
+        scroll.innerHTML = search
+          ? C.emptyHtml('No matches', `Nothing matches “${search}”.`)
+          : C.emptyHtml('No advance licences yet', 'Use “+ Add License” to record the first one.');
+        document.getElementById('alCount').textContent = '';
+        return;
+      }
+
+      const bodyRows = rows.map((r, i) => {
+        const unit = r.qty_unit || 'KG';
+        const remaining = qtyKg(r.remaining_export_kg);
+        const remainingCell = remaining === null
+          ? `<span class="tp-muted">No export allowance recorded</span>`
+          : `<span class="al-bal ${remaining <= 0 ? 'al-bal-low' : 'al-bal-ok'}">${inUnit(remaining, unit)}</span>`;
+        // Effective expiry is the extension when there is one.
+        const expiry = r.validity_extended || r.validity;
+        return `<tr>
+          <td class="tp-sticky-col">${i + 1}</td>
+          <td><span class="al-no" data-usage="${Number(r.id)}" title="Show the invoices that used this licence">${esc(r.license_no)}</span></td>
+          <td>${dateCell(r.date_of_issue)}</td>
+          <td>${dateCell(r.validity, { flagExpired: !r.validity_extended })}</td>
+          <td>${dateCell(r.validity_extended, { flagExpired: true })}</td>
+          <td class="al-grades">${gradeChips(r.commodity_import)}</td>
+          <td class="al-grades">${gradeChips(r.commodity_export)}</td>
+          <td>${r.hsn ? esc(r.hsn) : DASH}</td>
+          <td class="al-num">${plainQty(r.qty_import, unit)}</td>
+          <td class="al-num">${plainQty(r.qty_export, unit)}</td>
+          <td class="al-num">${inUnit(qtyKg(r.used_export_kg) || 0, unit)}</td>
+          <td class="al-num">${remainingCell}</td>
+          <td class="ac-td-actions">
+            <div class="ac-actions">
+              <button type="button" class="ac-btn-icon" title="Show usage" data-usage="${Number(r.id)}">🔍</button>
+              <button type="button" class="ac-btn-icon ac-edit" title="Edit licence" data-edit="${Number(r.id)}">✏️</button>
+              <button type="button" class="ac-btn-icon ac-delete" title="Delete licence" data-delete="${Number(r.id)}">🗑️</button>
+            </div>
+          </td>
+        </tr>`;
+      }).join('');
+
+      scroll.innerHTML = `<table class="tp-table al-table">
+        <thead>
+          <tr>
+            <th class="tp-sticky-col" rowspan="2">S. No.</th>
+            <th rowspan="2">Advance License Number</th>
+            <th rowspan="2">Date of Issue</th>
+            <th rowspan="2">Validity</th>
+            <th rowspan="2">Validity Extended</th>
+            <th class="al-grp al-grp-commodity" colspan="2">COMMODITY</th>
+            <th rowspan="2">HSN</th>
+            <th class="al-grp al-grp-qty" colspan="2">COMMODITY QUANTITY</th>
+            <th rowspan="2">Export Used</th>
+            <th rowspan="2">Export Remaining</th>
+            <th class="ac-th-actions" rowspan="2">Actions</th>
+          </tr>
+          <tr>
+            <th>Import</th>
+            <th>Export</th>
+            <th>Import</th>
+            <th>Export</th>
+          </tr>
+        </thead>
+        <tbody>${bodyRows}</tbody></table>`;
+      document.getElementById('alCount').textContent =
+        `${rows.length} licence${rows.length === 1 ? '' : 's'}${search ? ` matching “${search}”` : ''}`;
+
+      scroll.querySelectorAll('[data-edit]').forEach((b) =>
+        b.addEventListener('click', () => openModal(Number(b.getAttribute('data-edit')))));
+      scroll.querySelectorAll('[data-delete]').forEach((b) =>
+        b.addEventListener('click', () => removeRow(Number(b.getAttribute('data-delete')))));
+      // Single click on the number, and the magnifier for anyone who expects a
+      // button. Double-click also lands here, so both habits work.
+      scroll.querySelectorAll('[data-usage]').forEach((b) =>
+        b.addEventListener('click', () => openUsage(Number(b.getAttribute('data-usage')))));
+    }
+
+    async function load() {
+      const scroll = document.getElementById('alScroll');
+      scroll.innerHTML = C.loadingHtml('Loading licences…');
+      try {
+        const qs = search ? `?q=${encodeURIComponent(search)}` : '';
+        const res = await C.api('GET', `/api/advance-licenses${qs}`);
+        rows = res.licenses || [];
+        units = (res.options && res.options.qty_units) || units;
+        render();
+      } catch (err) {
+        scroll.innerHTML = C.errorHtml(err.message, 'alReload');
+        document.getElementById('alCount').textContent = '';
+      }
+    }
+    window.alReload = load;
+
+    /* ── Grade picker ──
+       Grades come from the IMS grade dropdown — the same list the inventory
+       pages read — so the CRM of commodity names cannot drift from inventory. */
+
+    async function loadGrades() {
+      try {
+        const res = await authFetch(`${C.ORIGIN}/api/ims/dropdown/grades`);
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+        grades = (Array.isArray(data) ? data : []).map((g) => String(g.value || '')).filter(Boolean);
+      } catch (err) {
+        grades = [];
+        C.toast(`Could not load grades from IMS: ${err.message}`, 'error');
+      }
+    }
+
+    function renderPicker(side) {
+      const host = document.getElementById(`pick_${side}`);
+      const term = (host.dataset.search || '').toLowerCase();
+      const chosen = picked[side];
+      // Chosen grades float to the top so a long list never hides a selection.
+      const visible = grades
+        .filter((g) => !term || g.toLowerCase().includes(term))
+        .sort((a, b) => (chosen.includes(b) ? 1 : 0) - (chosen.includes(a) ? 1 : 0));
+      // A grade that was recorded before it left the IMS list still shows,
+      // still ticked — editing a licence must not silently drop it.
+      const orphans = chosen.filter((g) => !grades.includes(g));
+      const list = orphans.concat(visible);
+
+      host.innerHTML = `
+        <input type="text" class="al-picker-search" placeholder="Filter grades…" value="${esc(host.dataset.search || '')}" />
+        <div class="al-picker-list">${
+          list.length
+            ? list.map((g) => `<label class="al-picker-row">
+                <input type="checkbox" value="${esc(g)}"${chosen.includes(g) ? ' checked' : ''} />
+                <span>${esc(g)}${grades.includes(g) ? '' : ' <em style="color:#94a3b8;">(not in IMS)</em>'}</span>
+              </label>`).join('')
+            : `<div class="al-picker-empty">${grades.length ? 'No grade matches that filter.' : 'No grades in the IMS grade list yet.'}</div>`
+        }</div>
+        <div class="al-picker-foot">
+          <span>${chosen.length} selected</span>
+          ${chosen.length ? '<button type="button" class="al-picker-clear">Clear</button>' : ''}
+        </div>`;
+
+      host.querySelector('.al-picker-search').addEventListener('input', (e) => {
+        host.dataset.search = e.target.value;
+        renderPicker(side);
+        // Re-rendering blurs the box; put the caret back where it was.
+        const box = host.querySelector('.al-picker-search');
+        box.focus();
+        box.setSelectionRange(box.value.length, box.value.length);
+      });
+      host.querySelectorAll('input[type="checkbox"]').forEach((cb) =>
+        cb.addEventListener('change', () => {
+          const value = cb.value;
+          if (cb.checked) { if (!picked[side].includes(value)) picked[side].push(value); }
+          else picked[side] = picked[side].filter((g) => g !== value);
+          renderPicker(side);
+        }));
+      const clear = host.querySelector('.al-picker-clear');
+      if (clear) clear.addEventListener('click', () => { picked[side] = []; renderPicker(side); });
+    }
+
+    /* ── Add / Edit ── */
+
+    const TEXT_FIELDS = ['license_no', 'date_of_issue', 'validity', 'validity_extended',
+                         'hsn', 'qty_import', 'qty_export', 'remarks'];
+
+    function openModal(id) {
+      editingId = id || null;
+      const r = editingId ? rows.find((x) => Number(x.id) === editingId) : null;
+      document.getElementById('alModalTitle').textContent = editingId ? 'Edit License' : 'Add License';
+      document.getElementById('alError').className = 'ac-form-error';
+      TEXT_FIELDS.forEach((f) => {
+        const el = document.getElementById('f_' + f);
+        if (el) el.value = r && r[f] != null ? r[f] : '';
+      });
+      const unitSel = document.getElementById('f_qty_unit');
+      unitSel.innerHTML = units.map((u) =>
+        `<option value="${esc(u)}">${esc(u === 'MT' ? 'MT (tonnes)' : 'KG')}</option>`).join('');
+      unitSel.value = (r && r.qty_unit) || 'KG';
+
+      picked.import = Array.isArray(r && r.commodity_import) ? r.commodity_import.slice() : [];
+      picked.export = Array.isArray(r && r.commodity_export) ? r.commodity_export.slice() : [];
+      ['import', 'export'].forEach((side) => {
+        document.getElementById(`pick_${side}`).dataset.search = '';
+        renderPicker(side);
+      });
+
+      document.getElementById('alModal').classList.add('is-open');
+      document.getElementById('f_license_no').focus();
+    }
+
+    function closeModal() {
+      document.getElementById('alModal').classList.remove('is-open');
+      editingId = null;
+    }
+
+    async function save() {
+      if (busy) return;
+      const payload = { commodity_import: picked.import, commodity_export: picked.export };
+      TEXT_FIELDS.forEach((f) => {
+        payload[f] = String(document.getElementById('f_' + f).value).trim();
+      });
+      payload.qty_unit = document.getElementById('f_qty_unit').value;
+      busy = true;
+      const btn = document.getElementById('alSave');
+      btn.disabled = true; btn.textContent = 'Saving…';
+      try {
+        if (editingId) await C.api('PUT', `/api/advance-licenses/${editingId}`, payload);
+        else await C.api('POST', '/api/advance-licenses', payload);
+        closeModal();
+        C.toast(editingId ? 'Licence updated.' : 'Licence added.');
+        await load();
+      } catch (err) {
+        const el = document.getElementById('alError');
+        el.textContent = err.message;
+        el.className = 'ac-form-error is-open';
+      } finally {
+        busy = false;
+        btn.disabled = false; btn.textContent = 'Save License';
+      }
+    }
+
+    async function removeRow(id) {
+      const r = rows.find((x) => Number(x.id) === id);
+      if (!window.confirm(`Delete licence ${r ? r.license_no : id}?\n\nThis cannot be undone.`)) return;
+      try {
+        await C.api('DELETE', `/api/advance-licenses/${id}`);
+        C.toast('Licence deleted.');
+        await load();
+      } catch (err) {
+        // The server refuses while dispatches still draw on the licence, and
+        // the message says which ones — surface it rather than "failed".
+        C.toast(err.message, 'error');
+      }
+    }
+
+    /* ── Usage drill-down ── */
+
+    async function openUsage(id) {
+      const modal = document.getElementById('alUsageModal');
+      const host = document.getElementById('alUsageBody');
+      document.getElementById('alUsageTitle').textContent = 'Licence Usage';
+      document.getElementById('alUsageSub').textContent = '';
+      host.innerHTML = C.loadingHtml('Loading usage…');
+      modal.classList.add('is-open');
+      try {
+        const res = await C.api('GET', `/api/advance-licenses/${id}/usage`);
+        renderUsage(res);
+      } catch (err) {
+        host.innerHTML = C.errorHtml(err.message);
+      }
+    }
+
+    function renderUsage(res) {
+      const lic = res.license || {};
+      const unit = lic.qty_unit || 'KG';
+      const allowed = qtyKg(lic.allowed_export_kg);
+      const used = qtyKg(lic.used_export_kg) || 0;
+      const remaining = qtyKg(lic.remaining_export_kg);
+      const invoices = res.invoices || [];
+
+      document.getElementById('alUsageTitle').textContent = lic.license_no || 'Licence Usage';
+      document.getElementById('alUsageSub').textContent =
+        `${invoices.length} invoice${invoices.length === 1 ? '' : 's'} have drawn on this licence`;
+
+      const overdrawn = remaining !== null && remaining < 0;
+      const stats = `
+        <div class="al-usage-stats">
+          <div class="al-stat">
+            <div class="al-stat-label">Export Allowed</div>
+            <div class="al-stat-value">${allowed === null ? '—' : esc(inUnit(allowed, unit))}</div>
+            <div class="al-stat-sub">${allowed === null ? 'No allowance recorded on the licence' : 'From the licence'}</div>
+          </div>
+          <div class="al-stat">
+            <div class="al-stat-label">Export Used</div>
+            <div class="al-stat-value">${esc(inUnit(used, unit))}</div>
+            <div class="al-stat-sub">Summed from ${res.lines ? res.lines.length : 0} dispatch line${(res.lines || []).length === 1 ? '' : 's'}</div>
+          </div>
+          <div class="al-stat ${overdrawn ? 'is-over' : 'is-remaining'}">
+            <div class="al-stat-label">Export Remaining</div>
+            <div class="al-stat-value">${remaining === null ? '—' : esc(inUnit(remaining, unit))}</div>
+            <div class="al-stat-sub">${overdrawn ? 'Over the licensed quantity' : (remaining === null ? 'Unknown until an allowance is recorded' : 'Still available')}</div>
+          </div>
+          <div class="al-stat">
+            <div class="al-stat-label">Valid Till</div>
+            <div class="al-stat-value" style="font-size:1rem;">${lic.validity_extended || lic.validity ? esc(C.fmtDate(lic.validity_extended || lic.validity)) : '—'}</div>
+            <div class="al-stat-sub">${lic.validity_extended ? 'Extended' : 'Original validity'}</div>
+          </div>
+        </div>
+        ${res.import_tracked === false ? `<div class="al-usage-note">
+          The import allowance is recorded on the licence but nothing in this ERP draws on it yet, so no import balance is shown.
+        </div>` : ''}`;
+
+      const invoiceTable = invoices.length ? `
+        <div class="al-usage-section-title">Invoices using this licence</div>
+        <div class="tp-table-card"><div class="tp-table-scroll"><table class="tp-table">
+          <thead><tr>
+            <th class="tp-sticky-col">Invoice No.</th>
+            <th>Invoice Date</th>
+            <th>Party</th>
+            <th>PI No.</th>
+            <th>B.L Number</th>
+            <th>Container</th>
+            <th class="al-num">Lines</th>
+            <th class="al-num">Quantity Used</th>
+          </tr></thead>
+          <tbody>
+            ${invoices.map((inv) => `<tr>
+              <td class="tp-sticky-col" style="font-weight:700;">${inv.invoice ? esc(inv.invoice) : DASH}</td>
+              <td>${inv.inv_date ? esc(inv.inv_date) : DASH}</td>
+              <td>${inv.party ? esc(inv.party) : DASH}</td>
+              <td>${inv.pi ? esc(inv.pi) : DASH}</td>
+              <td>${inv.bl_number ? esc(inv.bl_number) : DASH}</td>
+              <td>${inv.container ? esc(inv.container) : DASH}</td>
+              <td class="al-num">${inv.line_count}</td>
+              <td class="al-num">${esc(inUnit(qtyKg(inv.qty_kg) || 0, unit))}</td>
+            </tr>`).join('')}
+            <tr class="al-total-row">
+              <td class="tp-sticky-col">Total used</td>
+              <td colspan="6"></td>
+              <td class="al-num">${esc(inUnit(used, unit))}</td>
+            </tr>
+          </tbody>
+        </table></div></div>` : C.emptyHtml('No dispatches against this licence yet',
+          'Pick this licence in the Advance LIC No. field on an export entry and it will appear here.');
+
+      const lineTable = (res.lines || []).length ? `
+        <div class="al-usage-section-title">Dispatch lines</div>
+        <div class="tp-table-card"><div class="tp-table-scroll"><table class="tp-table">
+          <thead><tr>
+            <th class="tp-sticky-col">Invoice No.</th>
+            <th>Product</th>
+            <th>PI No.</th>
+            <th>ETD</th>
+            <th class="al-num">Dispatch Qty</th>
+          </tr></thead>
+          <tbody>${res.lines.map((l) => `<tr>
+            <td class="tp-sticky-col">${l.invoice ? esc(l.invoice) : DASH}</td>
+            <td>${l.product ? esc(l.product) : DASH}</td>
+            <td>${l.pi ? esc(l.pi) : DASH}</td>
+            <td>${l.etd ? esc(l.etd) : DASH}</td>
+            <td class="al-num">${esc(inUnit(qtyKg(l.dispatch_qty) || 0, unit))}</td>
+          </tr>`).join('')}</tbody>
+        </table></div></div>` : '';
+
+      document.getElementById('alUsageBody').innerHTML = stats + invoiceTable + lineTable;
+    }
+
+    function closeUsage() {
+      document.getElementById('alUsageModal').classList.remove('is-open');
+    }
+
+    /* ── Wiring ── */
+
+    document.getElementById('alAdd').addEventListener('click', () => openModal(null));
+    document.getElementById('alCancel').addEventListener('click', closeModal);
+    document.getElementById('alSave').addEventListener('click', save);
+    document.getElementById('alModal').addEventListener('click', (e) => {
+      if (e.target.id === 'alModal') closeModal();
+    });
+    document.getElementById('alUsageClose').addEventListener('click', closeUsage);
+    document.getElementById('alUsageModal').addEventListener('click', (e) => {
+      if (e.target.id === 'alUsageModal') closeUsage();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      // Topmost first, so Escape out of usage does not also close the form.
+      if (document.getElementById('alUsageModal').classList.contains('is-open')) closeUsage();
+      else closeModal();
+    });
+
+    let searchTimer = null;
+    document.getElementById('alSearch').addEventListener('input', (e) => {
+      search = e.target.value.trim();
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(load, 250);
+    });
+
+    await loadGrades();
+    await load();
+  })();
+  </script>
+</body>
+</html>
