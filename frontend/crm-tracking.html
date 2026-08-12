@@ -58,17 +58,21 @@
   <!-- Shared ERP page chrome (nav/header/api/toast/states). Module-neutral
        despite living in accounts-common.js — reused rather than copied. -->
   <script src="js/accounts-common.js"></script>
+  <script src="js/crm-buyer.js"></script>
   <script>
   (async () => {
     'use strict';
     try { await window.__erpAuthReady; } catch (_) {}
 
     const C = window.AccountsCommon;
+    const B = window.CrmBuyer;
     const esc = C.esc;
     const DASH = C.DASH;
 
-    /* This is the page a buyer sees: their shipments, the RAI products approved
-       for them, and what is still in development.
+    /* This is the page a buyer sees: their shipments, the products approved for
+       them, and what is still in development. All three are scoped to the one
+       buyer — shipments through their PIs, the product sheets through their own
+       buyer_id.
 
        There is no buyer login in this ERP yet, so for now an internal user
        picks the buyer from the Buyer Master. That selector is the only
@@ -76,14 +80,14 @@
        record. When buyer accounts exist, the buyer comes from the session and
        the selector goes away; nothing else has to change. */
     let buyers = [];
-    let selectedId = new URLSearchParams(window.location.search).get('buyer_id') || '';
+    let selectedId = B.fromUrl();
     let data = null;
 
     const body = C.chrome({
       title: 'Tracking',
       subtitle: 'What a buyer sees — approved products, products in development, and orders in transit.',
       moduleTag: 'CRM Module',
-      backHref: 'crm-home.html',
+      backHref: B.hrefWith('crm-home.html', selectedId),
       backLabel: 'Back to CRM',
       crumbLabel: 'CRM',
       footerLabel: 'CRM module',
@@ -228,7 +232,7 @@
     function approvedTable(rows) {
       if (!rows.length) {
         return C.emptyHtml('No approved products recorded yet',
-          'Products added on the RAI Approved Product page appear here.');
+          'Products added on their Approved Product page appear here.');
       }
       return `<div class="tp-table-card"><div class="tp-table-scroll"><table class="tp-table">
         <thead><tr>
@@ -268,7 +272,7 @@
     function developmentTable(rows) {
       if (!rows.length) {
         return C.emptyHtml('Nothing in development right now',
-          'Entries added on the RAI Product Development and Status page appear here.');
+          'Entries added on their Product Development and Status page appear here.');
       }
       return `<div class="tp-table-card"><div class="tp-table-scroll"><table class="tp-table">
         <thead><tr>
@@ -354,7 +358,7 @@
           <div class="trk-section-head">
             <span class="trk-section-title">Approved Products</span>
             <span class="trk-count-pill">${(data.approved_products || []).length}</span>
-            <span class="trk-section-note">The RAI approved product list. Not yet split per buyer — no buyer is recorded against these products.</span>
+            <span class="trk-section-note">Approved for this buyer, from their Approved Product sheet.</span>
           </div>
           ${approvedTable(data.approved_products || [])}
         </div>
@@ -363,7 +367,7 @@
           <div class="trk-section-head">
             <span class="trk-section-title">Products Under Development</span>
             <span class="trk-count-pill">${(data.development || []).length}</span>
-            <span class="trk-section-note">The RAI development pipeline. Not yet split per buyer, for the same reason.</span>
+            <span class="trk-section-note">This buyer's development pipeline and its current status.</span>
           </div>
           ${developmentTable(data.development || [])}
         </div>
@@ -403,8 +407,7 @@
     async function loadBuyers() {
       const sel = document.getElementById('trkBuyer');
       try {
-        const res = await C.api('GET', '/api/crm/tracking/buyers');
-        buyers = res.buyers || [];
+        buyers = await B.load();
       } catch (err) {
         sel.innerHTML = '<option value="">Could not load buyers</option>';
         C.toast(`Could not load buyers: ${err.message}`, 'error');
@@ -414,25 +417,29 @@
         sel.innerHTML = '<option value="">No buyers on the Buyer Master yet</option>';
         return;
       }
-      sel.innerHTML = '<option value="">Select a buyer…</option>' + buyers.map((b) => {
-        const id = b.buyer_id ?? b.id;
-        const label = b.country ? `${b.value} — ${b.country}` : b.value;
-        return `<option value="${esc(id)}"${String(id) === String(selectedId) ? ' selected' : ''}>${esc(label)}</option>`;
-      }).join('');
       // A buyer_id in the URL that is not on the list is ignored rather than
       // left selected against nothing.
-      if (selectedId && !buyers.some((b) => String(b.buyer_id ?? b.id) === String(selectedId))) {
-        selectedId = '';
-        sel.value = '';
-      }
+      if (selectedId && !B.find(buyers, selectedId)) selectedId = '';
+      sel.innerHTML = B.optionsHtml(buyers, selectedId);
+      applyBuyer();
       sel.addEventListener('change', () => {
         selectedId = sel.value;
-        const url = new URL(window.location.href);
-        if (selectedId) url.searchParams.set('buyer_id', selectedId);
-        else url.searchParams.delete('buyer_id');
-        window.history.replaceState({}, '', url);
+        applyBuyer();
         loadTracking();
       });
+    }
+
+    /* The page title stays "Tracking" whatever the buyer — it is one page, and
+       the buyer's name is already on the bar at the top of it. Only the tab
+       title and the back link carry the buyer. */
+    function applyBuyer() {
+      const short = B.shortName(B.nameOf(B.find(buyers, selectedId)));
+      document.title = short
+        ? `Tracking — ${short} | Satyam PlastFab ERP`
+        : 'Tracking | Satyam PlastFab ERP';
+      const back = document.querySelector('.nav-right a');
+      if (back) back.href = B.hrefWith('crm-home.html', selectedId);
+      B.putInUrl(selectedId);
     }
 
     await loadBuyers();

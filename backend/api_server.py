@@ -3106,8 +3106,13 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
     def _get_crm_products(self):
         try:
-            self.send_json({'ok': True, 'products': crm.list_products(self._crm_query('q')),
-                            'options': crm.options()})
+            self.send_json({
+                'ok': True,
+                'products': crm.list_products(self._crm_query('q'),
+                                              buyer_id=self._crm_query('buyer_id')),
+                'unassigned_count': crm.unassigned_count('rai_approved_products'),
+                'options': crm.options(),
+            })
         except ValueError as exc:
             self._crm_error(exc)
         except Exception as exc:
@@ -3205,10 +3210,15 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
     def _get_crm_development(self):
         try:
-            self.send_json({'ok': True, 'entries': crm.list_development(
-                search=self._crm_query('q'),
-                date_from=self._crm_query('from'), date_to=self._crm_query('to')),
-                'options': crm.options()})
+            self.send_json({
+                'ok': True,
+                'entries': crm.list_development(
+                    search=self._crm_query('q'),
+                    date_from=self._crm_query('from'), date_to=self._crm_query('to'),
+                    buyer_id=self._crm_query('buyer_id')),
+                'unassigned_count': crm.unassigned_count('rai_product_development'),
+                'options': crm.options(),
+            })
         except ValueError as exc:
             self._crm_error(exc)
         except Exception as exc:

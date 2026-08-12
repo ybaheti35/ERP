@@ -4,7 +4,7 @@
   <script src="js/auth-gate.js"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RAI Approved Product | Satyam Group ERP</title>
+  <title>Approved Product | Satyam Group ERP</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -35,12 +35,14 @@
   <!-- Shared ERP page chrome (nav/header/api/toast/states). Module-neutral
        despite living in accounts-common.js — reused rather than copied. -->
   <script src="js/accounts-common.js"></script>
+  <script src="js/crm-buyer.js"></script>
   <script>
   (async () => {
     'use strict';
     try { await window.__erpAuthReady; } catch (_) {}
 
     const C = window.AccountsCommon;
+    const B = window.CrmBuyer;
     const esc = C.esc;
 
     let rows = [];
@@ -49,19 +51,36 @@
     let editingId = null;
     let busy = false;
 
+    /* This sheet belongs to one buyer. Which buyer comes from the URL, set on
+       the CRM home page or by the picker in the toolbar; the page never guesses
+       one, because filing a product under the wrong buyer is worse than asking. */
+    let buyers = [];
+    let buyerId = B.fromUrl();
+    let unassignedCount = 0;
+
     const body = C.chrome({
-      title: 'RAI Approved Product',
-      subtitle: 'The approved RAI product list. TDS and MSDS can be uploaded as PDFs or recorded as links.',
+      title: 'Approved Product',
+      subtitle: 'The buyer’s approved product list. TDS and MSDS can be uploaded as PDFs or recorded as links.',
       moduleTag: 'CRM Module',
-      backHref: 'crm-home.html',
+      backHref: B.hrefWith('crm-home.html', buyerId),
       backLabel: 'Back to CRM',
       crumbLabel: 'CRM',
       footerLabel: 'CRM module',
       toolbarHtml: `
+        <select id="raiBuyer" class="field-select" style="min-width:250px;"><option value="">Loading buyers…</option></select>
         <input type="search" id="raiSearch" class="ac-search" placeholder="Search code, detail, Satyam code, remark…" />
-        <button type="button" class="btn-add-entry" id="raiAdd">+ Add Product</button>
+        <button type="button" class="btn-add-entry" id="raiAdd" disabled>+ Add Product</button>
       `,
     });
+
+    /** The buyer's short name for headings, or '' when none is in scope. */
+    function shortName() {
+      return B.isUnassigned(buyerId) ? '' : B.shortName(B.nameOf(B.find(buyers, buyerId)));
+    }
+    function codeLabel() {
+      const s = shortName();
+      return s ? `${s} Product Code` : 'Product Code';
+    }
 
     body.innerHTML = `
       <div class="tp-table-card"><div class="tp-table-scroll" id="raiScroll"></div></div>
@@ -71,13 +90,17 @@
         <div class="modal-box modal-wide">
           <div class="modal-head">
             <div class="modal-title" id="raiModalTitle">Add Product</div>
-            <div class="modal-sub">RAI Approved Product</div>
+            <div class="modal-sub" id="raiModalSub">Approved Product</div>
           </div>
           <div class="modal-body">
             <div class="ac-form-error" id="raiError"></div>
             <div class="tp-field-grid">
               <div class="tp-field">
-                <label class="field-label" for="f_product_code_rai">Product Code RAI</label>
+                <label class="field-label" for="f_buyer_id">Buyer</label>
+                <select id="f_buyer_id" class="field-select"></select>
+              </div>
+              <div class="tp-field">
+                <label class="field-label" for="f_product_code_rai" id="lbl_product_code_rai">Product Code</label>
                 <input type="text" id="f_product_code_rai" class="field-input" />
               </div>
               <div class="tp-field">
@@ -160,7 +183,7 @@
     }
 
     const COLUMNS = [
-      { key: 'product_code_rai', label: 'Product Code RAI' },
+      { key: 'product_code_rai', label: () => codeLabel() },
       { key: 'product_detail', label: 'Product Detail' },
       { key: 'satyam_code', label: 'Satyam Code' },
       { key: 'remark', label: 'Remark' },
@@ -170,10 +193,20 @@
     function render() {
       const scroll = document.getElementById('raiScroll');
       const view = sorted(rows);
+      if (!buyerId) {
+        scroll.innerHTML = C.emptyHtml('Select a buyer',
+          'This sheet is per buyer. Pick one above to see their approved products.');
+        document.getElementById('raiCount').textContent = '';
+        return;
+      }
       if (!view.length) {
+        const who = shortName();
         scroll.innerHTML = search
           ? C.emptyHtml('No matches', `Nothing matches “${search}”. Clear the search to see all products.`)
-          : C.emptyHtml('No approved products yet', 'Use “+ Add Product” to record the first RAI approved product.');
+          : C.emptyHtml('No approved products yet',
+              B.isUnassigned(buyerId)
+                ? 'Nothing is waiting to be assigned to a buyer.'
+                : `Use “+ Add Product” to record the first approved product for ${who || 'this buyer'}.`);
         document.getElementById('raiCount').textContent = '';
         return;
       }
@@ -181,7 +214,8 @@
       const head = COLUMNS.map((c) => {
         const active = sortKey === c.key;
         const arrow = active ? (sortDir === 1 ? ' ▲' : ' ▼') : '';
-        return `<th class="ac-sortable${active ? ' is-sorted' : ''}" data-sort="${esc(c.key)}">${esc(c.label)}${arrow}</th>`;
+        const label = typeof c.label === 'function' ? c.label() : c.label;
+        return `<th class="ac-sortable${active ? ' is-sorted' : ''}" data-sort="${esc(c.key)}">${esc(label)}${arrow}</th>`;
       }).join('');
 
       // S. No. is the position in creation order, not a stored column, so it
@@ -248,11 +282,18 @@
 
     async function load() {
       const scroll = document.getElementById('raiScroll');
+      if (!buyerId) { rows = []; render(); return; }
       scroll.innerHTML = C.loadingHtml('Loading products…');
       try {
-        const qs = search ? `?q=${encodeURIComponent(search)}` : '';
-        const res = await C.api('GET', `/api/crm/rai-products${qs}`);
+        const qs = new URLSearchParams({ buyer_id: buyerId });
+        if (search) qs.set('q', search);
+        const res = await C.api('GET', `/api/crm/rai-products?${qs}`);
         rows = res.products || [];
+        // Rows that predate buyer scoping keep a route back into the UI: the
+        // picker grows an "unassigned" scope whenever any exist.
+        const before = unassignedCount;
+        unassignedCount = Number(res.unassigned_count || 0);
+        if (before !== unassignedCount) renderBuyerPicker();
         render();
       } catch (err) {
         scroll.innerHTML = C.errorHtml(err.message, 'raiReload');
@@ -260,6 +301,30 @@
       }
     }
     window.raiReload = load;
+
+    /* ── Buyer scope ── */
+
+    function renderBuyerPicker() {
+      const sel = document.getElementById('raiBuyer');
+      sel.innerHTML = B.optionsHtml(buyers, buyerId, { unassignedCount });
+    }
+
+    function applyBuyer() {
+      const short = shortName();
+      const title = B.isUnassigned(buyerId)
+        ? 'Approved Product — Unassigned'
+        : (short ? `${short} Approved Product` : 'Approved Product');
+      C.setTitle(title);
+      document.getElementById('raiModalSub').textContent = title;
+      const back = document.querySelector('.nav-right a');
+      if (back) back.href = B.hrefWith('crm-home.html', buyerId);
+      const label = document.getElementById('lbl_product_code_rai');
+      if (label) label.textContent = codeLabel();
+      // Adding into the "unassigned" scope would have no buyer to file under,
+      // so it is offered only for a real buyer.
+      document.getElementById('raiAdd').disabled = !buyerId || B.isUnassigned(buyerId);
+      B.putInUrl(buyerId);
+    }
 
     async function removeRow(id) {
       const r = rows.find((x) => Number(x.id) === id);
@@ -294,6 +359,11 @@
         const el = document.getElementById('f_' + f);
         if (el) el.value = r && r[f] != null ? r[f] : '';
       });
+      // Defaults to the buyer in scope; editable so an unassigned row can be
+      // filed and a misfiled one can be moved.
+      const buyerField = document.getElementById('f_buyer_id');
+      buyerField.innerHTML = B.optionsHtml(buyers, (r && r.buyer_id) || buyerId);
+      buyerField.value = String((r && r.buyer_id) || (B.isUnassigned(buyerId) ? '' : buyerId) || '');
       docState(r, 'tds');
       docState(r, 'msds');
       document.getElementById('raiModal').classList.add('is-open');
@@ -336,7 +406,7 @@
 
     async function save() {
       if (busy) return;
-      const payload = {};
+      const payload = { buyer_id: document.getElementById('f_buyer_id').value };
       FIELDS.forEach((f) => {
         const el = document.getElementById('f_' + f);
         if (el) payload[f] = String(el.value).trim();
@@ -397,6 +467,22 @@
       searchTimer = setTimeout(load, 250);
     });
 
+    document.getElementById('raiBuyer').addEventListener('change', (e) => {
+      buyerId = e.target.value;
+      applyBuyer();
+      load();
+    });
+
+    try {
+      buyers = await B.load();
+    } catch (err) {
+      C.toast(`Could not load the Buyer Master: ${err.message}`, 'error');
+    }
+    // A buyer_id in the URL that no longer resolves is dropped rather than
+    // silently filtering everything away.
+    if (buyerId && !B.isUnassigned(buyerId) && !B.find(buyers, buyerId)) buyerId = '';
+    renderBuyerPicker();
+    applyBuyer();
     load();
   })();
   </script>

@@ -145,6 +145,20 @@
     }
     .feature-card:hover .card-arrow { opacity: 1; transform: translateX(0); }
 
+    /* Buyer picker. The two product sheets are meaningless without a buyer, so
+       they stay inert until one is chosen rather than opening on nothing. */
+    .buyer-pick { display: flex; align-items: center; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 28px; animation: fade-up 0.55s ease 0.36s both; }
+    .buyer-pick-label { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--steel); }
+    .buyer-pick select {
+      min-width: 320px; max-width: 90vw; padding: 11px 14px; border-radius: 10px;
+      border: 1px solid var(--border-md); background: rgba(255,255,255,0.92);
+      font-family: var(--font); font-size: 0.9rem; color: var(--text); cursor: pointer;
+    }
+    .buyer-pick select:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(26,101,240,0.10); }
+    .buyer-hint { margin-top: 10px; font-size: 0.8rem; color: var(--muted); animation: fade-up 0.55s ease 0.42s both; }
+    .feature-card.is-locked { opacity: 0.5; pointer-events: none; }
+    .feature-card.is-locked:hover { transform: none; box-shadow: var(--shadow-sm); border-color: var(--border); }
+
     .page-footer {
       max-width: 1200px; margin: 0 auto; padding: 20px 5% 40px;
       display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
@@ -174,13 +188,18 @@
         Satyam Group · CRM
       </div>
       <h1 class="hero-brand">CRM</h1>
-      <p class="hero-headline">RAI Product Management</p>
+      <p class="hero-headline" id="heroHeadline">Buyer Product Management</p>
       <div class="hero-actions">
         <button class="btn-hero-primary" onclick="document.getElementById('modules').scrollIntoView({behavior:'smooth'})">
           Explore Modules ↓
         </button>
         <a href="owner-group-home.html"><button class="btn-hero-secondary">Back to Group Portal</button></a>
       </div>
+      <div class="buyer-pick">
+        <label class="buyer-pick-label" for="buyerSelect">Buyer</label>
+        <select id="buyerSelect"><option value="">Loading buyers…</option></select>
+      </div>
+      <div class="buyer-hint" id="buyerHint">Choose a buyer to open their product sheets.</div>
     </div>
   </section>
 
@@ -188,25 +207,25 @@
     <div class="modules-inner">
       <div class="modules-header">
         <div class="modules-eyebrow">CRM Modules</div>
-        <h2 class="modules-title">RAI Product Management</h2>
+        <h2 class="modules-title" id="modulesTitle">Buyer Product Management</h2>
       </div>
 
       <div class="modules-grid">
-        <a class="feature-card" href="crm-rai-approved-products.html">
+        <a class="feature-card is-locked" id="cardApproved" href="crm-rai-approved-products.html">
           <div class="feature-icon icon-blue"><div class="feature-icon-inner"></div>✅</div>
-          <div class="feature-title">RAI Approved Product</div>
-          <div class="feature-desc">Approved RAI product list with Satyam codes, formulation notes and TDS / MSDS documents.</div>
+          <div class="feature-title" id="titleApproved">Approved Product</div>
+          <div class="feature-desc">Approved product list with Satyam codes, formulation notes and TDS / MSDS documents.</div>
           <div class="card-arrow"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
         </a>
 
-        <a class="feature-card" href="crm-rai-product-development.html">
+        <a class="feature-card is-locked" id="cardDevelopment" href="crm-rai-product-development.html">
           <div class="feature-icon icon-cyan"><div class="feature-icon-inner"></div>🧪</div>
-          <div class="feature-title">RAI Product Development and Status</div>
+          <div class="feature-title" id="titleDevelopment">Product Development and Status</div>
           <div class="feature-desc">Development requests — colour, application, resin, heat stability, sample quantity and matching.</div>
           <div class="card-arrow"><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
         </a>
 
-        <a class="feature-card" href="crm-tracking.html">
+        <a class="feature-card is-locked" id="cardTracking" href="crm-tracking.html">
           <div class="feature-icon icon-green"><div class="feature-icon-inner"></div>🚢</div>
           <div class="feature-title">Tracking</div>
           <div class="feature-desc">The buyer-facing view — approved products, products in development, and their orders in transit.</div>
@@ -220,5 +239,80 @@
     <div>CRM · <a href="owner-group-home.html">← Return to Group Owner Portal</a></div>
     <div>Satyam Group ERP · © 2026</div>
   </div>
+
+  <!-- accounts-common supplies the authenticated api() helper; crm-buyer owns
+       everything about which buyer is in scope and how their name is written
+       into a heading. -->
+  <script src="js/accounts-common.js"></script>
+  <script src="js/crm-buyer.js"></script>
+  <script>
+  (async () => {
+    'use strict';
+    try { await window.__erpAuthReady; } catch (_) {}
+
+    const B = window.CrmBuyer;
+    const select = document.getElementById('buyerSelect');
+    const hint = document.getElementById('buyerHint');
+
+    /* Card titles carry the buyer's name, cut to its first word when the full
+       name would make the heading unwieldy. Tracking is deliberately left
+       alone — it is one page whatever the buyer, and the buyer's name is on
+       the page itself. */
+    const CARDS = [
+      { card: 'cardApproved', title: 'titleApproved', page: 'crm-rai-approved-products.html', suffix: 'Approved Product' },
+      { card: 'cardDevelopment', title: 'titleDevelopment', page: 'crm-rai-product-development.html', suffix: 'Product Development and Status' },
+      { card: 'cardTracking', title: null, page: 'crm-tracking.html', suffix: null },
+    ];
+
+    let buyers = [];
+
+    function apply(id) {
+      const buyer = B.find(buyers, id);
+      const name = B.nameOf(buyer);
+      const short = B.shortName(name);
+
+      CARDS.forEach((c) => {
+        const el = document.getElementById(c.card);
+        el.href = B.hrefWith(c.page, id);
+        // Without a buyer the sheets would open on nothing, so the cards are
+        // inert rather than misleading.
+        el.classList.toggle('is-locked', !id);
+        if (c.title) document.getElementById(c.title).textContent = B.heading(name, c.suffix);
+      });
+
+      const label = short ? `${short} Product Management` : 'Buyer Product Management';
+      document.getElementById('heroHeadline').textContent = label;
+      document.getElementById('modulesTitle').textContent = label;
+      document.title = short ? `CRM — ${short} | Satyam Group ERP` : 'CRM | Satyam Group ERP';
+      hint.textContent = id
+        ? `Showing ${name}. Every sheet below is theirs alone.`
+        : 'Choose a buyer to open their product sheets.';
+      B.putInUrl(id);
+    }
+
+    try {
+      buyers = await B.load();
+    } catch (err) {
+      select.innerHTML = '<option value="">Could not load buyers</option>';
+      hint.textContent = `Could not load the Buyer Master: ${err.message}`;
+      return;
+    }
+
+    if (!buyers.length) {
+      select.innerHTML = '<option value="">No buyers on the Buyer Master yet</option>';
+      hint.textContent = 'Buyers reach this list from an uploaded PI or the Buyer Master panel on the PI Upload page.';
+      return;
+    }
+
+    // A buyer_id in the URL that no longer resolves is dropped rather than
+    // left selected against nothing.
+    let current = B.fromUrl();
+    if (current && !B.find(buyers, current)) current = '';
+
+    select.innerHTML = B.optionsHtml(buyers, current);
+    select.addEventListener('change', () => apply(select.value));
+    apply(current);
+  })();
+  </script>
 </body>
 </html>

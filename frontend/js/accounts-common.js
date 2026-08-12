@@ -105,6 +105,23 @@
     return document.getElementById('ac-body');
   }
 
+  /**
+   * Retitle a page after chrome() has run.
+   *
+   * Some pages only learn their own title once data has loaded — a CRM sheet
+   * is named after the buyer in scope, which is not known until the Buyer
+   * Master answers. Updates the heading, the last breadcrumb and the tab title
+   * together so they cannot disagree.
+   */
+  function setTitle(title) {
+    document.title = `${title} | Satyam PlastFab ERP`;
+    const heading = document.querySelector('.page-title');
+    if (heading) heading.textContent = title;
+    const crumbs = document.querySelectorAll('.ac-breadcrumb > span');
+    const last = crumbs[crumbs.length - 1];
+    if (last) last.textContent = title;
+  }
+
   /* ── The three states every page has to be able to show ── */
 
   function loadingHtml(label) {
@@ -171,7 +188,7 @@
   }
 
   window.AccountsCommon = {
-    ORIGIN, esc, api, toast, chrome,
+    ORIGIN, esc, api, toast, chrome, setTitle,
     loadingHtml, emptyHtml, errorHtml,
     fmtMoney, fmtRate, fmtDate, todayISO, DASH,
   };

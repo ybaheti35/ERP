@@ -4,7 +4,7 @@
   <script src="js/auth-gate.js"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RAI Product Development and Status | Satyam Group ERP</title>
+  <title>Product Development and Status | Satyam Group ERP</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -39,12 +39,14 @@
   <script src="js/auth.js"></script>
   <div id="ac-root"></div>
   <script src="js/accounts-common.js"></script>
+  <script src="js/crm-buyer.js"></script>
   <script>
   (async () => {
     'use strict';
     try { await window.__erpAuthReady; } catch (_) {}
 
     const C = window.AccountsCommon;
+    const B = window.CrmBuyer;
     const esc = C.esc;
 
     let rows = [];
@@ -53,19 +55,34 @@
     let editingId = null;
     let busy = false;
 
+    /* Per buyer, like the approved-product sheet: the buyer comes from the URL
+       or the picker, never from a default. */
+    let buyers = [];
+    let buyerId = B.fromUrl();
+    let unassignedCount = 0;
+
     const body = C.chrome({
-      title: 'RAI Product Development and Status',
+      title: 'Product Development and Status',
       subtitle: 'Development requests and their status. Newest date first.',
       moduleTag: 'CRM Module',
-      backHref: 'crm-home.html',
+      backHref: B.hrefWith('crm-home.html', buyerId),
       backLabel: 'Back to CRM',
       crumbLabel: 'CRM',
       footerLabel: 'CRM module',
       toolbarHtml: `
+        <select id="devBuyer" class="field-select" style="min-width:250px;"><option value="">Loading buyers…</option></select>
         <input type="search" id="devSearch" class="ac-search" placeholder="Search CMR, colour, application, resin, polymer…" />
-        <button type="button" class="btn-add-entry" id="devAdd">+ Add Development Entry</button>
+        <button type="button" class="btn-add-entry" id="devAdd" disabled>+ Add Development Entry</button>
       `,
     });
+
+    function shortName() {
+      return B.isUnassigned(buyerId) ? '' : B.shortName(B.nameOf(B.find(buyers, buyerId)));
+    }
+    function cmrLabel() {
+      const s = shortName();
+      return s ? `${s} CMR No.` : 'CMR No.';
+    }
 
     body.innerHTML = `
       <div class="ac-toolbar">
@@ -82,17 +99,21 @@
         <div class="modal-box modal-wide">
           <div class="modal-head">
             <div class="modal-title" id="devModalTitle">Add Development Entry</div>
-            <div class="modal-sub">RAI Product Development and Status</div>
+            <div class="modal-sub" id="devModalSub">Product Development and Status</div>
           </div>
           <div class="modal-body">
             <div class="ac-form-error" id="devError"></div>
             <div class="tp-field-grid">
               <div class="tp-field">
+                <label class="field-label" for="f_buyer_id">Buyer</label>
+                <select id="f_buyer_id" class="field-select"></select>
+              </div>
+              <div class="tp-field">
                 <label class="field-label" for="f_entry_date">Date</label>
                 <input type="date" id="f_entry_date" class="field-input" />
               </div>
               <div class="tp-field">
-                <label class="field-label" for="f_rai_cmr_no">RAI CMR No.</label>
+                <label class="field-label" for="f_rai_cmr_no" id="lbl_rai_cmr_no">CMR No.</label>
                 <input type="text" id="f_rai_cmr_no" class="field-input" />
               </div>
               <div class="tp-field">
@@ -173,10 +194,19 @@
 
     function render() {
       const scroll = document.getElementById('devScroll');
+      if (!buyerId) {
+        scroll.innerHTML = C.emptyHtml('Select a buyer',
+          'This sheet is per buyer. Pick one above to see their development entries.');
+        document.getElementById('devCount').textContent = '';
+        return;
+      }
       if (!rows.length) {
         scroll.innerHTML = (q.search || q.from || q.to)
           ? C.emptyHtml('No matches', 'Adjust the search or date range above.')
-          : C.emptyHtml('No development entries yet', 'Use “+ Add Development Entry” to record the first one.');
+          : C.emptyHtml('No development entries yet',
+              B.isUnassigned(buyerId)
+                ? 'Nothing is waiting to be assigned to a buyer.'
+                : `Use “+ Add Development Entry” to record the first one for ${shortName() || 'this buyer'}.`);
         document.getElementById('devCount').textContent = '';
         return;
       }
@@ -205,7 +235,7 @@
       scroll.innerHTML = `<table class="tp-table dev-table">
         <thead><tr>
           <th class="tp-sticky-col">Date</th>
-          <th>RAI CMR No.</th><th>Colour</th><th>Application</th>
+          <th>${esc(cmrLabel())}</th><th>Colour</th><th>Application</th>
           <th>Base Resin Required in MB</th><th>Heat Stability (°C)</th>
           <th>Light Fastness</th><th>FDA</th>
           <th>Qty of Sample Requirement (KG)</th><th>Polymer to be Used</th>
@@ -223,15 +253,20 @@
 
     async function load() {
       const scroll = document.getElementById('devScroll');
+      if (!buyerId) { rows = []; render(); return; }
       scroll.innerHTML = C.loadingHtml('Loading entries…');
       try {
-        const params = new URLSearchParams();
+        const params = new URLSearchParams({ buyer_id: buyerId });
         if (q.search) params.set('q', q.search);
         if (q.from) params.set('from', q.from);
         if (q.to) params.set('to', q.to);
-        const res = await C.api('GET', `/api/crm/rai-development${params.toString() ? '?' + params : ''}`);
+        const res = await C.api('GET', `/api/crm/rai-development?${params}`);
         rows = res.entries || [];
         options = res.options || options;
+        // Entries that predate buyer scoping stay reachable through the picker.
+        const before = unassignedCount;
+        unassignedCount = Number(res.unassigned_count || 0);
+        if (before !== unassignedCount) renderBuyerPicker();
         render();
       } catch (err) {
         scroll.innerHTML = C.errorHtml(err.message, 'devReload');
@@ -239,6 +274,28 @@
       }
     }
     window.devReload = load;
+
+    /* ── Buyer scope ── */
+
+    function renderBuyerPicker() {
+      document.getElementById('devBuyer').innerHTML =
+        B.optionsHtml(buyers, buyerId, { unassignedCount });
+    }
+
+    function applyBuyer() {
+      const short = shortName();
+      const title = B.isUnassigned(buyerId)
+        ? 'Product Development and Status — Unassigned'
+        : (short ? `${short} Product Development and Status` : 'Product Development and Status');
+      C.setTitle(title);
+      document.getElementById('devModalSub').textContent = title;
+      const back = document.querySelector('.nav-right a');
+      if (back) back.href = B.hrefWith('crm-home.html', buyerId);
+      const label = document.getElementById('lbl_rai_cmr_no');
+      if (label) label.textContent = cmrLabel();
+      document.getElementById('devAdd').disabled = !buyerId || B.isUnassigned(buyerId);
+      B.putInUrl(buyerId);
+    }
 
     async function removeRow(id) {
       const r = rows.find((x) => Number(x.id) === id);
@@ -272,6 +329,11 @@
         if (el) el.value = r && r[f] != null ? r[f] : '';
       });
       if (!r) document.getElementById('f_entry_date').value = C.todayISO();
+      // Defaults to the buyer in scope; editable so an unassigned entry can be
+      // filed and a misfiled one can be moved.
+      const buyerField = document.getElementById('f_buyer_id');
+      buyerField.innerHTML = B.optionsHtml(buyers, (r && r.buyer_id) || buyerId);
+      buyerField.value = String((r && r.buyer_id) || (B.isUnassigned(buyerId) ? '' : buyerId) || '');
       fillFda(r ? r.fda : '');
       document.getElementById('devModal').classList.add('is-open');
       document.getElementById('f_rai_cmr_no').focus();
@@ -284,7 +346,7 @@
 
     async function save() {
       if (busy) return;
-      const payload = {};
+      const payload = { buyer_id: document.getElementById('f_buyer_id').value };
       FIELDS.forEach((f) => {
         const el = document.getElementById('f_' + f);
         if (el) payload[f] = String(el.value).trim();
@@ -331,7 +393,20 @@
       document.getElementById('devTo').value = '';
       load();
     });
+    document.getElementById('devBuyer').addEventListener('change', (e) => {
+      buyerId = e.target.value;
+      applyBuyer();
+      load();
+    });
 
+    try {
+      buyers = await B.load();
+    } catch (err) {
+      C.toast(`Could not load the Buyer Master: ${err.message}`, 'error');
+    }
+    if (buyerId && !B.isUnassigned(buyerId) && !B.find(buyers, buyerId)) buyerId = '';
+    renderBuyerPicker();
+    applyBuyer();
     load();
   })();
   </script>
