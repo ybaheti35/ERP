@@ -75,6 +75,24 @@ def _num(v, default=0.0) -> float:
         return default
 
 
+def _num_or_none(v):
+    """
+    Same coercion as _num but blank stays blank.
+
+    Used for the freight and handling charges, where "not costed yet" and
+    "genuinely zero" are different facts and collapsing the first into 0.00
+    would report a cost that nobody has established.
+    """
+    if v is None:
+        return None
+    if isinstance(v, str) and not v.strip():
+        return None
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        raise ValueError("Freight and handling charges must be numbers.")
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Schema
 # ─────────────────────────────────────────────────────────────────────────────
@@ -116,6 +134,11 @@ def ensure_schema(con=None) -> None:
                 etd TEXT,
                 eta TEXT,
                 container TEXT,
+                sea_freight NUMERIC,
+                ihc NUMERIC,
+                thc NUMERIC,
+                bl_charges NUMERIC,
+                agency_charges NUMERIC,
                 final_docs_sent TEXT,
                 courier TEXT,
                 docket TEXT,
@@ -142,6 +165,15 @@ def ensure_schema(con=None) -> None:
             "ALTER TABLE export_entries ADD COLUMN IF NOT EXISTS pi_date TEXT",
             "ALTER TABLE export_entries ADD COLUMN IF NOT EXISTS carrier_name TEXT",
             "ALTER TABLE export_entries ADD COLUMN IF NOT EXISTS auto_created BOOLEAN NOT NULL DEFAULT FALSE",
+            # Freight and handling costs for the sailing. NULL, not 0, when
+            # nothing has been entered — a charge that has not been costed yet
+            # is not the same fact as a charge that really is zero, and the
+            # table renders the two differently.
+            "ALTER TABLE export_entries ADD COLUMN IF NOT EXISTS sea_freight NUMERIC",
+            "ALTER TABLE export_entries ADD COLUMN IF NOT EXISTS ihc NUMERIC",
+            "ALTER TABLE export_entries ADD COLUMN IF NOT EXISTS thc NUMERIC",
+            "ALTER TABLE export_entries ADD COLUMN IF NOT EXISTS bl_charges NUMERIC",
+            "ALTER TABLE export_entries ADD COLUMN IF NOT EXISTS agency_charges NUMERIC",
         ):
             cur.execute(ddl)
         for ddl in (
@@ -453,10 +485,48 @@ _SELECT_COLS = """
     id, pi_upload_id, pi_line_id, buyer_po_upload_id, invoice_upload_id, invoice_line_id,
     party_name_id, party, pi, pi_date, po, invoice, inv_date, sea_port, unit, product,
     description, order_qty, dispatch_qty, pending_qty, rate, currency, bl_number, carrier_name,
-    etd, eta, container, final_docs_sent, courier, docket, payment_received, balance_payment,
+    etd, eta, container, sea_freight, ihc, thc, bl_charges, agency_charges,
+    final_docs_sent, courier, docket, payment_received, balance_payment,
     payment_date, payment_status, brc_status, advance_lic, rodtep,
     created_by_username, created_at
 """
+
+# Costs of the sailing rather than of the line: one B/L, one set of terminal
+# and agency charges, however many PI lines rode in the box. Kept NULL unless
+# entered, and mirrored across the invoice's other rows like the other
+# shipment-level fields (see SHIPMENT_SHARED_FIELDS).
+CHARGE_FIELDS = ("sea_freight", "ihc", "thc", "bl_charges", "agency_charges")
+
+
+def entries_for_buyer(buyer_id: int) -> list[dict]:
+    """
+    Every dispatch row belonging to one buyer, newest first.
+
+    Selection runs through the buyer's PIs by Buyer Master id — the confirmed
+    relationship — never by comparing export_entries.party, which is a display
+    copy taken when the row was created and can drift from the master name.
+
+    An empty list is an ordinary result: a buyer on record with nothing shipped
+    yet is not an error.
+    """
+    ensure_schema()
+    import export_buyers
+
+    pi_ids = export_buyers.pi_ids_for_buyer(int(buyer_id))
+    if not pi_ids:
+        return []
+    con = _get_conn()
+    try:
+        cur = con.cursor()
+        cur.execute(
+            f"SELECT {_SELECT_COLS} FROM export_entries "
+            f"WHERE pi_upload_id = ANY(%s) AND {_TENANT_PRED} "
+            f"ORDER BY created_at DESC, id DESC",
+            (pi_ids,),
+        )
+        return [_row(r) for r in (cur.fetchall() or [])]
+    finally:
+        con.close()
 
 
 def list_entries() -> list[dict]:
@@ -603,11 +673,13 @@ def create_entry(data: dict, actor: dict | None) -> dict:
                 pi_upload_id, pi_line_id, buyer_po_upload_id, invoice_upload_id, invoice_line_id,
                 party_name_id, party, pi, pi_date, po, invoice, inv_date, sea_port, unit,
                 product, description, order_qty, dispatch_qty, pending_qty, rate, currency,
-                bl_number, carrier_name, etd, eta, container, final_docs_sent, courier, docket,
+                bl_number, carrier_name, etd, eta, container,
+                sea_freight, ihc, thc, bl_charges, agency_charges,
+                final_docs_sent, courier, docket,
                 payment_received, balance_payment, payment_date, payment_status, brc_status,
                 advance_lic, rodtep, created_by_user_id, created_by_username, auto_created
             ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
-                      %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                      %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             RETURNING id
             """,
             (
@@ -622,6 +694,7 @@ def create_entry(data: dict, actor: dict | None) -> dict:
                 data.get("product"), data.get("description"),
                 order_qty, dispatch_qty, pending_qty, rate, data.get("currency"),
                 data.get("bl_number"), carrier_name, data.get("etd"), data.get("eta"), data.get("container"),
+                *(_num_or_none(data.get(f)) for f in CHARGE_FIELDS),
                 data.get("final_docs_sent"), data.get("courier"), data.get("docket"),
                 payment_received, balance_payment,
                 data.get("payment_date"), (data.get("payment_status") or "pending").strip(),
@@ -651,6 +724,9 @@ def create_entry(data: dict, actor: dict | None) -> dict:
 SHIPMENT_SHARED_FIELDS = (
     "bl_number", "carrier_name", "etd", "eta", "final_docs_sent",
     "courier", "docket", "brc_status", "rodtep", "unit",
+    # Freight and handling are billed once per shipment, not per line, so they
+    # mirror the same way the B/L and the vessel dates do.
+    *CHARGE_FIELDS,
 )
 
 
@@ -671,7 +747,7 @@ _INVOICE_KEY_SQL = "regexp_replace(UPPER(COALESCE(invoice, '')), '[^A-Z0-9]', ''
 # invoice. Everything here describes the shipment, so it is already known once
 # any one line of that invoice has been filled in.
 _SEED_FROM_SIBLING = ("bl_number", "etd", "eta", "final_docs_sent", "courier",
-                      "docket", "brc_status", "rodtep", "container")
+                      "docket", "brc_status", "rodtep", "container", *CHARGE_FIELDS)
 
 
 def _entries_for_invoice_no(cur, invoice_no) -> list[dict]:
@@ -957,13 +1033,16 @@ def get_entry(entry_id: int) -> dict | None:
 # and the derived quantities — changing those would silently desynchronise the
 # remaining-quantity ledger.
 _EDITABLE = (
-    "bl_number", "etd", "eta", "container", "final_docs_sent", "courier", "docket",
+    "bl_number", "etd", "eta", "container", *CHARGE_FIELDS,
+    "final_docs_sent", "courier", "docket",
     "payment_received", "payment_date", "payment_status",
     "brc_status", "advance_lic", "rodtep", "sea_port", "unit",
 )
 # balance_payment is intentionally absent above — it is derived from the
 # invoice amount less payment_received, never accepted from the caller.
 _EDITABLE_NUMERIC = frozenset({"payment_received"})
+# Cleared to NULL rather than 0 when the field is submitted empty.
+_EDITABLE_NULLABLE_NUMERIC = frozenset(CHARGE_FIELDS)
 
 
 def update_entry(entry_id: int, data: dict, actor: dict | None) -> dict:
@@ -977,7 +1056,12 @@ def update_entry(entry_id: int, data: dict, actor: dict | None) -> dict:
         if field not in data:
             continue
         sets.append(f"{field} = %s")
-        params.append(_num(data.get(field)) if field in _EDITABLE_NUMERIC else data.get(field))
+        if field in _EDITABLE_NUMERIC:
+            params.append(_num(data.get(field)))
+        elif field in _EDITABLE_NULLABLE_NUMERIC:
+            params.append(_num_or_none(data.get(field)))
+        else:
+            params.append(data.get(field))
     if not sets:
         raise ValueError("No editable fields supplied.")
     if "bl_number" in data:
@@ -994,7 +1078,10 @@ def update_entry(entry_id: int, data: dict, actor: dict | None) -> dict:
     # Shipment details entered on one line apply to every line on the same
     # invoice — same container, same vessel, same courier — so mirror them
     # instead of making the user retype identical values N times.
-    shared = {k: data[k] for k in SHIPMENT_SHARED_FIELDS if k in data}
+    shared = {
+        k: (_num_or_none(data[k]) if k in _EDITABLE_NULLABLE_NUMERIC else data[k])
+        for k in SHIPMENT_SHARED_FIELDS if k in data
+    }
 
     con = _get_conn()
     cur = con.cursor()

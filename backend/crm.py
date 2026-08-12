@@ -565,3 +565,59 @@ def delete_development(entry_id: int) -> bool:
 def options() -> dict:
     """Vocabularies the forms render, so the UI and validation cannot drift."""
     return {"fda": [{"value": v, "label": FDA_LABELS[v]} for v in FDA_VALUES]}
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Tracking — the buyer-facing view
+#
+# One buyer, three things they care about: what of theirs is approved, what is
+# still in development, and what is on the water right now. Nothing here is a
+# new store; it composes the two CRM sheets with the export tracker's own rows
+# so there is exactly one copy of every fact.
+#
+# The buyer selector is a development stand-in. There is no buyer login in this
+# system yet, so today an internal user picks the buyer; when buyer accounts
+# exist, buyer_id comes from the session instead and nothing below changes.
+# ─────────────────────────────────────────────────────────────────────────────
+
+def tracking_buyers() -> list[dict]:
+    """Approved buyers, from the Buyer Master — the same list the export
+    module's Party Name dropdown reads, not a second copy."""
+    import export_buyers
+
+    return export_buyers.list_active_buyers_for_export()
+
+
+def tracking(buyer_id) -> dict:
+    """
+    Everything one buyer may see: their shipments, plus the RAI product sheets.
+
+    Shipments are scoped to the buyer. The two product sheets are NOT — they
+    carry no buyer column, and inventing one would mean fabricating a
+    relationship the business has not recorded. They are returned whole and
+    read-only, and the page says so rather than implying a filter that is not
+    happening.
+    """
+    ensure_schema()
+    import export_buyers
+    import export_entries
+
+    try:
+        buyer_key = int(buyer_id)
+    except (TypeError, ValueError):
+        raise ValueError("A buyer must be selected.")
+
+    buyer = export_buyers.get_buyer(buyer_key)
+    if not buyer:
+        raise ValueError("That buyer is not on the Buyer Master.")
+
+    return {
+        "buyer": {
+            "id": buyer.get("id"),
+            "buyer_name": buyer.get("buyer_name"),
+            "country": buyer.get("country"),
+        },
+        "shipments": export_entries.entries_for_buyer(buyer_key),
+        "approved_products": list_products(),
+        "development": list_development(),
+    }

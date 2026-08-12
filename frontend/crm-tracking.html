@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="js/auth-gate.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tracking | Satyam Group ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tracker-page.css" />
+  <link rel="stylesheet" href="css/accounts-page.css" />
+  <style>
+    .trk-buyer-bar {
+      display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+      background: #fff; border: 1px solid var(--border); border-radius: 14px;
+      padding: 16px 20px; margin-bottom: 22px;
+    }
+    .trk-buyer-name { font-family: var(--font2); font-size: 1.15rem; font-weight: 700; color: var(--text); }
+    .trk-buyer-country { font-size: 0.8rem; color: var(--muted); }
+    .trk-stats { margin-left: auto; display: flex; gap: 22px; flex-wrap: wrap; }
+    .trk-stat-label { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+    .trk-stat-value { font-family: var(--font2); font-size: 1.25rem; font-weight: 700; color: var(--text); margin-top: 2px; }
+
+    .trk-section { margin-bottom: 30px; }
+    .trk-section-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+    .trk-section-title { font-family: var(--font2); font-size: 1rem; font-weight: 700; color: var(--text); }
+    .trk-section-note { font-size: 0.76rem; color: var(--muted); }
+    .trk-count-pill {
+      padding: 2px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 700;
+      background: var(--blue-lt); color: var(--blue); border: 1px solid rgba(26,101,240,0.16);
+    }
+
+    .trk-grp-billing, .trk-grp-dispatch, .trk-grp-payment {
+      text-align: center; font-size: 0.66rem; letter-spacing: 0.09em;
+    }
+    .trk-grp-billing { background: rgba(26,101,240,0.07) !important; color: var(--blue) !important; }
+    .trk-grp-dispatch { background: rgba(8,145,178,0.08) !important; color: #0e7490 !important; }
+    .trk-grp-payment { background: rgba(5,150,105,0.08) !important; color: #047857 !important; }
+    .trk-right { text-align: right; }
+    .trk-center { text-align: center; }
+    .trk-chip {
+      display: inline-block; padding: 2px 8px; border-radius: 6px;
+      background: rgba(8,145,178,0.08); color: #0e7490; font-weight: 600; font-size: 0.74rem;
+    }
+    .trk-wrap { white-space: normal; max-width: 300px; line-height: 1.4; }
+
+    .trk-status { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 0.74rem; }
+    .trk-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .trk-status.is-transit { color: #0e7490; } .trk-status.is-transit .trk-dot { background: #0891b2; }
+    .trk-status.is-arrived { color: #047857; } .trk-status.is-arrived .trk-dot { background: #059669; }
+    .trk-status.is-preparing { color: #92400e; } .trk-status.is-preparing .trk-dot { background: #d97706; }
+  </style>
+</head>
+<body>
+  <script src="js/auth.js"></script>
+  <div id="ac-root"></div>
+  <!-- Shared ERP page chrome (nav/header/api/toast/states). Module-neutral
+       despite living in accounts-common.js — reused rather than copied. -->
+  <script src="js/accounts-common.js"></script>
+  <script>
+  (async () => {
+    'use strict';
+    try { await window.__erpAuthReady; } catch (_) {}
+
+    const C = window.AccountsCommon;
+    const esc = C.esc;
+    const DASH = C.DASH;
+
+    /* This is the page a buyer sees: their shipments, the RAI products approved
+       for them, and what is still in development.
+
+       There is no buyer login in this ERP yet, so for now an internal user
+       picks the buyer from the Buyer Master. That selector is the only
+       development stand-in on the page — everything under it is the real
+       record. When buyer accounts exist, the buyer comes from the session and
+       the selector goes away; nothing else has to change. */
+    let buyers = [];
+    let selectedId = new URLSearchParams(window.location.search).get('buyer_id') || '';
+    let data = null;
+
+    const body = C.chrome({
+      title: 'Tracking',
+      subtitle: 'What a buyer sees — approved products, products in development, and orders in transit.',
+      moduleTag: 'CRM Module',
+      backHref: 'crm-home.html',
+      backLabel: 'Back to CRM',
+      crumbLabel: 'CRM',
+      footerLabel: 'CRM module',
+      toolbarHtml: `
+        <select id="trkBuyer" class="field-select" style="min-width:280px;">
+          <option value="">Loading buyers…</option>
+        </select>
+      `,
+    });
+
+    const txt = (v) => {
+      const s = v === null || v === undefined ? '' : String(v).trim();
+      return s === '' ? DASH : esc(s);
+    };
+    const qty = (v) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? n.toLocaleString('en-IN', { maximumFractionDigits: 3 }) : DASH;
+    };
+    /* An un-costed charge is null and stays an em dash. A charge genuinely
+       entered as zero prints 0.00 — the two are different facts. */
+    const charge = (v, prefix) => {
+      if (v === null || v === undefined || v === '') return DASH;
+      const n = Number(v);
+      if (!Number.isFinite(n)) return DASH;
+      return (prefix || '') + n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    };
+    const money = (v, prefix) => {
+      const n = Number(v);
+      if (!Number.isFinite(n) || n === 0) return DASH;
+      return (prefix || '') + n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    };
+
+    /* Shipment stage, read off facts already on the row rather than stored as a
+       status somebody has to remember to update. Docs sent means it has landed
+       and been handed over; a B/L means it is on the water; anything else is
+       still being prepared. */
+    function stage(r) {
+      const has = (v) => v !== null && v !== undefined && String(v).trim() !== '';
+      if (has(r.final_docs_sent)) return ['is-arrived', 'Delivered / docs sent'];
+      if (has(r.bl_number)) return ['is-transit', 'In transit'];
+      return ['is-preparing', 'Being prepared'];
+    }
+
+    function shipmentsTable(rows) {
+      if (!rows.length) {
+        return C.emptyHtml('No shipments on record for this buyer',
+          'Dispatches appear here automatically once an invoice is uploaded against one of their PIs.');
+      }
+      return `<div class="tp-table-card"><div class="tp-table-scroll"><table class="tp-table">
+        <thead>
+          <tr>
+            <th class="tp-sticky-col" rowspan="2">STATUS</th>
+            <th class="trk-grp-billing" colspan="5">BILLING</th>
+            <th class="trk-grp-dispatch" colspan="20">DISPATCH</th>
+            <th class="trk-grp-payment" colspan="8">PAYMENT</th>
+          </tr>
+          <tr>
+            <th>PI No.</th>
+            <th>PO</th>
+            <th>INVOICE NO</th>
+            <th>INVOICE DATE</th>
+            <th>SEA PORT</th>
+
+            <th>PRODUCT NAME</th>
+            <th>PRODUCT DESCRIPTION</th>
+            <th class="trk-right">ORDER QTY</th>
+            <th class="trk-right">DISPATCH QTY</th>
+            <th class="trk-right">PENDING QTY</th>
+            <th class="trk-right">RATE</th>
+            <th class="trk-right">INVOICE AMOUNT</th>
+            <th>B.L NUMBER</th>
+            <th>CARRIER</th>
+            <th class="trk-center">ETD</th>
+            <th class="trk-center">ETA</th>
+            <th>CONTAINER NO.</th>
+            <th class="trk-right">SEA FREIGHT ($)</th>
+            <th class="trk-right">IHC</th>
+            <th class="trk-right">THC</th>
+            <th class="trk-right">B.L. CHARGES</th>
+            <th class="trk-right">AGENCY CHARGES</th>
+            <th class="trk-center">FINAL DOCS SENT</th>
+            <th>COURIER</th>
+            <th>DOCKET NO.</th>
+
+            <th class="trk-right">PAYMENT RECEIVED</th>
+            <th class="trk-right">BALANCE PAYMENT</th>
+            <th class="trk-center">PAYMENT DATE</th>
+            <th class="trk-center">PAYMENT STATUS</th>
+            <th class="trk-center">BRC APPLIED</th>
+            <th>ADVANCE LIC NO.</th>
+            <th class="trk-center">MEIS/RODTEP</th>
+            <th class="trk-center">UNIT</th>
+          </tr>
+        </thead>
+        <tbody>${rows.map((r) => {
+          const [cls, label] = stage(r);
+          const rate = Number(r.rate) || 0;
+          const invAmt = rate * (Number(r.dispatch_qty) || 0);
+          const pending = Number(r.pending_qty);
+          return `<tr>
+            <td class="tp-sticky-col"><span class="trk-status ${cls}"><span class="trk-dot"></span>${esc(label)}</span></td>
+            <td>${txt(r.pi)}</td>
+            <td>${txt(r.po)}</td>
+            <td>${txt(r.invoice)}</td>
+            <td>${txt(r.inv_date)}</td>
+            <td>${txt(r.sea_port)}</td>
+
+            <td style="font-weight:600;color:var(--text);">${txt(r.product)}</td>
+            <td class="trk-wrap tp-muted">${txt(r.description)}</td>
+            <td class="trk-right">${qty(r.order_qty)}</td>
+            <td class="trk-right">${qty(r.dispatch_qty)}</td>
+            <td class="trk-right">${Number.isFinite(pending) && pending > 0 ? qty(pending) : DASH}</td>
+            <td class="trk-right">${money(rate, '$ ')}</td>
+            <td class="trk-right">${money(invAmt, '$ ')}</td>
+            <td>${r.bl_number ? `<span class="trk-chip">${esc(r.bl_number)}</span>` : DASH}</td>
+            <td>${txt(r.carrier_name)}</td>
+            <td class="trk-center">${txt(r.etd)}</td>
+            <td class="trk-center">${txt(r.eta)}</td>
+            <td>${r.container ? `<span class="trk-chip">${esc(r.container)}</span>` : DASH}</td>
+            <td class="trk-right">${charge(r.sea_freight, '$ ')}</td>
+            <td class="trk-right">${charge(r.ihc)}</td>
+            <td class="trk-right">${charge(r.thc)}</td>
+            <td class="trk-right">${charge(r.bl_charges)}</td>
+            <td class="trk-right">${charge(r.agency_charges)}</td>
+            <td class="trk-center">${txt(r.final_docs_sent)}</td>
+            <td>${txt(r.courier)}</td>
+            <td>${txt(r.docket)}</td>
+
+            <td class="trk-right">${money(r.payment_received, '$ ')}</td>
+            <td class="trk-right">${money(r.balance_payment, '$ ')}</td>
+            <td class="trk-center">${txt(r.payment_date)}</td>
+            <td class="trk-center">${txt(r.payment_status)}</td>
+            <td class="trk-center">${txt(r.brc_status)}</td>
+            <td>${txt(r.advance_lic)}</td>
+            <td class="trk-center">${txt(r.rodtep)}</td>
+            <td class="trk-center">${txt(r.unit)}</td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table></div></div>`;
+    }
+
+    function approvedTable(rows) {
+      if (!rows.length) {
+        return C.emptyHtml('No approved products recorded yet',
+          'Products added on the RAI Approved Product page appear here.');
+      }
+      return `<div class="tp-table-card"><div class="tp-table-scroll"><table class="tp-table">
+        <thead><tr>
+          <th class="tp-sticky-col">S. No.</th>
+          <th>PRODUCT CODE RAI</th>
+          <th>PRODUCT DETAIL</th>
+          <th>SATYAM CODE</th>
+          <th>REMARK</th>
+          <th>TDS</th>
+          <th>MSDS</th>
+        </tr></thead>
+        <tbody>${rows.map((r, i) => `<tr>
+          <td class="tp-sticky-col">${i + 1}</td>
+          <td style="font-weight:600;">${txt(r.product_code_rai)}</td>
+          <td class="trk-wrap">${txt(r.product_detail)}</td>
+          <td>${txt(r.satyam_code)}</td>
+          <td class="trk-wrap tp-muted">${txt(r.remark)}</td>
+          <td>${docCell(r, 'tds')}</td>
+          <td>${docCell(r, 'msds')}</td>
+        </tr>`).join('')}</tbody>
+      </table></div></div>`;
+    }
+
+    /* Same document convention the rest of the ERP uses: an uploaded PDF is
+       served from the authenticated route, a link is followed as given.
+       Formulation is deliberately absent from this table — it is the recipe. */
+    function docCell(row, kind) {
+      if (row[`${kind}_saved_name`]) {
+        return `<a class="tp-link" href="#" data-doc="${Number(row.id)}" data-kind="${esc(kind)}">${esc(row[`${kind}_file_name`] || kind.toUpperCase())}</a>`;
+      }
+      if (row[`${kind}_link`]) {
+        return `<a class="tp-link" href="${esc(row[`${kind}_link`])}" target="_blank" rel="noopener">Link</a>`;
+      }
+      return DASH;
+    }
+
+    function developmentTable(rows) {
+      if (!rows.length) {
+        return C.emptyHtml('Nothing in development right now',
+          'Entries added on the RAI Product Development and Status page appear here.');
+      }
+      return `<div class="tp-table-card"><div class="tp-table-scroll"><table class="tp-table">
+        <thead><tr>
+          <th class="tp-sticky-col">DATE</th>
+          <th>RAI CMR NO.</th>
+          <th>COLOUR</th>
+          <th>APPLICATION</th>
+          <th>BASE RESIN REQUIRED IN MB</th>
+          <th class="trk-right">HEAT STABILITY (°C)</th>
+          <th>LIGHT FASTNESS</th>
+          <th class="trk-center">FDA</th>
+          <th class="trk-right">SAMPLE QTY (KG)</th>
+          <th>POLYMER TO BE USED</th>
+          <th>MATCHING TO BE DONE</th>
+          <th class="trk-right">LDR %</th>
+          <th>ADDITIONAL REMARKS</th>
+        </tr></thead>
+        <tbody>${rows.map((r) => `<tr>
+          <td class="tp-sticky-col">${r.entry_date ? esc(C.fmtDate(r.entry_date)) : DASH}</td>
+          <td style="font-weight:600;">${txt(r.rai_cmr_no)}</td>
+          <td>${txt(r.colour)}</td>
+          <td class="trk-wrap">${txt(r.application)}</td>
+          <td class="trk-wrap">${txt(r.base_resin_required_mb)}</td>
+          <td class="trk-right">${txt(r.heat_stability_c)}</td>
+          <td>${txt(r.light_fastness)}</td>
+          <td class="trk-center">${r.fda ? esc({ YES: 'Yes', NO: 'No', NA: 'N/A' }[r.fda] || r.fda) : DASH}</td>
+          <td class="trk-right">${txt(r.sample_quantity_kg)}</td>
+          <td>${txt(r.polymer_to_be_used)}</td>
+          <td class="trk-wrap">${txt(r.matching_to_be_done)}</td>
+          <td class="trk-right">${r.ldr_percent === null || r.ldr_percent === undefined ? DASH : esc(r.ldr_percent) + ' %'}</td>
+          <td class="trk-wrap tp-muted">${txt(r.additional_remarks)}</td>
+        </tr>`).join('')}</tbody>
+      </table></div></div>`;
+    }
+
+    function render() {
+      if (!selectedId) {
+        body.innerHTML = C.emptyHtml('Select a buyer to begin',
+          'Pick a buyer above to see their approved products, development pipeline and orders in transit.');
+        return;
+      }
+      if (!data) return;
+
+      const ships = data.shipments || [];
+      const inTransit = ships.filter((r) => stage(r)[0] === 'is-transit').length;
+
+      body.innerHTML = `
+        <div class="trk-buyer-bar">
+          <div>
+            <div class="trk-buyer-name">${esc(data.buyer.buyer_name || '')}</div>
+            <div class="trk-buyer-country">${esc(data.buyer.country || 'Country not recorded')}</div>
+          </div>
+          <div class="trk-stats">
+            <div>
+              <div class="trk-stat-label">In Transit</div>
+              <div class="trk-stat-value">${inTransit}</div>
+            </div>
+            <div>
+              <div class="trk-stat-label">Total Shipment Lines</div>
+              <div class="trk-stat-value">${ships.length}</div>
+            </div>
+            <div>
+              <div class="trk-stat-label">Approved Products</div>
+              <div class="trk-stat-value">${(data.approved_products || []).length}</div>
+            </div>
+            <div>
+              <div class="trk-stat-label">In Development</div>
+              <div class="trk-stat-value">${(data.development || []).length}</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="trk-section">
+          <div class="trk-section-head">
+            <span class="trk-section-title">Orders in Transit</span>
+            <span class="trk-count-pill">${ships.length}</span>
+            <span class="trk-section-note">Live from the Export tracker — this buyer's dispatch lines only.</span>
+          </div>
+          ${shipmentsTable(ships)}
+        </div>
+
+        <div class="trk-section">
+          <div class="trk-section-head">
+            <span class="trk-section-title">Approved Products</span>
+            <span class="trk-count-pill">${(data.approved_products || []).length}</span>
+            <span class="trk-section-note">The RAI approved product list. Not yet split per buyer — no buyer is recorded against these products.</span>
+          </div>
+          ${approvedTable(data.approved_products || [])}
+        </div>
+
+        <div class="trk-section">
+          <div class="trk-section-head">
+            <span class="trk-section-title">Products Under Development</span>
+            <span class="trk-count-pill">${(data.development || []).length}</span>
+            <span class="trk-section-note">The RAI development pipeline. Not yet split per buyer, for the same reason.</span>
+          </div>
+          ${developmentTable(data.development || [])}
+        </div>
+      `;
+    }
+
+    /* Bearer-authed PDFs cannot be opened with a plain href, so the bytes are
+       fetched and handed to the browser as a blob — the same trick the PI and
+       invoice attachments use. */
+    body.addEventListener('click', async (e) => {
+      const link = e.target.closest('a[data-doc]');
+      if (!link) return;
+      e.preventDefault();
+      try {
+        const res = await authFetch(`${C.ORIGIN}/api/crm/rai-products/${link.dataset.doc}/file/${link.dataset.kind}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const url = URL.createObjectURL(await res.blob());
+        window.open(url, '_blank', 'noopener');
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      } catch (err) {
+        C.toast(`Could not open the document: ${err.message}`, 'error');
+      }
+    });
+
+    async function loadTracking() {
+      if (!selectedId) { data = null; render(); return; }
+      body.innerHTML = C.loadingHtml('Loading this buyer’s record…');
+      try {
+        data = await C.api('GET', `/api/crm/tracking?buyer_id=${encodeURIComponent(selectedId)}`);
+        render();
+      } catch (err) {
+        data = null;
+        body.innerHTML = C.errorHtml(err.message);
+      }
+    }
+
+    async function loadBuyers() {
+      const sel = document.getElementById('trkBuyer');
+      try {
+        const res = await C.api('GET', '/api/crm/tracking/buyers');
+        buyers = res.buyers || [];
+      } catch (err) {
+        sel.innerHTML = '<option value="">Could not load buyers</option>';
+        C.toast(`Could not load buyers: ${err.message}`, 'error');
+        return;
+      }
+      if (!buyers.length) {
+        sel.innerHTML = '<option value="">No buyers on the Buyer Master yet</option>';
+        return;
+      }
+      sel.innerHTML = '<option value="">Select a buyer…</option>' + buyers.map((b) => {
+        const id = b.buyer_id ?? b.id;
+        const label = b.country ? `${b.value} — ${b.country}` : b.value;
+        return `<option value="${esc(id)}"${String(id) === String(selectedId) ? ' selected' : ''}>${esc(label)}</option>`;
+      }).join('');
+      // A buyer_id in the URL that is not on the list is ignored rather than
+      // left selected against nothing.
+      if (selectedId && !buyers.some((b) => String(b.buyer_id ?? b.id) === String(selectedId))) {
+        selectedId = '';
+        sel.value = '';
+      }
+      sel.addEventListener('change', () => {
+        selectedId = sel.value;
+        const url = new URL(window.location.href);
+        if (selectedId) url.searchParams.set('buyer_id', selectedId);
+        else url.searchParams.delete('buyer_id');
+        window.history.replaceState({}, '', url);
+        loadTracking();
+      });
+    }
+
+    await loadBuyers();
+    await loadTracking();
+  })();
+  </script>
+</body>
+</html>

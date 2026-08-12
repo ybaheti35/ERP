@@ -920,6 +920,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_crm_product_file(int(m.group(1)), m.group(2))
         elif path == '/api/crm/rai-development':
             self._get_crm_development()
+        elif path == '/api/crm/tracking/buyers':
+            self._get_crm_tracking_buyers()
+        elif path == '/api/crm/tracking':
+            self._get_crm_tracking()
         elif path == '/api/accounts/insurance':
             self._get_insurance_policies()
         elif path == '/api/accounts/fx-rate':
@@ -3205,6 +3209,24 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 search=self._crm_query('q'),
                 date_from=self._crm_query('from'), date_to=self._crm_query('to')),
                 'options': crm.options()})
+        except ValueError as exc:
+            self._crm_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._crm_error(exc, 500)
+
+    def _get_crm_tracking_buyers(self):
+        try:
+            self.send_json({'ok': True, 'buyers': crm.tracking_buyers()})
+        except ValueError as exc:
+            self._crm_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._crm_error(exc, 500)
+
+    def _get_crm_tracking(self):
+        try:
+            self.send_json({'ok': True, **crm.tracking(self._crm_query('buyer_id'))})
         except ValueError as exc:
             self._crm_error(exc)
         except Exception as exc:

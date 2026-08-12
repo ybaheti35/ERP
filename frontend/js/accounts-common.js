@@ -64,6 +64,11 @@
       backHref = 'owner-accounts.html',
       backLabel = 'Back to Accounts Reports',
       toolbarHtml = '',
+      // This shell is module-neutral and is now used outside Accounts, so the
+      // breadcrumb and footer name the owning module instead of always saying
+      // "Accounts". Defaults keep every existing Accounts page identical.
+      crumbLabel = 'Accounts',
+      footerLabel = 'Accounts module',
     } = config;
 
     document.title = `${title} | Satyam PlastFab ERP`;
@@ -79,7 +84,7 @@
       <div class="page-wrap">
         <div class="ac-breadcrumb">
           <a href="index.html">Home</a><span>›</span>
-          <a href="${esc(backHref)}">Accounts</a><span>›</span>
+          <a href="${esc(backHref)}">${esc(crumbLabel)}</a><span>›</span>
           <span>${esc(title)}</span>
         </div>
         <div class="page-header">
@@ -92,7 +97,7 @@
         </div>
         <div id="ac-body"></div>
         <div class="page-footer">
-          <div class="page-footer-left">Accounts module · <a href="${esc(backHref)}">← ${esc(backLabel)}</a></div>
+          <div class="page-footer-left">${esc(footerLabel)} · <a href="${esc(backHref)}">← ${esc(backLabel)}</a></div>
           <div class="page-footer-right">Satyam PlastFab ERP · © 2026</div>
         </div>
       </div>

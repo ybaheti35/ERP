@@ -761,7 +761,7 @@
               <tr class="group-row">
                 <th class="grp-index th-idx" rowspan="2">#</th>
                 <th class="grp-billing" colspan="7">BILLING RELATED (KIRTI JI)</th>
-                <th class="grp-dispatch" colspan="14">DISPATCH RELATED</th>
+                <th class="grp-dispatch" colspan="19">DISPATCH RELATED</th>
                 <th class="grp-payment" colspan="8">PAYMENT RELATED</th>
                 <th class="th-actions" rowspan="2">ACTIONS</th>
               </tr>
@@ -787,6 +787,11 @@
                 <th class="th-center">ETD</th>
                 <th class="th-center">ETA</th>
                 <th>CONTAINER NO.</th>
+                <th class="th-right">SEA FREIGHT ($)</th>
+                <th class="th-right">IHC</th>
+                <th class="th-right">THC</th>
+                <th class="th-right">B.L. CHARGES</th>
+                <th class="th-right">AGENCY CHARGES</th>
                 <th class="th-center">FINAL DOCS Sent</th>
                 <th>Courier Name</th>
                 <th class="sep-dispatch">Docket No.</th>
@@ -896,6 +901,11 @@
             <div><label class="me-field-label">ETD</label><input class="me-field-input" id="me-etd" placeholder="e.g., 12 Jan 2026" /></div>
             <div><label class="me-field-label">ETA</label><input class="me-field-input" id="me-eta" placeholder="e.g., 28 Jan 2026" /></div>
             <div><label class="me-field-label">Container No.</label><input class="me-field-input" id="me-container" placeholder="Container no." /></div>
+            <div><label class="me-field-label">Sea Freight ($)</label><input type="number" step="0.01" class="me-field-input" id="me-seaFreight" placeholder="Leave blank if not costed" /></div>
+            <div><label class="me-field-label">IHC</label><input type="number" step="0.01" class="me-field-input" id="me-ihc" placeholder="Leave blank if not costed" /></div>
+            <div><label class="me-field-label">THC</label><input type="number" step="0.01" class="me-field-input" id="me-thc" placeholder="Leave blank if not costed" /></div>
+            <div><label class="me-field-label">B.L. Charges</label><input type="number" step="0.01" class="me-field-input" id="me-blCharges" placeholder="Leave blank if not costed" /></div>
+            <div><label class="me-field-label">Agency Charges</label><input type="number" step="0.01" class="me-field-input" id="me-agencyCharges" placeholder="Leave blank if not costed" /></div>
             <div><label class="me-field-label">Final Docs Sent</label><input class="me-field-input" id="me-finalDocsSent" placeholder="e.g., 10 Jan 2026" /></div>
             <div><label class="me-field-label">Courier Name</label>
               <select class="me-field-select" id="me-courier">
@@ -976,7 +986,7 @@
       <div class="modal-head">
         <div class="modal-title">Edit Export Entry</div>
         <div class="modal-sub" id="ee-subtitle"></div>
-        <div class="modal-sub" style="margin-top:4px;color:var(--blue);">Shipment fields — B.L, ETD, ETA, courier, docket, final docs, BRC, MEIS/RODTEP, unit — apply to every entry from this invoice.</div>
+        <div class="modal-sub" style="margin-top:4px;color:var(--blue);">Shipment fields — B.L, ETD, ETA, courier, docket, final docs, BRC, MEIS/RODTEP, unit and the freight / handling charges — apply to every entry from this invoice.</div>
       </div>
       <div class="me-error" id="ee-error"></div>
       <div class="modal-body">
@@ -992,6 +1002,11 @@
             <div><label class="me-field-label">ETD</label><input class="me-field-input" id="ee-etd" placeholder="e.g., 12 Jan 2026" /></div>
             <div><label class="me-field-label">ETA</label><input class="me-field-input" id="ee-eta" placeholder="e.g., 28 Jan 2026" /></div>
             <div><label class="me-field-label">Container No.</label><input class="me-field-input" id="ee-container" placeholder="Container no." /></div>
+            <div><label class="me-field-label">Sea Freight ($)</label><input type="number" step="0.01" class="me-field-input" id="ee-sea_freight" placeholder="Leave blank if not costed" /></div>
+            <div><label class="me-field-label">IHC</label><input type="number" step="0.01" class="me-field-input" id="ee-ihc" placeholder="Leave blank if not costed" /></div>
+            <div><label class="me-field-label">THC</label><input type="number" step="0.01" class="me-field-input" id="ee-thc" placeholder="Leave blank if not costed" /></div>
+            <div><label class="me-field-label">B.L. Charges</label><input type="number" step="0.01" class="me-field-input" id="ee-bl_charges" placeholder="Leave blank if not costed" /></div>
+            <div><label class="me-field-label">Agency Charges</label><input type="number" step="0.01" class="me-field-input" id="ee-agency_charges" placeholder="Leave blank if not costed" /></div>
             <div><label class="me-field-label">Final Docs Sent</label><input class="me-field-input" id="ee-final_docs_sent" placeholder="e.g., 10 Jan 2026" /></div>
             <div><label class="me-field-label">Courier Name</label>
               <select class="me-field-select" id="ee-courier">
@@ -1117,7 +1132,12 @@
         orderQty: numOf(r.order_qty), dispatchQty: numOf(r.dispatch_qty),
         pendingQty: numOf(r.pending_qty), rate: numOf(r.rate),
         blNumber: txt(r.bl_number), carrierName: txt(r.carrier_name), etd: txt(r.etd), eta: txt(r.eta),
-        container: txt(r.container), finalDocsSent: txt(r.final_docs_sent),
+        container: txt(r.container),
+        // Charges stay null when nothing has been costed yet — numOf() would
+        // turn that into a 0.00 the business never entered. See chargeCell().
+        seaFreight: r.sea_freight, ihc: r.ihc, thc: r.thc,
+        blCharges: r.bl_charges, agencyCharges: r.agency_charges,
+        finalDocsSent: txt(r.final_docs_sent),
         courier: txt(r.courier), docket: txt(r.docket),
         paymentReceived: numOf(r.payment_received), balancePayment: numOf(r.balance_payment),
         paymentDate: txt(r.payment_date), paymentStatus: r.payment_status || 'pending',
@@ -1159,10 +1179,14 @@
        (PI line, product, quantities, rate) is immutable here because it drives
        the remaining-quantity ledger. */
     const EE_FIELDS = [
-      'sea_port', 'bl_number', 'etd', 'eta', 'container', 'final_docs_sent',
-      'courier', 'docket', 'unit', 'payment_received', 'payment_date',
+      'sea_port', 'bl_number', 'etd', 'eta', 'container',
+      'sea_freight', 'ihc', 'thc', 'bl_charges', 'agency_charges',
+      'final_docs_sent', 'courier', 'docket', 'unit', 'payment_received', 'payment_date',
       'payment_status', 'brc_status', 'advance_lic', 'rodtep',
     ];
+    // Submitted empty means "not costed", which must reach the server as null
+    // rather than being coerced to a 0.00 nobody entered.
+    const EE_NULLABLE_NUMERIC = new Set(['sea_freight', 'ihc', 'thc', 'bl_charges', 'agency_charges']);
     let eeRow = null;
     const $ee = (k) => document.getElementById('ee-' + k);
 
@@ -1195,7 +1219,10 @@
 
       const fromRow = {
         sea_port: row.seaPort, bl_number: row.blNumber, etd: row.etd, eta: row.eta,
-        container: row.container, final_docs_sent: row.finalDocsSent, courier: row.courier,
+        container: row.container,
+        sea_freight: row.seaFreight, ihc: row.ihc, thc: row.thc,
+        bl_charges: row.blCharges, agency_charges: row.agencyCharges,
+        final_docs_sent: row.finalDocsSent, courier: row.courier,
         docket: row.docket, unit: row.unit, payment_received: numOf(row.paymentReceived),
         payment_date: row.paymentDate, payment_status: row.paymentStatus,
         brc_status: row.brcStatus, advance_lic: row.advanceLIC, rodtep: row.rodtep,
@@ -1231,7 +1258,7 @@
         applyFilters();
       } catch (err) {
         EXPORTS = [];
-        tbody.innerHTML = `<tr class="empty-row"><td colspan="31">Could not load export entries: ${esc(err.message)}</td></tr>`;
+        tbody.innerHTML = `<tr class="empty-row"><td colspan="36">Could not load export entries: ${esc(err.message)}</td></tr>`;
         document.getElementById('visible-count').textContent = '0';
       }
     }
@@ -1239,6 +1266,16 @@
     // ── Helper: format number with commas (en-IN style)
     const fmt = (n) => new Intl.NumberFormat('en-IN').format(n);
     const fmtUSD = (n) => n === 0 ? '—' : '$\u202f' + new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
+
+    /* A freight / handling charge cell. An un-costed charge is null and reads
+       as an em dash; a charge genuinely entered as 0 reads as 0.00. Collapsing
+       the two would show a cost nobody has established. */
+    function chargeCell(value, prefix = '') {
+      if (value === null || value === undefined || value === '') return `<span class="amount-nil">${DASH}</span>`;
+      const n = Number(value);
+      if (!Number.isFinite(n)) return `<span class="amount-nil">${DASH}</span>`;
+      return prefix + new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
+    }
 
     // ── Link pill HTML
     function linkPill(label, cls = '') {
@@ -1293,17 +1330,18 @@
        driven by DATA-COLUMN INDEX and toggled with display:none — nothing is
        reordered or re-emitted, so expanding restores the exact original layout.
 
-       Data columns are 0..28, matching the second header row. In a body row
-       they sit at cell 1..29 (cell 0 is #, cell 30 is Actions); both of those
+       Data columns are 0..33, matching the second header row. In a body row
+       they sit at cell 1..34 (cell 0 is #, cell 35 is Actions); both of those
        are rowspan cells on the first header row and always visible. */
-    const COL_GROUPS = { billing: [0, 6], dispatch: [7, 20], payment: [21, 28] };
+    const LAST_COL = 33;
+    const COL_GROUPS = { billing: [0, 6], dispatch: [7, 25], payment: [26, LAST_COL] };
     const ALWAYS_SHOWN = new Set([
       0,   // PARTY NAME
       7,   // PRODUCT NAME
       13,  // INVOICE AMOUNT (USD)
       15,  // ETD
       16,  // ETA
-      22,  // BALANCE PAYMENT
+      27,  // BALANCE PAYMENT
     ]);
     // Last visible column of each group when collapsed — carries the group
     // separator border that SEA PORT / Docket No. carry when expanded.
@@ -1318,7 +1356,7 @@
       const hidden = (i) => !columnsExpanded && !ALWAYS_SHOWN.has(i);
 
       const headRows = table.tHead ? table.tHead.rows : [];
-      // Second header row holds the 29 per-column headings.
+      // Second header row holds the per-column headings (0..LAST_COL).
       if (headRows.length > 1) {
         Array.from(headRows[1].cells).forEach((cell, i) => {
           cell.classList.toggle('col-hidden', hidden(i));
@@ -1340,8 +1378,8 @@
 
       Array.from(table.tBodies[0] ? table.tBodies[0].rows : []).forEach((tr) => {
         // Skip the empty / error placeholder row, which is a single wide cell.
-        if (tr.cells.length < 30) return;
-        for (let i = 0; i <= 28; i++) {
+        if (tr.cells.length < LAST_COL + 2) return;
+        for (let i = 0; i <= LAST_COL; i++) {
           const cell = tr.cells[i + 1];
           if (!cell) continue;
           cell.classList.toggle('col-hidden', hidden(i));
@@ -1425,8 +1463,8 @@
     function renderRows(data) {
       const tbody = document.getElementById('export-tbody');
       if (data.length === 0) {
-        // colspan covers the index column plus all 29 data columns (was 29).
-        tbody.innerHTML = `<tr class="empty-row"><td colspan="31">No export entries yet — use “+ Add Entry” to record a dispatch against an approved PI.</td></tr>`;
+        // colspan covers #, all 34 data columns and Actions.
+        tbody.innerHTML = `<tr class="empty-row"><td colspan="36">No export entries yet — use “+ Add Entry” to record a dispatch against an approved PI.</td></tr>`;
         applyColumnVisibility();
         return;
       }
@@ -1496,6 +1534,11 @@
           <td class="td-center date-val">${esc(r.etd)}</td>
           <td class="td-center date-eta">${esc(r.eta)}</td>
           <td>${containerDisplay}</td>
+          <td class="td-right td-num">${chargeCell(r.seaFreight, '$ ')}</td>
+          <td class="td-right td-num">${chargeCell(r.ihc)}</td>
+          <td class="td-right td-num">${chargeCell(r.thc)}</td>
+          <td class="td-right td-num">${chargeCell(r.blCharges)}</td>
+          <td class="td-right td-num">${chargeCell(r.agencyCharges)}</td>
           <td class="td-center date-val">${esc(r.finalDocsSent)}</td>
           <td class="courier-name">${esc(r.courier)}</td>
           <td class="sep-dispatch">${linkPill(r.docket !== DASH ? r.docket : null, 'link-pill-docket')}</td>
@@ -1578,7 +1621,9 @@
     const meAllFieldIds = [
       'party', 'pi', 'po', 'invoice', 'invDate', 'seaPort',
       'product', 'description', 'orderQty', 'dispatchQty', 'pendingQty', 'rate',
-      'blNumber', 'etd', 'eta', 'container', 'finalDocsSent', 'courier', 'docket',
+      'blNumber', 'etd', 'eta', 'container',
+      'seaFreight', 'ihc', 'thc', 'blCharges', 'agencyCharges',
+      'finalDocsSent', 'courier', 'docket',
       'paymentReceived', 'balancePayment', 'paymentDate', 'paymentStatus',
       'brcStatus', 'advanceLIC', 'rodtep', 'unit',
     ];
@@ -1987,6 +2032,7 @@
 
       const val = (k) => { const el = $me(k); return el ? el.value.trim() : ''; };
       const num = (k) => { const v = val(k); return v === '' ? 0 : Number(v); };
+      const numOrNull = (k) => { const v = val(k); return v === '' ? null : Number(v); };
       const ctx = meCtx.ctx || {};
       const payload = {
         pi_upload_id: meCtx.pi ? meCtx.pi.id : null,
@@ -2003,7 +2049,11 @@
         order_qty: num('orderQty'), dispatch_qty: num('dispatchQty'), rate: num('rate'),
         currency: meCtx.pi ? meCtx.pi.currency : null,
         bl_number: val('blNumber'), etd: val('etd'), eta: val('eta'),
-        container: val('container'), final_docs_sent: val('finalDocsSent'),
+        container: val('container'),
+        // Blank stays blank: an un-costed charge must not be saved as 0.00.
+        sea_freight: numOrNull('seaFreight'), ihc: numOrNull('ihc'), thc: numOrNull('thc'),
+        bl_charges: numOrNull('blCharges'), agency_charges: numOrNull('agencyCharges'),
+        final_docs_sent: val('finalDocsSent'),
         courier: val('courier'), docket: val('docket'),
         payment_received: num('paymentReceived'), balance_payment: num('balancePayment'),
         payment_date: val('paymentDate'), payment_status: val('paymentStatus'),
@@ -2058,7 +2108,10 @@
       EE_FIELDS.forEach((k) => {
         const el = $ee(k);
         if (!el) return;
-        payload[k] = k === 'payment_received' ? Number(el.value || 0) : el.value.trim();
+        const raw = el.value.trim();
+        if (k === 'payment_received') payload[k] = Number(raw || 0);
+        else if (EE_NULLABLE_NUMERIC.has(k)) payload[k] = raw === '' ? null : Number(raw);
+        else payload[k] = raw;
       });
 
       try {

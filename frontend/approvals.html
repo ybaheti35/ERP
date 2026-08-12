@@ -56,6 +56,28 @@
     .summary-card { background: var(--white); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: 18px 20px; }
     .summary-label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
     .summary-value { margin-top: 10px; font-family: var(--font2); font-size: 1.8rem; font-weight: 700; color: var(--text); }
+    /* Sales / Purchases view switch. Two distinct desks — the person clearing
+       supplier POs is not the person clearing customer PIs — so the page opens
+       on one of them rather than stacking both. */
+    .view-tabs { display: flex; gap: 10px; flex-wrap: wrap; }
+    .view-tab {
+      display: flex; align-items: center; gap: 10px; cursor: pointer;
+      padding: 12px 18px; border-radius: 12px; font-family: var(--font);
+      border: 1px solid var(--border); background: var(--white); color: var(--steel);
+      box-shadow: var(--shadow-sm); transition: all 0.18s; text-align: left;
+    }
+    .view-tab:hover { border-color: rgba(26,101,240,0.35); color: var(--text); }
+    .view-tab.is-active { border-color: var(--blue); background: var(--blue-lt); color: var(--text); }
+    .view-tab-main { display: flex; flex-direction: column; gap: 2px; }
+    .view-tab-name { font-family: var(--font2); font-size: 0.95rem; font-weight: 700; }
+    .view-tab-sub { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+    .view-tab.is-active .view-tab-sub { color: var(--blue); }
+    .view-tab-count {
+      min-width: 30px; padding: 3px 9px; border-radius: 999px; text-align: center;
+      font-size: 0.78rem; font-weight: 800; font-variant-numeric: tabular-nums;
+      background: rgba(71,85,105,0.10); color: var(--steel);
+    }
+    .view-tab.is-active .view-tab-count { background: var(--blue); color: #fff; }
     .toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
     .toolbar input, .toolbar select {
       padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border-md); background: var(--white); font: inherit; color: var(--text-2);
@@ -160,11 +182,13 @@
       <a href="index.html">Home</a>
       <span>›</span>
       <span>Approvals</span>
+      <span>›</span>
+      <span id="crumbView">Purchases</span>
     </div>
 
     <div class="page-header">
-      <h1 class="page-title">Approvals</h1>
-      <p class="page-subtitle">Review and approve pending purchase orders and uploaded customer PIs.</p>
+      <h1 class="page-title" id="pageTitle">Purchase Approvals</h1>
+      <p class="page-subtitle" id="pageSubtitle">Review and approve pending purchase orders raised on suppliers.</p>
     </div>
 
     <div class="page-content">
@@ -183,8 +207,25 @@
         </div>
       </div>
 
+      <div class="view-tabs" role="tablist" aria-label="Approval type">
+        <button type="button" class="view-tab is-active" data-view="purchases" role="tab" aria-selected="true">
+          <span class="view-tab-main">
+            <span class="view-tab-name">Purchases</span>
+            <span class="view-tab-sub">Purchase Orders</span>
+          </span>
+          <span class="view-tab-count" id="tabCountPo">0</span>
+        </button>
+        <button type="button" class="view-tab" data-view="sales" role="tab" aria-selected="false">
+          <span class="view-tab-main">
+            <span class="view-tab-name">Sales</span>
+            <span class="view-tab-sub">Customer PIs</span>
+          </span>
+          <span class="view-tab-count" id="tabCountPi">0</span>
+        </button>
+      </div>
+
       <div class="toolbar">
-        <input id="searchInput" type="text" placeholder="Search PO or PI approvals..." autocomplete="off" />
+        <input id="searchInput" type="text" placeholder="Search PO approvals..." autocomplete="off" />
         <select id="statusFilter" aria-label="Filter approvals by status">
           <option value="pending">Pending</option>
           <option value="approved">Approved</option>
@@ -194,20 +235,15 @@
         <button type="button" class="btn-ghost" id="btnRefresh">Refresh</button>
       </div>
 
-      <div class="summary-card" style="padding:14px 18px;">
-        <div class="summary-label">Pending Sections</div>
-        <div style="margin-top:8px;font-size:.9rem;color:var(--text-2);"><strong id="pendingBreakdown">0 pending — 0 POs, 0 PIs</strong></div>
-      </div>
-
-      <div>
-        <div class="summary-label" style="margin-bottom:10px;">Pending POs</div>
+      <div id="poSection">
+        <div class="summary-label" style="margin-bottom:10px;" id="poSectionLabel">Pending POs</div>
         <div id="listWrap" class="approval-list">
           <div class="empty-state">Loading approvals...</div>
         </div>
       </div>
 
-      <div>
-        <div class="summary-label" style="margin-bottom:10px;">Pending PIs</div>
+      <div id="piSection" hidden>
+        <div class="summary-label" style="margin-bottom:10px;" id="piSectionLabel">Pending PIs</div>
         <div id="piListWrap" class="approval-list">
           <div class="empty-state">Loading approvals...</div>
         </div>
@@ -273,9 +309,35 @@
 
   <script>
     const BASE = window.location.origin;
+
+    /* Purchases (supplier POs) and Sales (customer PIs) are separate desks, so
+       the page shows one at a time. The choice lives in the URL — ?view=sales —
+       so it survives a refresh and can be linked to directly from a menu.
+       Both datasets are still fetched in one round trip; only the rendering
+       splits, which keeps the tab counts honest without a second request. */
+    const VIEWS = {
+      purchases: {
+        crumb: 'Purchases',
+        title: 'Purchase Approvals',
+        subtitle: 'Review and approve pending purchase orders raised on suppliers.',
+        search: 'Search PO approvals...',
+      },
+      sales: {
+        crumb: 'Sales',
+        title: 'Sales Approvals',
+        subtitle: 'Review and approve customer proforma invoices uploaded against export orders.',
+        search: 'Search PI approvals...',
+      },
+    };
+    function initialView() {
+      const asked = new URLSearchParams(window.location.search).get('view');
+      return Object.prototype.hasOwnProperty.call(VIEWS, asked) ? asked : 'purchases';
+    }
+
     const state = {
       approvals: [],
       piUploads: [],
+      view: initialView(),
       filter: 'pending',
       search: '',
       openIds: new Set(),
@@ -372,28 +434,80 @@
       clearTimeout(el._t);
       el._t = setTimeout(() => { el.style.display = 'none'; }, 3200);
     }
+    function isToday(value) {
+      if (!value) return false;
+      const d = new Date(value);
+      if (!Number.isFinite(d.getTime())) return false;
+      const now = new Date();
+      return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+    }
+    /* Summary cards describe the desk the user is looking at, not both desks
+       added together — a Sales figure inflated by supplier POs is worse than no
+       figure. The other desk's pending count still shows, on its tab. */
     function setSummary(all) {
-      const pending = all.filter(po => approvalStatus(po) === 'pending');
-      const approvedToday = all.filter(po => {
-        if (approvalStatus(po) !== 'approved' || !po.approved_at) return false;
-        const now = new Date();
-        const d = new Date(po.approved_at);
-        return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
-      });
-      const awaitingValue = pending.reduce((sum, po) => sum + finalTotal(po), 0);
+      const pendingPo = all.filter(po => approvalStatus(po) === 'pending');
+      const approvedPoToday = all.filter(po => approvalStatus(po) === 'approved' && isToday(po.approved_at));
+      const poAwaitingValue = pendingPo.reduce((sum, po) => sum + finalTotal(po), 0);
+
       const pendingPi = state.piUploads.filter((row) => piApprovalStatus(row) === 'pending');
-      const approvedPiToday = state.piUploads.filter((row) => {
-        if (piApprovalStatus(row) !== 'approved' || !row.approved_at) return false;
-        const now = new Date();
-        const d = new Date(row.approved_at);
-        return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+      const approvedPiToday = state.piUploads.filter((row) => piApprovalStatus(row) === 'approved' && isToday(row.approved_at));
+      const piAwaitingValue = pendingPi.reduce(
+        (sum, row) => sum + (row.lines || []).reduce((s, line) => s + Number(line.amount || 0), 0), 0);
+
+      document.getElementById('tabCountPo').textContent = String(pendingPo.length);
+      document.getElementById('tabCountPi').textContent = String(pendingPi.length);
+
+      const sales = state.view === 'sales';
+      document.getElementById('sumPending').textContent =
+        String(sales ? pendingPi.length : pendingPo.length);
+      document.getElementById('sumApprovedToday').textContent =
+        String(sales ? approvedPiToday.length : approvedPoToday.length);
+      // PI values are in the PI's own currency, so a cross-PI total is only
+      // meaningful when they agree; mixed currencies say so instead of adding
+      // dollars to rupees. PO totals are INR by construction.
+      if (!sales) {
+        document.getElementById('sumAwaitingValue').textContent = fmtMoney(poAwaitingValue, 'INR');
+      } else {
+        const currencies = new Set(pendingPi.map((row) => String(row.currency || row.currency_raw || 'USD').toUpperCase()));
+        document.getElementById('sumAwaitingValue').textContent = currencies.size > 1
+          ? 'Mixed currencies'
+          : fmtMoney(piAwaitingValue, currencies.values().next().value || 'USD');
+      }
+      document.getElementById('poSectionLabel').textContent =
+        state.filter === 'all' ? 'Purchase Orders' : `${state.filter[0].toUpperCase()}${state.filter.slice(1)} POs`;
+      document.getElementById('piSectionLabel').textContent =
+        state.filter === 'all' ? 'Customer PIs' : `${state.filter[0].toUpperCase()}${state.filter.slice(1)} PIs`;
+    }
+
+    /* Switch desks. Only the rendering changes — no refetch, so flipping back
+       and forth is instant and the counts stay in step. */
+    function applyView() {
+      const meta = VIEWS[state.view] || VIEWS.purchases;
+      const sales = state.view === 'sales';
+      document.getElementById('crumbView').textContent = meta.crumb;
+      document.getElementById('pageTitle').textContent = meta.title;
+      document.getElementById('pageSubtitle').textContent = meta.subtitle;
+      document.getElementById('searchInput').placeholder = meta.search;
+      document.getElementById('poSection').hidden = sales;
+      document.getElementById('piSection').hidden = !sales;
+      document.querySelectorAll('.view-tab').forEach((tab) => {
+        const on = tab.dataset.view === state.view;
+        tab.classList.toggle('is-active', on);
+        tab.setAttribute('aria-selected', on ? 'true' : 'false');
       });
-      const piAwaitingValue = pendingPi.reduce((sum, row) => sum + Number((row.lines || []).reduce((s, line) => s + Number(line.amount || 0), 0)), 0);
-      document.getElementById('sumPending').textContent = String(pending.length + pendingPi.length);
-      document.getElementById('sumApprovedToday').textContent = String(approvedToday.length);
-      document.getElementById('sumApprovedToday').textContent = String(approvedToday.length + approvedPiToday.length);
-      document.getElementById('sumAwaitingValue').textContent = fmtMoney(awaitingValue + piAwaitingValue, 'INR');
-      document.getElementById('pendingBreakdown').textContent = `${pending.length + pendingPi.length} pending — ${pending.length} POs, ${pendingPi.length} PIs`;
+      document.title = `${meta.title} | Satyam PlastFab ERP`;
+      setSummary(state.approvals);
+    }
+
+    function setView(view) {
+      if (!Object.prototype.hasOwnProperty.call(VIEWS, view) || view === state.view) return;
+      state.view = view;
+      // Keep the URL honest so a refresh, a bookmark or a back button lands on
+      // the same desk.
+      const url = new URL(window.location.href);
+      url.searchParams.set('view', view);
+      window.history.replaceState({}, '', url);
+      applyView();
     }
     function piApprovalStatus(row) {
       if ((row.approval_status || '').toLowerCase() === 'approved') return 'approved';
@@ -604,7 +718,7 @@
         const piData = await piRes.json();
         state.approvals = Array.isArray(data) ? data : [];
         state.piUploads = Array.isArray(piData) ? piData : [];
-        setSummary(state.approvals);
+        applyView();
         renderList();
         renderPiList();
       } catch (err) {
@@ -968,11 +1082,16 @@
     });
     document.getElementById('statusFilter').addEventListener('change', (e) => {
       state.filter = e.target.value || 'pending';
+      setSummary(state.approvals);
       renderList();
       renderPiList();
     });
     document.getElementById('btnRefresh').addEventListener('click', loadApprovals);
+    document.querySelectorAll('.view-tab').forEach((tab) => {
+      tab.addEventListener('click', () => setView(tab.dataset.view));
+    });
 
+    applyView();
     loadApprovals();
     window.toggleReview = toggleReview;
     window.approvePo = approvePo;

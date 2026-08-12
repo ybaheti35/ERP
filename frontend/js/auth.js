@@ -136,6 +136,7 @@ const OWNER_ONLY_PAGES = [
   'crm-home.html',
   'crm-rai-approved-products.html',
   'crm-rai-product-development.html',
+  'crm-tracking.html',
   'owner-export.html',
   'owner-procurement-production.html',
   'owner-hr-mdo.html',
