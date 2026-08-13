@@ -19,9 +19,13 @@ __pycache__/
 *.csv
 uploads/
 
-# Keep PO templates tracked for deployment
+# Keep document templates tracked for deployment. The PI template is generated
+# by backend/scripts/build_pi_template.py but is committed anyway so the server
+# never has to build it — and so a deploy can't ship a form nobody has seen.
 !backend/templates/po_format.pdf
 !backend/templates/po_template.xlsx
+!backend/templates/pi_template.xlsx
+!backend/templates/assets/
 
 # Optional generated folders
 exports/
