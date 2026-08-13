@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="js/auth-gate.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Create PI | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tracker-page.css" />
+  <link rel="stylesheet" href="css/accounts-page.css" />
+  <style>
+    .pi-ref { font-family: var(--font2); font-weight: 700; }
+    .pi-status {
+      display: inline-block; padding: 2px 9px; border-radius: 999px;
+      font-size: 0.68rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase;
+    }
+    .pi-status.draft  { background: rgba(234,179,8,0.10); border: 1px solid rgba(234,179,8,0.30); color: #713f12; }
+    .pi-status.issued { background: rgba(5,150,105,0.09); border: 1px solid rgba(5,150,105,0.25); color: #065f46; }
+    .pi-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+    /* ── Full-screen editor ──────────────────────────────────────────────
+       Not a modal. A PI carries forty-odd fields and a line grid; a centred
+       dialog would spend half the viewport on backdrop and make the operator
+       scroll a box inside a page. This takes the whole window, with its own
+       sticky header, and the page behind it stops scrolling. */
+    .pe-screen {
+      position: fixed; inset: 0; z-index: 900; display: none;
+      background: var(--bg, #f0f4fb); overflow-y: auto;
+    }
+    .pe-screen.is-open { display: block; }
+    body.pe-locked { overflow: hidden; }
+
+    .pe-topbar {
+      position: sticky; top: 0; z-index: 5; background: #fff;
+      border-bottom: 1px solid var(--border);
+      padding: 16px 32px; display: flex; align-items: center; gap: 20px; flex-wrap: wrap;
+    }
+    .pe-title { font-family: var(--font2); font-size: 1.6rem; font-weight: 700; color: var(--text); }
+    .pe-sub { font-size: 0.82rem; color: var(--muted); margin-top: 2px; }
+    .pe-actions { margin-left: auto; display: flex; align-items: center; gap: 18px; }
+    .pe-action {
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      border: none; background: none; cursor: pointer; font-family: var(--font);
+      font-size: 0.72rem; color: var(--muted); padding: 2px 6px;
+    }
+    .pe-action svg { width: 26px; height: 26px; }
+    .pe-action:hover { color: var(--text); }
+    .pe-action.is-cancel:hover { color: #b91c1c; }
+    .pe-action.is-save:hover { color: #047857; }
+    .pe-action:disabled { opacity: 0.45; cursor: default; }
+
+    .pe-body { max-width: 1500px; margin: 0 auto; padding: 22px 32px 60px; }
+    .pe-card {
+      background: #fff; border: 1px solid var(--border); border-radius: 12px;
+      box-shadow: var(--shadow-sm); margin-bottom: 18px;
+    }
+    .pe-strip {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px; padding: 18px 22px; border-bottom: 1px solid var(--border);
+    }
+    .pe-section { padding: 20px 22px; border-bottom: 1px solid var(--border); }
+    .pe-section:last-child { border-bottom: none; }
+    .pe-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 44px; }
+    .pe-row { display: grid; grid-template-columns: 210px 1fr; align-items: start; gap: 14px; }
+    .pe-row > label {
+      font-size: 0.82rem; color: var(--steel); text-align: right;
+      padding-top: 9px; line-height: 1.3;
+    }
+    .pe-row.req > label::after { content: ' *'; color: #b91c1c; font-weight: 700; }
+    .pe-control { display: flex; gap: 8px; align-items: flex-start; }
+    .pe-control > .field-input, .pe-control > .field-select { flex: 1; min-width: 0; }
+    .pe-add {
+      flex-shrink: 0; width: 38px; border: 1px solid var(--border-md); border-radius: 8px;
+      background: #fff; color: var(--steel); font-size: 1.1rem; line-height: 1; cursor: pointer;
+    }
+    .pe-add:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-lt); }
+    .pe-hint { font-size: 0.72rem; color: var(--muted); margin-top: 4px; }
+    .pe-check { display: flex; align-items: center; gap: 8px; font-size: 0.82rem; color: var(--steel); padding-top: 9px; }
+
+    /* Line grid */
+    .pe-lines { width: 100%; border-collapse: collapse; }
+    .pe-lines th {
+      font-size: 0.74rem; font-weight: 700; color: var(--steel); text-align: left;
+      padding: 10px 8px; border-bottom: 2px solid var(--border-md);
+    }
+    .pe-lines th.n, .pe-lines td.n { text-align: right; }
+    .pe-lines td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    .pe-lines tbody tr:hover { background: rgba(26,101,240,0.02); }
+    .pe-lines input { width: 100%; }
+    .pe-lines .col-qty, .pe-lines .col-rate { width: 150px; }
+    .pe-lines .col-total { width: 170px; }
+    .pe-lines .col-del { width: 46px; text-align: center; }
+    .pe-linetotal { font-weight: 700; font-variant-numeric: tabular-nums; }
+    .pe-del {
+      border: none; background: none; cursor: pointer; color: #cbd5e1; font-size: 1rem;
+    }
+    .pe-del:hover { color: #b91c1c; }
+    .pe-addrow {
+      margin-top: 12px; padding: 8px 18px; border-radius: 8px;
+      border: 1px solid var(--border-md); background: var(--bg3); color: var(--steel);
+      font-family: var(--font); font-size: 0.82rem; font-weight: 600; cursor: pointer;
+    }
+    .pe-addrow:hover { border-color: var(--blue); color: var(--blue); }
+
+    .pe-totals { display: grid; grid-template-columns: 1fr minmax(360px, 520px); gap: 20px; }
+    .pe-total-row { display: grid; grid-template-columns: 190px 1fr auto; align-items: center; gap: 12px; margin-bottom: 10px; }
+    .pe-total-row > label { font-size: 0.82rem; color: var(--steel); text-align: right; }
+    .pe-total-row .suffix { font-size: 0.82rem; color: var(--muted); min-width: 34px; }
+    .pe-readonly { background: #eef1f6; }
+    .pe-grand input { font-weight: 800; font-size: 0.95rem; }
+
+    .pe-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 18px 22px; }
+    .pe-err {
+      display: none; margin: 0 0 16px; padding: 11px 15px; border-radius: 9px;
+      background: rgba(185,28,28,0.06); border: 1px solid rgba(185,28,28,0.22);
+      color: #b91c1c; font-size: 0.84rem; white-space: pre-line;
+    }
+    .pe-err.is-open { display: block; }
+
+    @media (max-width: 1100px) {
+      .pe-grid { grid-template-columns: 1fr; }
+      .pe-strip { grid-template-columns: 1fr; }
+      .pe-totals { grid-template-columns: 1fr; }
+      .pe-row { grid-template-columns: 1fr; }
+      .pe-row > label { text-align: left; padding-top: 0; }
+    }
+  </style>
+</head>
+<body>
+  <script src="js/auth.js"></script>
+  <div id="ac-root"></div>
+  <!-- Shared ERP page chrome (nav/header/api/toast/states). Module-neutral
+       despite living in accounts-common.js — reused rather than copied. -->
+  <script src="js/accounts-common.js"></script>
+  <script>
+  (async () => {
+    'use strict';
+    try { await window.__erpAuthReady; } catch (_) {}
+
+    const C = window.AccountsCommon;
+    const esc = C.esc;
+    const DASH = C.DASH;
+
+    /* The register of Proforma Invoices this ERP has issued, newest first, and
+       the full-screen editor that creates them.
+
+       Sibling of PI Upload, not a replacement: that page ingests a PI someone
+       else produced, this one composes one here and renders it through the
+       template measured off the real document. */
+    let rows = [];
+    let opts = null;         // dropdowns, banks, buyers, exporters
+    let search = '';
+    let editingId = null;
+    let lines = [];
+    let busy = false;
+
+    const body = C.chrome({
+      title: 'Create PI',
+      subtitle: 'Proforma Invoices raised by Satyam, newest first.',
+      moduleTag: 'Export Module',
+      backHref: 'owner-export.html',
+      backLabel: 'Back to Export',
+      crumbLabel: 'Export',
+      footerLabel: 'Export module',
+      toolbarHtml: `
+        <input type="search" id="piSearch" class="ac-search" placeholder="Search reference, consignee, port…" />
+        <button type="button" class="btn-add-entry" id="piCreate">+ Create PI</button>
+      `,
+    });
+
+    body.innerHTML = `
+      <div class="tp-table-card"><div class="tp-table-scroll" id="piScroll"></div></div>
+      <div class="ac-rowcount" id="piCount"></div>
+    `;
+
+    /* ── Register ── */
+
+    const money = (v, cur) => {
+      const n = Number(v);
+      if (!Number.isFinite(n)) return DASH;
+      return `${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${esc(cur || '')}`;
+    };
+
+    function render() {
+      const scroll = document.getElementById('piScroll');
+      if (!rows.length) {
+        scroll.innerHTML = search
+          ? C.emptyHtml('No matches', `Nothing matches “${search}”.`)
+          : C.emptyHtml('No Proforma Invoices yet', 'Use “+ Create PI” to raise the first one.');
+        document.getElementById('piCount').textContent = '';
+        return;
+      }
+      scroll.innerHTML = `<table class="tp-table">
+        <thead><tr>
+          <th class="tp-sticky-col">Reference</th>
+          <th>Date</th>
+          <th>Consignee</th>
+          <th>Exporter</th>
+          <th>Port of Discharge</th>
+          <th class="pi-num">Lines</th>
+          <th class="pi-num">Quantity</th>
+          <th class="pi-num">Total</th>
+          <th>Status</th>
+          <th class="ac-th-actions">Actions</th>
+        </tr></thead>
+        <tbody>${rows.map((r) => `<tr>
+          <td class="tp-sticky-col pi-ref">${esc(r.reference)}</td>
+          <td>${r.pi_date ? esc(C.fmtDate(r.pi_date)) : DASH}</td>
+          <td>${esc(r.consignee_name || '')}</td>
+          <td>${esc((r.exporter && r.exporter.name) || r.exporter_code || '')}</td>
+          <td>${r.port_of_discharge ? esc(r.port_of_discharge) : DASH}</td>
+          <td class="pi-num">${(r.lines || []).length}</td>
+          <td class="pi-num">${esc(Number(r.totals.total_quantity).toLocaleString('en-IN', { maximumFractionDigits: 3 }))} ${esc(r.unit_of_measure || '')}</td>
+          <td class="pi-num">${money(r.totals.total, r.currency)}</td>
+          <td><span class="pi-status ${esc(r.status)}">${esc(r.status)}</span></td>
+          <td class="ac-td-actions">
+            <div class="ac-actions">
+              <button type="button" class="ac-btn-icon" title="Open the PDF" data-pdf="${Number(r.id)}">📄</button>
+              <button type="button" class="ac-btn-icon ac-edit" title="Edit" data-edit="${Number(r.id)}">✏️</button>
+              <button type="button" class="ac-btn-icon ac-delete" title="Delete" data-delete="${Number(r.id)}">🗑️</button>
+            </div>
+          </td>
+        </tr>`).join('')}</tbody>
+      </table>`;
+      document.getElementById('piCount').textContent =
+        `${rows.length} Proforma Invoice${rows.length === 1 ? '' : 's'}${search ? ` matching “${search}”` : ''}`;
+
+      scroll.querySelectorAll('[data-pdf]').forEach((b) =>
+        b.addEventListener('click', () => openPdf(`/api/pi-documents/${b.getAttribute('data-pdf')}/pdf`)));
+      scroll.querySelectorAll('[data-edit]').forEach((b) =>
+        b.addEventListener('click', () => openEditor(Number(b.getAttribute('data-edit')))));
+      scroll.querySelectorAll('[data-delete]').forEach((b) =>
+        b.addEventListener('click', () => removeRow(Number(b.getAttribute('data-delete')))));
+    }
+
+    async function load() {
+      const scroll = document.getElementById('piScroll');
+      scroll.innerHTML = C.loadingHtml('Loading Proforma Invoices…');
+      try {
+        const qs = search ? `?q=${encodeURIComponent(search)}` : '';
+        rows = (await C.api('GET', `/api/pi-documents${qs}`)).documents || [];
+        render();
+      } catch (err) {
+        scroll.innerHTML = C.errorHtml(err.message, 'piReload');
+        document.getElementById('piCount').textContent = '';
+      }
+    }
+    window.piReload = load;
+
+    async function removeRow(id) {
+      const r = rows.find((x) => Number(x.id) === id);
+      if (!window.confirm(`Delete ${r ? r.reference : 'this Proforma Invoice'}?\n\nThis cannot be undone.`)) return;
+      try {
+        await C.api('DELETE', `/api/pi-documents/${id}`);
+        C.toast('Proforma Invoice deleted.');
+        await load();
+      } catch (err) {
+        C.toast(err.message, 'error');
+      }
+    }
+
+    /* The PDF routes are Bearer-authenticated, so a plain href comes back 401.
+       Fetch the bytes and hand the browser a blob — the same trick the PI and
+       invoice attachments use. */
+    async function openPdf(path, init) {
+      try {
+        const res = await authFetch(`${C.ORIGIN}${path}`, init);
+        if (!res.ok) {
+          let msg = `HTTP ${res.status}`;
+          try { msg = (await res.json()).error || msg; } catch (_) {}
+          throw new Error(msg);
+        }
+        const url = URL.createObjectURL(await res.blob());
+        window.open(url, '_blank', 'noopener');
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      } catch (err) {
+        C.toast(`Could not open the PDF: ${err.message}`, 'error');
+      }
+    }
+
+    /* ── Editor ── */
+
+    const screen = document.createElement('div');
+    screen.className = 'pe-screen';
+    screen.id = 'piEditor';
+    document.body.appendChild(screen);
+
+    const ICON_CANCEL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6" stroke-linecap="round"/></svg>';
+    const ICON_SAVE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.6 2.6L16 9.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const ICON_PREVIEW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 12s3.8-6 10-6 10 6 10 6-3.8 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.6"/></svg>';
+
+    /** <option> list, with the current value kept even if it left the master. */
+    function optionsFor(list, selected, placeholder) {
+      const values = (list || []).slice();
+      if (selected && !values.some((v) => String(v) === String(selected))) values.unshift(selected);
+      return (placeholder ? `<option value="">${esc(placeholder)}</option>` : '')
+        + values.map((v) => `<option value="${esc(v)}"${String(v) === String(selected) ? ' selected' : ''}>${esc(v)}</option>`).join('');
+    }
+
+    function field(label, control, { required = false, hint = '' } = {}) {
+      return `<div class="pe-row${required ? ' req' : ''}">
+        <label>${esc(label)}</label>
+        <div>${control}${hint ? `<div class="pe-hint">${esc(hint)}</div>` : ''}</div>
+      </div>`;
+    }
+
+    /** A dropdown with a "+" that adds a value to its master list. */
+    function pickField(label, key, optionType, selected, { required = false, placeholder = '' } = {}) {
+      const list = (opts.options || {})[optionType] || [];
+      return field(label, `<div class="pe-control">
+          <select class="field-select" id="f_${key}" data-option-type="${esc(optionType)}">${optionsFor(list, selected, placeholder || 'Select…')}</select>
+          <button type="button" class="pe-add" data-add-option="${esc(optionType)}" data-target="f_${key}" title="Add a new ${esc(label)}">+</button>
+        </div>`, { required });
+    }
+
+    function editorHtml(doc) {
+      const d = doc || {};
+      const banks = opts.banks || [];
+      const buyers = opts.buyers || [];
+      const isNew = !doc;
+      return `
+        <div class="pe-topbar">
+          <div>
+            <div class="pe-title">${isNew ? 'Create Proforma Invoice' : 'Edit Proforma Invoice'}</div>
+            <div class="pe-sub">To ${isNew ? 'create a new' : 'update this'} Proforma Invoice please enter the information below.</div>
+          </div>
+          <div class="pe-actions">
+            <button type="button" class="pe-action is-cancel" id="peCancel">${ICON_CANCEL}<span>Cancel</span></button>
+            <button type="button" class="pe-action is-save" id="peSaveTop">${ICON_SAVE}<span>Save</span></button>
+            <button type="button" class="pe-action" id="pePreviewTop">${ICON_PREVIEW}<span>Preview</span></button>
+          </div>
+        </div>
+
+        <div class="pe-body">
+          <div class="pe-err" id="peError"></div>
+
+          <div class="pe-card">
+            <div class="pe-strip">
+              <select class="field-select" id="f_doc_type" disabled>
+                <option>Pro Forma Invoice</option>
+              </select>
+              <select class="field-select" id="f_exporter_code">
+                ${(opts.exporters || []).map((e) =>
+                  `<option value="${esc(e.code)}"${e.code === (d.exporter_code || 'unit-2') ? ' selected' : ''}>${esc(e.name)}</option>`).join('')}
+              </select>
+              <select class="field-select" id="f_currency">
+                <option value="">Select currency</option>
+                ${(opts.currencies || []).map((c) =>
+                  `<option value="${esc(c)}"${c === (d.currency || 'USD') ? ' selected' : ''}>${esc(c)}</option>`).join('')}
+              </select>
+            </div>
+
+            <div class="pe-section">
+              <div class="pe-grid">
+                <div>
+                  ${field('Reference', `<div class="pe-control">
+                      <input type="text" class="field-input" id="f_reference" value="${esc(d.reference || '')}" />
+                      <button type="button" class="pe-add" id="peNewRef" title="Get the next number">⟳</button>
+                    </div>`, { required: true })}
+                  ${field('Consignee', `<div class="pe-control">
+                      <select class="field-select" id="f_consignee_buyer_id">
+                        <option value="">Client suggestion</option>
+                        ${buyers.map((b) => {
+                          const id = b.buyer_id ?? b.id;
+                          return `<option value="${esc(id)}"${String(id) === String(d.consignee_buyer_id || '') ? ' selected' : ''}>${esc(b.value)}${b.country ? ' — ' + esc(b.country) : ''}</option>`;
+                        }).join('')}
+                      </select>
+                      <button type="button" class="pe-add" id="peAddBuyer" title="Buyers are added on the PI Upload page">+</button>
+                    </div>
+                    <input type="text" class="field-input" id="f_consignee_name" placeholder="Consignee name" style="margin-top:8px;" value="${esc(d.consignee_name || '')}" />
+                    <textarea class="field-input" id="f_consignee_address" rows="2" placeholder="Address" style="margin-top:8px;resize:vertical;">${esc(d.consignee_address || '')}</textarea>
+                    <div class="pe-control" style="margin-top:8px;">
+                      <input type="text" class="field-input" id="f_consignee_phone" placeholder="Phone" value="${esc(d.consignee_phone || '')}" />
+                      <input type="text" class="field-input" id="f_consignee_email" placeholder="Email" value="${esc(d.consignee_email || '')}" />
+                    </div>`, { required: true })}
+                </div>
+                <div>
+                  ${field('Date', `<input type="date" class="field-input" id="f_pi_date" value="${esc(d.pi_date || C.todayISO())}" />`, { required: true })}
+                  ${field('Notify', `<div class="pe-check">
+                      <input type="checkbox" id="f_notify_same" ${d.notify_same_as_consignee === false ? '' : 'checked'} />
+                      <label for="f_notify_same" style="cursor:pointer;">Same as Consignee</label>
+                    </div>
+                    <div id="notifyFields" style="margin-top:8px;">
+                      <input type="text" class="field-input" id="f_notify_name" placeholder="Notify name" value="${esc(d.notify_name || '')}" />
+                      <textarea class="field-input" id="f_notify_address" rows="2" placeholder="Address" style="margin-top:8px;resize:vertical;">${esc(d.notify_address || '')}</textarea>
+                      <div class="pe-control" style="margin-top:8px;">
+                        <input type="text" class="field-input" id="f_notify_phone" placeholder="Phone" value="${esc(d.notify_phone || '')}" />
+                        <input type="text" class="field-input" id="f_notify_email" placeholder="Email" value="${esc(d.notify_email || '')}" />
+                      </div>
+                    </div>`)}
+                </div>
+              </div>
+            </div>
+
+            <div class="pe-section">
+              <div class="pe-grid">
+                <div>
+                  ${pickField('Pre-carriage By', 'pre_carriage_by', 'pre_carriage_by', d.pre_carriage_by)}
+                  ${pickField('Vessel / Flight', 'vessel_flight', 'vessel_flight', d.vessel_flight)}
+                  ${pickField('Port of Loading', 'port_of_loading', 'port_of_loading', d.port_of_loading)}
+                  ${pickField('Port of Discharge', 'port_of_discharge', 'port_of_discharge', d.port_of_discharge, { required: true })}
+                  ${pickField('Final Destination', 'final_destination', 'final_destination', d.final_destination)}
+                  ${pickField('Place of Receipt By Pre-carrier', 'place_of_receipt', 'place_of_receipt', d.place_of_receipt)}
+                  ${pickField('Country of Origin', 'country_of_origin', 'country_of_origin', d.country_of_origin || 'INDIA')}
+                </div>
+                <div>
+                  ${pickField('Shipment', 'shipment', 'shipment', d.shipment || 'FCL')}
+                  ${pickField('Unit of Measure', 'unit_of_measure', 'unit_of_measure', d.unit_of_measure || 'MT')}
+                  ${pickField('Packing Type', 'packing_type', 'packing_type', d.packing_type)}
+                  ${pickField('Delivery term shown', 'delivery_term', 'delivery_term', d.delivery_term || 'FOB', { required: false })}
+                  ${field('Show FOB line', `<select class="field-select" id="f_show_fob">
+                      <option value="no"${d.show_fob ? '' : ' selected'}>No</option>
+                      <option value="yes"${d.show_fob ? ' selected' : ''}>Yes</option>
+                    </select>`, { hint: 'The delivery term above is what prints beside the amount, e.g. "FOB Amount".' })}
+                </div>
+              </div>
+            </div>
+
+            <div class="pe-section">
+              <div class="pe-grid">
+                <div>
+                  ${pickField('Lead time of production', 'lead_time', 'lead_time', d.lead_time)}
+                  ${field('Bank', `<div class="pe-control">
+                      <select class="field-select" id="f_bank_account_id">
+                        <option value="">Select bank</option>
+                        ${banks.map((b) => `<option value="${esc(b.id)}"${String(b.id) === String(d.bank_account_id || '') ? ' selected' : ''}>${esc(b.label)}</option>`).join('')}
+                      </select>
+                      <button type="button" class="pe-add" id="peAddBank" title="Add a bank">+</button>
+                    </div>`, { required: true,
+                      hint: banks.length ? '' : 'No banks recorded yet — add one with +. Its details print on page 2.' })}
+                  ${pickField('Document Required', 'document_required', 'document_required', d.document_required)}
+                  ${pickField('Container Size', 'container_size', 'container_size', d.container_size)}
+                  ${pickField('Documents By', 'documents_by', 'documents_by', d.documents_by)}
+                  ${pickField('Any Courier Preference', 'courier_preference', 'courier_preference', d.courier_preference)}
+                </div>
+                <div>
+                  ${pickField('Bag Size', 'bag_size', 'bag_size', d.bag_size)}
+                  ${pickField('Bag Type', 'bag_type', 'bag_type', d.bag_type)}
+                  ${field('Dispatch Details', `<textarea class="field-input" id="f_dispatch_details" rows="4" style="resize:vertical;">${esc(d.dispatch_details || '')}</textarea>`)}
+                </div>
+              </div>
+            </div>
+
+            <div class="pe-section">
+              <table class="pe-lines">
+                <thead><tr>
+                  <th>Name <span style="font-weight:400;color:var(--muted);">Description</span></th>
+                  <th class="n col-qty">Quantity (<span class="uom">${esc(d.unit_of_measure || 'MT')}</span>)</th>
+                  <th class="n col-rate">Unit price /<span class="uom">${esc(d.unit_of_measure || 'MT')}</span></th>
+                  <th class="n col-total">Total</th>
+                  <th class="col-del">🗑</th>
+                </tr></thead>
+                <tbody id="peLines"></tbody>
+              </table>
+              <button type="button" class="pe-addrow" id="peAddRow">Add row</button>
+            </div>
+
+            <div class="pe-section">
+              <div class="pe-totals">
+                <div></div>
+                <div>
+                  <div class="pe-total-row">
+                    <label>Subtotal</label>
+                    <input type="text" class="field-input pe-readonly" id="t_subtotal" readonly />
+                    <span class="suffix" id="cur1"></span>
+                  </div>
+                  <div class="pe-total-row">
+                    <label>Global discount</label>
+                    <div class="pe-control">
+                      <input type="text" inputmode="decimal" class="field-input" id="f_global_discount_percent" value="${esc(d.global_discount_percent || '0')}" style="max-width:110px;" />
+                      <span class="suffix">%</span>
+                      <input type="text" inputmode="decimal" class="field-input" id="f_global_discount_amount" value="${esc(d.global_discount_amount || '0')}" />
+                    </div>
+                    <span class="suffix" id="cur2"></span>
+                  </div>
+                  <div class="pe-total-row">
+                    <label>Freight Charge</label>
+                    <input type="text" inputmode="decimal" class="field-input" id="f_freight_charge" value="${esc(d.freight_charge || '0')}" />
+                    <span class="suffix" id="cur3"></span>
+                  </div>
+                  <div class="pe-total-row">
+                    <label>Insurance</label>
+                    <input type="text" inputmode="decimal" class="field-input" id="f_insurance" value="${esc(d.insurance || '0')}" />
+                    <span class="suffix" id="cur4"></span>
+                  </div>
+                  <div class="pe-total-row pe-grand">
+                    <label>Total</label>
+                    <input type="text" class="field-input pe-readonly" id="t_total" readonly />
+                    <span class="suffix" id="cur5"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="pe-section">
+              ${field('Note', `<textarea class="field-input" id="f_note" rows="3" style="resize:vertical;">${esc(d.note || '')}</textarea>`)}
+              <div style="height:14px;"></div>
+              ${field('Terms & Conditions', `<textarea class="field-input" id="f_terms" rows="4" style="resize:vertical;" placeholder="One per line — they print numbered.">${esc(d.terms || '')}</textarea>`, { required: true })}
+              <div style="height:14px;"></div>
+              ${field('Documents Required', `<textarea class="field-input" id="f_documents" rows="6" style="resize:vertical;">${esc(d.documents != null ? d.documents : (opts.default_documents || []).join('\n'))}</textarea>`,
+                { hint: 'One per line. Pre-filled with the usual set — edit whatever differs on this PI.' })}
+            </div>
+
+            <div class="pe-foot">
+              <button type="button" class="btn-cancel" id="peCancel2">Cancel</button>
+              <button type="button" class="btn-cancel" id="pePreview">🖨 Preview</button>
+              <button type="button" class="btn-save" id="peSave">${isNew ? 'Create' : 'Save changes'}</button>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    const $f = (k) => document.getElementById('f_' + k);
+    const num = (v) => { const n = Number(String(v ?? '').replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };
+
+    function renderLines() {
+      const host = document.getElementById('peLines');
+      host.innerHTML = lines.map((l, i) => `<tr>
+        <td><input type="text" class="field-input" data-line="${i}" data-key="description" value="${esc(l.description || '')}" placeholder="Name" /></td>
+        <td class="n"><input type="text" inputmode="decimal" class="field-input" data-line="${i}" data-key="quantity" value="${esc(l.quantity ?? '')}" /></td>
+        <td class="n"><input type="text" inputmode="decimal" class="field-input" data-line="${i}" data-key="rate" value="${esc(l.rate ?? '')}" /></td>
+        <td class="n pe-linetotal" data-total="${i}"></td>
+        <td class="col-del"><button type="button" class="pe-del" data-drop="${i}" title="Remove">🗑</button></td>
+      </tr>`).join('');
+      host.querySelectorAll('input[data-line]').forEach((el) =>
+        el.addEventListener('input', () => {
+          lines[Number(el.dataset.line)][el.dataset.key] = el.value;
+          recompute();
+        }));
+      host.querySelectorAll('[data-drop]').forEach((b) =>
+        b.addEventListener('click', () => {
+          lines.splice(Number(b.getAttribute('data-drop')), 1);
+          if (!lines.length) lines.push({ description: '', quantity: '', rate: '' });
+          renderLines();
+        }));
+      recompute();
+    }
+
+    /* The same arithmetic the server recomputes on save. Shown live so the
+       operator sees the figure before committing; the server's answer is the
+       one that is stored. */
+    function recompute() {
+      const cur = $f('currency').value || '';
+      let subtotal = 0;
+      lines.forEach((l, i) => {
+        const total = num(l.quantity) * num(l.rate);
+        subtotal += total;
+        const cell = document.querySelector(`[data-total="${i}"]`);
+        if (cell) cell.textContent = total ? total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+      });
+      const pct = num($f('global_discount_percent').value);
+      // A percentage drives the amount; typing an amount directly still works
+      // because the percentage only overrides while it is non-zero.
+      if (pct > 0) $f('global_discount_amount').value = (subtotal * pct / 100).toFixed(2);
+      const discount = num($f('global_discount_amount').value);
+      const total = subtotal - discount + num($f('freight_charge').value) + num($f('insurance').value);
+      const fmt = (n) => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      document.getElementById('t_subtotal').value = fmt(subtotal);
+      document.getElementById('t_total').value = fmt(total);
+      ['cur1', 'cur2', 'cur3', 'cur4', 'cur5'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = cur;
+      });
+      document.querySelectorAll('.uom').forEach((el) => { el.textContent = $f('unit_of_measure').value || 'MT'; });
+    }
+
+    function collect() {
+      const same = $f('notify_same').checked;
+      const payload = {
+        reference: $f('reference').value.trim(),
+        pi_date: $f('pi_date').value,
+        exporter_code: $f('exporter_code').value,
+        currency: $f('currency').value,
+        consignee_buyer_id: $f('consignee_buyer_id').value || null,
+        consignee_name: $f('consignee_name').value.trim(),
+        consignee_address: $f('consignee_address').value.trim(),
+        consignee_phone: $f('consignee_phone').value.trim(),
+        consignee_email: $f('consignee_email').value.trim(),
+        notify_same_as_consignee: same,
+        notify_name: $f('notify_name').value.trim(),
+        notify_address: $f('notify_address').value.trim(),
+        notify_phone: $f('notify_phone').value.trim(),
+        notify_email: $f('notify_email').value.trim(),
+        show_fob: $f('show_fob').value === 'yes',
+        bank_account_id: $f('bank_account_id').value || null,
+        dispatch_details: $f('dispatch_details').value.trim(),
+        global_discount_percent: $f('global_discount_percent').value || 0,
+        global_discount_amount: $f('global_discount_amount').value || 0,
+        freight_charge: $f('freight_charge').value || 0,
+        insurance: $f('insurance').value || 0,
+        note: $f('note').value.trim(),
+        terms: $f('terms').value.trim(),
+        documents: $f('documents').value.trim(),
+        status: 'draft',
+        lines: lines
+          .filter((l) => String(l.description || '').trim() || num(l.quantity) || num(l.rate))
+          .map((l) => ({ description: l.description, quantity: num(l.quantity), rate: num(l.rate) })),
+      };
+      // Every plain dropdown, by the key its select carries.
+      ['pre_carriage_by', 'vessel_flight', 'port_of_loading', 'port_of_discharge',
+       'final_destination', 'place_of_receipt', 'country_of_origin', 'shipment',
+       'unit_of_measure', 'packing_type', 'delivery_term', 'lead_time',
+       'document_required', 'container_size', 'documents_by', 'courier_preference',
+       'bag_size', 'bag_type'].forEach((k) => { payload[k] = $f(k).value; });
+      return payload;
+    }
+
+    function showError(message) {
+      const box = document.getElementById('peError');
+      box.textContent = message || '';
+      box.classList.toggle('is-open', !!message);
+      if (message) screen.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    async function openEditor(id) {
+      if (!opts) {
+        try { opts = await C.api('GET', '/api/pi-documents/options'); }
+        catch (err) { C.toast(`Could not load the form: ${err.message}`, 'error'); return; }
+      }
+      let doc = null;
+      if (id) {
+        try { doc = (await C.api('GET', `/api/pi-documents/${id}`)).document; }
+        catch (err) { C.toast(err.message, 'error'); return; }
+      }
+      editingId = id || null;
+      lines = (doc && doc.lines && doc.lines.length)
+        ? doc.lines.map((l) => ({ description: l.description, quantity: l.quantity, rate: l.rate }))
+        : [{ description: '', quantity: '', rate: '' }];
+
+      screen.innerHTML = editorHtml(doc);
+      if (!doc) {
+        // A suggested next number, not a reservation — the uniqueness index is
+        // what actually prevents two PIs sharing one.
+        try { $f('reference').value = (await C.api('GET', '/api/pi-documents/next-reference')).reference; }
+        catch (_) { /* leave blank; the field is editable */ }
+      }
+      wireEditor();
+      renderLines();
+      screen.classList.add('is-open');
+      document.body.classList.add('pe-locked');
+      screen.scrollTop = 0;
+    }
+
+    function closeEditor() {
+      screen.classList.remove('is-open');
+      document.body.classList.remove('pe-locked');
+      screen.innerHTML = '';
+      editingId = null;
+    }
+
+    function syncNotify() {
+      const same = $f('notify_same').checked;
+      document.getElementById('notifyFields').style.display = same ? 'none' : '';
+    }
+
+    function wireEditor() {
+      document.getElementById('peCancel').addEventListener('click', closeEditor);
+      document.getElementById('peCancel2').addEventListener('click', closeEditor);
+      document.getElementById('peSave').addEventListener('click', save);
+      document.getElementById('peSaveTop').addEventListener('click', save);
+      document.getElementById('pePreview').addEventListener('click', preview);
+      document.getElementById('pePreviewTop').addEventListener('click', preview);
+      document.getElementById('peAddRow').addEventListener('click', () => {
+        if (lines.length >= (opts.max_lines || 12)) {
+          C.toast(`A Proforma Invoice holds at most ${opts.max_lines || 12} lines.`, 'error');
+          return;
+        }
+        lines.push({ description: '', quantity: '', rate: '' });
+        renderLines();
+      });
+      $f('notify_same').addEventListener('change', syncNotify);
+      syncNotify();
+
+      // Picking a buyer fills the consignee block from the Buyer Master, and
+      // leaves it editable: this PI may need a different ship-to address.
+      $f('consignee_buyer_id').addEventListener('change', (e) => {
+        const chosen = (opts.buyers || []).find((b) => String(b.buyer_id ?? b.id) === e.target.value);
+        if (chosen) $f('consignee_name').value = chosen.value || '';
+      });
+
+      ['currency', 'unit_of_measure'].forEach((k) =>
+        $f(k).addEventListener('change', recompute));
+      ['global_discount_percent', 'global_discount_amount', 'freight_charge', 'insurance']
+        .forEach((k) => $f(k).addEventListener('input', recompute));
+
+      document.getElementById('peNewRef').addEventListener('click', async () => {
+        try { $f('reference').value = (await C.api('GET', '/api/pi-documents/next-reference')).reference; }
+        catch (err) { C.toast(err.message, 'error'); }
+      });
+
+      screen.querySelectorAll('[data-add-option]').forEach((btn) =>
+        btn.addEventListener('click', () => addOption(btn.getAttribute('data-add-option'), btn.getAttribute('data-target'))));
+      document.getElementById('peAddBank').addEventListener('click', addBank);
+      document.getElementById('peAddBuyer').addEventListener('click', () => {
+        C.toast('Buyers come from the Buyer Master — add one on the PI Upload page and it appears here.', 'error');
+      });
+    }
+
+    async function addOption(optionType, targetId) {
+      const value = window.prompt('Add a new value to this list:');
+      if (!value || !value.trim()) return;
+      try {
+        await C.api('POST', '/api/pi-documents/options', { option_type: optionType, value: value.trim() });
+        // Keep the master in step in memory so reopening the form still shows it.
+        opts.options[optionType] = (opts.options[optionType] || []).concat(value.trim());
+        const select = document.getElementById(targetId);
+        const opt = document.createElement('option');
+        opt.value = value.trim();
+        opt.textContent = value.trim();
+        select.appendChild(opt);
+        select.value = value.trim();
+        select.dispatchEvent(new Event('change'));
+        C.toast('Added.');
+      } catch (err) {
+        C.toast(err.message, 'error');
+      }
+    }
+
+    async function addBank() {
+      const label = window.prompt('Bank label (how it appears in this dropdown):');
+      if (!label || !label.trim()) return;
+      const payload = { label: label.trim() };
+      for (const [key, question] of [
+        ['beneficiary_name', "Beneficiary's Name"],
+        ['bank_name', "Beneficiary's Bank Name"],
+        ['account_no', 'A/C No. (as it should print)'],
+        ['swift_code', "Beneficiary's Bank Swift Code / BIC"],
+        ['correspondent_bank', 'Correspondent Bank (blank if none)'],
+        ['correspondent_swift', "Correspondent Bank's Swift Code"],
+        ['correspondent_account', 'Correspondent Account Number'],
+        ['bank_address', 'Bank Address (blank if none)'],
+      ]) {
+        const answer = window.prompt(question);
+        if (answer === null) return;        // cancelled part-way: save nothing
+        payload[key] = answer.trim();
+      }
+      try {
+        const bank = (await C.api('POST', '/api/pi-documents/banks', payload)).bank;
+        opts.banks = (opts.banks || []).concat(bank);
+        const select = $f('bank_account_id');
+        const opt = document.createElement('option');
+        opt.value = bank.id;
+        opt.textContent = bank.label;
+        select.appendChild(opt);
+        select.value = String(bank.id);
+        C.toast('Bank added.');
+      } catch (err) {
+        C.toast(err.message, 'error');
+      }
+    }
+
+    async function preview() {
+      showError('');
+      // Rendered from what is on screen, saving nothing — and validated the
+      // same way a save would be, so a preview never shows a PI that cannot
+      // be saved.
+      await openPdf('/api/pi-documents/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(collect()),
+      });
+    }
+
+    async function save() {
+      if (busy) return;
+      busy = true;
+      showError('');
+      const buttons = [document.getElementById('peSave'), document.getElementById('peSaveTop')];
+      buttons.forEach((b) => { if (b) b.disabled = true; });
+      try {
+        const payload = collect();
+        if (editingId) await C.api('PUT', `/api/pi-documents/${editingId}`, payload);
+        else await C.api('POST', '/api/pi-documents', payload);
+        C.toast(editingId ? 'Proforma Invoice updated.' : 'Proforma Invoice created.');
+        closeEditor();
+        await load();
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        busy = false;
+        buttons.forEach((b) => { if (b) b.disabled = false; });
+      }
+    }
+
+    /* ── Wiring ── */
+
+    document.getElementById('piCreate').addEventListener('click', () => openEditor(null));
+    let searchTimer = null;
+    document.getElementById('piSearch').addEventListener('input', (e) => {
+      search = e.target.value.trim();
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(load, 250);
+    });
+    // Escape closes the editor; it is a screen, not a dialog, so nothing else
+    // is listening for it.
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && screen.classList.contains('is-open')) closeEditor();
+    });
+
+    await load();
+  })();
+  </script>
+</body>
+</html>

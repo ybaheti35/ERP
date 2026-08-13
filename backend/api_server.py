@@ -42,6 +42,7 @@ import electricity_readings
 import insurance
 import crm
 import advance_licenses
+import pi_documents
 import vision_extract
 
 from paths import FRONTEND_DIR, UPLOADS_DIR, PROJECT_ROOT
@@ -921,6 +922,16 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_crm_product_file(int(m.group(1)), m.group(2))
         elif path == '/api/crm/rai-development':
             self._get_crm_development()
+        elif path == '/api/pi-documents':
+            self._get_pi_documents()
+        elif path == '/api/pi-documents/options':
+            self._get_pi_document_options()
+        elif path == '/api/pi-documents/next-reference':
+            self.send_json({'ok': True, 'reference': pi_documents.next_reference()})
+        elif (m := re.match(r'^/api/pi-documents/(\d+)/pdf$', path)):
+            self._get_pi_document_pdf(int(m.group(1)))
+        elif (m := re.match(r'^/api/pi-documents/(\d+)$', path)):
+            self._get_pi_document(int(m.group(1)))
         elif path == '/api/advance-licenses':
             self._get_advance_licenses()
         elif (m := re.match(r'^/api/advance-licenses/(\d+)/usage$', path)):
@@ -1078,6 +1089,14 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_crm_product_file(int(m.group(1)), m.group(2))
         elif path == '/api/crm/rai-development':
             self._post_crm_development()
+        elif path == '/api/pi-documents':
+            self._post_pi_document()
+        elif path == '/api/pi-documents/preview':
+            self._post_pi_document_preview()
+        elif path == '/api/pi-documents/options':
+            self._post_pi_document_option()
+        elif path == '/api/pi-documents/banks':
+            self._post_pi_document_bank()
         elif path == '/api/advance-licenses':
             self._post_advance_license()
         elif path == '/api/accounts/insurance':
@@ -1237,6 +1256,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._put_crm_product(int(m.group(1)))
         elif (m := re.match(r'^/api/crm/rai-development/(\d+)$', path)):
             self._put_crm_development(int(m.group(1)))
+        elif (m := re.match(r'^/api/pi-documents/(\d+)$', path)):
+            self._put_pi_document(int(m.group(1)))
         elif (m := re.match(r'^/api/advance-licenses/(\d+)$', path)):
             self._put_advance_license(int(m.group(1)))
         elif (m := re.match(r'^/api/accounts/insurance/(\d+)$', path)):
@@ -1294,6 +1315,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._delete_crm_product(int(m.group(1)))
         elif (m := re.match(r'^/api/crm/rai-development/(\d+)$', path)):
             self._delete_crm_development(int(m.group(1)))
+        elif (m := re.match(r'^/api/pi-documents/(\d+)$', path)):
+            self._delete_pi_document(int(m.group(1)))
         elif (m := re.match(r'^/api/advance-licenses/(\d+)$', path)):
             self._delete_advance_license(int(m.group(1)))
         elif (m := re.match(r'^/api/accounts/insurance/(\d+)$', path)):
@@ -3230,6 +3253,136 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 'unassigned_count': crm.unassigned_count('rai_product_development'),
                 'options': crm.options(),
             })
+        except ValueError as exc:
+            self._crm_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._crm_error(exc, 500)
+
+    # ── Create Proforma Invoice ───────────────────────────────────────────
+    # Gated as ("production_pi", ...) by permissions.ensure_api_permission —
+    # the same desk that uploads PIs and keeps the Order Sheet. These handlers
+    # only marshal; every rule lives in pi_documents.py.
+
+    def _get_pi_documents(self):
+        try:
+            self.send_json({'ok': True,
+                            'documents': pi_documents.list_documents(self._crm_query('q'))})
+        except ValueError as exc:
+            self._crm_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._crm_error(exc, 500)
+
+    def _get_pi_document_options(self):
+        try:
+            self.send_json({'ok': True, **pi_documents.list_options()})
+        except ValueError as exc:
+            self._crm_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._crm_error(exc, 500)
+
+    def _get_pi_document(self, document_id: int):
+        try:
+            found = pi_documents.get_document(document_id)
+            if not found:
+                self._crm_error(ValueError('Proforma Invoice not found.'), 404)
+                return
+            self.send_json({'ok': True, 'document': found})
+        except Exception as exc:
+            traceback.print_exc()
+            self._crm_error(exc, 500)
+
+    def _render_pi_pdf(self, payload: dict, reference):
+        """Shared by the saved-document route and the unsaved preview."""
+        import pi_pdf
+        data = pi_pdf.generate_pi_pdf(payload)
+        self.send_bytes(
+            data, content_type='application/pdf',
+            disposition=f'inline; filename="{pi_pdf.safe_pi_pdf_filename(reference)}"')
+
+    def _get_pi_document_pdf(self, document_id: int):
+        try:
+            payload = pi_documents.pdf_payload(document_id)
+            self._render_pi_pdf(payload, payload.get('pi_no'))
+        except ValueError as exc:
+            self._crm_error(exc, 404)
+        except Exception as exc:
+            traceback.print_exc()
+            self._crm_error(exc, 500)
+
+    def _post_pi_document_preview(self):
+        """Render what is on screen without saving it."""
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            payload = pi_documents.preview_payload(body)
+            self._render_pi_pdf(payload, payload.get('pi_no') or 'preview')
+        except ValueError as exc:
+            self._crm_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._crm_error(exc, 500)
+
+    def _post_pi_document(self):
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            self.send_json({'ok': True, 'document': pi_documents.create_document(
+                body, self._get_session_user())})
+        except ValueError as exc:
+            self._crm_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._crm_error(exc, 500)
+
+    def _put_pi_document(self, document_id: int):
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            self.send_json({'ok': True, 'document': pi_documents.update_document(
+                document_id, body, self._get_session_user())})
+        except ValueError as exc:
+            self._crm_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._crm_error(exc, 500)
+
+    def _delete_pi_document(self, document_id: int):
+        try:
+            if not pi_documents.delete_document(document_id):
+                self._crm_error(ValueError('Proforma Invoice not found.'), 404)
+                return
+            self.send_json({'ok': True})
+        except ValueError as exc:
+            self._crm_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._crm_error(exc, 500)
+
+    def _post_pi_document_option(self):
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            self.send_json({'ok': True, 'option': pi_documents.add_option(
+                (body or {}).get('option_type'), (body or {}).get('value'))})
+        except ValueError as exc:
+            self._crm_error(exc)
+        except Exception as exc:
+            traceback.print_exc()
+            self._crm_error(exc, 500)
+
+    def _post_pi_document_bank(self):
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            self.send_json({'ok': True, 'bank': pi_documents.create_bank(body)})
         except ValueError as exc:
             self._crm_error(exc)
         except Exception as exc:
@@ -8018,6 +8171,10 @@ try:
     export_entries.ensure_schema()
 except Exception as _export_exc:
     print(f'[startup] export entries schema ERROR: {_export_exc}', flush=True)
+try:
+    pi_documents.ensure_schema()
+except Exception as _pi_doc_exc:
+    print(f'[startup] pi documents schema ERROR: {_pi_doc_exc}', flush=True)
 try:
     # After export_entries: this adds the advance_license_id column to it.
     advance_licenses.ensure_schema()

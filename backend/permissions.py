@@ -395,6 +395,19 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
             return ("exports", "edit")
         return ("exports", "view")
 
+    # ── Create Proforma Invoice ──
+    # The same desk as PI Upload and the Order Sheet: whoever raises a PI is
+    # whoever uploads one, so it shares production_pi rather than inventing a
+    # module that would have to be granted separately to the same people.
+    if path.startswith("/api/pi-documents"):
+        if m == "DELETE":
+            return ("production_pi", "delete")
+        if m == "POST":
+            return ("production_pi", "add")
+        if m == "PUT":
+            return ("production_pi", "edit")
+        return ("production_pi", "view")
+
     # ── Advance License Master ──
     # Part of the export desk, not a module of its own: the licences exist to be
     # drawn on by export dispatches, and whoever maintains those maintains these.

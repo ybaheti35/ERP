@@ -119,6 +119,8 @@ const PAGE_GUARD_RULES = [
   { file: 'users.html', module: 'users', redirect: 'index.html' },
   { file: 'approvals.html', module: 'po_approvals', redirect: 'index.html' },
   { file: 'pi-upload.html', module: 'production_pi', redirect: 'index.html' },
+  // Create PI sits at the same desk as PI Upload and the Order Sheet.
+  { file: 'pi-create.html', module: 'production_pi', redirect: 'index.html' },
   { file: 'exports.html', module: 'exports', redirect: 'index.html' },
   // The licences exist to be drawn on by export dispatches, so they share the
   // export desk's permission rather than getting one of their own.
