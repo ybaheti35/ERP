@@ -298,16 +298,25 @@ def _fill_workbook(pi: dict, dest_xlsx: str) -> None:
         width_pt=292, size=L.SZ_BODY, base=11)
 
     # ── Shipment information ─────────────────────────────────────────────────
-    shipment = pi.get('shipment') or {}
-    for offset, (left_key, right_key) in enumerate((
-        ('shipment', 'pre_carriage_by'),
-        ('vessel_flight', 'place_of_receipt'),
-        ('port_of_loading', 'port_of_discharge'),
-        ('country_of_origin', 'final_destination'),
-    )):
-        row = L.ROW_SHIP_FIRST + offset
-        ws[f'C{row}'] = _blank(shipment.get(left_key))
-        ws[f'H{row}'] = _blank(shipment.get(right_key))
+    # Label and value both come from the caller, two pairs per row. An export PI
+    # and a domestic one carry different facts here, and a domestic dispatch has
+    # fewer of them, so the rows that go unused are hidden rather than printing
+    # as empty boxes.
+    pairs = list(pi.get('shipment_rows') or [])
+    slots = L.ROW_SHIP_LAST - L.ROW_SHIP_FIRST + 1
+    for index in range(slots * 2):
+        row = L.ROW_SHIP_FIRST + index // 2
+        column = 'A' if index % 2 == 0 else 'E'
+        value_column = 'C' if index % 2 == 0 else 'H'
+        label, value = pairs[index] if index < len(pairs) else ('', '')
+        ws[f'{column}{row}'] = _blank(label)
+        ws[f'{value_column}{row}'] = _blank(value)
+    used_rows = -(-len(pairs) // 2)
+    for row in range(L.ROW_SHIP_FIRST + used_rows, L.ROW_SHIP_LAST + 1):
+        ws.row_dimensions[row].hidden = True
+    # With nothing to say, the heading would sit above four hidden rows.
+    if not pairs:
+        ws.row_dimensions[L.ROW_SHIP_HEAD].hidden = True
 
     # ── Items ────────────────────────────────────────────────────────────────
     # The unit and currency live in the heading, so a PI priced per KG says so
@@ -348,8 +357,11 @@ def _fill_workbook(pi: dict, dest_xlsx: str) -> None:
     ws[f'G{L.ROW_TOTAL}'] = f'{delivery_term} Amount'
     ws[f'I{L.ROW_TOTAL}'] = f'{_fmt_money(total_amount)} {currency}'
 
-    net_label = _blank(pi.get('net_amount_label')) or _blank(shipment.get('port_of_discharge'))
-    ws[f'A{L.ROW_NET}'] = f'Net Amount : {net_label}'.strip().rstrip(':').strip()
+    # The place the net amount is quoted to — the discharge port on an export
+    # PI, the delivery location on a domestic one. The caller decides; with
+    # neither, the line is just "Net Amount".
+    net_label = _blank(pi.get('net_amount_label'))
+    ws[f'A{L.ROW_NET}'] = (f'Net Amount : {net_label}' if net_label else 'Net Amount')
     ws[f'I{L.ROW_NET}'] = f'{_fmt_money(total_amount)} {currency}'
 
     # Bold label, regular words, bold currency — three runs, one line.
@@ -366,7 +378,7 @@ def _fill_workbook(pi: dict, dest_xlsx: str) -> None:
     bank = pi.get('bank') or {}
     bank_values = [
         bank.get('beneficiary_name'), bank.get('bank_name'), bank.get('account_no'),
-        bank.get('swift_code'), bank.get('correspondent_bank'),
+        bank.get('swift_code'), bank.get('ifsc'), bank.get('correspondent_bank'),
         bank.get('correspondent_swift'), bank.get('correspondent_account'),
         bank.get('bank_address'),
     ]

@@ -43,6 +43,39 @@ MAX_LINES = 12          # pi_pdf's template carries twelve item slots
 
 STATUSES = ('draft', 'issued')
 
+# ── The two kinds of PI ──────────────────────────────────────────────────────
+# An export PI moves goods through a port; a domestic one goes straight to the
+# customer. There is no pre-carriage, no vessel, no loading or discharge port,
+# no place of receipt and no country of origin — those describe a leg that does
+# not exist — and no global discount.
+#
+# One document type with a flag, not two: everything else about the two is the
+# same, and a second table would have meant two of every query, two renderers
+# and two places to fix the next bug. The fields a domestic PI does not have
+# are listed once, here, and both the API and the form read this list, so they
+# cannot disagree about what the form shows and what the server will accept.
+PI_TYPES = ('international', 'domestic')
+DEFAULT_PI_TYPE = 'international'
+
+DOMESTIC_HIDDEN_FIELDS = (
+    'pre_carriage_by',
+    'vessel_flight',
+    'port_of_loading',
+    'port_of_discharge',
+    'place_of_receipt',
+    'country_of_origin',
+    'global_discount_percent',
+    'global_discount_amount',
+)
+
+# Required on an export PI, not on a domestic one: a dispatch by road has no
+# discharge port to name.
+INTERNATIONAL_REQUIRED = ('port_of_discharge',)
+
+
+def hidden_fields(pi_type: str) -> tuple:
+    return DOMESTIC_HIDDEN_FIELDS if pi_type == 'domestic' else ()
+
 # ── Exporters ────────────────────────────────────────────────────────────────
 # The units a PI can be issued from. Unit-II's block is transcribed from the
 # document the business already sends; Unit-I's comes from po_company_config so
@@ -196,6 +229,13 @@ def _exporter(value) -> str:
     return code
 
 
+def _pi_type(value) -> str:
+    text = str(value or DEFAULT_PI_TYPE).strip().lower()
+    if text not in PI_TYPES:
+        raise ValueError(f'PI type must be one of: {", ".join(PI_TYPES)}.')
+    return text
+
+
 def _status(value) -> str:
     text = str(value or 'draft').strip().lower()
     if text not in STATUSES:
@@ -236,6 +276,9 @@ def ensure_schema(con=None) -> None:
                 company_id BIGINT,
                 reference TEXT NOT NULL,
                 pi_date DATE,
+                -- 'international' or 'domestic'. See DOMESTIC_HIDDEN_FIELDS for
+                -- what the second one does not carry.
+                pi_type TEXT NOT NULL DEFAULT 'international',
                 exporter_code TEXT NOT NULL DEFAULT 'unit-2',
                 currency TEXT NOT NULL DEFAULT 'USD',
                 -- Consignee is a Buyer Master link, not typed text: the same
@@ -338,6 +381,11 @@ def ensure_schema(con=None) -> None:
             """
         )
         for ddl in (
+            # Added after the fact for databases created before domestic PIs.
+            "ALTER TABLE pi_documents ADD COLUMN IF NOT EXISTS pi_type TEXT "
+            "NOT NULL DEFAULT 'international'",
+            # Domestic beneficiaries are identified by IFSC, not SWIFT.
+            "ALTER TABLE pi_bank_accounts ADD COLUMN IF NOT EXISTS ifsc TEXT",
             "CREATE UNIQUE INDEX IF NOT EXISTS uq_pi_documents_reference "
             "ON pi_documents(company_id, UPPER(reference))",
             "CREATE INDEX IF NOT EXISTS idx_pi_documents_date "
@@ -421,7 +469,7 @@ def list_options() -> dict:
             grouped.setdefault(record['option_type'], []).append(record['value'])
 
         cur.execute(
-            f'SELECT id, label, beneficiary_name, bank_name, account_no, swift_code, '
+            f'SELECT id, label, beneficiary_name, bank_name, account_no, swift_code, ifsc, '
             f'correspondent_bank, correspondent_swift, correspondent_account, bank_address '
             f'FROM pi_bank_accounts WHERE is_active IS TRUE AND {_TENANT_PRED} '
             f'ORDER BY label'
@@ -441,6 +489,14 @@ def list_options() -> dict:
         'currencies': ['USD', 'EUR', 'GBP', 'AED', 'INR', 'SAR', 'SGD', 'AUD'],
         'default_documents': list(DEFAULT_DOCUMENTS),
         'max_lines': MAX_LINES,
+        # The form hides exactly what the server will clear. One list, read by
+        # both, so they cannot drift into disagreeing.
+        'pi_types': [
+            {'value': 'international', 'label': 'International',
+             'hidden': [], 'required': list(INTERNATIONAL_REQUIRED)},
+            {'value': 'domestic', 'label': 'Domestic',
+             'hidden': list(DOMESTIC_HIDDEN_FIELDS), 'required': []},
+        ],
     }
 
 
@@ -480,6 +536,7 @@ def create_bank(payload: dict) -> dict:
         'bank_name': _text(payload.get('bank_name'), 'Bank Name'),
         'account_no': _text(payload.get('account_no'), 'A/C No.'),
         'swift_code': _text(payload.get('swift_code'), 'Swift Code'),
+        'ifsc': _text(payload.get('ifsc'), 'IFSC'),
         'correspondent_bank': _text(payload.get('correspondent_bank'), 'Correspondent Bank'),
         'correspondent_swift': _text(payload.get('correspondent_swift'), 'Correspondent Swift Code'),
         'correspondent_account': _text(payload.get('correspondent_account'), 'Correspondent Account'),
@@ -550,7 +607,7 @@ def next_reference() -> str:
 # ─────────────────────────────────────────────────────────────────────────────
 
 _HEADER_COLS = (
-    'id, reference, pi_date, exporter_code, currency, consignee_buyer_id, '
+    'id, reference, pi_date, pi_type, exporter_code, currency, consignee_buyer_id, '
     'consignee_name, consignee_address, consignee_phone, consignee_email, '
     'notify_same_as_consignee, notify_name, notify_address, notify_phone, notify_email, '
     'pre_carriage_by, vessel_flight, port_of_loading, port_of_discharge, '
@@ -662,7 +719,7 @@ def get_document(document_id: int) -> Optional[dict]:
 # ─────────────────────────────────────────────────────────────────────────────
 
 _FIELDS = (
-    'reference', 'pi_date', 'exporter_code', 'currency',
+    'reference', 'pi_date', 'pi_type', 'exporter_code', 'currency',
     'consignee_buyer_id', 'consignee_name', 'consignee_address',
     'consignee_phone', 'consignee_email',
     'notify_same_as_consignee', 'notify_name', 'notify_address',
@@ -708,6 +765,7 @@ def _clean_header(payload: dict) -> dict:
     if not isinstance(payload, dict):
         raise ValueError('Request body must be a JSON object.')
 
+    pi_type = _pi_type(payload.get('pi_type'))
     consignee_id = payload.get('consignee_buyer_id')
     consignee_id = int(consignee_id) if str(consignee_id or '').strip().isdigit() else None
     same = bool(payload.get('notify_same_as_consignee', True))
@@ -715,6 +773,7 @@ def _clean_header(payload: dict) -> dict:
     values = {
         'reference': _text(payload.get('reference'), 'Reference', required=True),
         'pi_date': _date(payload.get('pi_date'), 'Date', required=True),
+        'pi_type': pi_type,
         'exporter_code': _exporter(payload.get('exporter_code')),
         'currency': _currency(payload.get('currency')),
         'consignee_buyer_id': consignee_id,
@@ -730,7 +789,8 @@ def _clean_header(payload: dict) -> dict:
         'pre_carriage_by': _text(payload.get('pre_carriage_by'), 'Pre-carriage By'),
         'vessel_flight': _text(payload.get('vessel_flight'), 'Vessel / Flight'),
         'port_of_loading': _text(payload.get('port_of_loading'), 'Port of Loading'),
-        'port_of_discharge': _text(payload.get('port_of_discharge'), 'Port of Discharge', required=True),
+        'port_of_discharge': _text(payload.get('port_of_discharge'), 'Port of Discharge',
+                                   required=pi_type == 'international'),
         'final_destination': _text(payload.get('final_destination'), 'Final Destination'),
         'place_of_receipt': _text(payload.get('place_of_receipt'), 'Place of Receipt By Pre-carrier'),
         'country_of_origin': _text(payload.get('country_of_origin'), 'Country of Origin'),
@@ -761,6 +821,13 @@ def _clean_header(payload: dict) -> dict:
         'documents': _text(payload.get('documents'), 'Documents Required', max_len=_MAX_LONG),
         'status': _status(payload.get('status')),
     }
+
+    # A domestic PI does not carry these, so they are CLEARED rather than
+    # trusted. Hiding a field in the browser is a courtesy; this is the part
+    # that means switching a PI from export to domestic actually drops the
+    # port it used to name, instead of leaving it to print later.
+    for field in hidden_fields(pi_type):
+        values[field] = Decimal(0) if field.startswith('global_discount') else None
 
     # Notify defaults to the consignee, resolved on write rather than at print
     # time so what is stored is what the document will say.
@@ -880,7 +947,7 @@ def _bank_block(bank_account_id) -> dict:
     try:
         cur = con.cursor()
         cur.execute(
-            f'SELECT beneficiary_name, bank_name, account_no, swift_code, '
+            f'SELECT beneficiary_name, bank_name, account_no, swift_code, ifsc, '
             f'correspondent_bank, correspondent_swift, correspondent_account, bank_address '
             f'FROM pi_bank_accounts WHERE id = %s AND {_TENANT_PRED}',
             (int(bank_account_id),),
@@ -889,6 +956,35 @@ def _bank_block(bank_account_id) -> dict:
         return _row(found) if found else {}
     finally:
         con.close()
+
+
+# The shipment block, as ordered label/value pairs. The template reads two pairs
+# per row and hides what is left over, so a domestic PI simply supplies fewer.
+_SHIPMENT_ROWS_INTERNATIONAL = (
+    ('Shipment :', 'shipment'),
+    ('Pre-carriage By :', 'pre_carriage_by'),
+    ('Vessel/Flight :', 'vessel_flight'),
+    ('Place of Receipt By Pre-carrier :', 'place_of_receipt'),
+    ('Port of Loading :', 'port_of_loading'),
+    ('Port of Discharge :', 'port_of_discharge'),
+    ('Country of Origin :', 'country_of_origin'),
+    ('Final Destination :', 'final_destination'),
+)
+
+# No port leg at all, so the two facts that survive are what is being sent and
+# where it is going.
+_SHIPMENT_ROWS_DOMESTIC = (
+    ('Shipment :', 'shipment'),
+    ('Delivery Location :', 'final_destination'),
+)
+
+
+def _shipment_rows(doc: dict) -> list:
+    """Label/value pairs for the shipment table, empty ones dropped."""
+    plan = (_SHIPMENT_ROWS_DOMESTIC if doc.get('pi_type') == 'domestic'
+            else _SHIPMENT_ROWS_INTERNATIONAL)
+    return [(label, doc.get(key)) for label, key in plan
+            if str(doc.get(key) or '').strip()]
 
 
 def _payload_from(doc: dict) -> dict:
@@ -917,16 +1013,12 @@ def _payload_from(doc: dict) -> dict:
             'name': doc.get('notify_name'), 'address': doc.get('notify_address'),
             'phone': doc.get('notify_phone'), 'email': doc.get('notify_email'),
         },
-        'shipment': {
-            'shipment': doc.get('shipment'),
-            'pre_carriage_by': doc.get('pre_carriage_by'),
-            'vessel_flight': doc.get('vessel_flight'),
-            'place_of_receipt': doc.get('place_of_receipt'),
-            'port_of_loading': doc.get('port_of_loading'),
-            'port_of_discharge': doc.get('port_of_discharge'),
-            'country_of_origin': doc.get('country_of_origin'),
-            'final_destination': doc.get('final_destination'),
-        },
+        'shipment_rows': _shipment_rows(doc),
+        # The place the net amount is quoted to: the discharge port on an
+        # export PI, the delivery location on a domestic one.
+        'net_amount_label': (doc.get('port_of_discharge')
+                             if doc.get('pi_type') != 'domestic'
+                             else doc.get('final_destination')),
         'lines': [
             {'description': l.get('description'), 'quantity': l.get('quantity'),
              'rate': l.get('rate')}

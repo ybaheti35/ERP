@@ -19,6 +19,15 @@
     .pi-status.draft  { background: rgba(234,179,8,0.10); border: 1px solid rgba(234,179,8,0.30); color: #713f12; }
     .pi-status.issued { background: rgba(5,150,105,0.09); border: 1px solid rgba(5,150,105,0.25); color: #065f46; }
     .pi-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .pi-type {
+      display: inline-block; padding: 2px 9px; border-radius: 999px;
+      font-size: 0.68rem; font-weight: 700; white-space: nowrap;
+    }
+    .pi-type.international { background: rgba(26,101,240,0.08); border: 1px solid rgba(26,101,240,0.20); color: var(--blue); }
+    .pi-type.domestic      { background: rgba(8,145,178,0.09);  border: 1px solid rgba(8,145,178,0.22);  color: #0e7490; }
+    /* A field the chosen PI type does not carry is removed from the form, not
+       just greyed: the server clears it too, so showing it would be a lie. */
+    .pe-row.is-hidden, .pe-total-row.is-hidden { display: none; }
 
     /* ── Full-screen editor ──────────────────────────────────────────────
        Not a modal. A PI carries forty-odd fields and a line grid; a centred
@@ -153,6 +162,7 @@
     let opts = null;         // dropdowns, banks, buyers, exporters
     let search = '';
     let editingId = null;
+    let piType = 'international';
     let lines = [];
     let busy = false;
 
@@ -166,7 +176,8 @@
       footerLabel: 'Export module',
       toolbarHtml: `
         <input type="search" id="piSearch" class="ac-search" placeholder="Search reference, consignee, port…" />
-        <button type="button" class="btn-add-entry" id="piCreate">+ Create PI</button>
+        <button type="button" class="btn-add-entry" id="piCreateIntl">+ Create PI — International</button>
+        <button type="button" class="btn-add-entry" id="piCreateDom" style="background:#0891b2;">+ Create PI — Domestic</button>
       `,
     });
 
@@ -196,9 +207,10 @@
         <thead><tr>
           <th class="tp-sticky-col">Reference</th>
           <th>Date</th>
+          <th>Type</th>
           <th>Consignee</th>
           <th>Exporter</th>
-          <th>Port of Discharge</th>
+          <th>Destination</th>
           <th class="pi-num">Lines</th>
           <th class="pi-num">Quantity</th>
           <th class="pi-num">Total</th>
@@ -208,9 +220,10 @@
         <tbody>${rows.map((r) => `<tr>
           <td class="tp-sticky-col pi-ref">${esc(r.reference)}</td>
           <td>${r.pi_date ? esc(C.fmtDate(r.pi_date)) : DASH}</td>
+          <td><span class="pi-type ${esc(r.pi_type || 'international')}">${esc(r.pi_type === 'domestic' ? 'Domestic' : 'International')}</span></td>
           <td>${esc(r.consignee_name || '')}</td>
           <td>${esc((r.exporter && r.exporter.name) || r.exporter_code || '')}</td>
-          <td>${r.port_of_discharge ? esc(r.port_of_discharge) : DASH}</td>
+          <td>${esc(r.port_of_discharge || r.final_destination || '') || DASH}</td>
           <td class="pi-num">${(r.lines || []).length}</td>
           <td class="pi-num">${esc(Number(r.totals.total_quantity).toLocaleString('en-IN', { maximumFractionDigits: 3 }))} ${esc(r.unit_of_measure || '')}</td>
           <td class="pi-num">${money(r.totals.total, r.currency)}</td>
@@ -299,8 +312,8 @@
         + values.map((v) => `<option value="${esc(v)}"${String(v) === String(selected) ? ' selected' : ''}>${esc(v)}</option>`).join('');
     }
 
-    function field(label, control, { required = false, hint = '' } = {}) {
-      return `<div class="pe-row${required ? ' req' : ''}">
+    function field(label, control, { required = false, hint = '', key = '' } = {}) {
+      return `<div class="pe-row${required ? ' req' : ''}"${key ? ` data-field="${esc(key)}"` : ''}>
         <label>${esc(label)}</label>
         <div>${control}${hint ? `<div class="pe-hint">${esc(hint)}</div>` : ''}</div>
       </div>`;
@@ -312,7 +325,7 @@
       return field(label, `<div class="pe-control">
           <select class="field-select" id="f_${key}" data-option-type="${esc(optionType)}">${optionsFor(list, selected, placeholder || 'Select…')}</select>
           <button type="button" class="pe-add" data-add-option="${esc(optionType)}" data-target="f_${key}" title="Add a new ${esc(label)}">+</button>
-        </div>`, { required });
+        </div>`, { required, key });
     }
 
     function editorHtml(doc) {
@@ -323,7 +336,7 @@
       return `
         <div class="pe-topbar">
           <div>
-            <div class="pe-title">${isNew ? 'Create Proforma Invoice' : 'Edit Proforma Invoice'}</div>
+            <div class="pe-title">${isNew ? 'Create' : 'Edit'} Proforma Invoice <span class="pi-type ${esc(piType)}" style="vertical-align:middle;font-size:0.68rem;">${piType === 'domestic' ? 'Domestic' : 'International'}</span></div>
             <div class="pe-sub">To ${isNew ? 'create a new' : 'update this'} Proforma Invoice please enter the information below.</div>
           </div>
           <div class="pe-actions">
@@ -348,7 +361,7 @@
               <select class="field-select" id="f_currency">
                 <option value="">Select currency</option>
                 ${(opts.currencies || []).map((c) =>
-                  `<option value="${esc(c)}"${c === (d.currency || 'USD') ? ' selected' : ''}>${esc(c)}</option>`).join('')}
+                  `<option value="${esc(c)}"${c === (d.currency || (piType === 'domestic' ? 'INR' : 'USD')) ? ' selected' : ''}>${esc(c)}</option>`).join('')}
               </select>
             </div>
 
@@ -466,7 +479,7 @@
                     <input type="text" class="field-input pe-readonly" id="t_subtotal" readonly />
                     <span class="suffix" id="cur1"></span>
                   </div>
-                  <div class="pe-total-row">
+                  <div class="pe-total-row" data-field="global_discount_percent">
                     <label>Global discount</label>
                     <div class="pe-control">
                       <input type="text" inputmode="decimal" class="field-input" id="f_global_discount_percent" value="${esc(d.global_discount_percent || '0')}" style="max-width:110px;" />
@@ -499,8 +512,8 @@
               <div style="height:14px;"></div>
               ${field('Terms & Conditions', `<textarea class="field-input" id="f_terms" rows="4" style="resize:vertical;" placeholder="One per line — they print numbered.">${esc(d.terms || '')}</textarea>`, { required: true })}
               <div style="height:14px;"></div>
-              ${field('Documents Required', `<textarea class="field-input" id="f_documents" rows="6" style="resize:vertical;">${esc(d.documents != null ? d.documents : (opts.default_documents || []).join('\n'))}</textarea>`,
-                { hint: 'One per line. Pre-filled with the usual set — edit whatever differs on this PI.' })}
+              ${field('Documents Required', `<textarea class="field-input" id="f_documents" rows="6" style="resize:vertical;">${esc(d.documents != null ? d.documents : (piType === 'domestic' ? '' : (opts.default_documents || []).join('\n')))}</textarea>`,
+                { hint: piType === 'domestic' ? 'One per line. Left blank deliberately — the export set does not apply to a domestic dispatch.' : 'One per line. Pre-filled with the usual set — edit whatever differs on this PI.' })}
             </div>
 
             <div class="pe-foot">
@@ -569,6 +582,7 @@
     function collect() {
       const same = $f('notify_same').checked;
       const payload = {
+        pi_type: piType,
         reference: $f('reference').value.trim(),
         pi_date: $f('pi_date').value,
         exporter_code: $f('exporter_code').value,
@@ -614,7 +628,7 @@
       if (message) screen.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-    async function openEditor(id) {
+    async function openEditor(id, type) {
       if (!opts) {
         try { opts = await C.api('GET', '/api/pi-documents/options'); }
         catch (err) { C.toast(`Could not load the form: ${err.message}`, 'error'); return; }
@@ -625,6 +639,9 @@
         catch (err) { C.toast(err.message, 'error'); return; }
       }
       editingId = id || null;
+      // An existing PI keeps the kind it was raised as; a new one takes the
+      // button that was pressed.
+      piType = (doc && doc.pi_type) || type || 'international';
       lines = (doc && doc.lines && doc.lines.length)
         ? doc.lines.map((l) => ({ description: l.description, quantity: l.quantity, rate: l.rate }))
         : [{ description: '', quantity: '', rate: '' }];
@@ -637,6 +654,7 @@
         catch (_) { /* leave blank; the field is editable */ }
       }
       wireEditor();
+      applyType();
       renderLines();
       screen.classList.add('is-open');
       document.body.classList.add('pe-locked');
@@ -648,6 +666,44 @@
       document.body.classList.remove('pe-locked');
       screen.innerHTML = '';
       editingId = null;
+    }
+
+    /**
+     * Show only the fields this kind of PI carries.
+     *
+     * The list of what a domestic PI drops comes from the server
+     * (options.pi_types), not from a copy kept here, so the form cannot end up
+     * showing a field the server is about to clear — or hiding one it still
+     * requires. Rows are removed rather than disabled, because the value really
+     * does go away.
+     */
+    function applyType() {
+      const spec = (opts.pi_types || []).find((t) => t.value === piType) || { hidden: [], required: [] };
+      const hidden = new Set(spec.hidden || []);
+      const required = new Set(spec.required || []);
+
+      screen.querySelectorAll('[data-field]').forEach((row) => {
+        const key = row.getAttribute('data-field');
+        row.classList.toggle('is-hidden', hidden.has(key));
+        if (row.classList.contains('pe-row')) row.classList.toggle('req', required.has(key));
+      });
+
+      // A domestic dispatch goes to a place, not through a discharge port, so
+      // Final Destination is what names the destination and says so.
+      const destination = screen.querySelector('[data-field="final_destination"] label');
+      if (destination) destination.textContent = piType === 'domestic' ? 'Delivery Location' : 'Final Destination';
+
+      const shipmentRow = screen.querySelector('[data-field="shipment"] label');
+      if (shipmentRow) shipmentRow.textContent = piType === 'domestic' ? 'Dispatch Mode' : 'Shipment';
+
+      // Anything hidden is cleared here too, so switching an existing PI from
+      // export to domestic and saving does not leave a stale port in the body.
+      hidden.forEach((key) => {
+        const el = $f(key);
+        if (!el) return;
+        el.value = key.startsWith('global_discount') ? '0' : '';
+      });
+      recompute();
     }
 
     function syncNotify() {
@@ -726,7 +782,8 @@
         ['beneficiary_name', "Beneficiary's Name"],
         ['bank_name', "Beneficiary's Bank Name"],
         ['account_no', 'A/C No. (as it should print)'],
-        ['swift_code', "Beneficiary's Bank Swift Code / BIC"],
+        ['swift_code', "Beneficiary's Bank Swift Code / BIC (blank for a domestic account)"],
+        ['ifsc', 'IFSC (blank for an overseas remittance)'],
         ['correspondent_bank', 'Correspondent Bank (blank if none)'],
         ['correspondent_swift', "Correspondent Bank's Swift Code"],
         ['correspondent_account', 'Correspondent Account Number'],
@@ -786,7 +843,8 @@
 
     /* ── Wiring ── */
 
-    document.getElementById('piCreate').addEventListener('click', () => openEditor(null));
+    document.getElementById('piCreateIntl').addEventListener('click', () => openEditor(null, 'international'));
+    document.getElementById('piCreateDom').addEventListener('click', () => openEditor(null, 'domestic'));
     let searchTimer = null;
     document.getElementById('piSearch').addEventListener('input', (e) => {
       search = e.target.value.trim();

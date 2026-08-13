@@ -167,20 +167,20 @@ ROW_P2_COMPANY_EMAIL = 6
 ROW_P2_TITLE = 7
 ROW_BANK_HEAD = 9
 ROW_BANK_FIRST = 10           # 8 slots
-ROW_BANK_LAST = 17
-ROW_INSTR_HEAD = 19
-ROW_INSTR_FIRST = 20          # 7 slots
-ROW_INSTR_LAST = 26
-ROW_TERMS_HEAD = 28
-ROW_TERMS_FIRST = 29          # 6 slots
-ROW_TERMS_LAST = 34
-ROW_DOCS_HEAD = 36
-ROW_DOCS_FIRST = 37           # 8 slots
-ROW_DOCS_LAST = 44
-ROW_P2_SIGN_IMAGE = 46
-ROW_P2_SIGN_RULE = 50
-ROW_P2_SIGN_TEXT = 51
-ROW_P2_END = 53
+ROW_BANK_LAST = 18
+ROW_INSTR_HEAD = 20
+ROW_INSTR_FIRST = 21          # 7 slots
+ROW_INSTR_LAST = 27
+ROW_TERMS_HEAD = 29
+ROW_TERMS_FIRST = 30          # 6 slots
+ROW_TERMS_LAST = 35
+ROW_DOCS_HEAD = 37
+ROW_DOCS_FIRST = 38           # 8 slots
+ROW_DOCS_LAST = 45
+ROW_P2_SIGN_IMAGE = 47
+ROW_P2_SIGN_RULE = 51
+ROW_P2_SIGN_TEXT = 52
+ROW_P2_END = 54
 
 # Bank and instruction labels are fixed text; only the values are filled. The
 # separator is part of the label because the original mixes "-" and ":".
@@ -189,6 +189,9 @@ BANK_LABELS = [
     "Beneficiary's Bank Name -",
     "A/C No. -",
     "Beneficiary's Bank Swift Code/BIC:",
+    # Domestic beneficiaries are identified by IFSC, not SWIFT. The slot is
+    # hidden when empty, so an export PI never shows it.
+    "IFSC:",
     "Correspondent Bank:",
     "Correspondent Bank's Swift Code:",
     "Correspondent Account Number:",
@@ -364,12 +367,17 @@ def build() -> str:
     # Spans follow the rules in the original exactly: 14 | 126 | 248 | 432 | 581.
     # Getting these wrong is not cosmetic — too narrow a value cell wraps
     # "UNITED ARAB EMIRATES" onto a second line and clips it.
-    for offset, (left_label, right_label) in enumerate(SHIPMENT_LABELS):
+    #
+    # The LABELS are left empty and written at render time. An export PI and a
+    # domestic one carry different shipment facts — a domestic dispatch has no
+    # port of loading and no country of origin — so baking one set of labels in
+    # would mean either a second template or a form that prints empty rows.
+    for offset in range(ROW_SHIP_LAST - ROW_SHIP_FIRST + 1):
         row = ROW_SHIP_FIRST + offset
-        _span(ws, row, 'A', 'B', value=left_label,          # 14..126
+        _span(ws, row, 'A', 'B',                            # 14..126  label
               font=pt(SZ_BODY, bold=True), align=LEFT, border=BOX)
         _span(ws, row, 'C', 'D', font=pt(SZ_BODY), align=LEFT, border=BOX)   # 126..248
-        _span(ws, row, 'E', 'G', value=right_label,         # 248..432
+        _span(ws, row, 'E', 'G',                            # 248..432 label
               font=pt(SZ_BODY, bold=True), align=LEFT, border=BOX)
         _span(ws, row, 'H', LAST_COL, font=pt(SZ_BODY), align=LEFT, border=BOX)  # 432..581
         ws.row_dimensions[row].height = 12.5
