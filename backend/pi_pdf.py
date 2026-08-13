@@ -27,9 +27,11 @@ import tempfile
 from typing import Any
 
 from openpyxl import load_workbook
+from openpyxl.cell.rich_text import CellRichText, TextBlock
+from openpyxl.cell.text import InlineFont
 
 import po_pdf
-from po_pdf import normalize_currency, _to_float
+from po_pdf import _to_float
 
 # How this document writes money and words. It is NOT the PO module's style,
 # and the difference is deliberate: a PI is an export document read by a foreign
@@ -43,8 +45,35 @@ CURRENCY_WORDS = {
     'EUR': 'EURO',
     'GBP': 'POUND STERLING',
     'AED': 'UAE DIRHAM',
+    'SAR': 'SAUDI RIYAL',
+    'JPY': 'JAPANESE YEN',
+    'AUD': 'AUSTRALIAN DOLLAR',
+    'CAD': 'CANADIAN DOLLAR',
+    'SGD': 'SINGAPORE DOLLAR',
     'INR': 'INDIAN RUPEE',
 }
+
+# What a hundredth of the unit is called. Anything not listed says "/100"
+# rather than inventing a subunit name for a currency nobody checked.
+SUBUNIT_WORDS = {
+    'USD': 'CENTS', 'EUR': 'CENTS', 'AUD': 'CENTS', 'CAD': 'CENTS',
+    'SGD': 'CENTS', 'GBP': 'PENCE', 'AED': 'FILS', 'SAR': 'HALALA',
+    'INR': 'PAISE',
+}
+
+
+def normalize_currency(raw: Any) -> str:
+    """
+    Any ISO code, not just the two the PO module knows about.
+
+    po_pdf.normalize_currency collapses everything that is not USD to INR,
+    which is right for a domestic purchase order and wrong for an export PI —
+    a EUR invoice would have printed as INR. Unrecognised input falls back to
+    USD because that is what these invoices are overwhelmingly denominated in,
+    and a three-letter code is passed through as given.
+    """
+    code = re.sub(r'[^A-Z]', '', str(raw or '').upper())
+    return code if len(code) == 3 else 'USD'
 
 _UNITS = ('ZERO', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT',
           'NINE', 'TEN', 'ELEVEN', 'TWELVE', 'THIRTEEN', 'FOURTEEN', 'FIFTEEN',
@@ -68,7 +97,9 @@ def pi_amount_to_words(amount: float, currency: str) -> str:
     Upper-case words in the international scale, e.g.
     133010 USD -> ONE HUNDRED THIRTY-THREE THOUSAND TEN US DOLLAR
     """
-    whole = int(round(float(amount or 0)))
+    # Split once, in whole cents. Rounding the units and truncating the
+    # fraction separately made 999.99 read "ONE THOUSAND AND NINETY-NINE PENCE".
+    whole, cents = divmod(int(round(float(amount or 0) * 100)), 100)
     if whole == 0:
         parts = ['ZERO']
     else:
@@ -81,10 +112,17 @@ def pi_amount_to_words(amount: float, currency: str) -> str:
                 whole %= scale_value
         if whole:
             parts.append(_under_thousand(whole))
-    name = CURRENCY_WORDS.get((currency or '').upper(), (currency or '').upper())
-    cents = int(round((float(amount or 0) - int(float(amount or 0))) * 100))
-    text = ' '.join(parts) + (f' AND {_under_thousand(cents)} CENTS' if cents else '')
-    return f'{text} {name}'.strip()
+    code = (currency or '').upper()
+    name = CURRENCY_WORDS.get(code, code)
+    if cents:
+        # Named subunit where one is known, "/100" where it is not — better a
+        # plain fraction than a wrong word on a document a bank reads.
+        subunit = SUBUNIT_WORDS.get(code)
+        tail = (f' AND {_under_thousand(cents)} {subunit}' if subunit
+                else f' AND {cents}/100')
+    else:
+        tail = ''
+    return f'{" ".join(parts)}{tail} {name}'.strip()
 
 
 def _fmt_pi_date(raw: Any) -> str:
@@ -104,6 +142,44 @@ def _fmt_pi_date(raw: Any) -> str:
 def _fmt_money(value: Any) -> str:
     """Bare grouped figure — the currency is named in the column heading."""
     return f'{_to_float(value):,.2f}'
+
+
+def _fmt_qty(value: Any, *, places: int = None) -> str:
+    """
+    A quantity as it was entered: 50 prints as "50", not "50.000".
+
+    The line quantities on the document are whole numbers while the total is
+    always three-decimal, so trailing zeros are trimmed per line and forced on
+    the total.
+    """
+    number = _to_float(value)
+    if places is not None:
+        return f'{number:,.{places}f}'
+    if abs(number - round(number)) < 1e-9:
+        return f'{int(round(number)):,}'
+    return f'{number:,.3f}'.rstrip('0').rstrip('.')
+
+
+# Arial at 9pt averages ~0.5em per character; the 0.52 factor was calibrated
+# against the sample so a description that wrapped in the original wraps here.
+_CHAR_WIDTH_RATIO = 0.52
+
+
+def _wrapped_height(text: str, *, width_pt: float, size: float, base: float) -> float:
+    """
+    Row height for wrapped text.
+
+    Excel cannot auto-fit a merged cell, and every text cell on this form is
+    merged, so the height is worked out here. A row never shrinks below the
+    design height — only grows when the content genuinely needs a second line.
+    """
+    text = _blank(text)
+    if not text:
+        return base
+    per_line = max(int(width_pt / (size * _CHAR_WIDTH_RATIO)), 8)
+    lines = max(1, -(-len(text) // per_line))
+    return base if lines <= 1 else base + (lines - 1) * (size * 1.35)
+
 
 _BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE_PATH = os.path.join(_BACKEND_DIR, 'templates', 'pi_template.xlsx')
@@ -136,16 +212,32 @@ def _blank(value: Any) -> str:
     return '' if value is None else str(value).strip()
 
 
-def _party_block(party: dict) -> tuple[str, str, str, str]:
-    """Name, address, phone, email as the form prints them."""
-    party = party or {}
-    address = _blank(party.get('address'))
-    return (
-        _blank(party.get('name')),
-        f'Address: {address}' if address else '',
-        f"Phone: {_blank(party.get('phone'))}" if _blank(party.get('phone')) else '',
-        f"Email: {_blank(party.get('email'))}" if _blank(party.get('email')) else '',
-    )
+def _rt(*runs) -> CellRichText:
+    """
+    One line of text carrying more than one font.
+
+    The document mixes a bold label and a regular value on the same line —
+    "Address: PO Box 262876…" — and a cell has only one font. Rich text is the
+    only faithful way to write it, and LibreOffice carries the runs through the
+    PDF conversion (tested, not assumed).
+
+    Each run is (text, size, bold, colour).
+    """
+    blocks = [
+        TextBlock(InlineFont(rFont=L.FONT, sz=size, b=bold, color=color), text)
+        # A run may be None when the caller drops a conditional segment.
+        for text, size, bold, color in (r for r in runs if r) if text
+    ]
+    return CellRichText(*blocks) if blocks else ''
+
+
+def _labelled(label: str, value: str, size: float, color: str = None) -> Any:
+    """Bold label, regular value, one line. Blank value means blank line."""
+    value = _blank(value)
+    if not value:
+        return ''
+    return _rt((f'{label} ', size, True, color or L.BODY),
+               (value, size, False, color or L.BODY))
 
 
 def _fill_workbook(pi: dict, dest_xlsx: str) -> None:
@@ -157,63 +249,72 @@ def _fill_workbook(pi: dict, dest_xlsx: str) -> None:
     currency = normalize_currency(pi.get('currency') or 'USD')
     qty_unit = (_blank(pi.get('qty_unit')) or 'MT').upper()
 
-    def put(coord, value):
-        ws[coord] = value
-
     # ── Letterhead, both pages ───────────────────────────────────────────────
-    # The exporter's own particulars, not typed per PI.
+    # The exporter's own particulars, not typed per PI. Black, and bold only on
+    # the labels, exactly as the printed masthead sets them.
     company = pi.get('company') or {}
+    iec, gst = _blank(company.get('iec')), _blank(company.get('gstn'))
+    contact, email = _blank(company.get('contact')), _blank(company.get('email'))
     for sheet, name_row, addr_row, iec_row, contact_row, email_row in (
         (ws, L.ROW_COMPANY_NAME, L.ROW_COMPANY_ADDR, L.ROW_COMPANY_IEC,
          L.ROW_COMPANY_CONTACT, L.ROW_COMPANY_EMAIL),
         (ws2, L.ROW_P2_COMPANY_NAME, L.ROW_P2_COMPANY_ADDR, L.ROW_P2_COMPANY_IEC,
          L.ROW_P2_COMPANY_CONTACT, L.ROW_P2_COMPANY_EMAIL),
     ):
-        sheet[f'C{name_row}'] = _blank(company.get('name'))
-        sheet[f'C{addr_row}'] = _blank(company.get('address'))
-        iec = _blank(company.get('iec'))
-        gst = _blank(company.get('gstn'))
-        sheet[f'C{iec_row}'] = ' '.join(part for part in (
-            f'Exporter IEC No. : {iec}' if iec else '',
-            f'GST No.: {gst}' if gst else '',
-        ) if part)
-        contact = _blank(company.get('contact'))
-        sheet[f'C{contact_row}'] = f'Contact No. : {contact}' if contact else ''
-        email = _blank(company.get('email'))
-        sheet[f'C{email_row}'] = f'Email ID : {email}' if email else ''
+        sheet[f'D{name_row}'] = _blank(company.get('name'))
+        sheet[f'D{addr_row}'] = _blank(company.get('address'))
+        sheet[f'D{iec_row}'] = _rt(
+            ('Exporter IEC No. : ', L.SZ_MASTHEAD, True, L.INK),
+            (f'{iec}  ', L.SZ_MASTHEAD, False, L.INK),
+            ('GST No.: ', L.SZ_MASTHEAD, True, L.INK) if gst else None,
+            (gst, L.SZ_MASTHEAD, False, L.INK),
+        ) if (iec or gst) else ''
+        sheet[f'D{contact_row}'] = _labelled('Contact No. :', contact, L.SZ_MASTHEAD, L.INK)
+        sheet[f'D{email_row}'] = _labelled('Email ID :', email, L.SZ_MASTHEAD, L.INK)
 
     # ── PI number and date ───────────────────────────────────────────────────
-    put(f'C{L.ROW_PI_NO}', _blank(pi.get('pi_no')))
-    put(f'G{L.ROW_PI_NO}', _fmt_pi_date(pi.get('pi_date')))
+    # Bold black label, brand-blue value.
+    ws[f'A{L.ROW_PI_NO}'] = _rt(
+        ('Pro Forma Invoice No.: ', L.SZ_BODY, True, L.BODY),
+        (_blank(pi.get('pi_no')), L.SZ_SMALL, False, L.BRAND_BLUE),
+    )
+    ws[f'E{L.ROW_PI_NO}'] = _rt(
+        ('Date: ', L.SZ_BODY, True, L.BODY),
+        (_fmt_pi_date(pi.get('pi_date')), L.SZ_SMALL, False, L.BRAND_BLUE),
+    )
 
     # ── Consignee and Buyer/Notify ───────────────────────────────────────────
-    consignee = _party_block(pi.get('consignee'))
-    buyer = _party_block(pi.get('buyer'))
-    for col, block in (('A', consignee), ('E', buyer)):
-        put(f'{col}{L.ROW_PARTY_NAME}', block[0])
-        put(f'{col}{L.ROW_PARTY_ADDR}', block[1])
-        put(f'{col}{L.ROW_PARTY_PHONE}', block[2])
-        put(f'{col}{L.ROW_PARTY_EMAIL}', block[3])
+    # Two independent parties: usually the same company, not always.
+    for col, party in (('A', pi.get('consignee')), ('F', pi.get('buyer'))):
+        party = party or {}
+        ws[f'{col}{L.ROW_PARTY_NAME}'] = _blank(party.get('name'))
+        ws[f'{col}{L.ROW_PARTY_ADDR}'] = _labelled('Address:', party.get('address'), L.SZ_BODY)
+        ws[f'{col}{L.ROW_PARTY_PHONE}'] = _labelled('Phone:', party.get('phone'), L.SZ_BODY)
+        ws[f'{col}{L.ROW_PARTY_EMAIL}'] = _labelled('Email:', party.get('email'), L.SZ_BODY)
+    # A long address wraps rather than being clipped; the row grows to fit.
+    ws.row_dimensions[L.ROW_PARTY_ADDR].height = _wrapped_height(
+        max(_blank((pi.get('consignee') or {}).get('address')),
+            _blank((pi.get('buyer') or {}).get('address')), key=len),
+        width_pt=292, size=L.SZ_BODY, base=11)
 
     # ── Shipment information ─────────────────────────────────────────────────
     shipment = pi.get('shipment') or {}
-    ship_values = (
+    for offset, (left_key, right_key) in enumerate((
         ('shipment', 'pre_carriage_by'),
         ('vessel_flight', 'place_of_receipt'),
         ('port_of_loading', 'port_of_discharge'),
         ('country_of_origin', 'final_destination'),
-    )
-    for offset, (left_key, right_key) in enumerate(ship_values):
+    )):
         row = L.ROW_SHIP_FIRST + offset
-        put(f'C{row}', _blank(shipment.get(left_key)))
-        put(f'G{row}', _blank(shipment.get(right_key)))
+        ws[f'C{row}'] = _blank(shipment.get(left_key))
+        ws[f'H{row}'] = _blank(shipment.get(right_key))
 
     # ── Items ────────────────────────────────────────────────────────────────
-    # The unit lives in the heading, so a PI priced per KG says so once rather
-    # than repeating the unit on every line.
-    ws[f'E{L.ROW_ITEM_HEAD}'] = f'Quantity in {qty_unit}'
-    ws[f'F{L.ROW_ITEM_HEAD}'] = f'Rate per {qty_unit} ({currency})'
-    ws[f'H{L.ROW_ITEM_HEAD}'] = f'Amount ({currency})'
+    # The unit and currency live in the heading, so a PI priced per KG says so
+    # once rather than repeating it on every line.
+    ws[f'F{L.ROW_ITEM_HEAD}'] = f'Quantity in {qty_unit}'
+    ws[f'G{L.ROW_ITEM_HEAD}'] = f'Rate per {qty_unit} ({currency})'
+    ws[f'I{L.ROW_ITEM_HEAD}'] = f'Amount ({currency})'
 
     lines = list(pi.get('lines') or [])[:MAX_LINE_ITEMS]
     total_qty = 0.0
@@ -222,35 +323,44 @@ def _fill_workbook(pi: dict, dest_xlsx: str) -> None:
         row = L.ROW_ITEM_FIRST + index
         qty = _to_float(line.get('quantity'))
         rate = _to_float(line.get('rate'))
-        # Amount is recomputed rather than trusted: the printed document must
-        # agree with its own quantity and rate.
+        # Recomputed rather than trusted: the printed document must agree with
+        # its own quantity and rate.
         amount = round(qty * rate, 2)
         total_qty += qty
         total_amount += amount
         ws[f'A{row}'] = index + 1
         ws[f'B{row}'] = _blank(line.get('description'))
-        ws[f'E{row}'] = qty
-        ws[f'F{row}'] = _fmt_money(rate)
-        ws[f'H{row}'] = _fmt_money(amount)
+        ws[f'F{row}'] = _fmt_qty(qty)
+        ws[f'G{row}'] = _fmt_money(rate)
+        ws[f'I{row}'] = _fmt_money(amount)
+        ws.row_dimensions[row].height = _wrapped_height(
+            _blank(line.get('description')), width_pt=270, size=L.SZ_BODY, base=12.5)
 
     # Unused slots are hidden, not left as empty boxes. The template carries
     # MAX_LINE_ITEMS rows so a long PI still fits; a five-line PI should look
-    # like a five-line PI, with the total sitting directly under the last item.
+    # like a five-line PI, with the total directly under the last item.
     for row in range(L.ROW_ITEM_FIRST + len(lines), L.ROW_ITEM_LAST + 1):
         ws.row_dimensions[row].hidden = True
 
     # ── Totals ───────────────────────────────────────────────────────────────
     delivery_term = _blank(pi.get('delivery_term')) or 'FOB'
-    ws[f'E{L.ROW_TOTAL}'] = f'{total_qty:,.3f}'
-    ws[f'F{L.ROW_TOTAL}'] = f'{delivery_term} Amount'
-    ws[f'H{L.ROW_TOTAL}'] = f'{_fmt_money(total_amount)} {currency}'
+    ws[f'F{L.ROW_TOTAL}'] = _fmt_qty(total_qty, places=3)
+    ws[f'G{L.ROW_TOTAL}'] = f'{delivery_term} Amount'
+    ws[f'I{L.ROW_TOTAL}'] = f'{_fmt_money(total_amount)} {currency}'
 
     net_label = _blank(pi.get('net_amount_label')) or _blank(shipment.get('port_of_discharge'))
     ws[f'A{L.ROW_NET}'] = f'Net Amount : {net_label}'.strip().rstrip(':').strip()
-    ws[f'H{L.ROW_NET}'] = f'{_fmt_money(total_amount)} {currency}'
-    ws[f'A{L.ROW_WORDS}'] = f'Amount in words: {pi_amount_to_words(total_amount, currency)}'
-    ws[f'F{L.ROW_SIGN}'] = 'signature & stamp'
-    ws2[f'F{L.ROW_P2_SIGN}'] = 'signature & stamp'
+    ws[f'I{L.ROW_NET}'] = f'{_fmt_money(total_amount)} {currency}'
+
+    # Bold label, regular words, bold currency — three runs, one line.
+    words = pi_amount_to_words(total_amount, currency)
+    currency_words = CURRENCY_WORDS.get(currency.upper(), currency.upper())
+    body_words = words[:-len(currency_words)].strip() if words.endswith(currency_words) else words
+    ws[f'A{L.ROW_WORDS}'] = _rt(
+        ('Amount in words:  ', L.SZ_BODY, True, L.BODY),
+        (f'{body_words}  ', L.SZ_BODY, False, L.BODY),
+        (currency_words, L.SZ_BODY, True, L.BODY) if words.endswith(currency_words) else None,
+    )
 
     # ── Page 2 ───────────────────────────────────────────────────────────────
     bank = pi.get('bank') or {}
@@ -260,8 +370,14 @@ def _fill_workbook(pi: dict, dest_xlsx: str) -> None:
         bank.get('correspondent_swift'), bank.get('correspondent_account'),
         bank.get('bank_address'),
     ]
-    for offset, value in enumerate(bank_values[:L.ROW_BANK_LAST - L.ROW_BANK_FIRST + 1]):
-        ws2[f'D{L.ROW_BANK_FIRST + offset}'] = _blank(value)
+    # A slot with no value is hidden, label and all. The template carries eight
+    # bank lines because some buyers need an intermediary bank; printing an
+    # empty "Bank Address:" on a PI that has none is worse than not printing it.
+    for offset in range(L.ROW_BANK_LAST - L.ROW_BANK_FIRST + 1):
+        value = _blank(bank_values[offset]) if offset < len(bank_values) else ''
+        row = L.ROW_BANK_FIRST + offset
+        ws2[f'D{row}'] = value
+        ws2.row_dimensions[row].hidden = not value
 
     instructions = pi.get('instructions') or {}
     instruction_values = [
@@ -270,17 +386,26 @@ def _fill_workbook(pi: dict, dest_xlsx: str) -> None:
         instructions.get('packing_type'), instructions.get('bag_type'),
         instructions.get('bag_size'),
     ]
-    for offset, value in enumerate(instruction_values[:L.ROW_INSTR_LAST - L.ROW_INSTR_FIRST + 1]):
-        ws2[f'D{L.ROW_INSTR_FIRST + offset}'] = _blank(value)
+    for offset in range(L.ROW_INSTR_LAST - L.ROW_INSTR_FIRST + 1):
+        value = _blank(instruction_values[offset]) if offset < len(instruction_values) else ''
+        row = L.ROW_INSTR_FIRST + offset
+        ws2[f'D{row}'] = value
+        ws2.row_dimensions[row].hidden = not value
 
     # Terms and documents are free lines, numbered as the business writes them.
+    # Unused slots are hidden so the sections close up instead of leaving the
+    # next heading floating below a block of blank rows.
     terms = [t for t in (pi.get('terms') or []) if _blank(t)]
-    for offset, text in enumerate(terms[:L.ROW_TERMS_LAST - L.ROW_TERMS_FIRST + 1]):
-        ws2[f'A{L.ROW_TERMS_FIRST + offset}'] = f'{offset + 1}. {_blank(text)}'
+    for offset in range(L.ROW_TERMS_LAST - L.ROW_TERMS_FIRST + 1):
+        row = L.ROW_TERMS_FIRST + offset
+        ws2[f'A{row}'] = f'{offset + 1}. {_blank(terms[offset])}' if offset < len(terms) else ''
+        ws2.row_dimensions[row].hidden = offset >= len(terms)
 
     documents = [d for d in (pi.get('documents') or []) if _blank(d)]
-    for offset, text in enumerate(documents[:L.ROW_DOCS_LAST - L.ROW_DOCS_FIRST + 1]):
-        ws2[f'A{L.ROW_DOCS_FIRST + offset}'] = _blank(text)
+    for offset in range(L.ROW_DOCS_LAST - L.ROW_DOCS_FIRST + 1):
+        row = L.ROW_DOCS_FIRST + offset
+        ws2[f'A{row}'] = _blank(documents[offset]) if offset < len(documents) else ''
+        ws2.row_dimensions[row].hidden = offset >= len(documents)
 
     wb.save(dest_xlsx)
 

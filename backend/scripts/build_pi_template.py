@@ -17,20 +17,30 @@ never has to build it, and changing the form is a code change plus a re-run:
 
 Geometry
 --------
-Every coordinate here was measured off the real document (Sample_pi.pdf) rather
-than eyeballed, so the generated form lands on the same grid as the PI the
-business already sends out. The page is A4 portrait; content spans x=14..581pt,
-and the column boundaries are exactly the rules in that PDF:
+Every coordinate, colour and font size here was MEASURED off the real document
+(Sample_pi.pdf), not eyeballed, so the generated form is the same form. The page
+is A4 portrait; content spans x=14..581pt, and the column boundaries are exactly
+the rules in that PDF:
 
-    14 ── 36 ─────── 126 ─── 248 ── 306 ─── 389 ── 432 ─── 492 ─── 581
-     A      B           C       D      E       F      G       H
+  14 ─ 36 ────── 126 ─ 149 ───── 248 ── 306 ──── 389 ─ 432 ─── 492 ──── 581
+   A     B          C     D         E      F        G     H       I
 
-    Shipment table   label A:B   value C:D   label D:F   value G:H
-    Item table       Sr A   Description B:D   Qty E   Rate F:G   Amount H
+  Masthead        logo A:C          text D:I, divider = left border of D
+  Shipment table  label A:B   value C:E   label F:H   value ... see below
+  Item table      Sr A   Description B:E   Qty F   Rate G:H   Amount I
 
-Only labels and structure live in the template. Every value cell is left empty
-and filled at render time by pi_pdf.py, which is the same division of labour the
-PO template uses.
+The 149 boundary exists solely so the vertical rule between the logo and the
+masthead lands where the original draws it. Excel can only draw lines as cell
+borders, so a rule the document needs has to be a column boundary.
+
+What stays here and what the filler writes
+------------------------------------------
+Pure labels and all styling live in the template. Values are written by
+pi_pdf.py. The exception is any line where the original mixes bold label and
+regular value in ONE line of text — "Exporter IEC No. : 1309011401", "Address:
+PO Box…", "Amount in words: … US DOLLAR". Those are written as rich text at fill
+time, because a cell has one font and the document has two. LibreOffice carries
+rich-text runs through the PDF conversion intact; this was tested, not assumed.
 """
 
 from __future__ import annotations
@@ -40,110 +50,140 @@ import sys
 
 from openpyxl import Workbook
 from openpyxl.drawing.image import Image as XLImage
-from openpyxl.styles import Alignment, Border, Font, Side
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
 _BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEMPLATE_PATH = os.path.join(_BACKEND_DIR, 'templates', 'pi_template.xlsx')
 ASSET_DIR = os.path.join(_BACKEND_DIR, 'templates', 'assets')
 
-# Column widths in points, taken straight from the rules in the source PDF.
-# Excel's width unit is ~5.25pt wide at the default font, so widths are stored
-# as points/5.25 and the sheet comes out the same size as the original.
+# ── Palette, measured from the source PDF ────────────────────────────────────
+BRAND_BLUE = '009BE1'    # 0.0, 0.608, 0.882 — title, section heads, PI no/date
+BODY = '2E2E2E'          # 0.18 grey-black — every body line
+INK = '000000'           # masthead only
+RULE = 'DDDDDD'          # 0.867 — table borders and section rules
+HEAD_FILL = 'DBEDF7'     # 0.859, 0.929, 0.969 — item table header band
+SIGN_RULE = '666666'     # 0.4 — the line the signature sits on
+
+# ── Column widths in points ──────────────────────────────────────────────────
+# Excel's width unit is ~5.25pt at the default font, so widths are stored as
+# points/5.25 and the sheet comes out the size of the original.
 PT_PER_WIDTH_UNIT = 5.25
 COLUMN_POINTS = {
     'A': 22,    # Sr. No.
-    'B': 90,    # description / labels
-    'C': 122,   # description / values
-    'D': 58,    # description tail / right-hand labels
-    'E': 83,    # Quantity
-    'F': 43,    # Rate
-    'G': 60,    # Rate tail / right-hand values
-    'H': 89,    # Amount
+    'B': 90,    # label column / description
+    'C': 23,    # narrow: carries the logo/masthead divider at x=149
+    'D': 99,    # value column / description
+    'E': 58,    # description tail
+    'F': 83,    # Quantity
+    'G': 43,    # Rate
+    'H': 60,    # Rate tail
+    'I': 89,    # Amount
 }
-LAST_COL = 'H'
+LAST_COL = 'I'
 
-# Fonts. The source document is Helvetica; Arial is the metric-compatible name
-# LibreOffice and Excel both resolve, and it is what the PO template already
-# uses, so the two documents look like they came from the same office.
+# Helvetica in the source; Arial is the metric-compatible name both Excel and
+# LibreOffice resolve, and it is what the PO template already uses.
 FONT = 'Arial'
 
+# Font sizes, measured. Named so the filler can build matching rich-text runs.
+SZ_COMPANY = 9.4
+SZ_MASTHEAD = 8.2
+SZ_TITLE = 13.5
+SZ_SECTION = 9.8
+SZ_BODY = 9.0
+SZ_SMALL = 7.5
+SZ_ITEM_HEAD = 9.0
 
-def pt(size, *, bold=False, italic=False, color=None):
-    return Font(name=FONT, size=size, bold=bold, italic=italic, color=color)
+
+def pt(size, *, bold=False, color=BODY):
+    return Font(name=FONT, size=size, bold=bold, color=color)
 
 
 CENTER = Alignment(horizontal='center', vertical='center', wrap_text=True)
-CENTER_TOP = Alignment(horizontal='center', vertical='top', wrap_text=True)
 LEFT = Alignment(horizontal='left', vertical='center', wrap_text=True)
 LEFT_TOP = Alignment(horizontal='left', vertical='top', wrap_text=True)
 RIGHT = Alignment(horizontal='right', vertical='center', wrap_text=True)
+LEFT_NOWRAP = Alignment(horizontal='left', vertical='center', wrap_text=False)
 
-THIN = Side(style='thin', color='000000')
-BOX = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
+_THIN = Side(style='thin', color=RULE)
+_MED = Side(style='medium', color=RULE)
+BOX = Border(left=_THIN, right=_THIN, top=_THIN, bottom=_THIN)
+HEAD_BOX = Border(left=_THIN, right=_THIN, top=_MED, bottom=_THIN)
+RULE_UNDER = Border(bottom=_THIN)
+RULE_LEFT = Border(left=_THIN)
+SIGN_UNDER = Border(bottom=Side(style='thin', color=SIGN_RULE))
 
-# ── Row plan ─────────────────────────────────────────────────────────────────
-# Named so pi_pdf.py can refer to landmarks instead of magic numbers, and so a
-# row inserted here does not silently shift the filler's idea of the layout.
+HEAD_PATTERN = PatternFill('solid', fgColor=HEAD_FILL)
 
-ROW_LOGO = 1                 # logo sits over rows 1-5 in column A:B
+# ── Page 1 row plan ──────────────────────────────────────────────────────────
+# Named so pi_pdf.py refers to landmarks, not magic numbers; a row inserted here
+# cannot silently leave the filler writing into the wrong cell.
+ROW_LOGO = 1
 ROW_COMPANY_NAME = 1
-ROW_COMPANY_ADDR = 2         # merged 2:3, wraps
-ROW_COMPANY_IEC = 4
-ROW_COMPANY_CONTACT = 5
-ROW_COMPANY_EMAIL = 6
-ROW_TITLE = 7                # "Pro Forma Invoice"
-ROW_PI_NO = 8                # PI number left, date right
-ROW_PARTY_HEAD = 9           # "Consignee Name & Address" / "Buyer/Notify ..."
-ROW_PARTY_NAME = 10
-ROW_PARTY_ADDR = 11          # merged 11:12
-ROW_PARTY_PHONE = 13
-ROW_PARTY_EMAIL = 14
-ROW_SHIP_HEAD = 15           # "Shipment Information :"
-ROW_SHIP_FIRST = 16          # four boxed rows, 16..19
-ROW_SHIP_LAST = 19
-ROW_ITEM_HEAD = 20
-ROW_ITEM_FIRST = 21
-ROW_ITEM_LAST = 32           # 12 line slots
-ROW_TOTAL = 33
-ROW_NET = 34
-ROW_WORDS = 35
-ROW_SIGN = 37                # signature image anchors here
-ROW_PAGE1_END = 41
+ROW_COMPANY_ADDR = 2         # merged 2:3, wraps to two lines
+ROW_COMPANY_IEC = 4          # rich text: bold labels, regular values
+ROW_COMPANY_CONTACT = 5      # rich text
+ROW_COMPANY_EMAIL = 6        # rich text; carries the rule under the masthead
+ROW_TITLE = 7
+ROW_PI_NO = 8                # rich text both sides; carries the rule beneath
+ROW_GAP_1 = 9
+ROW_PARTY_HEAD = 10
+ROW_PARTY_NAME = 11
+ROW_PARTY_ADDR = 12          # rich text; height set at fill time if it wraps
+ROW_PARTY_PHONE = 13         # rich text
+ROW_PARTY_EMAIL = 14         # rich text
+ROW_GAP_2 = 15
+ROW_SHIP_HEAD = 16
+ROW_SHIP_FIRST = 17
+ROW_SHIP_LAST = 20
+ROW_ITEM_HEAD = 21
+ROW_ITEM_FIRST = 22
+ROW_ITEM_LAST = 33            # 12 line slots
+ROW_TOTAL = 34
+ROW_NET = 35
+ROW_GAP_3 = 36
+ROW_WORDS = 37                # rich text
+ROW_SIGN_IMAGE = 39           # stamp anchors here, spans to ROW_SIGN_RULE
+ROW_SIGN_RULE = 43            # the line the signature sits on
+ROW_SIGN_TEXT = 44
+ROW_PAGE1_END = 45
+
+MAX_LINE_ITEMS = ROW_ITEM_LAST - ROW_ITEM_FIRST + 1
 
 # ── Page 2 ───────────────────────────────────────────────────────────────────
-# A SEPARATE WORKSHEET, not a page break. LibreOffice honours a manual row break
-# for cells but positions anchored pictures by absolute sheet offset, so the
-# page-2 letterhead drew itself onto the bottom of page 1. One sheet per page
-# removes the whole class of problem, and it also means hiding unused item rows
-# on page 1 cannot shift page 2 at all.
+# A SEPARATE WORKSHEET, not a page break. LibreOffice honours a manual break for
+# cells but positions anchored pictures by absolute sheet offset, so the page-2
+# letterhead drew itself onto the foot of page 1. One sheet per page removes
+# that, and means hiding unused item rows on page 1 cannot shift page 2.
 SHEET_PAGE1 = 'PI'
 SHEET_PAGE2 = 'Terms'
 
 ROW_P2_LOGO = 1
 ROW_P2_COMPANY_NAME = 1
-ROW_P2_COMPANY_ADDR = 2      # merged 2:3
+ROW_P2_COMPANY_ADDR = 2
 ROW_P2_COMPANY_IEC = 4
 ROW_P2_COMPANY_CONTACT = 5
 ROW_P2_COMPANY_EMAIL = 6
 ROW_P2_TITLE = 7
-ROW_BANK_HEAD = 8
-ROW_BANK_FIRST = 9           # 8 bank lines, 9..16
-ROW_BANK_LAST = 16
-ROW_INSTR_HEAD = 17
-ROW_INSTR_FIRST = 18         # 7 instruction lines, 18..24
-ROW_INSTR_LAST = 24
-ROW_TERMS_HEAD = 25
-ROW_TERMS_FIRST = 26         # 6 term lines, 26..31
-ROW_TERMS_LAST = 31
-ROW_DOCS_HEAD = 32
-ROW_DOCS_FIRST = 33          # 8 document lines, 33..40
-ROW_DOCS_LAST = 40
-ROW_P2_SIGN = 42
-ROW_P2_END = 46
+ROW_BANK_HEAD = 9
+ROW_BANK_FIRST = 10           # 8 slots
+ROW_BANK_LAST = 17
+ROW_INSTR_HEAD = 19
+ROW_INSTR_FIRST = 20          # 7 slots
+ROW_INSTR_LAST = 26
+ROW_TERMS_HEAD = 28
+ROW_TERMS_FIRST = 29          # 6 slots
+ROW_TERMS_LAST = 34
+ROW_DOCS_HEAD = 36
+ROW_DOCS_FIRST = 37           # 8 slots
+ROW_DOCS_LAST = 44
+ROW_P2_SIGN_IMAGE = 46
+ROW_P2_SIGN_RULE = 50
+ROW_P2_SIGN_TEXT = 51
+ROW_P2_END = 53
 
-MAX_LINE_ITEMS = ROW_ITEM_LAST - ROW_ITEM_FIRST + 1
-
-# Bank detail labels are fixed text on the form; only the values are filled.
+# Bank and instruction labels are fixed text; only the values are filled. The
+# separator is part of the label because the original mixes "-" and ":".
 BANK_LABELS = [
     "Beneficiary's Name -",
     "Beneficiary's Bank Name -",
@@ -165,19 +205,24 @@ INSTRUCTION_LABELS = [
     'Bag Size :',
 ]
 
-
-def _merge(ws, first_row, last_row, first_col, last_col):
-    ws.merge_cells(
-        start_row=first_row, end_row=last_row,
-        start_column=_col(first_col), end_column=_col(last_col),
-    )
+SHIPMENT_LABELS = [
+    ('Shipment :', 'Pre-carriage By :'),
+    ('Vessel/Flight :', 'Place of Receipt By Pre-carrier :'),
+    ('Port of Loading :', 'Port of Discharge :'),
+    ('Country of Origin :', 'Final Destination :'),
+]
 
 
 def _col(letter: str) -> int:
     return ord(letter) - ord('A') + 1
 
 
-def _put(ws, coord, value=None, *, font=None, align=None, border=None, number_format=None):
+def _merge(ws, first_row, last_row, first_col, last_col):
+    ws.merge_cells(start_row=first_row, end_row=last_row,
+                   start_column=_col(first_col), end_column=_col(last_col))
+
+
+def _put(ws, coord, value=None, *, font=None, align=None, border=None, fill=None):
     cell = ws[coord]
     if value is not None:
         cell.value = value
@@ -187,44 +232,87 @@ def _put(ws, coord, value=None, *, font=None, align=None, border=None, number_fo
         cell.alignment = align
     if border:
         cell.border = border
-    if number_format:
-        cell.number_format = number_format
+    if fill:
+        cell.fill = fill
     return cell
 
 
-def _box_row(ws, row, spans):
-    """Draw a bordered row made of merged spans: [(firstCol, lastCol), ...]."""
-    for first, last in spans:
-        _merge(ws, row, row, first, last)
-        for col in range(_col(first), _col(last) + 1):
-            ws.cell(row=row, column=col).border = BOX
+def _span(ws, row, first, last, *, value=None, font=None, align=None,
+          border=None, fill=None):
+    """
+    Merge a span and style EVERY cell in it.
+
+    Styling only the anchor is the classic merged-cell trap: Excel draws the
+    border of each underlying cell, so a merged span with one styled cell comes
+    out with three sides missing.
+    """
+    _merge(ws, row, row, first, last)
+    for c in range(_col(first), _col(last) + 1):
+        cell = ws.cell(row=row, column=c)
+        if font:
+            cell.font = font
+        if align:
+            cell.alignment = align
+        if border:
+            cell.border = border
+        if fill:
+            cell.fill = fill
+    if value is not None:
+        ws.cell(row=row, column=_col(first)).value = value
+    return ws.cell(row=row, column=_col(first))
 
 
 def _letterhead(ws, name_row, addr_row, iec_row, contact_row, email_row):
     """
-    The masthead, repeated on both pages.
+    The masthead, identical on both pages.
 
-    Labels are baked in; the company's own particulars are filled at render
-    time from po_company_config, so the two documents cannot disagree about who
-    Satyam is.
+    Left-aligned beside the logo with a vertical rule between them, and a
+    horizontal rule underneath — both drawn as cell borders, because that is the
+    only line Excel has.
     """
-    _merge(ws, name_row, name_row, 'C', LAST_COL)
-    _put(ws, f'C{name_row}', font=pt(13, bold=True), align=CENTER)
+    # Logo well: columns A:C, with the divider as C's right edge at x=149.
+    _merge(ws, name_row, email_row, 'A', 'C')
+    for r in range(name_row, email_row + 1):
+        ws.cell(row=r, column=_col('D')).border = RULE_LEFT
 
-    _merge(ws, addr_row, addr_row + 1, 'C', LAST_COL)
-    _put(ws, f'C{addr_row}', font=pt(7.5), align=CENTER)
+    _span(ws, name_row, 'D', LAST_COL,
+          font=pt(SZ_COMPANY, bold=True, color=INK), align=LEFT)
+    # Two rows: the address is long and wraps exactly as the original does.
+    _merge(ws, addr_row, addr_row + 1, 'D', LAST_COL)
+    _put(ws, f'D{addr_row}', font=pt(SZ_MASTHEAD, color=INK), align=LEFT_TOP,
+         border=RULE_LEFT)
+    for row in (iec_row, contact_row):
+        _span(ws, row, 'D', LAST_COL, font=pt(SZ_MASTHEAD, color=INK), align=LEFT)
+        ws.cell(row=row, column=_col('D')).border = RULE_LEFT
+    # Last masthead line also carries the rule that closes the block.
+    _span(ws, email_row, 'D', LAST_COL, font=pt(SZ_MASTHEAD, color=INK),
+          align=LEFT, border=RULE_UNDER)
+    ws.cell(row=email_row, column=_col('D')).border = Border(
+        left=_THIN, bottom=_THIN)
+    for c in range(_col('A'), _col('D')):
+        ws.cell(row=email_row, column=c).border = RULE_UNDER
 
-    _merge(ws, iec_row, iec_row, 'C', LAST_COL)
-    _put(ws, f'C{iec_row}', font=pt(8), align=CENTER)
+    ws.row_dimensions[name_row].height = 13
+    ws.row_dimensions[addr_row].height = 10.5
+    ws.row_dimensions[addr_row + 1].height = 10.5
+    for r in (iec_row, contact_row, email_row):
+        ws.row_dimensions[r].height = 11
 
-    _merge(ws, contact_row, contact_row, 'C', LAST_COL)
-    _put(ws, f'C{contact_row}', font=pt(8), align=CENTER)
 
-    _merge(ws, email_row, email_row, 'C', LAST_COL)
-    _put(ws, f'C{email_row}', font=pt(8), align=CENTER)
+def _title(ws, row):
+    _span(ws, row, 'A', LAST_COL, value='Pro Forma Invoice',
+          font=pt(SZ_TITLE, bold=True, color=BRAND_BLUE), align=CENTER)
+    ws.row_dimensions[row].height = 24
 
-    # The logo block on the left. Merged so the masthead text never runs under it.
-    _merge(ws, name_row, email_row, 'A', 'B')
+
+def _signature(ws, image_row, rule_row, text_row, end_row):
+    """Stamp, the line it sits on, and the caption beneath it."""
+    _merge(ws, image_row, rule_row - 1, 'G', LAST_COL)
+    _span(ws, rule_row, 'G', LAST_COL, border=SIGN_UNDER)
+    _span(ws, text_row, 'G', LAST_COL, value='signature & stamp',
+          font=pt(SZ_BODY), align=CENTER)
+    for r in range(image_row, end_row + 1):
+        ws.row_dimensions[r].height = 12
 
 
 def build() -> str:
@@ -240,184 +328,149 @@ def build() -> str:
     # ── Page 1 ───────────────────────────────────────────────────────────────
     _letterhead(ws, ROW_COMPANY_NAME, ROW_COMPANY_ADDR, ROW_COMPANY_IEC,
                 ROW_COMPANY_CONTACT, ROW_COMPANY_EMAIL)
-    ws.row_dimensions[ROW_COMPANY_NAME].height = 17
-    ws.row_dimensions[ROW_COMPANY_ADDR].height = 11
-    ws.row_dimensions[ROW_COMPANY_ADDR + 1].height = 11
-    for r in (ROW_COMPANY_IEC, ROW_COMPANY_CONTACT, ROW_COMPANY_EMAIL):
-        ws.row_dimensions[r].height = 11
+    _title(ws, ROW_TITLE)
 
-    _merge(ws, ROW_TITLE, ROW_TITLE, 'A', LAST_COL)
-    _put(ws, f'A{ROW_TITLE}', 'Pro Forma Invoice', font=pt(12, bold=True), align=CENTER)
-    ws.row_dimensions[ROW_TITLE].height = 22
+    # PI number and date. Both are one line of bold label plus a blue value, so
+    # the filler writes them as rich text; the rule underneath closes the block.
+    _span(ws, ROW_PI_NO, 'A', 'D', font=pt(SZ_BODY, bold=True), align=LEFT,
+          border=RULE_UNDER)
+    _span(ws, ROW_PI_NO, 'E', LAST_COL, font=pt(SZ_BODY, bold=True), align=LEFT,
+          border=RULE_UNDER)
+    ws.row_dimensions[ROW_PI_NO].height = 15
+    ws.row_dimensions[ROW_GAP_1].height = 10
 
-    # PI number and date.
-    _merge(ws, ROW_PI_NO, ROW_PI_NO, 'A', 'B')
-    _put(ws, f'A{ROW_PI_NO}', 'Pro Forma Invoice No.:', font=pt(9, bold=True), align=LEFT)
-    _merge(ws, ROW_PI_NO, ROW_PI_NO, 'C', 'D')
-    _put(ws, f'C{ROW_PI_NO}', font=pt(9, bold=True), align=LEFT)
-    _merge(ws, ROW_PI_NO, ROW_PI_NO, 'E', 'F')
-    _put(ws, f'E{ROW_PI_NO}', 'Date:', font=pt(9, bold=True), align=RIGHT)
-    _merge(ws, ROW_PI_NO, ROW_PI_NO, 'G', LAST_COL)
-    _put(ws, f'G{ROW_PI_NO}', font=pt(9, bold=True), align=LEFT)
-    ws.row_dimensions[ROW_PI_NO].height = 16
+    # Consignee (left) and Buyer/Notify (right). Two independent parties: the
+    # same company more often than not, but the form carries both because they
+    # are not always the same.
+    _span(ws, ROW_PARTY_HEAD, 'A', 'E', value='Consignee Name & Address :',
+          font=pt(SZ_SECTION, bold=True, color=BRAND_BLUE), align=LEFT)
+    _span(ws, ROW_PARTY_HEAD, 'F', LAST_COL, value='Buyer/Notify Name & Address :',
+          font=pt(SZ_SECTION, bold=True, color=BRAND_BLUE), align=LEFT)
+    ws.row_dimensions[ROW_PARTY_HEAD].height = 15
 
-    # Consignee (left) and Buyer/Notify (right). Two independent parties: they
-    # are usually the same company but not always, which is the whole reason the
-    # form carries both.
-    _merge(ws, ROW_PARTY_HEAD, ROW_PARTY_HEAD, 'A', 'D')
-    _put(ws, f'A{ROW_PARTY_HEAD}', 'Consignee Name & Address :', font=pt(9, bold=True), align=LEFT)
-    _merge(ws, ROW_PARTY_HEAD, ROW_PARTY_HEAD, 'E', LAST_COL)
-    _put(ws, f'E{ROW_PARTY_HEAD}', 'Buyer/Notify Name & Address :', font=pt(9, bold=True), align=LEFT)
+    for row, size, bold in ((ROW_PARTY_NAME, SZ_SMALL, True),
+                            (ROW_PARTY_ADDR, SZ_BODY, False),
+                            (ROW_PARTY_PHONE, SZ_BODY, False),
+                            (ROW_PARTY_EMAIL, SZ_BODY, False)):
+        _span(ws, row, 'A', 'E', font=pt(size, bold=bold), align=LEFT_TOP)
+        _span(ws, row, 'F', LAST_COL, font=pt(size, bold=bold), align=LEFT_TOP)
+        ws.row_dimensions[row].height = 11
+    ws.row_dimensions[ROW_GAP_2].height = 14
 
-    for row, label, height, bold in (
-        (ROW_PARTY_NAME, None, 12, True),
-        (ROW_PARTY_ADDR, None, 11, False),
-        (ROW_PARTY_PHONE, None, 11, False),
-        (ROW_PARTY_EMAIL, None, 11, False),
-    ):
-        last = row + 1 if row == ROW_PARTY_ADDR else row
-        _merge(ws, row, last, 'A', 'D')
-        _put(ws, f'A{row}', label, font=pt(8, bold=bold), align=LEFT_TOP)
-        _merge(ws, row, last, 'E', LAST_COL)
-        _put(ws, f'E{row}', label, font=pt(8, bold=bold), align=LEFT_TOP)
-        ws.row_dimensions[row].height = height
-        if last != row:
-            ws.row_dimensions[last].height = height
+    _span(ws, ROW_SHIP_HEAD, 'A', LAST_COL, value='Shipment Information :',
+          font=pt(SZ_SECTION, bold=True, color=BRAND_BLUE), align=LEFT)
+    ws.row_dimensions[ROW_SHIP_HEAD].height = 16
 
-    # Shipment information: four boxed rows of label/value/label/value.
-    _merge(ws, ROW_SHIP_HEAD, ROW_SHIP_HEAD, 'A', LAST_COL)
-    _put(ws, f'A{ROW_SHIP_HEAD}', 'Shipment Information :', font=pt(9, bold=True), align=LEFT)
-    ws.row_dimensions[ROW_SHIP_HEAD].height = 18
-
-    SHIPMENT_LABELS = [
-        ('Shipment :', 'Pre-carriage By :'),
-        ('Vessel/Flight :', 'Place of Receipt By Pre-carrier :'),
-        ('Port of Loading :', 'Port of Discharge :'),
-        ('Country of Origin :', 'Final Destination :'),
-    ]
+    # Spans follow the rules in the original exactly: 14 | 126 | 248 | 432 | 581.
+    # Getting these wrong is not cosmetic — too narrow a value cell wraps
+    # "UNITED ARAB EMIRATES" onto a second line and clips it.
     for offset, (left_label, right_label) in enumerate(SHIPMENT_LABELS):
         row = ROW_SHIP_FIRST + offset
-        _box_row(ws, row, [('A', 'B'), ('C', 'C'), ('D', 'F'), ('G', LAST_COL)])
-        _put(ws, f'A{row}', left_label, font=pt(8, bold=True), align=LEFT)
-        _put(ws, f'C{row}', font=pt(8), align=LEFT)
-        _put(ws, f'D{row}', right_label, font=pt(8, bold=True), align=LEFT)
-        _put(ws, f'G{row}', font=pt(8), align=LEFT)
-        ws.row_dimensions[row].height = 13
+        _span(ws, row, 'A', 'B', value=left_label,          # 14..126
+              font=pt(SZ_BODY, bold=True), align=LEFT, border=BOX)
+        _span(ws, row, 'C', 'D', font=pt(SZ_BODY), align=LEFT, border=BOX)   # 126..248
+        _span(ws, row, 'E', 'G', value=right_label,         # 248..432
+              font=pt(SZ_BODY, bold=True), align=LEFT, border=BOX)
+        _span(ws, row, 'H', LAST_COL, font=pt(SZ_BODY), align=LEFT, border=BOX)  # 432..581
+        ws.row_dimensions[row].height = 12.5
 
-    # Item table.
-    _box_row(ws, ROW_ITEM_HEAD, [('A', 'A'), ('B', 'D'), ('E', 'E'), ('F', 'G'), ('H', 'H')])
-    _put(ws, f'A{ROW_ITEM_HEAD}', 'N°', font=pt(8, bold=True), align=CENTER)
-    _put(ws, f'B{ROW_ITEM_HEAD}', 'Description of Goods', font=pt(8, bold=True), align=CENTER)
-    # Quantity and rate carry their unit in the heading; the unit itself is
-    # written at render time because a PI may be priced per MT or per KG.
-    _put(ws, f'E{ROW_ITEM_HEAD}', 'Quantity', font=pt(8, bold=True), align=CENTER)
-    _put(ws, f'F{ROW_ITEM_HEAD}', 'Rate', font=pt(8, bold=True), align=CENTER)
-    _put(ws, f'H{ROW_ITEM_HEAD}', 'Amount', font=pt(8, bold=True), align=CENTER)
+    # Item table. Headings that name a unit or a currency are written at fill
+    # time, because a PI may be priced per MT or per KG and in any currency.
+    _span(ws, ROW_ITEM_HEAD, 'A', 'A', value='N°',
+          font=pt(SZ_ITEM_HEAD, bold=True), align=CENTER, border=HEAD_BOX, fill=HEAD_PATTERN)
+    _span(ws, ROW_ITEM_HEAD, 'B', 'E', value='Description of Goods',
+          font=pt(SZ_ITEM_HEAD, bold=True), align=CENTER, border=HEAD_BOX, fill=HEAD_PATTERN)
+    for first, last in (('F', 'F'), ('G', 'H'), ('I', LAST_COL)):
+        _span(ws, ROW_ITEM_HEAD, first, last,
+              font=pt(SZ_ITEM_HEAD, bold=True), align=CENTER, border=HEAD_BOX, fill=HEAD_PATTERN)
     ws.row_dimensions[ROW_ITEM_HEAD].height = 15
 
     for row in range(ROW_ITEM_FIRST, ROW_ITEM_LAST + 1):
-        _box_row(ws, row, [('A', 'A'), ('B', 'D'), ('E', 'E'), ('F', 'G'), ('H', 'H')])
-        _put(ws, f'A{row}', font=pt(8), align=CENTER)
-        _put(ws, f'B{row}', font=pt(8), align=LEFT)
-        _put(ws, f'E{row}', font=pt(8), align=CENTER)
-        _put(ws, f'F{row}', font=pt(8), align=RIGHT)
-        _put(ws, f'H{row}', font=pt(8), align=RIGHT)
+        _span(ws, row, 'A', 'A', font=pt(SZ_BODY), align=CENTER, border=BOX)
+        _span(ws, row, 'B', 'E', font=pt(SZ_BODY), align=LEFT, border=BOX)
+        _span(ws, row, 'F', 'F', font=pt(SZ_BODY), align=CENTER, border=BOX)
+        _span(ws, row, 'G', 'H', font=pt(SZ_BODY), align=RIGHT, border=BOX)
+        _span(ws, row, 'I', LAST_COL, font=pt(SZ_BODY), align=RIGHT, border=BOX)
         ws.row_dimensions[row].height = 12.5
 
-    # Totals. The label cell carries the delivery term ("FOB Amount"), which is
-    # written at render time because it changes per PI.
-    _box_row(ws, ROW_TOTAL, [('A', 'D'), ('E', 'E'), ('F', 'G'), ('H', 'H')])
-    _put(ws, f'A{ROW_TOTAL}', 'Total', font=pt(9, bold=True), align=RIGHT)
-    _put(ws, f'E{ROW_TOTAL}', font=pt(9, bold=True), align=CENTER)
-    _put(ws, f'F{ROW_TOTAL}', font=pt(9, bold=True), align=CENTER)
-    _put(ws, f'H{ROW_TOTAL}', font=pt(9, bold=True), align=RIGHT)
-    ws.row_dimensions[ROW_TOTAL].height = 14
+    # Totals. "Total" and the delivery term sit hard right against their
+    # figures, exactly as the original sets them.
+    _span(ws, ROW_TOTAL, 'A', 'E', value='Total',
+          font=pt(SZ_BODY, bold=True), align=RIGHT, border=BOX)
+    _span(ws, ROW_TOTAL, 'F', 'F', font=pt(SZ_BODY, bold=True), align=CENTER, border=BOX)
+    _span(ws, ROW_TOTAL, 'G', 'H', font=pt(SZ_BODY, bold=True), align=RIGHT, border=BOX)
+    _span(ws, ROW_TOTAL, 'I', LAST_COL, font=pt(SZ_BODY, bold=True), align=RIGHT, border=BOX)
+    ws.row_dimensions[ROW_TOTAL].height = 13
 
-    _box_row(ws, ROW_NET, [('A', 'G'), ('H', 'H')])
-    _put(ws, f'A{ROW_NET}', font=pt(9, bold=True), align=CENTER)
-    _put(ws, f'H{ROW_NET}', font=pt(9, bold=True), align=RIGHT)
-    ws.row_dimensions[ROW_NET].height = 14
+    _span(ws, ROW_NET, 'A', 'H', font=pt(SZ_BODY, bold=True), align=RIGHT, border=BOX)
+    _span(ws, ROW_NET, 'I', LAST_COL, font=pt(SZ_BODY, bold=True), align=RIGHT, border=BOX)
+    ws.row_dimensions[ROW_NET].height = 13
+    ws.row_dimensions[ROW_GAP_3].height = 10
 
-    _merge(ws, ROW_WORDS, ROW_WORDS, 'A', LAST_COL)
-    _put(ws, f'A{ROW_WORDS}', font=pt(9, bold=True), align=LEFT)
-    ws.row_dimensions[ROW_WORDS].height = 22
+    _span(ws, ROW_WORDS, 'A', LAST_COL, font=pt(SZ_BODY), align=LEFT)
+    ws.row_dimensions[ROW_WORDS].height = 14
 
-    _merge(ws, ROW_SIGN, ROW_PAGE1_END, 'F', LAST_COL)
-    _put(ws, f'F{ROW_SIGN}', font=pt(8), align=CENTER)
-    for r in range(ROW_SIGN, ROW_PAGE1_END + 1):
-        ws.row_dimensions[r].height = 13
+    _signature(ws, ROW_SIGN_IMAGE, ROW_SIGN_RULE, ROW_SIGN_TEXT, ROW_PAGE1_END)
 
     # ── Page 2 ───────────────────────────────────────────────────────────────
     _letterhead(ws2, ROW_P2_COMPANY_NAME, ROW_P2_COMPANY_ADDR, ROW_P2_COMPANY_IEC,
                 ROW_P2_COMPANY_CONTACT, ROW_P2_COMPANY_EMAIL)
-    ws2.row_dimensions[ROW_P2_COMPANY_NAME].height = 17
-    for r in (ROW_P2_COMPANY_ADDR, ROW_P2_COMPANY_ADDR + 1, ROW_P2_COMPANY_IEC,
-              ROW_P2_COMPANY_CONTACT, ROW_P2_COMPANY_EMAIL):
-        ws2.row_dimensions[r].height = 11
+    _title(ws2, ROW_P2_TITLE)
 
-    _merge(ws2, ROW_P2_TITLE, ROW_P2_TITLE, 'A', LAST_COL)
-    _put(ws2, f'A{ROW_P2_TITLE}', 'Pro Forma Invoice', font=pt(12, bold=True), align=CENTER)
-    ws2.row_dimensions[ROW_P2_TITLE].height = 24
-
-    def section(head_row, title, first_row, last_row, labels=None, *, height=11):
-        _merge(ws2, head_row, head_row, 'A', LAST_COL)
-        _put(ws2, f'A{head_row}', title, font=pt(9, bold=True), align=LEFT)
-        ws2.row_dimensions[head_row].height = 17
+    def section(head_row, title, first_row, last_row, labels=None):
+        ws2.row_dimensions[head_row - 1].height = 8
+        _span(ws2, head_row, 'A', LAST_COL, value=title,
+              font=pt(SZ_SECTION, bold=True, color=BRAND_BLUE), align=LEFT)
+        ws2.row_dimensions[head_row].height = 16
         for offset, row in enumerate(range(first_row, last_row + 1)):
             if labels is not None:
-                # Label / value pair: the label is fixed, the value is filled.
-                _merge(ws2, row, row, 'A', 'C')
-                _put(ws2, f'A{row}',
-                     labels[offset] if offset < len(labels) else None,
-                     font=pt(8), align=LEFT)
-                _merge(ws2, row, row, 'D', LAST_COL)
-                _put(ws2, f'D{row}', font=pt(8), align=LEFT)
+                _span(ws2, row, 'A', 'C',
+                      value=labels[offset] if offset < len(labels) else None,
+                      font=pt(SZ_SMALL, bold=True), align=LEFT)
+                _span(ws2, row, 'D', LAST_COL, font=pt(SZ_SMALL), align=LEFT)
             else:
-                # Free line: the whole row is one filled cell.
-                _merge(ws2, row, row, 'A', LAST_COL)
-                _put(ws2, f'A{row}', font=pt(8), align=LEFT)
-            ws2.row_dimensions[row].height = height
+                _span(ws2, row, 'A', LAST_COL, font=pt(SZ_SMALL), align=LEFT)
+            ws2.row_dimensions[row].height = 11
 
     section(ROW_BANK_HEAD, 'Bank Details :', ROW_BANK_FIRST, ROW_BANK_LAST, BANK_LABELS)
     section(ROW_INSTR_HEAD, 'Instructions :', ROW_INSTR_FIRST, ROW_INSTR_LAST, INSTRUCTION_LABELS)
     section(ROW_TERMS_HEAD, 'Terms & Conditions :', ROW_TERMS_FIRST, ROW_TERMS_LAST)
     section(ROW_DOCS_HEAD, 'Documents Required :', ROW_DOCS_FIRST, ROW_DOCS_LAST)
+    # Terms are set at body size in the original, the rest at 7.5.
+    for row in range(ROW_TERMS_FIRST, ROW_TERMS_LAST + 1):
+        for c in range(_col('A'), _col(LAST_COL) + 1):
+            ws2.cell(row=row, column=c).font = pt(SZ_BODY)
 
-    _merge(ws2, ROW_P2_SIGN, ROW_P2_END, 'F', LAST_COL)
-    _put(ws2, f'F{ROW_P2_SIGN}', font=pt(8), align=CENTER)
-    for r in range(ROW_P2_SIGN, ROW_P2_END + 1):
-        ws2.row_dimensions[r].height = 13
+    _signature(ws2, ROW_P2_SIGN_IMAGE, ROW_P2_SIGN_RULE, ROW_P2_SIGN_TEXT, ROW_P2_END)
 
     # ── Print setup ──────────────────────────────────────────────────────────
     # Each sheet is exactly one printed page, so LibreOffice emits a two-page
-    # PDF without any manual break to honour.
+    # PDF with no manual break to honour.
     for sheet, last_row in ((ws, ROW_PAGE1_END), (ws2, ROW_P2_END)):
         sheet.page_setup.orientation = 'portrait'
         sheet.page_setup.paperSize = sheet.PAPERSIZE_A4
         sheet.page_setup.fitToWidth = 1
         sheet.page_setup.fitToHeight = 1
         sheet.sheet_properties.pageSetUpPr.fitToPage = True
-        sheet.page_margins.left = 0.2
-        sheet.page_margins.right = 0.2
-        sheet.page_margins.top = 0.25
-        sheet.page_margins.bottom = 0.25
+        sheet.page_margins.left = 0.194     # 14pt, as measured
+        sheet.page_margins.right = 0.194
+        sheet.page_margins.top = 0.194
+        sheet.page_margins.bottom = 0.194
         sheet.page_margins.header = 0
         sheet.page_margins.footer = 0
         sheet.print_area = f'A1:{LAST_COL}{last_row}'
         sheet.sheet_view.showGridLines = False
 
     # ── Images ───────────────────────────────────────────────────────────────
-    # Anchored to a cell on their own sheet. Anchoring both pages' marks on one
-    # sheet was what put the page-2 letterhead at the foot of page 1: LibreOffice
-    # positions pictures by absolute sheet offset and a manual page break does
-    # not move them.
+    # Anchored to a cell on their OWN sheet. Anchoring both pages' marks on one
+    # sheet was what put the page-2 letterhead at the foot of page 1:
+    # LibreOffice positions pictures by absolute sheet offset and a manual page
+    # break does not move them.
     for sheet, anchor, filename, size in (
-        # 104pt wide, not the original's 128: the masthead text is centred in
-        # C:H and its longest line reaches x=129, so a wider mark clips it.
-        (ws, f'A{ROW_LOGO}', 'pi_logo.jpg', (104, 34)),
-        (ws, f'F{ROW_SIGN}', 'pi_sign.jpg', (135, 50)),
-        (ws2, f'A{ROW_P2_LOGO}', 'pi_logo.jpg', (104, 34)),
-        (ws2, f'F{ROW_P2_SIGN}', 'pi_sign.jpg', (135, 50)),
+        (ws, f'A{ROW_LOGO}', 'pi_logo.jpg', (128, 41)),
+        (ws, f'G{ROW_SIGN_IMAGE}', 'pi_sign.jpg', (135, 50)),
+        (ws2, f'A{ROW_P2_LOGO}', 'pi_logo.jpg', (128, 41)),
+        (ws2, f'G{ROW_P2_SIGN_IMAGE}', 'pi_sign.jpg', (135, 50)),
     ):
         path = os.path.join(ASSET_DIR, filename)
         if not os.path.isfile(path):
@@ -436,10 +489,9 @@ def build() -> str:
 
 def main() -> int:
     path = build()
-    total_pt = sum(COLUMN_POINTS.values())
     print(f'Wrote {path}')
-    print(f'  {len(COLUMN_POINTS)} columns, {total_pt}pt wide '
-          f'(A4 content width is 567pt at 0.2in margins)')
+    print(f'  {len(COLUMN_POINTS)} columns, {sum(COLUMN_POINTS.values())}pt wide '
+          f'(A4 content width at 14pt margins is 567pt)')
     print(f'  {MAX_LINE_ITEMS} item rows ({ROW_ITEM_FIRST}..{ROW_ITEM_LAST})')
     print(f'  sheet "{SHEET_PAGE1}" rows 1..{ROW_PAGE1_END}, '
           f'sheet "{SHEET_PAGE2}" rows 1..{ROW_P2_END}')
