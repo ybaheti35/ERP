@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="js/auth-gate.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tracker-page.css" />
+  <link rel="stylesheet" href="css/accounts-page.css" />
+  <link rel="stylesheet" href="css/dashboard.css" />
+</head>
+<body>
+  <script src="js/auth.js"></script>
+  <script src="js/notify-bell.js"></script>
+  <div id="ac-root"></div>
+  <script src="js/accounts-common.js"></script>
+  <script src="js/dashboard-common.js"></script>
+  <script>
+  // Every dashboard page is this one line: the layout comes from the backend and
+  // is drawn by dashboard-common.js.
+  (async () => {
+    try { await window.__erpAuthReady; } catch (_) {}
+    await window.DashboardPage.start('overview');
+  })();
+  </script>
+</body>
+</html>

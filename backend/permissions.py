@@ -43,6 +43,21 @@ ACTIONS = frozenset({"view", "add", "edit", "delete", "export", "confirm"})
 OWNER_ONLY_MODULES = frozenset({"po_approvals", "accounts", "worker"})
 
 
+# Which permission module each dashboard page reports on. Defined here rather
+# than in dashboards.py because the route table below has to agree with it, and
+# two copies of an access rule is one copy too many. The overview is the only
+# page on the shared "dashboard" module; every drill-down inherits the permission
+# of the data it aggregates, so a dashboard can never become a way to read
+# figures the same user is blocked from seeing on the page they come from.
+DASHBOARD_PAGE_MODULE = {
+    "overview": "dashboard",
+    "inbound": "receiving_processing",
+    "stock": "ims_inventory",
+    "production": "job_card",
+    "outbound": "exports",
+}
+
+
 # Future Store/WIP location permission keys (not assigned to non-manager roles yet).
 # See ims_locations.FUTURE_LOCATION_PERMISSIONS for the canonical list.
 FUTURE_IMS_LOCATION_ACTIONS = frozenset(
@@ -62,6 +77,10 @@ FUTURE_IMS_LOCATION_ACTIONS = frozenset(
 
 MARKETING_MATRIX: dict[str, frozenset[str]] = {
     "production_pi": frozenset(ACTIONS),
+    # The dashboard overview. Every role gets one; which panels appear on it is
+    # decided per role inside dashboards.py, and each drill-down page is gated
+    # separately on the data it reports.
+    "dashboard": frozenset({"view"}),
     # Personal inbox and delivery preferences — every role has its own.
     "notifications": frozenset(ACTIONS),
     # Every role holds Tasks. See the route-table note: rank-based delegation
@@ -85,6 +104,10 @@ MARKETING_MATRIX: dict[str, frozenset[str]] = {
 # no Store invoice-matching suggestions (denied explicitly below).
 PRODUCTION_MANAGER_MATRIX: dict[str, frozenset[str]] = {
     "ims_inventory": frozenset({"view"}),
+    # The dashboard overview. Every role gets one; which panels appear on it is
+    # decided per role inside dashboards.py, and each drill-down page is gated
+    # separately on the data it reports.
+    "dashboard": frozenset({"view"}),
     # Personal inbox and delivery preferences — every role has its own.
     "notifications": frozenset(ACTIONS),
     # Every role holds Tasks. See the route-table note: rank-based delegation
@@ -109,6 +132,10 @@ PRODUCTION_MANAGER_MATRIX: dict[str, frozenset[str]] = {
 # writes from invoice/palletization/zone writes.
 INVENTORY_MATRIX: dict[str, frozenset[str]] = {
     "ims_master": frozenset(ACTIONS),
+    # The dashboard overview. Every role gets one; which panels appear on it is
+    # decided per role inside dashboards.py, and each drill-down page is gated
+    # separately on the data it reports.
+    "dashboard": frozenset({"view"}),
     # Personal inbox and delivery preferences — every role has its own.
     "notifications": frozenset(ACTIONS),
     # Every role holds Tasks. See the route-table note: rank-based delegation
@@ -148,6 +175,10 @@ INVENTORY_MATRIX: dict[str, frozenset[str]] = {
 # WIP scope.
 INVENTORY_MANAGER_MATRIX: dict[str, frozenset[str]] = {
     "ims_master": frozenset(ACTIONS),
+    # The dashboard overview. Every role gets one; which panels appear on it is
+    # decided per role inside dashboards.py, and each drill-down page is gated
+    # separately on the data it reports.
+    "dashboard": frozenset({"view"}),
     # Personal inbox and delivery preferences — every role has its own.
     "notifications": frozenset(ACTIONS),
     # Every role holds Tasks. See the route-table note: rank-based delegation
@@ -181,6 +212,10 @@ INVENTORY_MANAGER_MATRIX: dict[str, frozenset[str]] = {
 # prepare a PI but not approve it into the Order Sheet.
 EXPORT_MATRIX: dict[str, frozenset[str]] = {
     "exports": frozenset(ACTIONS),
+    # The dashboard overview. Every role gets one; which panels appear on it is
+    # decided per role inside dashboards.py, and each drill-down page is gated
+    # separately on the data it reports.
+    "dashboard": frozenset({"view"}),
     # Personal inbox and delivery preferences — every role has its own.
     "notifications": frozenset(ACTIONS),
     # Every role holds Tasks. See the route-table note: rank-based delegation
@@ -397,6 +432,13 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
         if m == "PUT":
             return ("crm", "edit")
         return ("crm", "view")
+
+    # ── Dashboards: read-only aggregation ──
+    # Gated per page on the module whose data it shows. See
+    # DASHBOARD_PAGE_MODULE above for why that mapping lives there.
+    if path.startswith("/api/dashboards/"):
+        page = path.rstrip("/").rsplit("/", 1)[-1]
+        return (DASHBOARD_PAGE_MODULE.get(page, "dashboard"), "view")
 
     # ── Notifications: a user's own inbox and delivery preferences ──
     # Held by every role because it is personal data — you are only ever reading

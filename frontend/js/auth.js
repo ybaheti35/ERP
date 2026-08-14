@@ -11,6 +11,8 @@ const MARKETING_MATRIX = {
   // tasks a user may assign or close is decided per row by the backend's
   // ROLE_RANK hierarchy, not by this matrix.
   tasks: PERMS_ALL,
+  // Dashboard overview; each drill-down is gated on its own data module.
+  dashboard: ['view'],
   // Personal inbox and delivery preferences.
   notifications: PERMS_ALL,
 };
@@ -29,6 +31,8 @@ const INVENTORY_MATRIX = {
   // tasks a user may assign or close is decided per row by the backend's
   // ROLE_RANK hierarchy, not by this matrix.
   tasks: PERMS_ALL,
+  // Dashboard overview; each drill-down is gated on its own data module.
+  dashboard: ['view'],
   // Personal inbox and delivery preferences.
   notifications: PERMS_ALL,
   ims_inventory: PERMS_ALL,
@@ -53,6 +57,8 @@ const PRODUCTION_MANAGER_MATRIX = {
   // tasks a user may assign or close is decided per row by the backend's
   // ROLE_RANK hierarchy, not by this matrix.
   tasks: PERMS_ALL,
+  // Dashboard overview; each drill-down is gated on its own data module.
+  dashboard: ['view'],
   // Personal inbox and delivery preferences.
   notifications: PERMS_ALL,
   ims_in: ['view', 'add', 'edit'],
@@ -75,6 +81,8 @@ const INVENTORY_MANAGER_MATRIX = {
   // tasks a user may assign or close is decided per row by the backend's
   // ROLE_RANK hierarchy, not by this matrix.
   tasks: PERMS_ALL,
+  // Dashboard overview; each drill-down is gated on its own data module.
+  dashboard: ['view'],
   // Personal inbox and delivery preferences.
   notifications: PERMS_ALL,
   ims_inventory: PERMS_ALL,
@@ -108,6 +116,8 @@ const EXPORT_MATRIX = {
   // tasks a user may assign or close is decided per row by the backend's
   // ROLE_RANK hierarchy, not by this matrix.
   tasks: PERMS_ALL,
+  // Dashboard overview; each drill-down is gated on its own data module.
+  dashboard: ['view'],
   // Personal inbox and delivery preferences.
   notifications: PERMS_ALL,
   production_pi: PERMS_ALL,
@@ -150,6 +160,11 @@ const PAGE_GUARD_RULES = [
   // Reachable by every real role; the rule exists so an account whose role
   // normalises to none cannot open it by typing the URL.
   { file: 'tasks.html', module: 'tasks', redirect: 'index.html' },
+  { file: 'dashboard.html', module: 'dashboard', redirect: 'index.html' },
+  { file: 'dashboard-inbound.html', module: 'receiving_processing', redirect: 'dashboard.html' },
+  { file: 'dashboard-stock.html', module: 'ims_inventory', redirect: 'dashboard.html' },
+  { file: 'dashboard-production.html', module: 'job_card', redirect: 'dashboard.html' },
+  { file: 'dashboard-outbound.html', module: 'exports', redirect: 'dashboard.html' },
   // Personal notification settings — every real role has them.
   { file: 'notification-settings.html', module: 'notifications', redirect: 'index.html' },
   { file: 'approvals.html', module: 'po_approvals', redirect: 'index.html' },

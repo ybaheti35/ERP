@@ -46,6 +46,7 @@ import pi_documents
 import tasks
 import notifications
 import worker
+import dashboards
 import vision_extract
 
 from paths import FRONTEND_DIR, UPLOADS_DIR, PROJECT_ROOT
@@ -939,6 +940,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_advance_licenses()
         elif (m := re.match(r'^/api/advance-licenses/(\d+)/usage$', path)):
             self._get_advance_license_usage(int(m.group(1)))
+        elif (m := re.match(r'^/api/dashboards/([a-z]+)$', path)):
+            self._get_dashboard(m.group(1))
         elif path == '/api/notifications':
             self._get_notifications()
         elif path == '/api/notifications/prefs':
@@ -3182,6 +3185,19 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     # permissions.ensure_api_permission (module "crm"). These handlers only
     # marshal; every rule lives in crm.py so the frontend is never the only
     # thing enforcing it.
+
+    # ── Dashboards ────────────────────────────────────────────────────────
+    def _get_dashboard(self, page: str):
+        """
+        One page of aggregation. Permission is enforced by the route table, which
+        maps each page to the module whose data it reports.
+        """
+        try:
+            self.send_json({'ok': True, 'dashboard': dashboards.build(
+                page, self._get_session_user(),
+                fresh=(self._tasks_query('fresh') or '') in ('1', 'true'))})
+        except Exception as exc:
+            self._tasks_error(exc)
 
     # ── Notifications and the worker ──────────────────────────────────────
     def _get_notifications(self):
@@ -8549,6 +8565,10 @@ try:
     notifications.ensure_schema()
 except Exception as _notif_exc:
     print(f'[startup] notifications schema ERROR: {_notif_exc}', flush=True)
+try:
+    dashboards.ensure_schema()
+except Exception as _dash_exc:
+    print(f'[startup] dashboards schema ERROR: {_dash_exc}', flush=True)
 try:
     import tenancy as _tenancy
     _tenancy.ensure_tenant_schema()

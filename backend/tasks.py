@@ -47,6 +47,7 @@ import calendar
 import datetime as _dt
 from typing import Any, Optional
 
+import datefmt
 import permissions
 import schema_once
 import tenancy
@@ -1585,28 +1586,38 @@ def _gen_payment_due(cur, today):
 
 
 def _gen_export_docs(cur, today):
-    """Dispatched a while ago and the final documents still have not gone out."""
+    """
+    Dispatched a while ago and the final documents still have not gone out.
+
+    export_entries has no DATE columns at all — etd and inv_date are free-text
+    inputs whose placeholder is "e.g., 12 Jan 2026", and inv_date can also arrive
+    from OCR. So the date cannot be compared in SQL: rows are filtered here,
+    after reading each one through datefmt.parse. Anything whose date cannot be
+    read is skipped rather than guessed at.
+    """
     cutoff = today - _dt.timedelta(days=_EXPORT_DOCS_DAYS)
     cur.execute(
         f"""
-        SELECT id, invoice_no, buyer_name, dispatch_date, bl_number
+        SELECT id, invoice, party, etd, inv_date, bl_number
           FROM export_entries
          WHERE {_TENANT_PRED}
-           AND dispatch_date IS NOT NULL
-           AND dispatch_date <= %s
            AND COALESCE(final_docs_sent, '') = ''
-        """,
-        (cutoff,),
+           AND (COALESCE(etd, '') <> '' OR COALESCE(inv_date, '') <> '')
+        """
     )
     for row in cur.fetchall():
-        invoice = row.get("invoice_no") or f"#{row['id']}"
-        buyer = row.get("buyer_name") or "buyer"
-        dispatched = row["dispatch_date"]
+        # ETD is when it actually left; the invoice date is the fallback.
+        shipped = datefmt.parse(row.get("etd")) or datefmt.parse(row.get("inv_date"))
+        if shipped is None or shipped > cutoff:
+            continue
+        invoice = row.get("invoice") or f"#{row['id']}"
+        buyer = row.get("party") or "buyer"
+        days = (today - shipped).days
         yield (
             f"export_docs:{row['id']}",
             f"Send final documents for invoice {invoice}",
-            f"Dispatched to {buyer} on {dispatched.isoformat()} and final documents are "
-            "still not marked as sent.",
+            f"Shipped to {buyer} on {shipped.isoformat()} — {days} days ago — and the "
+            "final documents are still not marked as sent.",
             permissions.ROLE_EXPORT, today, "high",
             "exports", str(row["id"]), f"Invoice {invoice}",
             "exports.html", False,
