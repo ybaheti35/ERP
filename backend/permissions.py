@@ -60,6 +60,9 @@ FUTURE_IMS_LOCATION_ACTIONS = frozenset(
 
 MARKETING_MATRIX: dict[str, frozenset[str]] = {
     "production_pi": frozenset(ACTIONS),
+    # Every role holds Tasks. See the route-table note: rank-based delegation
+    # rules live in tasks.py, not here.
+    "tasks": frozenset(ACTIONS),
 }
 
 
@@ -78,6 +81,9 @@ MARKETING_MATRIX: dict[str, frozenset[str]] = {
 # no Store invoice-matching suggestions (denied explicitly below).
 PRODUCTION_MANAGER_MATRIX: dict[str, frozenset[str]] = {
     "ims_inventory": frozenset({"view"}),
+    # Every role holds Tasks. See the route-table note: rank-based delegation
+    # rules live in tasks.py, not here.
+    "tasks": frozenset(ACTIONS),
     "ims_in": frozenset({"view", "add", "edit"}),
     "ims_out": frozenset({"view", "add", "edit"}),
     "ims_transfers": frozenset({"view", "add"}),
@@ -97,6 +103,9 @@ PRODUCTION_MANAGER_MATRIX: dict[str, frozenset[str]] = {
 # writes from invoice/palletization/zone writes.
 INVENTORY_MATRIX: dict[str, frozenset[str]] = {
     "ims_master": frozenset(ACTIONS),
+    # Every role holds Tasks. See the route-table note: rank-based delegation
+    # rules live in tasks.py, not here.
+    "tasks": frozenset(ACTIONS),
     "ims_inventory": frozenset(ACTIONS),
     "ims_in": frozenset(ACTIONS),
     "ims_out": frozenset(ACTIONS),
@@ -131,6 +140,9 @@ INVENTORY_MATRIX: dict[str, frozenset[str]] = {
 # WIP scope.
 INVENTORY_MANAGER_MATRIX: dict[str, frozenset[str]] = {
     "ims_master": frozenset(ACTIONS),
+    # Every role holds Tasks. See the route-table note: rank-based delegation
+    # rules live in tasks.py, not here.
+    "tasks": frozenset(ACTIONS),
     "ims_inventory": frozenset(ACTIONS),
     "ims_in": frozenset(ACTIONS),
     "ims_out": frozenset(ACTIONS),
@@ -159,6 +171,9 @@ INVENTORY_MANAGER_MATRIX: dict[str, frozenset[str]] = {
 # prepare a PI but not approve it into the Order Sheet.
 EXPORT_MATRIX: dict[str, frozenset[str]] = {
     "exports": frozenset(ACTIONS),
+    # Every role holds Tasks. See the route-table note: rank-based delegation
+    # rules live in tasks.py, not here.
+    "tasks": frozenset(ACTIONS),
     "production_pi": frozenset(ACTIONS),
     "production_sheet": frozenset({"view"}),
 }
@@ -370,6 +385,23 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
         if m == "PUT":
             return ("crm", "edit")
         return ("crm", "view")
+
+    # ── Tasks: the shared assignment board ──
+    # Held by every role, which is the point — it is the one page a user of any
+    # rank lands on. Reaching the module says nothing about what a caller may do
+    # to a given task: who can assign to whom, close a task or accept a
+    # completion is decided per row inside tasks.py from the ROLE_RANK
+    # hierarchy, which this matrix has no way to express.
+    if path == "/api/tasks" or path.startswith("/api/tasks/"):
+        if m == "DELETE":
+            return ("tasks", "delete")
+        # Sub-action POSTs (status, claim, reopen, comments, checklist) mutate an
+        # existing task, so they are edits — only creating one is "add".
+        if m == "POST":
+            return ("tasks", "add" if path == "/api/tasks" else "edit")
+        if m in ("PUT", "PATCH"):
+            return ("tasks", "edit")
+        return ("tasks", "view")
 
     # ── Electricity & Maintenance: Solar / Main Power Supply readings ──
     # Owner-only, matching owner-electricity-maintenance.html's place in auth.js

@@ -102,6 +102,12 @@ TENANT_TABLES = (
     "pi_documents",
     "pi_bank_accounts",
     "pi_option_values",
+    # The task board. Its three child tables carry company_id of their own
+    # rather than appearing in CHILD_RLS — see the note in tasks.ensure_schema.
+    "tasks",
+    "task_subtasks",
+    "task_comments",
+    "task_activity",
 )
 
 # Child tables scoped via parent FK (no company_id column required).
@@ -788,6 +794,11 @@ def delete_demo_tenant_data(con=None) -> int:
             return 0
         demo_id = int(row["id"])
         ordered = [
+            # Task children before tasks: each references the parent.
+            "task_subtasks",
+            "task_comments",
+            "task_activity",
+            "tasks",
             # Accounts sheets first: records reference definitions.
             "accounts_checklist_records",
             "accounts_checklist_definitions",

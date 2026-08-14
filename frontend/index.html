@@ -365,6 +365,15 @@
     #modulesGridOwner .card-arrow { margin-top: 8px; width: 20px; height: 20px; border-radius: 6px; }
 
     /* ─── Feature Cards ──────────────────────────────────────────── */
+    .tasks-badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 22px; height: 22px; padding: 0 7px; margin-left: 9px;
+      border-radius: 999px; background: #dc2626; color: #fff;
+      font-size: 0.72rem; font-weight: 800; vertical-align: middle;
+      font-family: var(--font1, inherit);
+    }
+    .tasks-badge[hidden] { display: none; }
+
     .feature-card {
       background: var(--card-bg);
       border: 1px solid var(--border);
@@ -693,6 +702,24 @@
       <!-- Non-owner homepage modules (unchanged) -->
       <div class="modules-grid" id="modulesGridDefault">
 
+        <!-- Tasks. Deliberately the first card in every role's grid: it is the
+             one page every account can reach, and it is where work assigned to
+             this person shows up. The badge counts what is actually owed by
+             them — their open tasks, anything queued for their desk, and
+             completions waiting on their sign-off. -->
+        <a class="feature-card clickable reveal" href="tasks.html" data-perm-module="tasks" data-perm-action="view">
+          <div class="feature-icon icon-blue">
+            <div class="feature-icon-inner"></div>
+            📋
+          </div>
+          <div class="feature-title">Tasks<span class="tasks-badge" hidden></span></div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </a>
+
         <!-- Inventory Management (Legacy) -->
         <a class="feature-card clickable reveal" href="ims-inventory.html" data-perm-module="ims_inventory" data-perm-action="view">
           <div class="feature-icon icon-blue">
@@ -820,6 +847,24 @@
       <!-- Production Manager homepage — Inventory Management + Order Sheet only -->
       <div class="modules-grid" id="modulesGridProdMgr" style="display:none;">
 
+        <!-- Tasks. Deliberately the first card in every role's grid: it is the
+             one page every account can reach, and it is where work assigned to
+             this person shows up. The badge counts what is actually owed by
+             them — their open tasks, anything queued for their desk, and
+             completions waiting on their sign-off. -->
+        <a class="feature-card clickable reveal" href="tasks.html" data-perm-module="tasks" data-perm-action="view">
+          <div class="feature-icon icon-blue">
+            <div class="feature-icon-inner"></div>
+            📋
+          </div>
+          <div class="feature-title">Tasks<span class="tasks-badge" hidden></span></div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </a>
+
         <a class="feature-card clickable reveal" href="ims-inventory.html">
           <div class="feature-icon icon-blue">
             <div class="feature-icon-inner"></div>
@@ -852,6 +897,24 @@
       <!-- Inventory Manager homepage — all of IMS SEZ, Receiving & Processing,
            Electricity & Maintenance and Job Card. -->
       <div class="modules-grid" id="modulesGridInvMgr" style="display:none;">
+
+        <!-- Tasks. Deliberately the first card in every role's grid: it is the
+             one page every account can reach, and it is where work assigned to
+             this person shows up. The badge counts what is actually owed by
+             them — their open tasks, anything queued for their desk, and
+             completions waiting on their sign-off. -->
+        <a class="feature-card clickable reveal" href="tasks.html" data-perm-module="tasks" data-perm-action="view">
+          <div class="feature-icon icon-blue">
+            <div class="feature-icon-inner"></div>
+            📋
+          </div>
+          <div class="feature-title">Tasks<span class="tasks-badge" hidden></span></div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </a>
 
         <a class="feature-card clickable reveal" href="ims-inventory.html">
           <div class="feature-icon icon-blue">
@@ -910,6 +973,24 @@
       <!-- Inventory homepage — IMS SEZ + Receiving and Processing only -->
       <div class="modules-grid" id="modulesGridInventory" style="display:none;">
 
+        <!-- Tasks. Deliberately the first card in every role's grid: it is the
+             one page every account can reach, and it is where work assigned to
+             this person shows up. The badge counts what is actually owed by
+             them — their open tasks, anything queued for their desk, and
+             completions waiting on their sign-off. -->
+        <a class="feature-card clickable reveal" href="tasks.html" data-perm-module="tasks" data-perm-action="view">
+          <div class="feature-icon icon-blue">
+            <div class="feature-icon-inner"></div>
+            📋
+          </div>
+          <div class="feature-title">Tasks<span class="tasks-badge" hidden></span></div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </a>
+
         <a class="feature-card clickable reveal" href="ims-inventory.html">
           <div class="feature-icon icon-blue">
             <div class="feature-icon-inner"></div>
@@ -941,6 +1022,24 @@
       <!-- Export desk homepage — the export workflows inlined, so this role
            lands straight on them instead of clicking through a single card -->
       <div class="modules-grid" id="modulesGridExport" style="display:none;">
+
+        <!-- Tasks. Deliberately the first card in every role's grid: it is the
+             one page every account can reach, and it is where work assigned to
+             this person shows up. The badge counts what is actually owed by
+             them — their open tasks, anything queued for their desk, and
+             completions waiting on their sign-off. -->
+        <a class="feature-card clickable reveal" href="tasks.html" data-perm-module="tasks" data-perm-action="view">
+          <div class="feature-icon icon-blue">
+            <div class="feature-icon-inner"></div>
+            📋
+          </div>
+          <div class="feature-title">Tasks<span class="tasks-badge" hidden></span></div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </a>
 
         <a class="feature-card clickable reveal" href="export-maersk-shipment.html">
           <div class="feature-icon icon-cyan">
@@ -1056,6 +1155,24 @@
 
       <!-- Owner homepage — eight top-level modules -->
       <div class="modules-grid" id="modulesGridOwner" style="display:none;">
+
+        <!-- Tasks. Deliberately the first card in every role's grid: it is the
+             one page every account can reach, and it is where work assigned to
+             this person shows up. The badge counts what is actually owed by
+             them — their open tasks, anything queued for their desk, and
+             completions waiting on their sign-off. -->
+        <a class="feature-card clickable reveal" href="tasks.html" data-perm-module="tasks" data-perm-action="view">
+          <div class="feature-icon icon-blue">
+            <div class="feature-icon-inner"></div>
+            📋
+          </div>
+          <div class="feature-title">Tasks<span class="tasks-badge" hidden></span></div>
+          <div class="card-arrow">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </a>
 
         <a class="feature-card clickable reveal" href="owner-export.html">
           <div class="feature-icon icon-cyan">
@@ -1284,6 +1401,22 @@
 
         // Correct view is committed — safe to lift the loading shell.
         if (window.erpAuthGate) window.erpAuthGate.release();
+
+        // Tasks badge, for every role. Fire-and-forget on purpose: the card
+        // already works, and this request also refreshes the ERP-derived tasks
+        // server-side, so it must never hold up painting the homepage.
+        (async () => {
+          try {
+            const res = await authFetch(window.location.origin + '/api/tasks/counts');
+            const data = await res.json();
+            const n = Number((data && data.counts && data.counts.badge) || 0);
+            if (!n) return;
+            document.querySelectorAll('.tasks-badge').forEach((el) => {
+              el.textContent = n > 99 ? '99+' : String(n);
+              el.hidden = false;
+            });
+          } catch (_) { /* decoration only — never block the homepage */ }
+        })();
 
         if (!isOwnerView) return;
 

@@ -43,6 +43,7 @@ import insurance
 import crm
 import advance_licenses
 import pi_documents
+import tasks
 import vision_extract
 
 from paths import FRONTEND_DIR, UPLOADS_DIR, PROJECT_ROOT
@@ -936,6 +937,18 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_advance_licenses()
         elif (m := re.match(r'^/api/advance-licenses/(\d+)/usage$', path)):
             self._get_advance_license_usage(int(m.group(1)))
+        elif path == '/api/tasks':
+            self._get_tasks()
+        elif path == '/api/tasks/options':
+            self._get_tasks_options()
+        elif path == '/api/tasks/counts':
+            self._get_tasks_counts()
+        elif path == '/api/tasks/people':
+            self._get_tasks_people()
+        elif path == '/api/tasks/workload':
+            self._get_tasks_workload()
+        elif (m := re.match(r'^/api/tasks/(\d+)$', path)):
+            self._get_task(int(m.group(1)))
         elif path == '/api/crm/tracking/buyers':
             self._get_crm_tracking_buyers()
         elif path == '/api/crm/tracking':
@@ -1083,6 +1096,22 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_electricity_reading()
         elif path == '/api/electricity/preview':
             self._post_electricity_preview()
+        elif path == '/api/tasks':
+            self._post_task()
+        elif path == '/api/tasks/sync':
+            self._post_tasks_sync()
+        elif (m := re.match(r'^/api/tasks/(\d+)/status$', path)):
+            self._post_task_status(int(m.group(1)))
+        elif (m := re.match(r'^/api/tasks/(\d+)/claim$', path)):
+            self._post_task_claim(int(m.group(1)))
+        elif (m := re.match(r'^/api/tasks/(\d+)/reopen$', path)):
+            self._post_task_reopen(int(m.group(1)))
+        elif (m := re.match(r'^/api/tasks/(\d+)/comments$', path)):
+            self._post_task_comment(int(m.group(1)))
+        elif (m := re.match(r'^/api/tasks/(\d+)/subtasks$', path)):
+            self._post_task_subtask(int(m.group(1)))
+        elif (m := re.match(r'^/api/tasks/(\d+)/subtasks/(\d+)$', path)):
+            self._post_task_subtask_toggle(int(m.group(1)), int(m.group(2)))
         elif path == '/api/crm/rai-products':
             self._post_crm_product()
         elif (m := re.match(r'^/api/crm/rai-products/(\d+)/file/(tds|msds)$', path)):
@@ -1252,6 +1281,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 self._send_error(400)
         elif (m := re.match(r'^/api/electricity/readings/(\d+)$', path)):
             self._put_electricity_reading(int(m.group(1)))
+        elif (m := re.match(r'^/api/tasks/(\d+)$', path)):
+            self._put_task(int(m.group(1)))
         elif (m := re.match(r'^/api/crm/rai-products/(\d+)$', path)):
             self._put_crm_product(int(m.group(1)))
         elif (m := re.match(r'^/api/crm/rai-development/(\d+)$', path)):
@@ -1311,6 +1342,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
 
         if (m := re.match(r'^/api/electricity/readings/(\d+)$', path)):
             self._delete_electricity_reading(int(m.group(1)))
+        elif (m := re.match(r'^/api/tasks/(\d+)/subtasks/(\d+)$', path)):
+            self._delete_task_subtask(int(m.group(1)), int(m.group(2)))
+        elif (m := re.match(r'^/api/tasks/(\d+)$', path)):
+            self._delete_task(int(m.group(1)))
         elif (m := re.match(r'^/api/crm/rai-products/(\d+)$', path)):
             self._delete_crm_product(int(m.group(1)))
         elif (m := re.match(r'^/api/crm/rai-development/(\d+)$', path)):
@@ -3129,6 +3164,204 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     # permissions.ensure_api_permission (module "crm"). These handlers only
     # marshal; every rule lives in crm.py so the frontend is never the only
     # thing enforcing it.
+
+    # ── Tasks ────────────────────────────────────────────────────────────
+    def _tasks_error(self, exc: Exception):
+        """
+        One error map for the whole module. tasks.py signals intent by exception
+        type — ValueError for a bad payload, PermissionError for "not yours",
+        LookupError for a row this caller cannot see — so the status code is
+        derived here instead of at twenty call sites.
+        """
+        if isinstance(exc, ValueError):
+            status = 400
+        elif isinstance(exc, PermissionError):
+            status = 403
+        elif isinstance(exc, LookupError):
+            status = 404
+        else:
+            status = 500
+            traceback.print_exc()
+        self.send_json({'ok': False, 'error': str(exc)}, status=status)
+
+    def _tasks_query(self, key: str):
+        from urllib.parse import parse_qs, urlparse
+        q = parse_qs(urlparse(self.path).query)
+        return (q.get(key, [''])[0] or '').strip() or None
+
+    def _sync_system_tasks_quietly(self):
+        """
+        Refresh the ERP-derived tasks on a page load. Deliberately swallowed: the
+        board must still render if one generator hits a table an older
+        deployment does not have yet.
+        """
+        try:
+            return tasks.sync_system_tasks(self._get_session_user())
+        except Exception as exc:  # noqa: BLE001
+            print(f'[tasks] system sync skipped: {exc}', flush=True)
+            return None
+
+    def _get_tasks(self):
+        try:
+            self.send_json({'ok': True, 'tasks': tasks.list_tasks(
+                self._get_session_user(),
+                view=self._tasks_query('view') or 'mine',
+                status=self._tasks_query('status'),
+                assignee_id=self._tasks_query('assignee_id'),
+                q=self._tasks_query('q'),
+                include_closed=(self._tasks_query('include_closed') or '') in ('1', 'true', 'yes'),
+            )})
+        except Exception as exc:
+            self._tasks_error(exc)
+
+    def _get_tasks_options(self):
+        """Everything the page needs in one round trip, plus a system-task refresh."""
+        try:
+            self._sync_system_tasks_quietly()
+            session_user = self._get_session_user()
+            self.send_json({
+                'ok': True,
+                'options': tasks.options(),
+                'people': tasks.people(session_user),
+                'counts': tasks.counts(session_user),
+                'me': {
+                    'user_id': (session_user or {}).get('user_id'),
+                    'username': (session_user or {}).get('username'),
+                    'full_name': (session_user or {}).get('full_name'),
+                    'role': (session_user or {}).get('role'),
+                },
+            })
+        except Exception as exc:
+            self._tasks_error(exc)
+
+    def _get_tasks_counts(self):
+        try:
+            self._sync_system_tasks_quietly()
+            self.send_json({'ok': True, 'counts': tasks.counts(self._get_session_user())})
+        except Exception as exc:
+            self._tasks_error(exc)
+
+    def _get_tasks_people(self):
+        try:
+            self.send_json({'ok': True, 'people': tasks.people(self._get_session_user())})
+        except Exception as exc:
+            self._tasks_error(exc)
+
+    def _get_tasks_workload(self):
+        try:
+            self.send_json({'ok': True, 'workload': tasks.workload(self._get_session_user())})
+        except Exception as exc:
+            self._tasks_error(exc)
+
+    def _get_task(self, task_id: int):
+        try:
+            task = tasks.get_task(task_id, self._get_session_user())
+            if task is None:
+                self.send_json({'ok': False, 'error': 'Task not found'}, status=404)
+                return
+            self.send_json({'ok': True, 'task': task})
+        except Exception as exc:
+            self._tasks_error(exc)
+
+    def _post_tasks_sync(self):
+        try:
+            self.send_json({'ok': True, 'result': tasks.sync_system_tasks(
+                self._get_session_user())})
+        except Exception as exc:
+            self._tasks_error(exc)
+
+    def _post_task(self):
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            self.send_json({'ok': True, 'task': tasks.create_task(
+                body, self._get_session_user())})
+        except Exception as exc:
+            self._tasks_error(exc)
+
+    def _put_task(self, task_id: int):
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            self.send_json({'ok': True, 'task': tasks.update_task(
+                task_id, body, self._get_session_user())})
+        except Exception as exc:
+            self._tasks_error(exc)
+
+    def _post_task_status(self, task_id: int):
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            self.send_json({'ok': True, 'task': tasks.set_status(
+                task_id, body, self._get_session_user())})
+        except Exception as exc:
+            self._tasks_error(exc)
+
+    def _post_task_claim(self, task_id: int):
+        try:
+            self.send_json({'ok': True, 'task': tasks.claim(
+                task_id, self._get_session_user())})
+        except Exception as exc:
+            self._tasks_error(exc)
+
+    def _post_task_reopen(self, task_id: int):
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            self.send_json({'ok': True, 'task': tasks.reopen(
+                task_id, body, self._get_session_user())})
+        except Exception as exc:
+            self._tasks_error(exc)
+
+    def _post_task_comment(self, task_id: int):
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            self.send_json({'ok': True, 'task': tasks.add_comment(
+                task_id, body, self._get_session_user())})
+        except Exception as exc:
+            self._tasks_error(exc)
+
+    def _post_task_subtask(self, task_id: int):
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            self.send_json({'ok': True, 'task': tasks.add_subtask(
+                task_id, body, self._get_session_user())})
+        except Exception as exc:
+            self._tasks_error(exc)
+
+    def _post_task_subtask_toggle(self, task_id: int, subtask_id: int):
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            self.send_json({'ok': True, 'task': tasks.toggle_subtask(
+                task_id, subtask_id, body, self._get_session_user())})
+        except Exception as exc:
+            self._tasks_error(exc)
+
+    def _delete_task_subtask(self, task_id: int, subtask_id: int):
+        try:
+            self.send_json({'ok': True, 'task': tasks.delete_subtask(
+                task_id, subtask_id, self._get_session_user())})
+        except Exception as exc:
+            self._tasks_error(exc)
+
+    def _delete_task(self, task_id: int):
+        try:
+            if not tasks.delete_task(task_id, self._get_session_user()):
+                self.send_json({'ok': False, 'error': 'Task not found'}, status=404)
+                return
+            self.send_json({'ok': True})
+        except Exception as exc:
+            self._tasks_error(exc)
 
     def _crm_error(self, exc: Exception, status: int = 400):
         self.send_json({'ok': False, 'error': str(exc)}, status=status)
@@ -8196,6 +8429,10 @@ try:
     electricity_readings.ensure_schema()
 except Exception as _elec_exc:
     print(f'[startup] electricity readings schema ERROR: {_elec_exc}', flush=True)
+try:
+    tasks.ensure_schema()
+except Exception as _tasks_exc:
+    print(f'[startup] tasks schema ERROR: {_tasks_exc}', flush=True)
 try:
     import tenancy as _tenancy
     _tenancy.ensure_tenant_schema()

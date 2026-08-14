@@ -1,0 +1,1052 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="js/auth-gate.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tasks | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tracker-page.css" />
+  <link rel="stylesheet" href="css/accounts-page.css" />
+  <style>
+    /* Only what tracker-page.css / accounts-page.css do not already cover. */
+
+    /* ── View tabs ── */
+    .tk-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+    .tk-tab {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 8px 14px; border-radius: 9px; cursor: pointer;
+      border: 1px solid var(--border); background: #fff;
+      font-size: 0.8rem; font-weight: 600; color: var(--steel);
+      font-family: inherit; transition: all 0.15s;
+    }
+    .tk-tab:hover { border-color: var(--blue); color: var(--text); }
+    .tk-tab.is-active { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .tk-tab-count {
+      min-width: 19px; padding: 1px 6px; border-radius: 999px;
+      background: rgba(71,85,105,0.12); color: var(--steel);
+      font-size: 0.68rem; font-weight: 800; text-align: center;
+    }
+    .tk-tab.is-active .tk-tab-count { background: rgba(255,255,255,0.26); color: #fff; }
+    .tk-tab-count.is-alert { background: rgba(185,28,28,0.13); color: #b91c1c; }
+    .tk-tab.is-active .tk-tab-count.is-alert { background: rgba(255,255,255,0.3); color: #fff; }
+
+    .tk-toolbar {
+      display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .tk-toolbar-spacer { flex: 1; }
+    .tk-layout-switch { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    .tk-layout-switch button {
+      padding: 7px 13px; border: 0; background: #fff; cursor: pointer;
+      font-size: 0.76rem; font-weight: 600; color: var(--steel); font-family: inherit;
+    }
+    .tk-layout-switch button.is-active { background: var(--blue-lt); color: var(--blue); }
+
+    /* ── Workload strip ── */
+    .tk-workload {
+      display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px;
+      padding: 12px 14px; background: #fff; border: 1px solid var(--border); border-radius: 11px;
+    }
+    .tk-workload-title {
+      width: 100%; font-size: 0.66rem; font-weight: 800; letter-spacing: 0.06em;
+      text-transform: uppercase; color: var(--steel); margin-bottom: 2px;
+    }
+    .tk-wl {
+      display: flex; align-items: center; gap: 8px; padding: 5px 11px;
+      border-radius: 999px; background: rgba(71,85,105,0.05);
+      border: 1px solid var(--border); font-size: 0.76rem;
+    }
+    .tk-wl-name { font-weight: 600; color: var(--text); }
+    .tk-wl-n { font-weight: 800; color: var(--blue); }
+    .tk-wl-over { font-weight: 800; color: #b91c1c; }
+
+    /* ── Chips ── */
+    .tk-chip {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      font-size: 0.65rem; font-weight: 800; letter-spacing: 0.03em; white-space: nowrap;
+    }
+    .tk-pri-urgent { background: rgba(185,28,28,0.10); border: 1px solid rgba(185,28,28,0.24); color: #b91c1c; }
+    .tk-pri-high   { background: rgba(180,83,9,0.10);  border: 1px solid rgba(180,83,9,0.24);  color: #b45309; }
+    .tk-pri-normal { background: rgba(26,101,240,0.08);border: 1px solid rgba(26,101,240,0.20);color: var(--blue); }
+    .tk-pri-low    { background: rgba(71,85,105,0.07); border: 1px solid rgba(71,85,105,0.16); color: var(--steel); }
+
+    .tk-st-open        { background: rgba(71,85,105,0.07); border: 1px solid rgba(71,85,105,0.16); color: var(--steel); }
+    .tk-st-in_progress { background: rgba(26,101,240,0.09);border: 1px solid rgba(26,101,240,0.22);color: var(--blue); }
+    .tk-st-blocked     { background: rgba(185,28,28,0.09); border: 1px solid rgba(185,28,28,0.22); color: #b91c1c; }
+    .tk-st-review      { background: rgba(124,58,237,0.09);border: 1px solid rgba(124,58,237,0.22);color: #7c3aed; }
+    .tk-st-done        { background: rgba(15,118,110,0.10);border: 1px solid rgba(15,118,110,0.22);color: #0f766e; }
+    .tk-st-cancelled   { background: rgba(71,85,105,0.06); border: 1px solid rgba(71,85,105,0.14); color: var(--muted); }
+
+    .tk-due { white-space: nowrap; font-size: 0.76rem; }
+    .tk-due.is-overdue { color: #b91c1c; font-weight: 700; }
+    .tk-due.is-today   { color: #b45309; font-weight: 700; }
+    .tk-label {
+      display: inline-block; padding: 1px 7px; margin-right: 3px; border-radius: 5px;
+      background: rgba(8,145,178,0.07); border: 1px solid rgba(8,145,178,0.18);
+      color: #0e7490; font-size: 0.65rem; font-weight: 600;
+    }
+    .tk-sys {
+      display: inline-block; padding: 1px 6px; border-radius: 4px; margin-left: 5px;
+      background: rgba(124,58,237,0.08); border: 1px solid rgba(124,58,237,0.2);
+      color: #7c3aed; font-size: 0.6rem; font-weight: 800; letter-spacing: 0.04em;
+    }
+
+    /* ── List ── */
+    .tk-row { cursor: pointer; }
+    .tk-row:hover > td { background: rgba(26,101,240,0.03); }
+    .tk-title-cell { max-width: 420px; white-space: normal; }
+    .tk-title { font-weight: 600; color: var(--text); line-height: 1.35; }
+    .tk-title.is-done { text-decoration: line-through; color: var(--muted); }
+    .tk-sub { font-size: 0.7rem; color: var(--muted); margin-top: 3px; }
+    .tk-meta-dot { margin: 0 5px; color: var(--border); }
+    .tk-prog { display: flex; align-items: center; gap: 6px; font-size: 0.7rem; color: var(--muted); }
+    .tk-prog-bar { width: 46px; height: 5px; border-radius: 999px; background: rgba(71,85,105,0.12); overflow: hidden; }
+    .tk-prog-fill { height: 100%; background: var(--blue); border-radius: 999px; }
+
+    /* ── Board ── */
+    .tk-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
+    @media (max-width: 1080px) { .tk-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 640px)  { .tk-board { grid-template-columns: 1fr; } }
+    .tk-col {
+      background: rgba(71,85,105,0.035); border: 1px solid var(--border);
+      border-radius: 12px; padding: 10px; min-height: 120px;
+    }
+    .tk-col.is-drop { border-color: var(--blue); background: var(--blue-lt); }
+    .tk-col-head {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 9px; padding: 0 3px;
+    }
+    .tk-col-name {
+      font-size: 0.68rem; font-weight: 800; letter-spacing: 0.05em;
+      text-transform: uppercase; color: var(--steel);
+    }
+    .tk-col-n { font-size: 0.7rem; font-weight: 800; color: var(--muted); }
+    .tk-card {
+      background: #fff; border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 11px; margin-bottom: 8px; cursor: pointer;
+      transition: box-shadow 0.15s, transform 0.15s;
+    }
+    .tk-card:hover { box-shadow: 0 3px 12px rgba(15,23,42,0.08); transform: translateY(-1px); }
+    .tk-card.is-dragging { opacity: 0.45; }
+    .tk-card-title { font-size: 0.82rem; font-weight: 600; color: var(--text); line-height: 1.35; margin-bottom: 7px; }
+    .tk-card-foot { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 0.7rem; color: var(--muted); }
+    .tk-card-who {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 21px; height: 21px; border-radius: 50%;
+      background: var(--blue-lt); color: var(--blue);
+      font-size: 0.62rem; font-weight: 800;
+    }
+    .tk-col-empty { padding: 14px 6px; text-align: center; font-size: 0.72rem; color: var(--muted); }
+
+    /* ── Detail ── */
+    .tk-d-head { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+    .tk-d-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .tk-d-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px; margin: 16px 0; padding: 14px;
+      background: rgba(71,85,105,0.03); border: 1px solid var(--border); border-radius: 10px;
+    }
+    .tk-d-k { font-size: 0.65rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--steel); margin-bottom: 3px; }
+    .tk-d-v { font-size: 0.82rem; color: var(--text); font-weight: 500; }
+    .tk-d-desc { font-size: 0.85rem; color: var(--text); line-height: 1.6; white-space: pre-wrap; }
+    .tk-d-sec { margin-top: 20px; }
+    .tk-d-sec-title {
+      font-size: 0.68rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
+      color: var(--steel); margin-bottom: 9px; display: flex; align-items: center; gap: 7px;
+    }
+    .tk-check { display: flex; align-items: flex-start; gap: 9px; padding: 6px 0; border-bottom: 1px solid rgba(226,232,240,0.7); }
+    .tk-check input { margin-top: 2px; cursor: pointer; }
+    .tk-check-t { flex: 1; font-size: 0.82rem; color: var(--text); }
+    .tk-check.is-done .tk-check-t { text-decoration: line-through; color: var(--muted); }
+    .tk-check-x { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 0.9rem; padding: 0 4px; }
+    .tk-check-x:hover { color: #b91c1c; }
+    .tk-inline-add { display: flex; gap: 7px; margin-top: 9px; }
+    .tk-inline-add .field-input { flex: 1; }
+    .tk-cmt { padding: 9px 0; border-bottom: 1px solid rgba(226,232,240,0.7); }
+    .tk-cmt-who { font-size: 0.72rem; font-weight: 700; color: var(--text); }
+    .tk-cmt-when { font-size: 0.67rem; color: var(--muted); margin-left: 7px; font-weight: 400; }
+    .tk-cmt-body { font-size: 0.82rem; color: var(--text); line-height: 1.5; margin-top: 3px; white-space: pre-wrap; }
+    .tk-act { font-size: 0.72rem; color: var(--muted); padding: 4px 0; }
+    .tk-act b { color: var(--steel); font-weight: 700; }
+    .tk-d-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tk-banner {
+      padding: 10px 13px; border-radius: 9px; font-size: 0.78rem; line-height: 1.5;
+      margin-bottom: 14px;
+    }
+    .tk-banner.is-blocked { background: rgba(185,28,28,0.06); border: 1px solid rgba(185,28,28,0.2); color: #991b1b; }
+    .tk-banner.is-review  { background: rgba(124,58,237,0.06); border: 1px solid rgba(124,58,237,0.2); color: #6d28d9; }
+    .tk-banner.is-sys     { background: rgba(8,145,178,0.05); border: 1px solid rgba(8,145,178,0.18); color: #0e7490; }
+    .tk-banner.is-proof   { background: rgba(180,83,9,0.06); border: 1px solid rgba(180,83,9,0.2); color: #92400e; }
+    .tk-subform {
+      margin-top: 12px; padding: 13px; border-radius: 10px;
+      background: rgba(26,101,240,0.035); border: 1px solid rgba(26,101,240,0.16);
+    }
+    .tk-hint { font-size: 0.7rem; color: var(--muted); margin-top: 4px; line-height: 1.45; }
+    .tk-checkline { display: flex; align-items: flex-start; gap: 8px; margin-top: 9px; }
+    .tk-checkline input { margin-top: 3px; }
+    .tk-checkline label { font-size: 0.78rem; color: var(--text); cursor: pointer; }
+    .tk-checkline .tk-hint { margin-top: 2px; }
+  </style>
+</head>
+<body>
+  <script src="js/auth.js"></script>
+  <div id="ac-root"></div>
+  <!-- Shared ERP page chrome (nav/header/api/toast/states); module-neutral
+       despite living in accounts-common.js. -->
+  <script src="js/accounts-common.js"></script>
+
+  <div class="modal-overlay" id="tkDetail">
+    <div class="modal-box modal-wide">
+      <div class="modal-head">
+        <div class="tk-d-head">
+          <div style="flex:1;min-width:200px;">
+            <div class="modal-title" id="tkDetailTitle">Task</div>
+            <div class="modal-sub" id="tkDetailSub"></div>
+          </div>
+        </div>
+        <div class="tk-d-chips" id="tkDetailChips"></div>
+      </div>
+      <div class="modal-body" id="tkDetailBody"></div>
+      <div class="modal-foot">
+        <div class="tk-d-actions" id="tkDetailActions"></div>
+        <div style="flex:1"></div>
+        <button type="button" class="btn-cancel" id="tkDetailClose">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="tkForm">
+    <div class="modal-box modal-wide">
+      <div class="modal-head">
+        <div class="modal-title" id="tkFormTitle">New task</div>
+        <div class="modal-sub" id="tkFormSub">Assign work to yourself or to someone reporting below you.</div>
+      </div>
+      <div class="modal-body" id="tkFormBody"></div>
+      <div class="modal-foot">
+        <div class="ac-form-error" id="tkFormError" style="display:none;flex:1;"></div>
+        <button type="button" class="btn-cancel" id="tkFormCancel">Cancel</button>
+        <button type="button" class="btn-save" id="tkFormSave">Save task</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (async () => {
+    'use strict';
+    try { await window.__erpAuthReady; } catch (_) {}
+
+    const C = window.AccountsCommon;
+    const esc = C.esc;
+
+    /* ── State ── */
+    let opts = { statuses: [], priorities: [], recurrences: [] };
+    let people = { assignable: [], visible_only: [], roles: [] };
+    let counts = {};
+    let me = {};
+    let rows = [];
+    let wl = [];
+    let view = new URLSearchParams(location.search).get('view') || 'mine';
+    let layout = localStorage.getItem('tk_layout') || 'list';
+    let search = '';
+    let includeClosed = false;
+    let detail = null;
+    let editingId = null;
+    let busy = false;
+
+    const BOARD_COLUMNS = ['open', 'in_progress', 'blocked', 'review'];
+
+    const VIEW_TABS = [
+      { key: 'mine',      label: 'My Tasks',       count: 'mine',     alertOn: 'overdue' },
+      { key: 'assigned',  label: 'Assigned by Me', count: 'delegated', alertOn: 'awaiting_my_review' },
+      { key: 'unclaimed', label: 'Unclaimed',      count: 'unclaimed' },
+      { key: 'team',       label: 'Team' },
+      { key: 'all',        label: 'Everything' },
+    ];
+
+    const body = C.chrome({
+      title: 'Tasks',
+      subtitle: 'Assign work, track what is owed, and see what the ERP itself is waiting on.',
+      moduleTag: 'Tasks',
+      backHref: 'index.html',
+      backLabel: 'Back to Home',
+      footerLabel: 'Tasks',
+      toolbarHtml: `<button type="button" class="btn-add-entry" id="tkNew">+ New Task</button>`,
+    });
+    // chrome() builds "Home › <crumbLabel> › <title>", which would repeat itself
+    // for a page that hangs directly off the homepage.
+    const crumb = document.querySelector('.ac-breadcrumb');
+    if (crumb) crumb.innerHTML = '<a href="index.html">Home</a><span>›</span><span>Tasks</span>';
+
+    /* ── Helpers ── */
+    const initials = (name) => String(name || '?').trim().split(/\s+/)
+      .slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
+
+    function dueText(t) {
+      if (!t.due_date) return C.DASH;
+      const cls = t.is_overdue ? ' is-overdue' : (t.is_due_today ? ' is-today' : '');
+      let suffix = '';
+      if (t.is_live && Number.isFinite(t.days_until_due)) {
+        const d = t.days_until_due;
+        if (d < 0) suffix = ` · ${Math.abs(d)}d late`;
+        else if (d === 0) suffix = ' · today';
+        else if (d <= 7) suffix = ` · in ${d}d`;
+      }
+      return `<span class="tk-due${cls}">${esc(C.fmtDate(t.due_date))}${suffix}</span>`;
+    }
+
+    const priChip = (t) => `<span class="tk-chip tk-pri-${esc(t.priority)}">${esc(t.priority_label)}</span>`;
+    const stChip  = (t) => `<span class="tk-chip tk-st-${esc(t.status)}">${esc(t.status_label)}</span>`;
+
+    function whoText(t) {
+      if (t.assignee_full_name) return esc(t.assignee_full_name);
+      if (t.target_role_label) return `<span class="tp-muted">${esc(t.target_role_label)} queue</span>`;
+      return C.DASH;
+    }
+
+    async function api(method, path, payload) { return C.api(method, path, payload); }
+
+    /* ── Load ── */
+    async function loadShell() {
+      const data = await api('GET', '/api/tasks/options');
+      opts = data.options || opts;
+      people = data.people || people;
+      counts = data.counts || {};
+      me = data.me || {};
+    }
+
+    async function loadRows() {
+      const params = new URLSearchParams({ view });
+      if (search) params.set('q', search);
+      if (includeClosed) params.set('include_closed', '1');
+      const data = await api('GET', `/api/tasks?${params.toString()}`);
+      rows = data.tasks || [];
+    }
+
+    async function loadCounts() {
+      try {
+        const data = await api('GET', '/api/tasks/counts');
+        counts = data.counts || counts;
+      } catch (_) { /* the badge is not worth an error state */ }
+    }
+
+    async function loadWorkload() {
+      // Only meaningful for someone who can see beyond their own list.
+      if (!canSeeOthers()) { wl = []; return; }
+      try {
+        const data = await api('GET', '/api/tasks/workload');
+        wl = data.workload || [];
+      } catch (_) { wl = []; }
+    }
+
+    /**
+     * Whether this user supervises anyone. Deliberately NOT "is anyone else
+     * visible" — visible_only lists everybody the roster mentions, including
+     * people above you, so that test is true for even the most junior account
+     * and the workload strip would show them a single row about themselves.
+     */
+    const canSeeOthers = () => (people.assignable || []).some((p) => !p.is_self);
+
+    /* ── Render ── */
+    function render() {
+      body.innerHTML = `
+        <div class="tk-tabs">${VIEW_TABS.map(tabHtml).join('')}</div>
+        <div class="tk-toolbar">
+          <input type="search" class="ac-search" id="tkSearch" placeholder="Search tasks…"
+                 value="${esc(search)}" />
+          <label class="tk-checkline" style="margin:0;align-items:center;">
+            <input type="checkbox" id="tkClosed" ${includeClosed ? 'checked' : ''} />
+            <label for="tkClosed" style="font-size:0.76rem;">Show finished</label>
+          </label>
+          <div class="tk-toolbar-spacer"></div>
+          <div class="tk-layout-switch">
+            <button type="button" data-layout="list"  class="${layout === 'list' ? 'is-active' : ''}">List</button>
+            <button type="button" data-layout="board" class="${layout === 'board' ? 'is-active' : ''}">Board</button>
+          </div>
+        </div>
+        ${workloadHtml()}
+        <div id="tkContent"></div>
+      `;
+
+      body.querySelector('#tkSearch').addEventListener('input', debounce((e) => {
+        search = e.target.value.trim();
+        refresh();
+      }, 280));
+      body.querySelector('#tkClosed').addEventListener('change', (e) => {
+        includeClosed = e.target.checked;
+        refresh();
+      });
+      body.querySelectorAll('[data-layout]').forEach((b) => b.addEventListener('click', () => {
+        layout = b.getAttribute('data-layout');
+        localStorage.setItem('tk_layout', layout);
+        render();
+      }));
+      body.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
+        view = b.getAttribute('data-view');
+        refresh();
+      }));
+
+      renderContent();
+    }
+
+    function tabHtml(tab) {
+      const n = tab.count ? Number(counts[tab.count] || 0) : null;
+      const alert = tab.alertOn ? Number(counts[tab.alertOn] || 0) : 0;
+      const badge = n === null ? '' :
+        `<span class="tk-tab-count${alert > 0 ? ' is-alert' : ''}">${alert > 0 ? alert + '!' : n}</span>`;
+      return `<button type="button" class="tk-tab ${view === tab.key ? 'is-active' : ''}"
+                data-view="${esc(tab.key)}">${esc(tab.label)}${badge}</button>`;
+    }
+
+    function workloadHtml() {
+      if (!wl.length) return '';
+      return `<div class="tk-workload">
+        <div class="tk-workload-title">Open work per person</div>
+        ${wl.map((w) => `<div class="tk-wl">
+          <span class="tk-wl-name">${esc(w.assignee_full_name || w.assignee_username || 'Unclaimed')}</span>
+          <span class="tk-wl-n">${esc(w.open_count)}</span>
+          ${Number(w.overdue_count) > 0 ? `<span class="tk-wl-over">${esc(w.overdue_count)} late</span>` : ''}
+        </div>`).join('')}
+      </div>`;
+    }
+
+    function renderContent() {
+      const host = body.querySelector('#tkContent');
+      if (!rows.length) {
+        host.innerHTML = C.emptyHtml(
+          emptyTitle(),
+          view === 'mine' ? 'Nothing is on your plate right now.'
+            : 'Nothing here yet — raise a task with the button above.');
+        return;
+      }
+      host.innerHTML = layout === 'board' ? boardHtml() : listHtml();
+      host.querySelectorAll('[data-task]').forEach((el) => {
+        el.addEventListener('click', (ev) => {
+          if (ev.target.closest('button, input, a')) return;
+          openDetail(Number(el.getAttribute('data-task')));
+        });
+      });
+      if (layout === 'board') wireDragDrop(host);
+    }
+
+    function emptyTitle() {
+      return {
+        mine: 'No tasks assigned to you',
+        assigned: 'You have not delegated anything',
+        unclaimed: 'Nothing waiting to be picked up',
+        team: 'No tasks across your team',
+        all: 'No tasks yet',
+      }[view] || 'No tasks';
+    }
+
+    function listHtml() {
+      return `<div class="tp-table-card"><div class="tp-table-scroll">
+        <table class="tp-table">
+          <thead><tr>
+            <th style="width:34px;"></th>
+            <th>Task</th>
+            <th>Assigned to</th>
+            <th>Due</th>
+            <th>Status</th>
+            <th>Progress</th>
+          </tr></thead>
+          <tbody>${rows.map(rowHtml).join('')}</tbody>
+        </table>
+      </div>
+      <div class="ac-rowcount">${rows.length} task${rows.length === 1 ? '' : 's'}</div>
+      </div>`;
+    }
+
+    function rowHtml(t) {
+      const meta = [];
+      if (t.assigned_by_full_name && t.source !== 'system') meta.push(`by ${esc(t.assigned_by_full_name)}`);
+      if (t.recurrence && t.recurrence !== 'none') meta.push(esc(t.recurrence_label));
+      if (t.comment_count) meta.push(`${t.comment_count} comment${t.comment_count === 1 ? '' : 's'}`);
+      if (t.is_scheduled) meta.push(`starts ${esc(C.fmtDate(t.start_date))}`);
+      return `<tr class="tk-row" data-task="${t.id}">
+        <td>${priChip(t)}</td>
+        <td class="tk-title-cell">
+          <div class="tk-title${t.status === 'done' ? ' is-done' : ''}">${esc(t.title)}${
+            t.source === 'system' ? '<span class="tk-sys">AUTO</span>' : ''}</div>
+          ${(t.labels || []).length ? `<div style="margin-top:4px;">${
+            t.labels.map((l) => `<span class="tk-label">${esc(l)}</span>`).join('')}</div>` : ''}
+          ${meta.length ? `<div class="tk-sub">${meta.join('<span class="tk-meta-dot">·</span>')}</div>` : ''}
+        </td>
+        <td>${whoText(t)}</td>
+        <td>${dueText(t)}</td>
+        <td>${stChip(t)}</td>
+        <td>${progressHtml(t)}</td>
+      </tr>`;
+    }
+
+    function progressHtml(t) {
+      if (!t.subtask_total) return C.DASH;
+      return `<div class="tk-prog">
+        <div class="tk-prog-bar"><div class="tk-prog-fill" style="width:${t.progress_percent}%"></div></div>
+        ${t.subtask_done}/${t.subtask_total}
+      </div>`;
+    }
+
+    function boardHtml() {
+      const byStatus = {};
+      BOARD_COLUMNS.forEach((s) => { byStatus[s] = []; });
+      const extra = [];
+      rows.forEach((t) => {
+        if (byStatus[t.status]) byStatus[t.status].push(t);
+        else extra.push(t);
+      });
+      const columns = BOARD_COLUMNS.map((s) => {
+        const label = (opts.statuses.find((o) => o.value === s) || {}).label || s;
+        const list = byStatus[s];
+        return `<div class="tk-col" data-drop="${esc(s)}">
+          <div class="tk-col-head">
+            <span class="tk-col-name">${esc(label)}</span>
+            <span class="tk-col-n">${list.length}</span>
+          </div>
+          ${list.length ? list.map(cardHtml).join('')
+            : '<div class="tk-col-empty">Nothing here</div>'}
+        </div>`;
+      }).join('');
+      // Finished tasks have no column of their own; they appear below so
+      // "Show finished" still does something useful on the board.
+      const done = extra.length ? `<div style="margin-top:14px;">
+        <div class="tk-col-name" style="margin-bottom:8px;">Finished</div>
+        <div class="tk-board">${extra.map(cardHtml).join('')}</div>
+      </div>` : '';
+      return `<div class="tk-board">${columns}</div>${done}`;
+    }
+
+    function cardHtml(t) {
+      return `<div class="tk-card" data-task="${t.id}" draggable="${t.can_progress ? 'true' : 'false'}">
+        <div class="tk-card-title">${esc(t.title)}${
+          t.source === 'system' ? '<span class="tk-sys">AUTO</span>' : ''}</div>
+        <div class="tk-card-foot">
+          ${priChip(t)}
+          ${t.due_date ? dueText(t) : ''}
+          ${t.subtask_total ? `<span>${t.subtask_done}/${t.subtask_total}</span>` : ''}
+          <div style="flex:1"></div>
+          <span class="tk-card-who" title="${esc(t.assignee_full_name || t.target_role_label || '')}">${
+            esc(initials(t.assignee_full_name || t.target_role_label))}</span>
+        </div>
+      </div>`;
+    }
+
+    /* ── Board drag and drop ── */
+    function wireDragDrop(host) {
+      let dragId = null;
+      host.querySelectorAll('.tk-card[draggable="true"]').forEach((card) => {
+        card.addEventListener('dragstart', (e) => {
+          dragId = Number(card.getAttribute('data-task'));
+          card.classList.add('is-dragging');
+          e.dataTransfer.effectAllowed = 'move';
+          // Firefox refuses to start a drag without payload.
+          e.dataTransfer.setData('text/plain', String(dragId));
+        });
+        card.addEventListener('dragend', () => {
+          card.classList.remove('is-dragging');
+          dragId = null;
+        });
+      });
+      host.querySelectorAll('[data-drop]').forEach((col) => {
+        col.addEventListener('dragover', (e) => { e.preventDefault(); col.classList.add('is-drop'); });
+        col.addEventListener('dragleave', () => col.classList.remove('is-drop'));
+        col.addEventListener('drop', async (e) => {
+          e.preventDefault();
+          col.classList.remove('is-drop');
+          const id = dragId || Number(e.dataTransfer.getData('text/plain'));
+          const status = col.getAttribute('data-drop');
+          if (!id) return;
+          const task = rows.find((t) => t.id === id);
+          if (!task || task.status === status) return;
+          // Blocking needs a reason and completing may need proof, so those two
+          // open the task rather than silently guessing.
+          if (status === 'blocked' || (status === 'done' && task.requires_proof)) {
+            openDetail(id);
+            C.toast(status === 'blocked'
+              ? 'Blocking a task needs a reason.'
+              : 'This task needs evidence before it can be completed.');
+            return;
+          }
+          await changeStatus(id, status, {});
+        });
+      });
+    }
+
+    /* ── Detail ── */
+    const detailModal = document.getElementById('tkDetail');
+    document.getElementById('tkDetailClose').addEventListener('click', closeDetail);
+    detailModal.addEventListener('click', (e) => { if (e.target === detailModal) closeDetail(); });
+
+    function closeDetail() {
+      detailModal.classList.remove('is-open');
+      detail = null;
+    }
+
+    async function openDetail(id) {
+      try {
+        const data = await api('GET', `/api/tasks/${id}`);
+        detail = data.task;
+        renderDetail();
+        detailModal.classList.add('is-open');
+      } catch (err) {
+        C.toast(err.message, 'error');
+      }
+    }
+
+    function renderDetail() {
+      const t = detail;
+      if (!t) return;
+      document.getElementById('tkDetailTitle').textContent = t.title;
+      document.getElementById('tkDetailSub').innerHTML = t.source === 'system'
+        ? 'Raised automatically from ERP data'
+        : `Assigned by ${esc(t.assigned_by_full_name || t.assigned_by_username || '—')}`;
+      document.getElementById('tkDetailChips').innerHTML =
+        `${stChip(t)}${priChip(t)}` +
+        (t.recurrence && t.recurrence !== 'none'
+          ? `<span class="tk-chip tk-pri-low">${esc(t.recurrence_label)}</span>` : '') +
+        (t.requires_verification ? '<span class="tk-chip tk-st-review">Needs sign-off</span>' : '') +
+        (t.requires_proof ? '<span class="tk-chip tk-pri-high">Needs evidence</span>' : '') +
+        (t.labels || []).map((l) => `<span class="tk-label">${esc(l)}</span>`).join('');
+
+      const banners = [];
+      if (t.status === 'blocked' && t.blocked_reason) {
+        banners.push(`<div class="tk-banner is-blocked"><b>Blocked:</b> ${esc(t.blocked_reason)}</div>`);
+      }
+      if (t.status === 'review') {
+        banners.push(`<div class="tk-banner is-review">Marked done by ${
+          esc(t.completed_by_username || 'the assignee')} and waiting for ${
+          t.can_verify ? 'your' : 'the assigner’s'} sign-off.${
+          t.proof_note ? ` Note: ${esc(t.proof_note)}` : ''}</div>`);
+      }
+      if (t.source === 'system') {
+        banners.push(`<div class="tk-banner is-sys">This task tracks a record elsewhere in the ERP.
+          It closes itself once that record is dealt with, so it cannot be edited here.</div>`);
+      }
+      if (t.requires_proof && t.is_live) {
+        banners.push(`<div class="tk-banner is-proof">Completing this task requires a note or a
+          link as evidence.</div>`);
+      }
+
+      document.getElementById('tkDetailBody').innerHTML = `
+        ${banners.join('')}
+        ${t.description ? `<div class="tk-d-desc">${esc(t.description)}</div>` : ''}
+        <div class="tk-d-grid">
+          <div><div class="tk-d-k">Assigned to</div><div class="tk-d-v">${whoText(t)}</div></div>
+          <div><div class="tk-d-k">Due</div><div class="tk-d-v">${dueText(t)}</div></div>
+          ${t.start_date ? `<div><div class="tk-d-k">Starts</div><div class="tk-d-v">${esc(C.fmtDate(t.start_date))}</div></div>` : ''}
+          <div><div class="tk-d-k">Raised</div><div class="tk-d-v">${esc(C.fmtDate(String(t.created_at || '').slice(0, 10)) || '—')}</div></div>
+          ${t.completed_at ? `<div><div class="tk-d-k">Completed</div><div class="tk-d-v">${
+            esc(C.fmtDate(String(t.completed_at).slice(0, 10)))} by ${esc(t.completed_by_username || '—')}</div></div>` : ''}
+          ${t.verified_at ? `<div><div class="tk-d-k">Signed off</div><div class="tk-d-v">${
+            esc(C.fmtDate(String(t.verified_at).slice(0, 10)))} by ${esc(t.verified_by_username || '—')}</div></div>` : ''}
+          ${t.link_url ? `<div><div class="tk-d-k">Related record</div><div class="tk-d-v">
+            <a class="tp-link" href="${esc(t.link_url)}">${esc(t.link_label || 'Open')}</a></div></div>` : ''}
+        </div>
+        ${t.proof_note || t.proof_link ? `<div class="tk-d-sec">
+          <div class="tk-d-sec-title">Evidence</div>
+          ${t.proof_note ? `<div class="tk-d-desc">${esc(t.proof_note)}</div>` : ''}
+          ${t.proof_link ? `<div style="margin-top:5px;"><a class="tp-link" href="${esc(t.proof_link)}" target="_blank" rel="noopener">${esc(t.proof_link)}</a></div>` : ''}
+        </div>` : ''}
+
+        <div class="tk-d-sec">
+          <div class="tk-d-sec-title">Checklist ${t.subtask_total ? `<span class="tk-col-n">${t.subtask_done}/${t.subtask_total}</span>` : ''}</div>
+          ${(t.subtasks || []).length ? t.subtasks.map((s) => `
+            <div class="tk-check ${s.is_done ? 'is-done' : ''}">
+              <input type="checkbox" ${s.is_done ? 'checked' : ''} ${t.can_progress ? '' : 'disabled'}
+                     data-sub="${s.id}" />
+              <div class="tk-check-t">${esc(s.title)}${
+                s.is_done && s.done_by_username ? `<span class="tk-cmt-when">${esc(s.done_by_username)}</span>` : ''}</div>
+              ${t.can_progress ? `<button type="button" class="tk-check-x" data-subdel="${s.id}" title="Remove">×</button>` : ''}
+            </div>`).join('') : '<div class="tk-act">No checklist items.</div>'}
+          ${t.can_progress ? `<div class="tk-inline-add">
+            <input type="text" class="field-input" id="tkSubNew" placeholder="Add a checklist item…" />
+            <button type="button" class="btn-cancel" id="tkSubAdd">Add</button>
+          </div>` : ''}
+        </div>
+
+        <div class="tk-d-sec">
+          <div class="tk-d-sec-title">Comments</div>
+          ${(t.comments || []).length ? t.comments.map((c) => `<div class="tk-cmt">
+            <div class="tk-cmt-who">${esc(c.author_full_name || c.author_username || '—')}
+              <span class="tk-cmt-when">${esc(String(c.created_at || '').slice(0, 16).replace('T', ' '))}</span></div>
+            <div class="tk-cmt-body">${esc(c.body)}</div>
+          </div>`).join('') : '<div class="tk-act">No comments yet.</div>'}
+          <div class="tk-inline-add">
+            <input type="text" class="field-input" id="tkCmtNew" placeholder="Write a comment…" />
+            <button type="button" class="btn-cancel" id="tkCmtAdd">Post</button>
+          </div>
+        </div>
+
+        <div class="tk-d-sec">
+          <div class="tk-d-sec-title">History</div>
+          ${(t.activity || []).map((a) => `<div class="tk-act">
+            <b>${esc(a.actor_username || 'system')}</b> ${esc(a.action.replace('status:', 'set status to '))}
+            ${a.detail ? `— ${esc(a.detail)}` : ''}
+            <span class="tk-cmt-when">${esc(String(a.created_at || '').slice(0, 16).replace('T', ' '))}</span>
+          </div>`).join('') || '<div class="tk-act">No history.</div>'}
+        </div>
+
+        <div id="tkSubformHost"></div>
+      `;
+
+      document.getElementById('tkDetailActions').innerHTML = actionsHtml(t);
+      wireDetail(t);
+    }
+
+    function actionsHtml(t) {
+      const b = [];
+      if (t.is_unclaimed && t.can_progress) {
+        b.push(`<button type="button" class="btn-save" data-act="claim">Pick this up</button>`);
+      }
+      if (t.can_progress && t.is_live) {
+        if (t.status === 'open') b.push(`<button type="button" class="btn-cancel" data-act="start">Start</button>`);
+        if (t.status !== 'blocked') b.push(`<button type="button" class="btn-cancel" data-act="block">Block</button>`);
+        else b.push(`<button type="button" class="btn-cancel" data-act="unblock">Unblock</button>`);
+        if (t.status !== 'review') {
+          b.push(`<button type="button" class="btn-save" data-act="complete">${
+            t.requires_verification && !t.can_verify ? 'Submit for review' : 'Mark done'}</button>`);
+        }
+      }
+      if (t.status === 'review' && t.can_verify) {
+        b.push(`<button type="button" class="btn-save" data-act="approve">Accept &amp; close</button>`);
+        b.push(`<button type="button" class="btn-cancel" data-act="sendback">Send back</button>`);
+      }
+      if (t.can_manage && t.source !== 'system') {
+        b.push(`<button type="button" class="btn-cancel" data-act="edit">Edit</button>`);
+        if (t.is_live) b.push(`<button type="button" class="btn-cancel" data-act="cancel">Cancel task</button>`);
+        b.push(`<button type="button" class="btn-cancel ac-delete" data-act="delete">Delete</button>`);
+      }
+      if (!t.is_live && t.can_progress) {
+        b.push(`<button type="button" class="btn-cancel" data-act="reopen-live">Reopen</button>`);
+      }
+      return b.join('');
+    }
+
+    function wireDetail(t) {
+      const modal = detailModal;
+      modal.querySelectorAll('[data-sub]').forEach((cb) => cb.addEventListener('change', async () => {
+        await guard(() => api('POST', `/api/tasks/${t.id}/subtasks/${cb.getAttribute('data-sub')}`,
+          { is_done: cb.checked }));
+      }));
+      modal.querySelectorAll('[data-subdel]').forEach((btn) => btn.addEventListener('click', async () => {
+        await guard(() => api('DELETE', `/api/tasks/${t.id}/subtasks/${btn.getAttribute('data-subdel')}`));
+      }));
+      const subAdd = modal.querySelector('#tkSubAdd');
+      if (subAdd) {
+        const input = modal.querySelector('#tkSubNew');
+        const add = async () => {
+          if (!input.value.trim()) return;
+          await guard(() => api('POST', `/api/tasks/${t.id}/subtasks`, { title: input.value.trim() }));
+        };
+        subAdd.addEventListener('click', add);
+        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
+      }
+      const cmtAdd = modal.querySelector('#tkCmtAdd');
+      if (cmtAdd) {
+        const input = modal.querySelector('#tkCmtNew');
+        const post = async () => {
+          if (!input.value.trim()) return;
+          await guard(() => api('POST', `/api/tasks/${t.id}/comments`, { body: input.value.trim() }));
+        };
+        cmtAdd.addEventListener('click', post);
+        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') post(); });
+      }
+
+      document.getElementById('tkDetailActions').querySelectorAll('[data-act]')
+        .forEach((btn) => btn.addEventListener('click', () => act(btn.getAttribute('data-act'), t)));
+    }
+
+    async function act(action, t) {
+      const host = document.getElementById('tkSubformHost');
+      if (action === 'claim')   return guard(() => api('POST', `/api/tasks/${t.id}/claim`));
+      if (action === 'start')   return guard(() => api('POST', `/api/tasks/${t.id}/status`, { status: 'in_progress' }));
+      if (action === 'unblock') return guard(() => api('POST', `/api/tasks/${t.id}/status`, { status: 'in_progress' }));
+      if (action === 'approve') return guard(() => api('POST', `/api/tasks/${t.id}/status`, { status: 'done' }));
+      if (action === 'reopen-live') return guard(() => api('POST', `/api/tasks/${t.id}/status`, { status: 'open' }));
+      if (action === 'cancel') {
+        if (!confirm('Cancel this task? It stays on record but stops being work.')) return;
+        return guard(() => api('POST', `/api/tasks/${t.id}/status`, { status: 'cancelled' }));
+      }
+      if (action === 'delete') {
+        if (!confirm('Delete this task permanently, along with its comments and history?')) return;
+        await guard(() => api('DELETE', `/api/tasks/${t.id}`), true);
+        return;
+      }
+      if (action === 'edit') { closeDetail(); return openForm(t); }
+
+      if (action === 'block') {
+        host.innerHTML = `<div class="tk-subform">
+          <div class="tp-field"><div class="field-label">Why is this blocked?</div>
+            <input type="text" class="field-input" id="tkBlockWhy" placeholder="What is holding it up, and who is needed" /></div>
+          <div class="tk-hint">The reason is shown to whoever assigned this, which is how a
+            blocked task actually gets unblocked.</div>
+          <div style="margin-top:10px;display:flex;gap:8px;">
+            <button type="button" class="btn-save" id="tkBlockGo">Mark blocked</button>
+            <button type="button" class="btn-cancel" id="tkSubformCancel">Never mind</button>
+          </div>
+        </div>`;
+        host.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        host.querySelector('#tkBlockGo').addEventListener('click', () => guard(() =>
+          api('POST', `/api/tasks/${t.id}/status`,
+            { status: 'blocked', blocked_reason: host.querySelector('#tkBlockWhy').value })));
+        host.querySelector('#tkSubformCancel').addEventListener('click', () => { host.innerHTML = ''; });
+        return;
+      }
+
+      if (action === 'sendback') {
+        host.innerHTML = `<div class="tk-subform">
+          <div class="tp-field"><div class="field-label">What still needs doing?</div>
+            <input type="text" class="field-input" id="tkBackWhy" placeholder="Reason for sending it back" /></div>
+          <div style="margin-top:10px;display:flex;gap:8px;">
+            <button type="button" class="btn-save" id="tkBackGo">Send back</button>
+            <button type="button" class="btn-cancel" id="tkSubformCancel">Never mind</button>
+          </div>
+        </div>`;
+        host.querySelector('#tkBackGo').addEventListener('click', () => guard(() =>
+          api('POST', `/api/tasks/${t.id}/reopen`, { note: host.querySelector('#tkBackWhy').value })));
+        host.querySelector('#tkSubformCancel').addEventListener('click', () => { host.innerHTML = ''; });
+        return;
+      }
+
+      if (action === 'complete') {
+        const needs = t.requires_proof;
+        host.innerHTML = `<div class="tk-subform">
+          <div class="tp-field"><div class="field-label">
+            Completion note${needs ? ' *' : ' (optional)'}</div>
+            <input type="text" class="field-input" id="tkDoneNote" placeholder="What was done" /></div>
+          <div class="tp-field" style="margin-top:9px;"><div class="field-label">
+            Link to the document${needs ? '' : ' (optional)'}</div>
+            <input type="text" class="field-input" id="tkDoneLink" placeholder="https://…" /></div>
+          ${needs ? '<div class="tk-hint">This task needs at least one of the two.</div>' : ''}
+          <div style="margin-top:10px;display:flex;gap:8px;">
+            <button type="button" class="btn-save" id="tkDoneGo">${
+              t.requires_verification && !t.can_verify ? 'Submit for review' : 'Mark done'}</button>
+            <button type="button" class="btn-cancel" id="tkSubformCancel">Never mind</button>
+          </div>
+        </div>`;
+        host.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        host.querySelector('#tkDoneGo').addEventListener('click', () => guard(() =>
+          api('POST', `/api/tasks/${t.id}/status`, {
+            status: 'done',
+            proof_note: host.querySelector('#tkDoneNote').value,
+            proof_link: host.querySelector('#tkDoneLink').value,
+          })));
+        host.querySelector('#tkSubformCancel').addEventListener('click', () => { host.innerHTML = ''; });
+        return;
+      }
+    }
+
+    async function changeStatus(id, status, extra) {
+      try {
+        await api('POST', `/api/tasks/${id}/status`, Object.assign({ status }, extra || {}));
+        await refresh();
+      } catch (err) {
+        C.toast(err.message, 'error');
+        await refresh();
+      }
+    }
+
+    /**
+     * Run a mutation, then resync. `close` is for actions that destroy the task
+     * being viewed, where re-reading the detail would 404.
+     */
+    async function guard(fn, close) {
+      if (busy) return;
+      busy = true;
+      try {
+        const res = await fn();
+        if (close) closeDetail();
+        else if (res && res.task) { detail = res.task; renderDetail(); }
+        else if (detail) await openDetail(detail.id);
+        await refresh(true);
+        C.toast('Saved');
+      } catch (err) {
+        C.toast(err.message, 'error');
+      } finally {
+        busy = false;
+      }
+    }
+
+    /* ── Create / edit form ── */
+    const formModal = document.getElementById('tkForm');
+    document.getElementById('tkFormCancel').addEventListener('click', () => formModal.classList.remove('is-open'));
+    formModal.addEventListener('click', (e) => { if (e.target === formModal) formModal.classList.remove('is-open'); });
+    document.getElementById('tkNew').addEventListener('click', () => openForm(null));
+
+    function openForm(task) {
+      editingId = task ? task.id : null;
+      document.getElementById('tkFormTitle').textContent = task ? 'Edit task' : 'New task';
+      document.getElementById('tkFormSub').textContent = task
+        ? 'Changing the assignee hands the work to someone else.'
+        : 'Assign work to yourself or to someone reporting below you.';
+      document.getElementById('tkFormError').style.display = 'none';
+
+      const assigneeValue = task
+        ? (task.assignee_user_id ? String(task.assignee_user_id)
+          : (task.target_role ? `role:${task.target_role}` : ''))
+        : (me.user_id ? String(me.user_id) : '');
+
+      const roleOptions = (people.roles || []).filter((r) => canQueueRole(r.value));
+
+      document.getElementById('tkFormBody').innerHTML = `
+        <div class="tp-field">
+          <div class="field-label">Task *</div>
+          <input type="text" class="field-input" id="fTitle" maxlength="300"
+                 placeholder="What needs doing" value="${esc(task ? task.title : '')}" />
+        </div>
+        <div class="tp-field" style="margin-top:12px;">
+          <div class="field-label">Details</div>
+          <textarea class="field-input" id="fDesc" rows="3"
+            placeholder="Context, where to find things, what done looks like">${esc(task ? (task.description || '') : '')}</textarea>
+        </div>
+        <div class="tp-field-grid" style="margin-top:12px;">
+          <div class="tp-field">
+            <div class="field-label">Assign to *</div>
+            <select class="field-select" id="fAssignee">
+              <optgroup label="People">
+                ${(people.assignable || []).map((p) => `<option value="${p.id}" ${
+                  assigneeValue === String(p.id) ? 'selected' : ''}>${esc(p.full_name)}${
+                  p.is_self ? ' (me)' : ''} — ${esc(p.role_label)}</option>`).join('')}
+              </optgroup>
+              ${roleOptions.length ? `<optgroup label="Queue for a team (anyone in it can pick it up)">
+                ${roleOptions.map((r) => `<option value="role:${esc(r.value)}" ${
+                  assigneeValue === `role:${r.value}` ? 'selected' : ''}>${esc(r.label)} desk</option>`).join('')}
+              </optgroup>` : ''}
+            </select>
+          </div>
+          <div class="tp-field">
+            <div class="field-label">Priority</div>
+            <select class="field-select" id="fPriority">
+              ${opts.priorities.map((p) => `<option value="${esc(p.value)}" ${
+                (task ? task.priority : 'normal') === p.value ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="tp-field">
+            <div class="field-label">Due date</div>
+            <input type="date" class="field-input" id="fDue" value="${esc(task ? (task.due_date || '') : '')}" />
+          </div>
+          <div class="tp-field">
+            <div class="field-label">Start date</div>
+            <input type="date" class="field-input" id="fStart" value="${esc(task ? (task.start_date || '') : '')}" />
+            <div class="tk-hint">Hides the task until then, so future work does not clutter today.</div>
+          </div>
+          <div class="tp-field">
+            <div class="field-label">Repeat</div>
+            <select class="field-select" id="fRecur">
+              ${opts.recurrences.map((r) => `<option value="${esc(r.value)}" ${
+                (task ? task.recurrence : 'none') === r.value ? 'selected' : ''}>${esc(r.label)}</option>`).join('')}
+            </select>
+            <div class="tk-hint">The next occurrence is created when this one is completed.</div>
+          </div>
+          <div class="tp-field">
+            <div class="field-label">Labels</div>
+            <input type="text" class="field-input" id="fLabels" placeholder="comma, separated"
+                   value="${esc(task ? (task.labels || []).join(', ') : '')}" />
+          </div>
+        </div>
+
+        <div class="tk-checkline">
+          <input type="checkbox" id="fVerify" ${task && task.requires_verification ? 'checked' : ''} />
+          <label for="fVerify"><b>I sign this off when it is done</b>
+            <div class="tk-hint">The assignee cannot close it themselves — it comes back to you
+              for review first.</div></label>
+        </div>
+        <div class="tk-checkline">
+          <input type="checkbox" id="fProof" ${task && task.requires_proof ? 'checked' : ''} />
+          <label for="fProof"><b>Require evidence to complete</b>
+            <div class="tk-hint">Completing it needs a note or a link — for filings and renewals
+              where the proof is the deliverable.</div></label>
+        </div>
+
+        ${task ? '' : `<div class="tp-field" style="margin-top:14px;">
+          <div class="field-label">Checklist (one per line)</div>
+          <textarea class="field-input" id="fSubs" rows="3"
+            placeholder="Break the task into steps"></textarea>
+        </div>`}
+      `;
+      formModal.classList.add('is-open');
+      setTimeout(() => { const el = document.getElementById('fTitle'); if (el) el.focus(); }, 40);
+    }
+
+    /** A desk you may queue work for is one strictly below your own rank. */
+    function canQueueRole(role) {
+      if ((me.role || '') === 'owner') return true;
+      const mine = (people.roles || []).find((r) => r.value === me.role);
+      const target = (people.roles || []).find((r) => r.value === role);
+      if (!mine || !target) return false;
+      return target.rank < mine.rank;
+    }
+
+    document.getElementById('tkFormSave').addEventListener('click', async () => {
+      if (busy) return;
+      const err = document.getElementById('tkFormError');
+      const assignee = document.getElementById('fAssignee').value;
+      const payload = {
+        title: document.getElementById('fTitle').value,
+        description: document.getElementById('fDesc').value,
+        priority: document.getElementById('fPriority').value,
+        due_date: document.getElementById('fDue').value,
+        start_date: document.getElementById('fStart').value,
+        recurrence: document.getElementById('fRecur').value,
+        labels: document.getElementById('fLabels').value,
+        requires_verification: document.getElementById('fVerify').checked,
+        requires_proof: document.getElementById('fProof').checked,
+      };
+      if (assignee.startsWith('role:')) {
+        payload.target_role = assignee.slice(5);
+        payload.assignee_user_id = null;
+      } else {
+        payload.assignee_user_id = assignee;
+        payload.target_role = null;
+      }
+      const subsEl = document.getElementById('fSubs');
+      if (subsEl) {
+        payload.subtasks = subsEl.value.split('\n').map((l) => l.trim()).filter(Boolean);
+      }
+
+      busy = true;
+      try {
+        if (editingId) await api('PUT', `/api/tasks/${editingId}`, payload);
+        else await api('POST', '/api/tasks', payload);
+        formModal.classList.remove('is-open');
+        await refresh(true);
+        C.toast(editingId ? 'Task updated' : 'Task created');
+      } catch (e) {
+        err.textContent = e.message;
+        err.style.display = 'block';
+      } finally {
+        busy = false;
+      }
+    });
+
+    /* ── Plumbing ── */
+    function debounce(fn, ms) {
+      let h = null;
+      return (...a) => { clearTimeout(h); h = setTimeout(() => fn(...a), ms); };
+    }
+
+    async function refresh(countsToo) {
+      try {
+        await Promise.all([loadRows(), loadWorkload(), countsToo ? loadCounts() : null]);
+        render();
+      } catch (err) {
+        body.innerHTML = C.errorHtml(err.message);
+      }
+    }
+
+    try {
+      body.innerHTML = C.loadingHtml('Loading tasks…');
+      await loadShell();
+      await Promise.all([loadRows(), loadWorkload()]);
+      render();
+    } catch (err) {
+      body.innerHTML = C.errorHtml(err.message);
+    } finally {
+      if (window.erpAuthGate) window.erpAuthGate.release();
+    }
+  })();
+  </script>
+</body>
+</html>
