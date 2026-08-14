@@ -170,13 +170,20 @@
     });
   }
 
+  /**
+   * Dates are shown as DD/MM/YYYY throughout, deliberately numeric and
+   * zero-padded. Built by hand rather than via toLocaleDateString so the output
+   * cannot shift with the machine's locale — that is how a date silently becomes
+   * MM/DD for one user and not another.
+   */
   function fmtDate(value) {
     if (!value) return null;
-    const parts = String(value).split('-');
+    const parts = String(value).slice(0, 10).split('-');
     if (parts.length !== 3) return String(value);
-    const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-    if (Number.isNaN(d.getTime())) return String(value);
-    return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    const [y, m, d] = parts.map(Number);
+    if (!y || !m || !d) return String(value);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${pad(d)}/${pad(m)}/${y}`;
   }
 
   const DASH = '<span class="tp-muted">—</span>';

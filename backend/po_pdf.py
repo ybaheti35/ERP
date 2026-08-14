@@ -119,7 +119,7 @@ def _fmt_date_display(raw: Optional[str]) -> str:
     for fmt in ('%Y-%m-%d', '%d/%m/%Y', '%d-%m-%Y'):
         try:
             dt = datetime.strptime(s[:10], fmt)
-            return f'{dt.day}-{dt.strftime("%b")}-{dt.year}'
+            return dt.strftime('%d/%m/%Y')
         except ValueError:
             continue
     return s

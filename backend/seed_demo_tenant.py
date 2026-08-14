@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import argparse
 import os
+
+import passwords
 import random
 import sys
 from datetime import date, datetime, timedelta, timezone
@@ -41,6 +43,9 @@ def _next_id(cur, table: str) -> int:
 def ensure_demo_user(cur, demo_company_id: int) -> dict:
     username = (os.environ.get("DEMO_USERNAME") or "YC").strip()
     password = os.environ.get("DEMO_PASSWORD") or "YC"
+    # Hashed at seed time; this function runs on every startup, so leaving it
+    # clear text would quietly undo the migration for the demo account each boot.
+    stored = passwords.hash_password(password)
     full_name = (os.environ.get("DEMO_FULL_NAME") or "YC Reviewer").strip()
     cur.execute("SELECT id FROM erp_users WHERE username = %s", (username,))
     row = cur.fetchone()
@@ -52,7 +57,7 @@ def ensure_demo_user(cur, demo_company_id: int) -> dict:
                    is_active=TRUE, company_id=%s, updated_at=NOW()
              WHERE id=%s
             """,
-            (password, full_name, demo_company_id, row["id"]),
+            (stored, full_name, demo_company_id, row["id"]),
         )
         uid = int(row["id"])
     else:
@@ -63,7 +68,7 @@ def ensure_demo_user(cur, demo_company_id: int) -> dict:
             VALUES (%s,%s,%s,'owner',TRUE,%s,NOW(),NOW())
             RETURNING id
             """,
-            (username, password, full_name, demo_company_id),
+            (username, stored, full_name, demo_company_id),
         )
         uid = int(cur.fetchone()["id"])
     return {

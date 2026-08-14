@@ -816,7 +816,7 @@ def build_digests(users: list[dict], *, force: bool = False) -> dict:
             key = f"digest:{user_id}:{local.date().isoformat()}"
             queue(
                 cur, company_id, user=user, kind="digest",
-                subject=f"Your ERP summary for {local.strftime('%d %b %Y')}"
+                subject=f"Your ERP summary for {local.strftime('%d/%m/%Y')}"
                         f" — {len(parts)} item{'s' if len(parts) != 1 else ''}",
                 body="\n".join(lines).strip(),
                 link_url="tasks.html",

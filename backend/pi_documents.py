@@ -343,7 +343,18 @@ def ensure_schema(con=None) -> None:
                 pi_document_id BIGINT NOT NULL
                     REFERENCES pi_documents(id) ON DELETE CASCADE,
                 line_no INTEGER NOT NULL DEFAULT 1,
+                -- What prints on the PI. Kept separate from the linked master
+                -- item on purpose: a buyer's name for a grade is frequently not
+                -- our internal item name, and the customer's document has to
+                -- read the way the customer expects.
                 description TEXT,
+                -- The IMS master row this line refers to, when it could be
+                -- resolved. Nullable and never enforced — matching is
+                -- deliberately non-blocking, the same decision already taken for
+                -- PI upload approval.
+                master_item_id BIGINT,
+                master_item_name TEXT,
+                master_sku_code TEXT,
                 quantity NUMERIC(18,3) NOT NULL DEFAULT 0,
                 rate NUMERIC(18,4) NOT NULL DEFAULT 0
             )
@@ -386,6 +397,9 @@ def ensure_schema(con=None) -> None:
             "NOT NULL DEFAULT 'international'",
             # Domestic beneficiaries are identified by IFSC, not SWIFT.
             "ALTER TABLE pi_bank_accounts ADD COLUMN IF NOT EXISTS ifsc TEXT",
+            "ALTER TABLE pi_document_lines ADD COLUMN IF NOT EXISTS master_item_id BIGINT",
+            "ALTER TABLE pi_document_lines ADD COLUMN IF NOT EXISTS master_item_name TEXT",
+            "ALTER TABLE pi_document_lines ADD COLUMN IF NOT EXISTS master_sku_code TEXT",
             "CREATE UNIQUE INDEX IF NOT EXISTS uq_pi_documents_reference "
             "ON pi_documents(company_id, UPPER(reference))",
             "CREATE INDEX IF NOT EXISTS idx_pi_documents_date "
@@ -655,7 +669,8 @@ def _attach(cur, headers: list[dict]) -> list[dict]:
         return []
     ids = [int(h['id']) for h in headers]
     cur.execute(
-        'SELECT id, pi_document_id, line_no, description, quantity, rate '
+        'SELECT id, pi_document_id, line_no, description, master_item_id, '
+        'master_item_name, master_sku_code, quantity, rate '
         'FROM pi_document_lines WHERE pi_document_id = ANY(%s) '
         'ORDER BY pi_document_id, line_no, id',
         (ids,),
@@ -734,7 +749,93 @@ _FIELDS = (
 )
 
 
-def _clean_lines(payload: dict) -> list[dict]:
+def _norm_product_key(value) -> str:
+    """Same normalisation pi_uploads uses, so both paths match alike."""
+    import re
+    text = str(value or '').casefold()
+    text = re.sub(r'[\s\-_/.,;:()]+', ' ', text)
+    text = re.sub(r'[^\w\s]', '', text)
+    return re.sub(r'\s+', ' ', text).strip()
+
+
+def master_products(cur=None) -> list[dict]:
+    """
+    Sellable items from the IMS master, newest import run only.
+
+    Scoped to the current snapshot deliberately. pi_uploads._match_product reads
+    inventory_master without that filter and can therefore match a row from an
+    import that has since been superseded; this path does not repeat that.
+
+    Finished Goods first because that is what a PI sells, but everything is
+    returned — several masters have items that were never categorised, and
+    hiding them would just push people back to typing free text.
+    """
+    own = cur is None
+    con = None
+    if own:
+        con = _get_conn()
+        cur = con.cursor()
+    try:
+        cur.execute(
+            f"""
+            SELECT id, sku_code, item_name, category, grade, qty_unit
+              FROM inventory_master
+             WHERE {_TENANT_PRED}
+               AND COALESCE(item_name, '') <> ''
+               AND import_run_id = (SELECT MAX(id)::text FROM import_runs
+                                     WHERE module = 'ims_master' AND {_TENANT_PRED})
+             ORDER BY (COALESCE(category, '') ILIKE 'Finished Goods') DESC,
+                      item_name
+            """
+        )
+        return [{
+            'id': int(r['id']),
+            'sku_code': r.get('sku_code'),
+            'item_name': r.get('item_name'),
+            'category': r.get('category'),
+            'grade': r.get('grade'),
+            'qty_unit': r.get('qty_unit'),
+            'is_finished_good': str(r.get('category') or '').strip().lower() == 'finished goods',
+        } for r in cur.fetchall()]
+    finally:
+        if own and con is not None:
+            con.close()
+
+
+def _resolve_master(cur, item_id, description: Optional[str]) -> dict:
+    """
+    Work out which master item a line refers to.
+
+    An explicit id wins. Failing that the description is matched by name, so a
+    PI typed rather than picked still gets linked when the name is right. An
+    unresolvable line is stored unlinked rather than rejected.
+    """
+    blank = {'master_item_id': None, 'master_item_name': None, 'master_sku_code': None}
+    products = master_products(cur)
+    if item_id not in (None, '', 'none'):
+        try:
+            wanted = int(item_id)
+        except (TypeError, ValueError):
+            raise ValueError('Product must be chosen from the IMS master list.')
+        for product in products:
+            if product['id'] == wanted:
+                return {'master_item_id': product['id'],
+                        'master_item_name': product['item_name'],
+                        'master_sku_code': product['sku_code']}
+        # An id that is not in the current snapshot: the master was re-imported
+        # and this item is gone. Fall through to the name, rather than failing a
+        # PI over an inventory import.
+    key = _norm_product_key(description)
+    if key:
+        for product in products:
+            if _norm_product_key(product['item_name']) == key:
+                return {'master_item_id': product['id'],
+                        'master_item_name': product['item_name'],
+                        'master_sku_code': product['sku_code']}
+    return blank
+
+
+def _clean_lines(payload: dict, cur=None) -> list[dict]:
     raw = payload.get('lines') or []
     if not isinstance(raw, list):
         raise ValueError('Lines must be a list.')
@@ -754,7 +855,12 @@ def _clean_lines(payload: dict) -> list[dict]:
             continue
         if not description:
             raise ValueError(f'Line {index + 1} needs a name.')
-        lines.append({'description': description, 'quantity': quantity, 'rate': rate})
+        entry = {'description': description, 'quantity': quantity, 'rate': rate}
+        entry.update(_resolve_master(cur, item.get('master_item_id'), description)
+                     if cur is not None else
+                     {'master_item_id': None, 'master_item_name': None,
+                      'master_sku_code': None})
+        lines.append(entry)
     if len(lines) > MAX_LINES:
         raise ValueError(
             f'A Proforma Invoice holds at most {MAX_LINES} lines; this one has {len(lines)}.')
@@ -849,19 +955,24 @@ def _write_lines(cur, document_id: int, lines: list[dict]) -> None:
     cur.execute('DELETE FROM pi_document_lines WHERE pi_document_id = %s', (document_id,))
     for index, line in enumerate(lines):
         cur.execute(
-            'INSERT INTO pi_document_lines (pi_document_id, line_no, description, quantity, rate) '
-            'VALUES (%s, %s, %s, %s, %s)',
-            (document_id, index + 1, line['description'], line['quantity'], line['rate']),
+            'INSERT INTO pi_document_lines (pi_document_id, line_no, description, '
+            'master_item_id, master_item_name, master_sku_code, quantity, rate) '
+            'VALUES (%s, %s, %s, %s, %s, %s, %s, %s)',
+            (document_id, index + 1, line['description'], line.get('master_item_id'),
+             line.get('master_item_name'), line.get('master_sku_code'),
+             line['quantity'], line['rate']),
         )
 
 
 def create_document(payload: dict, actor: Optional[dict]) -> dict:
     ensure_schema()
     values = _clean_header(payload)
-    lines = _clean_lines(payload)
     con = _get_conn()
     cur = con.cursor()
     try:
+        # Cleaned inside the connection: resolving each line against the IMS
+        # master needs a cursor.
+        lines = _clean_lines(payload, cur)
         cur.execute(
             f"""
             INSERT INTO pi_documents
@@ -891,11 +1002,11 @@ def create_document(payload: dict, actor: Optional[dict]) -> dict:
 def update_document(document_id: int, payload: dict, actor: Optional[dict]) -> dict:
     ensure_schema()
     values = _clean_header(payload)
-    lines = _clean_lines(payload)
     assignments = ', '.join(f'{f} = %s' for f in _FIELDS)
     con = _get_conn()
     cur = con.cursor()
     try:
+        lines = _clean_lines(payload, cur)
         cur.execute(
             f"""
             UPDATE pi_documents SET {assignments},
@@ -1020,7 +1131,11 @@ def _payload_from(doc: dict) -> dict:
                              if doc.get('pi_type') != 'domestic'
                              else doc.get('final_destination')),
         'lines': [
-            {'description': l.get('description'), 'quantity': l.get('quantity'),
+            {'description': l.get('description'),
+             'master_item_id': l.get('master_item_id'),
+             'master_item_name': l.get('master_item_name'),
+             'master_sku_code': l.get('master_sku_code'),
+             'quantity': l.get('quantity'),
              'rate': l.get('rate')}
             for l in (doc.get('lines') or [])
         ],
@@ -1049,7 +1164,11 @@ def preview_payload(payload: dict) -> dict:
     """
     ensure_schema()
     values = _clean_header(payload)
-    values['lines'] = _clean_lines(payload)
+    con = _get_conn()
+    try:
+        values['lines'] = _clean_lines(payload, con.cursor())
+    finally:
+        con.close()
     values['exporter'] = EXPORTERS.get(values['exporter_code']) or {}
     values['bank'] = _bank_block(values.get('bank_account_id'))
     return _payload_from(values)

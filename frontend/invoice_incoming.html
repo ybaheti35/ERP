@@ -705,7 +705,7 @@
         d = new Date(Date.UTC(y, m - 1, day));
       }
       if (d && !Number.isNaN(d.getTime())) {
-        return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+        return d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
       }
       return s;
     }
@@ -715,7 +715,7 @@
       try {
         const dt = new Date(String(val).replace('Z', '+00:00'));
         if (Number.isNaN(dt.getTime())) return '—';
-        return dt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+        return dt.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
       } catch (_) {
         return '—';
       }
@@ -727,8 +727,8 @@
         const dt = new Date(String(val).replace('Z', '+00:00'));
         if (Number.isNaN(dt.getTime())) return '';
         return 'Received ' + dt.toLocaleString('en-GB', {
-          day: 'numeric', month: 'short', year: 'numeric',
-          hour: 'numeric', minute: '2-digit',
+          day: '2-digit', month: '2-digit', year: 'numeric',
+          hour: '2-digit', minute: '2-digit',
         });
       } catch (_) {
         return '';
@@ -768,7 +768,7 @@
       const todayKey = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
       const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
       const yestKey = `${yest.getFullYear()}-${String(yest.getMonth()+1).padStart(2,'0')}-${String(yest.getDate()).padStart(2,'0')}`;
-      const base = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).replace(',', '');
+      const base = d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
       if (dateKey === todayKey) return `Today · ${base}`;
       if (dateKey === yestKey) return `Yesterday · ${base}`;
       return base;

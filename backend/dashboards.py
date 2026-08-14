@@ -464,7 +464,7 @@ def _build_inbound(b: _Builder, *, brief: bool = False) -> None:
         ["Voucher", "Supplier", "PO date", "Value (₹)", "Raised"],
         [[r.get("voucher_no"), r.get("supplier_name"), r.get("po_date"),
           _f(r.get("value")),
-          r["created_at"].strftime("%d %b %Y") if r.get("created_at") else None]
+          r["created_at"].strftime("%d/%m/%Y") if r.get("created_at") else None]
          for r in awaiting],
         empty="Nothing waiting — the desk is clear.",
         hint="Oldest first. These block receiving."))
@@ -575,7 +575,7 @@ def _build_production(b: _Builder, *, brief: bool = False) -> None:
     b.sections.append(_table(
         "Recent production entries",
         ["Date", "Shift", "Operator", "Lot", "Packing", "Actual (kg)"],
-        [[r["job_date"].strftime("%d %b %Y") if r.get("job_date") else None,
+        [[r["job_date"].strftime("%d/%m/%Y") if r.get("job_date") else None,
           r.get("shift"), r.get("operator_name"), r.get("lot_number"),
           r.get("packing_type"), _f(r.get("actual"))] for r in recent],
         empty="No production entries yet."))
@@ -711,7 +711,7 @@ def _build_outbound(b: _Builder, *, brief: bool = False) -> None:
         "Shipped, documents still not sent",
         ["Invoice", "Buyer", "Shipped", "Days", "Quantity (kg)", "B/L"],
         [[r.get("invoice"), r.get("party"),
-          r["etd_d"].strftime("%d %b %Y"), (today - r["etd_d"]).days,
+          r["etd_d"].strftime("%d/%m/%Y"), (today - r["etd_d"]).days,
           _f(r.get("dispatch_qty")), r.get("bl_number")]
          for r in sorted(docs_pending, key=lambda r: r["etd_d"])[:15]],
         empty="Every shipment has its documents away.",
@@ -723,7 +723,7 @@ def _build_outbound(b: _Builder, *, brief: bool = False) -> None:
     b.sections.append(_table(
         "Payments outstanding over 60 days",
         ["Invoice", "Buyer", "Shipped", "Days", "Balance", "Currency"],
-        [[r.get("invoice"), r.get("party"), r["etd_d"].strftime("%d %b %Y"),
+        [[r.get("invoice"), r.get("party"), r["etd_d"].strftime("%d/%m/%Y"),
           (today - r["etd_d"]).days, _f(r.get("balance_payment")),
           (r.get("currency") or "").upper()]
          for r in sorted(overdue_pay, key=lambda r: r["etd_d"])[:15]],
@@ -832,7 +832,7 @@ def _build_overview(b: _Builder, session_user: Optional[dict]) -> None:
         b.sections.append(_table(
             "Expiring within 90 days",
             ["What", "Reference", "Expires", "Days left"],
-            [[r["kind"], r["ref"], r["expires"].strftime("%d %b %Y"),
+            [[r["kind"], r["ref"], r["expires"].strftime("%d/%m/%Y"),
               (r["expires"] - _dt.date.today()).days] for r in expiries],
             empty="Nothing expiring in the next 90 days.",
             hint="Licences and insurance policies. Each one also raises a task."))

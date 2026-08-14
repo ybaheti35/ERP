@@ -1464,7 +1464,7 @@
       const todayKey = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
       const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
       const yestKey = `${yest.getFullYear()}-${String(yest.getMonth()+1).padStart(2,'0')}-${String(yest.getDate()).padStart(2,'0')}`;
-      const base = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).replace(',', '');
+      const base = d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
       if (dateKey === todayKey) return `Today · ${base}`;
       if (dateKey === yestKey) return `Yesterday · ${base}`;
       return base;

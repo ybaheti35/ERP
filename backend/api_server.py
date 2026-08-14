@@ -25,6 +25,7 @@ import invoice_db
 import po_fulfillment
 import zone_placement
 import permissions
+import passwords
 import po_pdf
 import invoice_in_suggestions
 import ims_locations
@@ -929,6 +930,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_crm_development()
         elif path == '/api/pi-documents':
             self._get_pi_documents()
+        elif path == '/api/pi-documents/products':
+            self.send_json({'ok': True, 'products': pi_documents.master_products()})
         elif path == '/api/pi-documents/options':
             self._get_pi_document_options()
         elif path == '/api/pi-documents/next-reference':
@@ -8048,7 +8051,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 """INSERT INTO erp_users (username, password_hash, full_name, role, is_active, company_id)
                    VALUES (%s, %s, %s, %s, %s, %s)
                    RETURNING id, username, full_name, role, is_active, created_at, updated_at, company_id""",
-                (username, password, full_name, role, bool(is_active), company_id),
+                (username, passwords.hash_password(password), full_name, role,
+                 bool(is_active), company_id),
             )
             row = cur.fetchone()
             con.commit()
@@ -8117,7 +8121,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 vals.append(bool(is_active))
             if password:
                 fields.append('password_hash=%s')
-                vals.append(password)
+                vals.append(passwords.hash_password(password))
 
             if not fields:
                 con.close()
@@ -8173,7 +8177,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             cur = con.cursor()
             cur.execute(
                 'UPDATE erp_users SET password_hash=%s, updated_at = NOW() WHERE id=%s AND company_id=%s',
-                (password, user_id, company_id),
+                (passwords.hash_password(password), user_id, company_id),
             )
             if cur.rowcount == 0:
                 con.close()
@@ -8256,9 +8260,32 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             if not user['is_active']:
                 self.send_json({'ok': False, 'error': 'Account is deactivated'}, status=401)
                 return
-            if password != user['password_hash']:
+            ok, upgraded = passwords.verify(password, user['password_hash'])
+            if not ok:
                 self.send_json({'ok': False, 'error': 'Invalid username or password'}, status=401)
                 return
+            if upgraded:
+                # The stored value was clear text and matched. Convert it now, so
+                # the account is migrated by the act of signing in and nobody
+                # needs a password reset. See passwords.verify().
+                try:
+                    up = tenancy._raw_conn()
+                    try:
+                        upcur = up.cursor()
+                        tenancy.enable_tenant_bypass(up)
+                        upcur.execute(
+                            'UPDATE erp_users SET password_hash=%s, updated_at=NOW() WHERE id=%s',
+                            (upgraded, user['id']))
+                        up.commit()
+                    finally:
+                        up.close()
+                    print(f"[auth] upgraded stored password for {username} to "
+                          f"{passwords.ALGORITHM}", flush=True)
+                except Exception as _up_exc:
+                    # Never fail a valid login because the upgrade could not be
+                    # written; it will be retried on the next sign-in.
+                    print(f'[auth] password upgrade failed for {username}: {_up_exc}',
+                          flush=True)
             session_user = tenancy.enrich_session_user(user)
             token = secrets.token_hex(32)
             SESSIONS[token] = session_user
@@ -8441,7 +8468,7 @@ def _seed_export_user():
                     (username, password_hash, full_name, role, is_active, company_id, created_at, updated_at)
                 VALUES (%s, %s, %s, 'export', TRUE, %s, NOW(), NOW())
                 """,
-                ("Mahesh", "Export", "Mahesh", satyam_id),
+                ("Mahesh", passwords.hash_password("Export"), "Mahesh", satyam_id),
             )
         con.commit()
     finally:
@@ -8470,7 +8497,7 @@ def _seed_inventory_user():
                     (username, password_hash, full_name, role, is_active, company_id, created_at, updated_at)
                 VALUES (%s, %s, %s, 'inventory', TRUE, %s, NOW(), NOW())
                 """,
-                ("DayaShankar", "Inventory", "Daya Shankar", satyam_id),
+                ("DayaShankar", passwords.hash_password("Inventory"), "Daya Shankar", satyam_id),
             )
         con.commit()
     finally:
@@ -8499,7 +8526,7 @@ def _seed_production_manager_user():
                     (username, password_hash, full_name, role, is_active, company_id, created_at, updated_at)
                 VALUES (%s, %s, %s, 'production_manager', TRUE, %s, NOW(), NOW())
                 """,
-                ("Sandip", "production", "Sandip", satyam_id),
+                ("Sandip", passwords.hash_password("production"), "Sandip", satyam_id),
             )
         con.commit()
     finally:
@@ -8528,7 +8555,7 @@ def _seed_inventory_manager_user():
                     (username, password_hash, full_name, role, is_active, company_id, created_at, updated_at)
                 VALUES (%s, %s, %s, 'inventory_manager', TRUE, %s, NOW(), NOW())
                 """,
-                ("Shivom", "Inventory", "Shivom", satyam_id),
+                ("Shivom", passwords.hash_password("Inventory"), "Shivom", satyam_id),
             )
         con.commit()
     finally:

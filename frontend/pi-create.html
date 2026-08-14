@@ -102,6 +102,17 @@
     .pe-lines .col-total { width: 170px; }
     .pe-lines .col-del { width: 46px; text-align: center; }
     .pe-linetotal { font-weight: 700; font-variant-numeric: tabular-nums; }
+    .pe-link { margin-top: 4px; min-height: 15px; }
+    .pe-chip {
+      display: inline-block; padding: 1px 7px; border-radius: 5px;
+      font-size: 0.63rem; font-weight: 700; letter-spacing: 0.02em;
+    }
+    .pe-chip.is-linked {
+      background: rgba(15,118,110,0.09); border: 1px solid rgba(15,118,110,0.22); color: #0f766e;
+    }
+    .pe-chip.is-free {
+      background: rgba(180,83,9,0.08); border: 1px solid rgba(180,83,9,0.2); color: #b45309;
+    }
     .pe-del {
       border: none; background: none; cursor: pointer; color: #cbd5e1; font-size: 1rem;
     }
@@ -458,6 +469,7 @@
             </div>
 
             <div class="pe-section">
+              <datalist id="peProducts"></datalist>
               <table class="pe-lines">
                 <thead><tr>
                   <th>Name <span style="font-weight:400;color:var(--muted);">Description</span></th>
@@ -529,10 +541,56 @@
     const $f = (k) => document.getElementById('f_' + k);
     const num = (v) => { const n = Number(String(v ?? '').replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };
 
+    /**
+     * Products from the IMS master, for the datalist. A plain <input list>
+     * rather than a <select>: the master runs to hundreds of items, and a PI
+     * still has to be raisable for something that is not in it yet — matching
+     * is non-blocking here exactly as it is for PI upload approval.
+     */
+    let products = [];
+    let productByKey = new Map();
+
+    const prodKey = (v) => String(v || '').toLowerCase()
+      .replace(/[\s\-_/.,;:()]+/g, ' ').replace(/[^\w\s]/g, '').trim();
+
+    function resolveProduct(line) {
+      const hit = productByKey.get(prodKey(line.description));
+      line.master_item_id = hit ? hit.id : null;
+      line.master_item_name = hit ? hit.item_name : null;
+      return hit || null;
+    }
+
+    /** Says plainly whether this row is tied to a stock item or not. */
+    function linkChip(line) {
+      if (!String(line.description || '').trim()) return '';
+      const hit = resolveProduct(line);
+      if (hit) {
+        const bits = [hit.sku_code, hit.grade].filter(Boolean).join(' · ');
+        return `<span class="pe-chip is-linked">IMS${bits ? ' · ' + esc(bits) : ''}</span>`;
+      }
+      return '<span class="pe-chip is-free">Not in IMS master</span>';
+    }
+
+    /** Writes the master products into the datalist the editor template creates. */
+    function fillProductList() {
+      const list = document.getElementById('peProducts');
+      if (!list || !products.length) return;
+      list.innerHTML = products.map((pr) => {
+        const label = [pr.sku_code, pr.grade].filter(Boolean).join(' · ');
+        return `<option value="${esc(pr.item_name)}"${
+          label ? ` label="${esc(label)}"` : ''}></option>`;
+      }).join('');
+    }
+
     function renderLines() {
       const host = document.getElementById('peLines');
       host.innerHTML = lines.map((l, i) => `<tr>
-        <td><input type="text" class="field-input" data-line="${i}" data-key="description" value="${esc(l.description || '')}" placeholder="Name" /></td>
+        <td>
+          <input type="text" class="field-input pe-prod" data-line="${i}" data-key="description"
+                 list="peProducts" autocomplete="off"
+                 value="${esc(l.description || '')}" placeholder="Start typing a product name" />
+          <div class="pe-link" data-link="${i}">${linkChip(l)}</div>
+        </td>
         <td class="n"><input type="text" inputmode="decimal" class="field-input" data-line="${i}" data-key="quantity" value="${esc(l.quantity ?? '')}" /></td>
         <td class="n"><input type="text" inputmode="decimal" class="field-input" data-line="${i}" data-key="rate" value="${esc(l.rate ?? '')}" /></td>
         <td class="n pe-linetotal" data-total="${i}"></td>
@@ -540,7 +598,12 @@
       </tr>`).join('');
       host.querySelectorAll('input[data-line]').forEach((el) =>
         el.addEventListener('input', () => {
-          lines[Number(el.dataset.line)][el.dataset.key] = el.value;
+          const index = Number(el.dataset.line);
+          lines[index][el.dataset.key] = el.value;
+          if (el.dataset.key === 'description') {
+            const chip = host.querySelector(`[data-link="${index}"]`);
+            if (chip) chip.innerHTML = linkChip(lines[index]);
+          }
           recompute();
         }));
       host.querySelectorAll('[data-drop]').forEach((b) =>
@@ -611,7 +674,11 @@
         status: 'draft',
         lines: lines
           .filter((l) => String(l.description || '').trim() || num(l.quantity) || num(l.rate))
-          .map((l) => ({ description: l.description, quantity: num(l.quantity), rate: num(l.rate) })),
+          .map((l) => ({ description: l.description, quantity: num(l.quantity),
+                         rate: num(l.rate),
+                         // The server resolves this again from the master; sending
+                         // it just avoids a needless name lookup for picked rows.
+                         master_item_id: (resolveProduct(l) || {}).id || null })),
       };
       // Every plain dropdown, by the key its select carries.
       ['pre_carriage_by', 'vessel_flight', 'port_of_loading', 'port_of_discharge',
@@ -634,6 +701,16 @@
         try { opts = await C.api('GET', '/api/pi-documents/options'); }
         catch (err) { C.toast(`Could not load the form: ${err.message}`, 'error'); return; }
       }
+      if (!products.length) {
+        // Fetched once per session. A failure here must not stop a PI being
+        // raised — the product field simply falls back to plain free text.
+        try {
+          products = (await C.api('GET', '/api/pi-documents/products')).products || [];
+          productByKey = new Map(products.map((pr) => [prodKey(pr.item_name), pr]));
+        } catch (err) {
+          C.toast(`Product list unavailable — you can still type names. ${err.message}`);
+        }
+      }
       let doc = null;
       if (id) {
         try { doc = (await C.api('GET', `/api/pi-documents/${id}`)).document; }
@@ -644,10 +721,15 @@
       // button that was pressed.
       piType = (doc && doc.pi_type) || type || 'international';
       lines = (doc && doc.lines && doc.lines.length)
-        ? doc.lines.map((l) => ({ description: l.description, quantity: l.quantity, rate: l.rate }))
+        ? doc.lines.map((l) => ({ description: l.description, quantity: l.quantity,
+                                  rate: l.rate, master_item_id: l.master_item_id,
+                                  master_item_name: l.master_item_name }))
         : [{ description: '', quantity: '', rate: '' }];
 
       screen.innerHTML = editorHtml(doc);
+      // After the screen is built, never before: the datalist is part of that
+      // template, so anything written into it earlier is thrown away here.
+      fillProductList();
       if (!doc) {
         // A suggested next number, not a reservation — the uniqueness index is
         // what actually prevents two PIs sharing one.

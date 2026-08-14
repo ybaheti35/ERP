@@ -41,7 +41,8 @@
     if (hours < 24) return `${hours}h ago`;
     const days = Math.round(hours / 24);
     if (days < 8) return `${days}d ago`;
-    return then.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${pad(then.getDate())}/${pad(then.getMonth() + 1)}/${then.getFullYear()}`;
   }
 
   function styles() {
