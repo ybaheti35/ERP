@@ -274,7 +274,8 @@
       backHref: 'index.html',
       backLabel: 'Back to Home',
       footerLabel: 'Tasks',
-      toolbarHtml: `<button type="button" class="btn-add-entry" id="tkNew">+ New Task</button>`,
+      toolbarHtml: `<a href="task-scorecard.html"><button type="button" class="btn-ghost">Scorecard</button></a>
+                    <button type="button" class="btn-add-entry" id="tkNew">+ New Task</button>`,
     });
     // chrome() builds "Home › <crumbLabel> › <title>", which would repeat itself
     // for a page that hangs directly off the homepage.

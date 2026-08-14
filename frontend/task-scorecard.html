@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="js/auth-gate.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Task Scorecard | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tracker-page.css" />
+  <link rel="stylesheet" href="css/accounts-page.css" />
+  <link rel="stylesheet" href="css/dashboard.css" />
+  <style>
+    .sc-toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+    .sc-toolbar .field-select { min-width: 150px; }
+
+    /* Score cell: the number, a band label and a bar, so the figure is never
+       read without its context. */
+    .sc-score { display: flex; align-items: center; gap: 9px; min-width: 168px; }
+    .sc-score-num {
+      font-family: var(--font2, inherit); font-size: 1.05rem; font-weight: 700;
+      min-width: 40px; text-align: right; font-variant-numeric: tabular-nums;
+    }
+    .sc-score.is-good .sc-score-num { color: #0f766e; }
+    .sc-score.is-warn .sc-score-num { color: #b45309; }
+    .sc-score.is-bad  .sc-score-num { color: #b91c1c; }
+    .sc-bar { flex: 1; height: 7px; border-radius: 999px; background: rgba(71,85,105,0.1); overflow: hidden; }
+    .sc-bar-fill { height: 100%; border-radius: 999px; }
+    .sc-score.is-good .sc-bar-fill { background: #0f766e; }
+    .sc-score.is-warn .sc-bar-fill { background: #b45309; }
+    .sc-score.is-bad  .sc-bar-fill { background: #b91c1c; }
+    .sc-band {
+      font-size: 0.65rem; font-weight: 800; letter-spacing: 0.03em;
+      white-space: nowrap; min-width: 96px;
+    }
+    /* tp-table cells are nowrap by default; this one is a sentence, so it has to
+       wrap or it runs straight over the columns beside it. */
+    .sc-unscored {
+      font-size: 0.73rem; color: var(--muted); line-height: 1.4;
+      white-space: normal; min-width: 210px; max-width: 250px; display: block;
+    }
+
+    .sc-person { font-weight: 600; color: var(--text); white-space: nowrap; }
+    .sc-person small { display: block; font-weight: 400; font-size: 0.7rem; color: var(--muted); }
+    .sc-you {
+      display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px;
+      background: var(--blue-lt); color: var(--blue); font-size: 0.62rem; font-weight: 800;
+    }
+    .sc-sub { font-size: 0.7rem; color: var(--muted); }
+    .sc-late { color: #b91c1c; font-weight: 700; }
+    .sc-ok { color: #0f766e; font-weight: 700; }
+
+    /* How the score is worked out, stated on the page rather than in a doc
+       nobody opens — a score people cannot interrogate is a score they distrust. */
+    .sc-rules {
+      background: #fff; border: 1px solid var(--border); border-radius: 12px;
+      padding: 17px 19px; margin-top: 18px;
+    }
+    .sc-rules-title {
+      font-size: 0.72rem; font-weight: 800; letter-spacing: 0.05em;
+      text-transform: uppercase; color: var(--steel); margin-bottom: 11px;
+    }
+    .sc-rules-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px;
+    }
+    .sc-rule-h { font-size: 0.78rem; font-weight: 700; color: var(--text); margin-bottom: 4px; }
+    .sc-rule-p { font-size: 0.75rem; color: var(--muted); line-height: 1.5; }
+    .sc-rules ul { margin: 5px 0 0; padding-left: 18px; }
+    .sc-rules li { font-size: 0.75rem; color: var(--muted); line-height: 1.6; }
+  </style>
+</head>
+<body>
+  <script src="js/auth.js"></script>
+  <script src="js/notify-bell.js"></script>
+  <div id="ac-root"></div>
+  <script src="js/accounts-common.js"></script>
+  <script>
+  (async () => {
+    'use strict';
+    try { await window.__erpAuthReady; } catch (_) {}
+
+    const C = window.AccountsCommon;
+    const esc = C.esc;
+    let data = null;
+    let period = new URLSearchParams(location.search).get('period') || '90';
+
+    const body = C.chrome({
+      title: 'Task Scorecard',
+      subtitle: 'How reliably assigned work is finished by the date it was due.',
+      moduleTag: 'Tasks',
+      backHref: 'tasks.html',
+      backLabel: 'Back to Tasks',
+      crumbLabel: 'Tasks',
+      footerLabel: 'Tasks',
+    });
+
+    const pct = (v) => (v === null || v === undefined) ? C.DASH : `${Number(v).toFixed(0)}%`;
+
+    function scoreCell(p) {
+      if (!p.scored) {
+        return `<div class="sc-unscored">${esc(p.why_unscored || 'Not scored.')}</div>`;
+      }
+      return `<div class="sc-score is-${esc(p.tone)}">
+        <span class="sc-score-num">${Number(p.score).toFixed(0)}</span>
+        <span class="sc-bar"><span class="sc-bar-fill" style="width:${
+          Math.max(2, Math.min(100, Number(p.score)))}%"></span></span>
+        <span class="sc-band">${esc(p.band)}</span>
+      </div>`;
+    }
+
+    function lateness(p) {
+      if (p.avg_days_vs_due === null || p.avg_days_vs_due === undefined) return C.DASH;
+      const d = Number(p.avg_days_vs_due);
+      if (d > 0) return `<span class="sc-late">${d.toFixed(1)}d late</span>`;
+      if (d < 0) return `<span class="sc-ok">${Math.abs(d).toFixed(1)}d early</span>`;
+      return '<span class="sc-ok">on the day</span>';
+    }
+
+    function render() {
+      const t = data.team;
+      body.innerHTML = `
+        <div class="sc-toolbar">
+          <select class="field-select" id="scPeriod">
+            ${data.periods.map((p) => `<option value="${esc(p.value)}" ${
+              p.value === data.period ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}
+          </select>
+          <span class="sc-sub">Since ${esc(C.fmtDate(data.since))}</span>
+          <div style="flex:1"></div>
+          <a class="db-tab" href="tasks.html">← Task board</a>
+        </div>
+
+        <div class="db-kpis">
+          <div class="db-kpi">
+            <div class="db-kpi-label">Finished on time</div>
+            <div class="db-kpi-value">${pct(t.punctuality)}</div>
+            <div class="db-kpi-hint">${t.on_time} of ${t.on_time + t.late} tasks that had a due date</div>
+          </div>
+          <div class="db-kpi">
+            <div class="db-kpi-label">Tasks completed</div>
+            <div class="db-kpi-value">${t.completed}</div>
+            <div class="db-kpi-hint">Assigned by someone else</div>
+          </div>
+          <div class="db-kpi ${t.open_overdue ? 'is-bad' : ''}">
+            <div class="db-kpi-label">Overdue right now</div>
+            <div class="db-kpi-value">${t.open_overdue}</div>
+            <div class="db-kpi-hint">Still open, past the due date</div>
+          </div>
+          <div class="db-kpi">
+            <div class="db-kpi-label">People scored</div>
+            <div class="db-kpi-value">${t.people_scored}<span class="db-kpi-unit"> of ${t.people_total}</span></div>
+            <div class="db-kpi-hint">The rest have too little completed work yet</div>
+          </div>
+        </div>
+
+        <div class="db-card is-table">
+          <div class="db-card-title">Scorecard
+            <span class="db-card-unit">${data.people.length}</span></div>
+          <div class="db-card-hint">Ordered by score. Everyone with too few completed
+            tasks appears at the bottom with their counts but no score.</div>
+          <div class="tp-table-scroll">
+            <table class="tp-table">
+              <thead><tr>
+                <th>Person</th>
+                <th>Score</th>
+                <th>On time</th>
+                <th>Late</th>
+                <th>No due date</th>
+                <th>Avg vs due</th>
+                <th>Sent back</th>
+                <th>Picked up in</th>
+                <th>Open now</th>
+                <th>Overdue</th>
+                <th>Self-assigned</th>
+                <th>Blocked</th>
+              </tr></thead>
+              <tbody>
+                ${data.people.length ? data.people.map((p) => `<tr>
+                  <td class="sc-person">${esc(p.full_name)}${
+                    p.is_self ? '<span class="sc-you">You</span>' : ''}
+                    <small>${esc(p.role_label)}</small></td>
+                  <td>${scoreCell(p)}</td>
+                  <td>${p.on_time || 0}</td>
+                  <td>${p.late ? `<span class="sc-late">${p.late}</span>` : 0}</td>
+                  <td>${p.no_due_date || 0}</td>
+                  <td>${lateness(p)}</td>
+                  <td>${p.sent_back || 0}</td>
+                  <td>${p.avg_response_days === null || p.avg_response_days === undefined
+                        ? C.DASH : Number(p.avg_response_days).toFixed(1) + 'd'}</td>
+                  <td>${p.open_now || 0}</td>
+                  <td>${p.open_overdue ? `<span class="sc-late">${p.open_overdue}</span>` : 0}</td>
+                  <td>${p.self_assigned_completed || 0}</td>
+                  <td>${p.blocked_spells || 0}</td>
+                </tr>`).join('')
+                : `<tr><td colspan="12"><div class="db-chart-empty">
+                     No people in scope for you to score.</div></td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="sc-rules">
+          <div class="sc-rules-title">How the score is worked out</div>
+          <div class="sc-rules-grid">
+            <div>
+              <div class="sc-rule-h">Punctuality — ${data.rules.weights.punctuality * 100}%</div>
+              <div class="sc-rule-p">Share of completed tasks finished on or before their
+                due date. Only tasks that <em>had</em> a due date count, because a task
+                without one cannot be late.</div>
+            </div>
+            <div>
+              <div class="sc-rule-h">Accepted first time — ${data.rules.weights.quality * 100}%</div>
+              <div class="sc-rule-p">Share of completed tasks that were not sent back at
+                review. A task bounced several times counts against this once, not
+                once per rejection.</div>
+            </div>
+            <div>
+              <div class="sc-rule-h">Picked up promptly — ${data.rules.weights.responsiveness * 100}%</div>
+              <div class="sc-rule-p">How long a task sat before it was started. Within
+                ${data.rules.response_target_days} day scores full marks;
+                ${data.rules.response_floor_days} days or more scores nothing.</div>
+            </div>
+            <div>
+              <div class="sc-rule-h">What is left out on purpose</div>
+              <ul>${data.rules.excludes.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>
+            </div>
+          </div>
+          <div class="sc-rule-p" style="margin-top:13px;">
+            A score appears only after ${data.rules.min_completed} completed tasks in the
+            period. Blocked spells are shown because they explain delays — they are never
+            scored, so nobody is discouraged from flagging that they are stuck.
+          </div>
+        </div>
+      `;
+      body.querySelector('#scPeriod').addEventListener('change', (e) => {
+        period = e.target.value;
+        load();
+      });
+    }
+
+    async function load() {
+      try {
+        body.innerHTML = C.loadingHtml('Working out scores…');
+        const res = await C.api('GET', `/api/tasks/scorecard?period=${encodeURIComponent(period)}`);
+        data = res.scorecard;
+        render();
+      } catch (err) {
+        body.innerHTML = C.errorHtml(err.message);
+      }
+    }
+
+    await load();
+    if (window.erpAuthGate) window.erpAuthGate.release();
+  })();
+  </script>
+</body>
+</html>

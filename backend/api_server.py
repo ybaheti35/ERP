@@ -44,6 +44,7 @@ import crm
 import advance_licenses
 import pi_documents
 import tasks
+import task_scores
 import notifications
 import worker
 import dashboards
@@ -960,6 +961,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_tasks_people()
         elif path == '/api/tasks/workload':
             self._get_tasks_workload()
+        elif path == '/api/tasks/scorecard':
+            self._get_task_scorecard()
         elif (m := re.match(r'^/api/tasks/(\d+)$', path)):
             self._get_task(int(m.group(1)))
         elif path == '/api/crm/tracking/buyers':
@@ -3378,6 +3381,18 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     def _get_tasks_workload(self):
         try:
             self.send_json({'ok': True, 'workload': tasks.workload(self._get_session_user())})
+        except Exception as exc:
+            self._tasks_error(exc)
+
+    def _get_task_scorecard(self):
+        """
+        Performance scores over the task data. Scoped by the same rank rule as
+        delegation, inside task_scores — a peer cannot read a peer's score.
+        """
+        try:
+            self.send_json({'ok': True, 'scorecard': task_scores.build(
+                self._get_session_user(),
+                period=self._tasks_query('period') or task_scores.DEFAULT_PERIOD)})
         except Exception as exc:
             self._tasks_error(exc)
 

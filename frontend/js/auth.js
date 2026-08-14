@@ -160,6 +160,7 @@ const PAGE_GUARD_RULES = [
   // Reachable by every real role; the rule exists so an account whose role
   // normalises to none cannot open it by typing the URL.
   { file: 'tasks.html', module: 'tasks', redirect: 'index.html' },
+  { file: 'task-scorecard.html', module: 'tasks', redirect: 'index.html' },
   { file: 'dashboard.html', module: 'dashboard', redirect: 'index.html' },
   { file: 'dashboard-inbound.html', module: 'receiving_processing', redirect: 'dashboard.html' },
   { file: 'dashboard-stock.html', module: 'ims_inventory', redirect: 'dashboard.html' },
