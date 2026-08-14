@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="js/auth-gate.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Notification Settings | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tracker-page.css" />
+  <link rel="stylesheet" href="css/accounts-page.css" />
+  <style>
+    .ns-card {
+      background: #fff; border: 1px solid var(--border); border-radius: 12px;
+      padding: 20px 22px; margin-bottom: 16px;
+    }
+    .ns-card-title {
+      font-size: 0.72rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
+      color: var(--steel); margin-bottom: 4px;
+    }
+    .ns-card-hint { font-size: 0.78rem; color: var(--muted); line-height: 1.5; margin-bottom: 16px; }
+    .ns-row { display: flex; align-items: flex-start; gap: 11px; padding: 11px 0;
+              border-bottom: 1px solid rgba(226,232,240,0.7); }
+    .ns-row:last-child { border-bottom: 0; }
+    .ns-row input[type="checkbox"] { margin-top: 3px; width: 15px; height: 15px; cursor: pointer; }
+    .ns-row-main { flex: 1; }
+    .ns-row-label { font-size: 0.84rem; font-weight: 600; color: var(--text); }
+    .ns-row-hint { font-size: 0.74rem; color: var(--muted); margin-top: 2px; line-height: 1.45; }
+    .ns-status {
+      display: inline-block; padding: 2px 9px; border-radius: 999px; margin-left: 8px;
+      font-size: 0.65rem; font-weight: 800; letter-spacing: 0.03em;
+    }
+    .ns-status.live { background: rgba(15,118,110,0.1); border: 1px solid rgba(15,118,110,0.22); color: #0f766e; }
+    .ns-status.dry  { background: rgba(180,83,9,0.1);  border: 1px solid rgba(180,83,9,0.22);  color: #b45309; }
+    .ns-banner {
+      padding: 13px 15px; border-radius: 10px; font-size: 0.8rem; line-height: 1.55;
+      margin-bottom: 18px; background: rgba(180,83,9,0.06);
+      border: 1px solid rgba(180,83,9,0.2); color: #92400e;
+    }
+    .ns-banner b { font-weight: 700; }
+    .ns-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(255px, 1fr)); gap: 2px; }
+    .ns-hours { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-end; }
+    .ns-hours .tp-field { min-width: 130px; }
+    .ns-save { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <script src="js/auth.js"></script>
+  <div id="ac-root"></div>
+  <script src="js/accounts-common.js"></script>
+  <script src="js/notify-bell.js"></script>
+  <script>
+  (async () => {
+    'use strict';
+    try { await window.__erpAuthReady; } catch (_) {}
+
+    const C = window.AccountsCommon;
+    const esc = C.esc;
+    let prefs = null;
+    let busy = false;
+
+    const body = C.chrome({
+      title: 'Notification Settings',
+      subtitle: 'Where the ERP reaches you, and what it is allowed to interrupt you for.',
+      moduleTag: 'Notifications',
+      backHref: 'index.html',
+      backLabel: 'Back to Home',
+      footerLabel: 'Notifications',
+    });
+    const crumb = document.querySelector('.ac-breadcrumb');
+    if (crumb) {
+      crumb.innerHTML = '<a href="index.html">Home</a><span>›</span><span>Notification Settings</span>';
+    }
+
+    const HOURS = Array.from({ length: 24 }, (_, h) => h);
+    const hourLabel = (h) => `${String(h).padStart(2, '0')}:00`;
+
+    function statusChip(channel) {
+      const c = (prefs.channels || {})[channel] || {};
+      if (c.live) return '<span class="ns-status live">Sending</span>';
+      return '<span class="ns-status dry">Not sending yet</span>';
+    }
+
+    function render() {
+      const ch = prefs.channels || {};
+      const dryEmail = !((ch.email || {}).live);
+      body.innerHTML = `
+        ${dryEmail ? `<div class="ns-banner">
+          <b>Email is not switched on yet.</b> The system is already working out what it
+          would send and recording it, but nothing is actually leaving until the mail
+          credentials are set on the server. Your settings here are saved either way.
+        </div>` : ''}
+
+        <div class="ns-card">
+          <div class="ns-card-title">Where to reach you</div>
+          <div class="ns-card-hint">
+            The in-app bell always works. Email and WhatsApp need an address or a number.
+          </div>
+          <div class="tp-field-grid">
+            <div class="tp-field">
+              <div class="field-label">Email address</div>
+              <input type="email" class="field-input" id="nsEmail"
+                     placeholder="you@company.com" value="${esc(prefs.email || '')}" />
+            </div>
+            <div class="tp-field">
+              <div class="field-label">WhatsApp number</div>
+              <input type="text" class="field-input" id="nsPhone"
+                     placeholder="+91 98123 45678" value="${esc(prefs.phone || '')}" />
+              <div class="ns-row-hint">A plain 10-digit Indian mobile is fine — it will be
+                stored as +91…</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ns-card">
+          <div class="ns-card-title">Channels</div>
+          <div class="ns-card-hint">Turn off a channel and it stops entirely, whatever
+            the settings below say.</div>
+          <div class="ns-row">
+            <input type="checkbox" id="nsInapp" ${prefs.inapp_enabled ? 'checked' : ''} />
+            <div class="ns-row-main">
+              <div class="ns-row-label">In-app bell ${statusChip('inapp')}</div>
+              <div class="ns-row-hint">The record inside the ERP. This is also where anything
+                you have muted still shows up.</div>
+            </div>
+          </div>
+          <div class="ns-row">
+            <input type="checkbox" id="nsEmailOn" ${prefs.email_enabled ? 'checked' : ''} />
+            <div class="ns-row-main">
+              <div class="ns-row-label">Email ${statusChip('email')}</div>
+              <div class="ns-row-hint">${(ch.email || {}).from
+                ? `Sent from ${esc((ch.email || {}).from)}.`
+                : 'No sender configured on the server yet.'}</div>
+            </div>
+          </div>
+          <div class="ns-row">
+            <input type="checkbox" id="nsWaOn" ${prefs.whatsapp_enabled ? 'checked' : ''} />
+            <div class="ns-row-main">
+              <div class="ns-row-label">WhatsApp ${statusChip('whatsapp')}</div>
+              <div class="ns-row-hint">WhatsApp only allows business messages using templates
+                Meta has approved in advance, so this stays quiet until those are in place.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ns-card">
+          <div class="ns-card-title">Timing</div>
+          <div class="ns-card-hint">
+            Urgent things arrive when they happen. Everything else is collected into one
+            summary a day. Nothing is sent during quiet hours — it waits until they end.
+          </div>
+          <div class="ns-hours">
+            <div class="tp-field">
+              <div class="field-label">Daily summary at</div>
+              <select class="field-select" id="nsDigest">
+                ${HOURS.map((h) => `<option value="${h}" ${
+                  Number(prefs.digest_hour) === h ? 'selected' : ''}>${hourLabel(h)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="tp-field">
+              <div class="field-label">Quiet from</div>
+              <select class="field-select" id="nsQuietStart">
+                ${HOURS.map((h) => `<option value="${h}" ${
+                  Number(prefs.quiet_start) === h ? 'selected' : ''}>${hourLabel(h)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="tp-field">
+              <div class="field-label">Quiet until</div>
+              <select class="field-select" id="nsQuietEnd">
+                ${HOURS.map((h) => `<option value="${h}" ${
+                  Number(prefs.quiet_end) === h ? 'selected' : ''}>${hourLabel(h)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="ns-card">
+          <div class="ns-card-title">Mute a category</div>
+          <div class="ns-card-hint">
+            Ticked categories stop emailing and messaging you. They still appear in the bell,
+            so nothing is lost — it just stops interrupting.
+          </div>
+          <div class="ns-kinds">
+            ${(prefs.kinds || []).map((k) => `
+              <div class="ns-row">
+                <input type="checkbox" class="ns-kind" value="${esc(k.value)}"
+                       ${(prefs.muted_kinds || []).includes(k.value) ? 'checked' : ''} />
+                <div class="ns-row-main"><div class="ns-row-label"
+                  style="font-weight:500;font-size:0.8rem;">${esc(k.label)}</div></div>
+              </div>`).join('')}
+          </div>
+        </div>
+
+        <div class="ns-save">
+          <button type="button" class="btn-save" id="nsSave">Save settings</button>
+          <span class="ac-form-error" id="nsErr" style="display:none;"></span>
+        </div>
+      `;
+
+      body.querySelector('#nsSave').addEventListener('click', save);
+    }
+
+    async function save() {
+      if (busy) return;
+      busy = true;
+      const err = body.querySelector('#nsErr');
+      err.style.display = 'none';
+      try {
+        const payload = {
+          email: body.querySelector('#nsEmail').value,
+          phone: body.querySelector('#nsPhone').value,
+          inapp_enabled: body.querySelector('#nsInapp').checked,
+          email_enabled: body.querySelector('#nsEmailOn').checked,
+          whatsapp_enabled: body.querySelector('#nsWaOn').checked,
+          digest_hour: body.querySelector('#nsDigest').value,
+          quiet_start: body.querySelector('#nsQuietStart').value,
+          quiet_end: body.querySelector('#nsQuietEnd').value,
+          muted_kinds: Array.from(body.querySelectorAll('.ns-kind:checked')).map((c) => c.value),
+        };
+        const data = await C.api('PUT', '/api/notifications/prefs', payload);
+        prefs = data.prefs;
+        render();
+        C.toast('Settings saved');
+      } catch (e) {
+        err.textContent = e.message;
+        err.style.display = 'inline';
+        C.toast(e.message, 'error');
+      } finally {
+        busy = false;
+      }
+    }
+
+    try {
+      body.innerHTML = C.loadingHtml('Loading your settings…');
+      const data = await C.api('GET', '/api/notifications/prefs');
+      prefs = data.prefs;
+      render();
+    } catch (err) {
+      body.innerHTML = C.errorHtml(err.message);
+    } finally {
+      if (window.erpAuthGate) window.erpAuthGate.release();
+    }
+  })();
+  </script>
+</body>
+</html>

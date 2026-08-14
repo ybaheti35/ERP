@@ -44,6 +44,8 @@ import crm
 import advance_licenses
 import pi_documents
 import tasks
+import notifications
+import worker
 import vision_extract
 
 from paths import FRONTEND_DIR, UPLOADS_DIR, PROJECT_ROOT
@@ -937,6 +939,14 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_advance_licenses()
         elif (m := re.match(r'^/api/advance-licenses/(\d+)/usage$', path)):
             self._get_advance_license_usage(int(m.group(1)))
+        elif path == '/api/notifications':
+            self._get_notifications()
+        elif path == '/api/notifications/prefs':
+            self._get_notification_prefs()
+        elif path == '/api/worker/status':
+            self._get_worker_status()
+        elif path == '/api/worker/outbox':
+            self._get_worker_outbox()
         elif path == '/api/tasks':
             self._get_tasks()
         elif path == '/api/tasks/options':
@@ -1096,6 +1106,10 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_electricity_reading()
         elif path == '/api/electricity/preview':
             self._post_electricity_preview()
+        elif path == '/api/notifications/read':
+            self._post_notifications_read()
+        elif path == '/api/worker/run':
+            self._post_worker_run()
         elif path == '/api/tasks':
             self._post_task()
         elif path == '/api/tasks/sync':
@@ -1281,6 +1295,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 self._send_error(400)
         elif (m := re.match(r'^/api/electricity/readings/(\d+)$', path)):
             self._put_electricity_reading(int(m.group(1)))
+        elif path == '/api/notifications/prefs':
+            self._put_notification_prefs()
         elif (m := re.match(r'^/api/tasks/(\d+)$', path)):
             self._put_task(int(m.group(1)))
         elif (m := re.match(r'^/api/crm/rai-products/(\d+)$', path)):
@@ -3164,6 +3180,92 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
     # permissions.ensure_api_permission (module "crm"). These handlers only
     # marshal; every rule lives in crm.py so the frontend is never the only
     # thing enforcing it.
+
+    # ── Notifications and the worker ──────────────────────────────────────
+    def _get_notifications(self):
+        try:
+            self.send_json({'ok': True, **notifications.inbox(
+                self._get_session_user(),
+                unread_only=(self._tasks_query('unread') or '') in ('1', 'true'))})
+        except Exception as exc:
+            self._tasks_error(exc)
+
+    def _post_notifications_read(self):
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            self.send_json({'ok': True, **notifications.mark_read(
+                self._get_session_user(), (body or {}).get('ids'))})
+        except Exception as exc:
+            self._tasks_error(exc)
+
+    def _get_notification_prefs(self):
+        try:
+            self.send_json({'ok': True, 'prefs': notifications.get_prefs(
+                self._get_session_user())})
+        except Exception as exc:
+            self._tasks_error(exc)
+
+    def _put_notification_prefs(self):
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            self.send_json({'ok': True, 'prefs': notifications.save_prefs(
+                body, self._get_session_user())})
+        except Exception as exc:
+            self._tasks_error(exc)
+
+    def _get_worker_status(self):
+        """Recent job runs plus which channels are actually live."""
+        try:
+            import tenancy as _t
+            con = _t.get_conn()
+            try:
+                cur = con.cursor()
+                cur.execute(
+                    f"""
+                    SELECT job_name, status, items, detail, error, started_at
+                      FROM worker_runs WHERE {_t.TENANT_PRED}
+                     ORDER BY started_at DESC, id DESC LIMIT 60
+                    """
+                )
+                runs = [dict(r) for r in cur.fetchall()]
+            finally:
+                con.close()
+            self.send_json({
+                'ok': True,
+                'enabled': worker.enabled(),
+                'tick_seconds': worker.TICK_SECONDS,
+                'channels': notifications.channel_status(),
+                'jobs': [{'name': j.name, 'every_minutes': j.every_minutes,
+                          'at_hour': j.at_hour} for j in worker.JOBS],
+                'runs': runs,
+            })
+        except Exception as exc:
+            self._tasks_error(exc)
+
+    def _get_worker_outbox(self):
+        try:
+            self.send_json({'ok': True, 'outbox': notifications.outbox_log()})
+        except Exception as exc:
+            self._tasks_error(exc)
+
+    def _post_worker_run(self):
+        """
+        Force a pass now. Honours the same dry-run rules as the scheduled tick,
+        so pressing this on an unconfigured deployment cannot send anything.
+        """
+        try:
+            body = self._read_json_body()
+            if body is None:
+                return
+            self.send_json({'ok': True, 'result': worker.run_once(
+                force_job=(body or {}).get('job') or None,
+                force=bool((body or {}).get('force')))})
+        except Exception as exc:
+            self._tasks_error(exc)
 
     # ── Tasks ────────────────────────────────────────────────────────────
     def _tasks_error(self, exc: Exception):
@@ -8434,12 +8536,24 @@ try:
 except Exception as _tasks_exc:
     print(f'[startup] tasks schema ERROR: {_tasks_exc}', flush=True)
 try:
+    notifications.ensure_schema()
+except Exception as _notif_exc:
+    print(f'[startup] notifications schema ERROR: {_notif_exc}', flush=True)
+try:
     import tenancy as _tenancy
     _tenancy.ensure_tenant_schema()
 except Exception as _tenancy_exc:
     print(f'[startup] tenancy schema ERROR: {_tenancy_exc}', flush=True)
 _seed_category_values()
 _seed_party_name_values()
+
+# The clock. A daemon thread in this process rather than a second Render
+# service; guarded by a Postgres advisory lock so a scaled deployment still
+# sends each message once. See worker.py for why it lives here.
+try:
+    worker.start_background_thread()
+except Exception as _worker_exc:
+    print(f'[startup] worker did not start: {_worker_exc}', flush=True)
 _seed_out_custom_values()
 try:
     _seed_inventory_user()

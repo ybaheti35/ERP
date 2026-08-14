@@ -1643,10 +1643,15 @@ def sync_system_tasks(session_user: Optional[dict] = None) -> dict:
     try:
         cur = con.cursor()
         for prefix, generator in SYSTEM_GENERATORS:
+            # Each generator gets a savepoint. A plain rollback() here would
+            # discard the whole transaction — including the tasks the generators
+            # before it had already written — so one missing source table or one
+            # transient error would silently throw away everybody else's work.
+            cur.execute(f"SAVEPOINT gen_{prefix}")
             try:
                 rows = list(generator(cur, today))
             except Exception as exc:  # noqa: BLE001 - one bad source must not blank the page
-                con.rollback()
+                cur.execute(f"ROLLBACK TO SAVEPOINT gen_{prefix}")
                 skipped.append(f"{prefix}: {exc}")
                 continue
 
@@ -1705,6 +1710,7 @@ def sync_system_tasks(session_user: Optional[dict] = None) -> dict:
                 (f"{prefix}:%", list(LIVE_STATUSES), list(live_keys) or [""]),
             )
             closed += len(cur.fetchall())
+            cur.execute(f"RELEASE SAVEPOINT gen_{prefix}")
         con.commit()
     finally:
         con.close()

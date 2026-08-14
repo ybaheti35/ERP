@@ -11,6 +11,8 @@ const MARKETING_MATRIX = {
   // tasks a user may assign or close is decided per row by the backend's
   // ROLE_RANK hierarchy, not by this matrix.
   tasks: PERMS_ALL,
+  // Personal inbox and delivery preferences.
+  notifications: PERMS_ALL,
 };
 
 /**
@@ -27,6 +29,8 @@ const INVENTORY_MATRIX = {
   // tasks a user may assign or close is decided per row by the backend's
   // ROLE_RANK hierarchy, not by this matrix.
   tasks: PERMS_ALL,
+  // Personal inbox and delivery preferences.
+  notifications: PERMS_ALL,
   ims_inventory: PERMS_ALL,
   ims_in: PERMS_ALL,
   ims_out: PERMS_ALL,
@@ -49,6 +53,8 @@ const PRODUCTION_MANAGER_MATRIX = {
   // tasks a user may assign or close is decided per row by the backend's
   // ROLE_RANK hierarchy, not by this matrix.
   tasks: PERMS_ALL,
+  // Personal inbox and delivery preferences.
+  notifications: PERMS_ALL,
   ims_in: ['view', 'add', 'edit'],
   ims_out: ['view', 'add', 'edit'],
   ims_transfers: ['view', 'add'],
@@ -69,6 +75,8 @@ const INVENTORY_MANAGER_MATRIX = {
   // tasks a user may assign or close is decided per row by the backend's
   // ROLE_RANK hierarchy, not by this matrix.
   tasks: PERMS_ALL,
+  // Personal inbox and delivery preferences.
+  notifications: PERMS_ALL,
   ims_inventory: PERMS_ALL,
   ims_in: PERMS_ALL,
   ims_out: PERMS_ALL,
@@ -100,6 +108,8 @@ const EXPORT_MATRIX = {
   // tasks a user may assign or close is decided per row by the backend's
   // ROLE_RANK hierarchy, not by this matrix.
   tasks: PERMS_ALL,
+  // Personal inbox and delivery preferences.
+  notifications: PERMS_ALL,
   production_pi: PERMS_ALL,
   production_sheet: ['view'],
 };
@@ -140,6 +150,8 @@ const PAGE_GUARD_RULES = [
   // Reachable by every real role; the rule exists so an account whose role
   // normalises to none cannot open it by typing the URL.
   { file: 'tasks.html', module: 'tasks', redirect: 'index.html' },
+  // Personal notification settings — every real role has them.
+  { file: 'notification-settings.html', module: 'notifications', redirect: 'index.html' },
   { file: 'approvals.html', module: 'po_approvals', redirect: 'index.html' },
   { file: 'pi-upload.html', module: 'production_pi', redirect: 'index.html' },
   // Create PI sits at the same desk as PI Upload and the Order Sheet.

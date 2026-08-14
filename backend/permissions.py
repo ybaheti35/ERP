@@ -38,7 +38,9 @@ ACTIONS = frozenset({"view", "add", "edit", "delete", "export", "confirm"})
 # behind auth.js OWNER_ONLY_PAGES and the API has to agree with the page guard
 # rather than being a way around it. "electricity" is deliberately NOT here —
 # Inventory Manager holds it through its matrix.
-OWNER_ONLY_MODULES = frozenset({"po_approvals", "accounts"})
+# "worker" is here rather than in a matrix: the delivery log lists every message
+# sent to every user, and a manual run can fire real email.
+OWNER_ONLY_MODULES = frozenset({"po_approvals", "accounts", "worker"})
 
 
 # Future Store/WIP location permission keys (not assigned to non-manager roles yet).
@@ -60,6 +62,8 @@ FUTURE_IMS_LOCATION_ACTIONS = frozenset(
 
 MARKETING_MATRIX: dict[str, frozenset[str]] = {
     "production_pi": frozenset(ACTIONS),
+    # Personal inbox and delivery preferences — every role has its own.
+    "notifications": frozenset(ACTIONS),
     # Every role holds Tasks. See the route-table note: rank-based delegation
     # rules live in tasks.py, not here.
     "tasks": frozenset(ACTIONS),
@@ -81,6 +85,8 @@ MARKETING_MATRIX: dict[str, frozenset[str]] = {
 # no Store invoice-matching suggestions (denied explicitly below).
 PRODUCTION_MANAGER_MATRIX: dict[str, frozenset[str]] = {
     "ims_inventory": frozenset({"view"}),
+    # Personal inbox and delivery preferences — every role has its own.
+    "notifications": frozenset(ACTIONS),
     # Every role holds Tasks. See the route-table note: rank-based delegation
     # rules live in tasks.py, not here.
     "tasks": frozenset(ACTIONS),
@@ -103,6 +109,8 @@ PRODUCTION_MANAGER_MATRIX: dict[str, frozenset[str]] = {
 # writes from invoice/palletization/zone writes.
 INVENTORY_MATRIX: dict[str, frozenset[str]] = {
     "ims_master": frozenset(ACTIONS),
+    # Personal inbox and delivery preferences — every role has its own.
+    "notifications": frozenset(ACTIONS),
     # Every role holds Tasks. See the route-table note: rank-based delegation
     # rules live in tasks.py, not here.
     "tasks": frozenset(ACTIONS),
@@ -140,6 +148,8 @@ INVENTORY_MATRIX: dict[str, frozenset[str]] = {
 # WIP scope.
 INVENTORY_MANAGER_MATRIX: dict[str, frozenset[str]] = {
     "ims_master": frozenset(ACTIONS),
+    # Personal inbox and delivery preferences — every role has its own.
+    "notifications": frozenset(ACTIONS),
     # Every role holds Tasks. See the route-table note: rank-based delegation
     # rules live in tasks.py, not here.
     "tasks": frozenset(ACTIONS),
@@ -171,6 +181,8 @@ INVENTORY_MANAGER_MATRIX: dict[str, frozenset[str]] = {
 # prepare a PI but not approve it into the Order Sheet.
 EXPORT_MATRIX: dict[str, frozenset[str]] = {
     "exports": frozenset(ACTIONS),
+    # Personal inbox and delivery preferences — every role has its own.
+    "notifications": frozenset(ACTIONS),
     # Every role holds Tasks. See the route-table note: rank-based delegation
     # rules live in tasks.py, not here.
     "tasks": frozenset(ACTIONS),
@@ -385,6 +397,23 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
         if m == "PUT":
             return ("crm", "edit")
         return ("crm", "view")
+
+    # ── Notifications: a user's own inbox and delivery preferences ──
+    # Held by every role because it is personal data — you are only ever reading
+    # or configuring your own. Scoping is by user_id inside notifications.py,
+    # which no permission matrix could express.
+    if path == "/api/notifications" or path.startswith("/api/notifications/"):
+        if m in ("POST", "PUT", "PATCH"):
+            return ("notifications", "edit")
+        return ("notifications", "view")
+
+    # ── Worker: the delivery log and manual runs ──
+    # Owner-only via OWNER_ONLY_MODULES: this shows what the system has sent to
+    # everybody, which is nobody else's business, and can force a send.
+    if path.startswith("/api/worker/"):
+        if m == "POST":
+            return ("worker", "add")
+        return ("worker", "view")
 
     # ── Tasks: the shared assignment board ──
     # Held by every role, which is the point — it is the one page a user of any

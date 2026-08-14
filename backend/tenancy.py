@@ -108,6 +108,11 @@ TENANT_TABLES = (
     "task_subtasks",
     "task_comments",
     "task_activity",
+    # Notification outbox and the worker's run log. worker_runs always carries a
+    # company_id because every job runs per tenant, so it scopes like any other.
+    "notification_prefs",
+    "notifications",
+    "worker_runs",
 )
 
 # Child tables scoped via parent FK (no company_id column required).
@@ -794,6 +799,9 @@ def delete_demo_tenant_data(con=None) -> int:
             return 0
         demo_id = int(row["id"])
         ordered = [
+            "notifications",
+            "notification_prefs",
+            "worker_runs",
             # Task children before tasks: each references the parent.
             "task_subtasks",
             "task_comments",
