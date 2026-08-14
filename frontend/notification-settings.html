@@ -42,7 +42,16 @@
     .ns-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(255px, 1fr)); gap: 2px; }
     .ns-hours { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-end; }
     .ns-hours .tp-field { min-width: 130px; }
-    .ns-save { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+    .ns-save { display: flex; align-items: center; gap: 12px; margin-top: 4px; flex-wrap: wrap; }
+    .ns-testresult {
+      margin-top: 12px; font-size: 0.79rem; line-height: 1.5; padding: 0;
+    }
+    .ns-testresult.is-ok, .ns-testresult.is-bad, .ns-testresult.is-dry {
+      padding: 11px 14px; border-radius: 9px;
+    }
+    .ns-testresult.is-ok  { background: rgba(15,118,110,0.07); border: 1px solid rgba(15,118,110,0.22); color: #0f766e; }
+    .ns-testresult.is-bad { background: rgba(185,28,28,0.06);  border: 1px solid rgba(185,28,28,0.2);  color: #991b1b; }
+    .ns-testresult.is-dry { background: rgba(180,83,9,0.06);   border: 1px solid rgba(180,83,9,0.2);   color: #92400e; }
   </style>
 </head>
 <body>
@@ -194,11 +203,14 @@
 
         <div class="ns-save">
           <button type="button" class="btn-save" id="nsSave">Save settings</button>
+          <button type="button" class="btn-cancel" id="nsTest">Send me a test email</button>
           <span class="ac-form-error" id="nsErr" style="display:none;"></span>
         </div>
+        <div class="ns-testresult" id="nsTestResult"></div>
       `;
 
       body.querySelector('#nsSave').addEventListener('click', save);
+      body.querySelector('#nsTest').addEventListener('click', sendTest);
     }
 
     async function save() {
@@ -227,6 +239,34 @@
         err.style.display = 'inline';
         C.toast(e.message, 'error');
       } finally {
+        busy = false;
+      }
+    }
+
+    /**
+     * Send one real message now and show exactly what the mail server said.
+     * Without this, checking whether the SMTP settings work would mean giving
+     * yourself a task, waiting for the worker, and reading the delivery log.
+     */
+    async function sendTest() {
+      if (busy) return;
+      busy = true;
+      const out = body.querySelector('#nsTestResult');
+      const btn = body.querySelector('#nsTest');
+      const label = btn.textContent;
+      btn.textContent = 'Sending…';
+      out.className = 'ns-testresult';
+      out.textContent = '';
+      try {
+        const data = await C.api('POST', '/api/notifications/test');
+        const r = data.result || {};
+        out.className = 'ns-testresult ' + (r.ok_send ? 'is-ok' : (r.live ? 'is-bad' : 'is-dry'));
+        out.textContent = r.message || 'Done.';
+      } catch (e) {
+        out.className = 'ns-testresult is-bad';
+        out.textContent = e.message;
+      } finally {
+        btn.textContent = label;
         busy = false;
       }
     }

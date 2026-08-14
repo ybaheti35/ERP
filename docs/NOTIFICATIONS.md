@@ -21,6 +21,10 @@ So the safe way to switch this on is:
 2. Leave it a day. Open **Worker status** (`/api/worker/status`) and the delivery
    log (`/api/worker/outbox`) as an owner, and read what it *would* have sent.
 3. Once that looks right, set the SMTP variables below and redeploy.
+4. On **Notification Settings**, fill in your own email, save, then press
+   **Send me a test email**. It sends one message immediately and shows you what
+   the mail server actually said — so a wrong password reads as
+   "Authentication failed" rather than a message that never turns up.
 
 There is a second guard for the same reason. The first time a job runs for a
 company it runs as a **seeding pass**: pre-existing conditions are recorded as

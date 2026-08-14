@@ -83,6 +83,8 @@ KINDS = {
     "payment_due": "An accounts payment is due",
     "export_docs": "Final documents have not been sent",
     "digest": "Your daily summary",
+    # Not offered in the mute list — a test you have muted would look broken.
+    "test": "A test message",
 }
 
 _MAX_SUBJECT = 300
@@ -369,7 +371,8 @@ def get_prefs(session_user: Optional[dict]) -> dict:
         con.close()
     prefs["email"] = row.get("email")
     prefs["phone"] = row.get("phone")
-    prefs["kinds"] = [{"value": k, "label": v} for k, v in KINDS.items() if k != "digest"]
+    prefs["kinds"] = [{"value": k, "label": v} for k, v in KINDS.items()
+                      if k not in ("digest", "test")]
     prefs["channels"] = channel_status()
     return prefs
 
@@ -502,6 +505,7 @@ def queue(
     template_name: Optional[str] = None,
     payload: Optional[dict] = None,
     seed_only: bool = False,
+    bypass_quiet: bool = False,
 ) -> int:
     """
     Queue one notification across a user's channels. Returns rows inserted.
@@ -560,7 +564,8 @@ def queue(
             reason = "first run — pre-existing condition, not announced"
 
         # In-app is never held back by quiet hours; it does not make a sound.
-        if status == STATUS_QUEUED and quiet and channel != CHANNEL_INAPP:
+        if status == STATUS_QUEUED and quiet and not bypass_quiet \
+                and channel != CHANNEL_INAPP:
             scheduled_for = _next_allowed(local, prefs["quiet_start"], prefs["quiet_end"])
 
         if status == STATUS_QUEUED and urgency == URGENCY_DIGEST and channel != CHANNEL_INAPP:
@@ -919,3 +924,87 @@ def outbox_log(limit: int = 200) -> list[dict]:
         return [dict(r) for r in cur.fetchall()]
     finally:
         con.close()
+
+
+def send_test(session_user: Optional[dict]) -> dict:
+    """
+    Send one message to the caller, now, and report exactly what happened.
+
+    This exists because "did my SMTP settings work?" is otherwise very hard to
+    answer: you would have to give yourself a task, wait for the worker, and go
+    digging in the delivery log. It queues, dispatches immediately, then reads
+    the row back — so a wrong password surfaces as "Authentication failed"
+    in the UI instead of a message that silently never arrives.
+    """
+    ensure_schema()
+    company_id = tenancy.require_tenant_company_id()
+    user_id = (session_user or {}).get("user_id")
+    if user_id is None:
+        raise PermissionError("Not authenticated.")
+
+    con = _get_conn()
+    try:
+        cur = con.cursor()
+        cur.execute(
+            "SELECT id, username, full_name, email, phone FROM erp_users "
+            "WHERE id = %s AND company_id = %s",
+            (int(user_id), company_id),
+        )
+        user = cur.fetchone()
+        if not user:
+            raise LookupError("User not found")
+        user = dict(user)
+        if not user.get("email"):
+            raise ValueError(
+                "Add your email address above and save, then send the test.")
+
+        queue(
+            cur, company_id, user=user, kind="test",
+            subject="Test message from Satyam PlastFab ERP",
+            body=("If you are reading this, the ERP can reach you by email.\n\n"
+                  "This is the channel your daily summary, due-date reminders and "
+                  "approval alerts will arrive on."),
+            link_url="notification-settings.html",
+            urgency=URGENCY_INSTANT,
+            # Deliberately NOT deduplicated. Every other notification is, but a
+            # test exists to be pressed repeatedly while someone fixes their
+            # settings — collapsing two presses into one would show them the
+            # previous attempt's outcome and look like the fix had not worked.
+            dedupe_key=None,
+            channels=(CHANNEL_EMAIL,),
+            bypass_quiet=True,
+        )
+        con.commit()
+    finally:
+        con.close()
+
+    dispatch_due(limit=20)
+
+    con = _get_conn()
+    try:
+        cur = con.cursor()
+        cur.execute(
+            f"""
+            SELECT status, to_address, dry_run, last_error, attempts, sent_at
+              FROM notifications
+             WHERE {_TENANT_PRED} AND kind = 'test' AND user_id = %s
+             ORDER BY id DESC LIMIT 1
+            """,
+            (int(user_id),),
+        )
+        row = dict(cur.fetchone() or {})
+    finally:
+        con.close()
+
+    live = channel_live(CHANNEL_EMAIL)
+    if row.get("status") == STATUS_SENT and row.get("dry_run"):
+        message = ("Rehearsed only — no mail server is configured yet, so nothing "
+                   "actually left. The queue recorded it as if it had.")
+    elif row.get("status") == STATUS_SENT:
+        message = f"Sent to {row.get('to_address')}. Check your inbox."
+    elif row.get("last_error"):
+        message = f"The mail server refused it: {row['last_error']}"
+    else:
+        message = "Queued but not yet sent — try again in a moment."
+    return {"ok_send": row.get("status") == STATUS_SENT and not row.get("dry_run"),
+            "live": live, "message": message, "detail": row}

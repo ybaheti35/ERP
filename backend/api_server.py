@@ -1108,6 +1108,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_electricity_preview()
         elif path == '/api/notifications/read':
             self._post_notifications_read()
+        elif path == '/api/notifications/test':
+            self._post_notifications_test()
         elif path == '/api/worker/run':
             self._post_worker_run()
         elif path == '/api/tasks':
@@ -3197,6 +3199,14 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 return
             self.send_json({'ok': True, **notifications.mark_read(
                 self._get_session_user(), (body or {}).get('ids'))})
+        except Exception as exc:
+            self._tasks_error(exc)
+
+    def _post_notifications_test(self):
+        """Send the caller one message now and report the real outcome."""
+        try:
+            self.send_json({'ok': True, 'result': notifications.send_test(
+                self._get_session_user())})
         except Exception as exc:
             self._tasks_error(exc)
 
