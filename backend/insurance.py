@@ -37,6 +37,7 @@ import datetime as _dt
 from decimal import Decimal, InvalidOperation
 from typing import Any, Optional
 
+import audit
 import schema_once
 import tenancy
 
@@ -597,6 +598,7 @@ def delete_policy(policy_id: int) -> bool:
     con = _get_conn()
     cur = con.cursor()
     try:
+        audit.capture(cur, "insurance_policies", policy_id)
         cur.execute(
             f"DELETE FROM insurance_policies WHERE id = %s AND {_TENANT_PRED}", (policy_id,)
         )

@@ -42,6 +42,8 @@ import ims_locations as loc
 import psycopg
 from psycopg.rows import dict_row
 
+import audit
+
 DIR_STORE_TO_WIP = "store_to_wip"
 DIR_WIP_TO_STORE = "wip_to_store"
 VALID_DIRECTIONS = frozenset({DIR_STORE_TO_WIP, DIR_WIP_TO_STORE})
@@ -547,6 +549,7 @@ def delete_transfer(transfer_id: int, *, deleted_by: Optional[str] = None) -> di
         if not t:
             raise ValueError("Transfer not found")
 
+        audit.capture(cur, "ims_transfers", transfer_id)
         cur.execute(
             "DELETE FROM inventory_out WHERE transfer_id = %s RETURNING id", (transfer_id,)
         )

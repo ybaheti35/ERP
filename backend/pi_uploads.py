@@ -5,6 +5,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+import audit
 import schema_once
 import tenancy
 
@@ -942,6 +943,7 @@ def delete_upload(upload_id: int, actor: dict | None = None) -> dict:
         # Same reasoning as reject_upload: entries can exist before approval.
         import export_entries
         export_entries.delete_for_pi(cur, upload_id)
+        audit.capture(cur, "customer_pi_uploads", upload_id)
         cur.execute("DELETE FROM customer_pi_uploads WHERE id = %s", (upload_id,))
         con.commit()
         return {

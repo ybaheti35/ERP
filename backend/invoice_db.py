@@ -34,6 +34,7 @@ from psycopg.rows import dict_row
 from datetime import datetime, timezone, date
 from decimal import Decimal
 
+import audit
 import schema_once
 
 
@@ -325,6 +326,7 @@ def delete_invoice(inv_id: int) -> None:
             'SELECT document_id FROM invoice_headers WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT', (inv_id,)
         )
         row = cur.fetchone()
+        audit.capture(cur, 'invoice_headers', inv_id)
         cur.execute('DELETE FROM invoice_line_items WHERE invoice_id = %s', (inv_id,))
         cur.execute('DELETE FROM invoice_headers    WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT',         (inv_id,))
         if row and row['document_id']:

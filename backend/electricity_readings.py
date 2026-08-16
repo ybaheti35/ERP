@@ -40,6 +40,7 @@ import datetime as _dt
 from decimal import Decimal, InvalidOperation
 from typing import Any, Optional
 
+import audit
 import schema_once
 import tenancy
 
@@ -711,6 +712,7 @@ def delete_reading(row_id: int) -> dict:
             raise ValueError("Reading not found.")
         gone_date = found["reading_date"]
 
+        audit.capture(cur, "electricity_daily_readings", row_id)
         cur.execute(
             "DELETE FROM electricity_daily_readings WHERE id = %s AND company_id = %s",
             (row_id, company_id),

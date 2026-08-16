@@ -19,6 +19,8 @@ from psycopg.rows import dict_row
 from datetime import datetime
 from difflib import SequenceMatcher
 
+import audit
+
 SIMILARITY_THRESHOLD = 0.45
 
 # ── Grade → Zone ──────────────────────────────────────────────────────────────
@@ -505,6 +507,13 @@ def delete_pallet(pallet_id: str) -> dict:
         line_id    = row['line_id']
         zone       = row['confirmed_zone']
 
+        # capture_where rather than capture: pallet_id is the business key here,
+        # not the primary key the archive indexes on.
+        audit.capture_where(
+            cur, "pallet_records",
+            "company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT "
+            "AND pallet_id = %s",
+            (pallet_id,), module="palletization", children=())
         cur.execute("DELETE FROM pallet_records WHERE company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT AND pallet_id = %s", (pallet_id,))
 
         # If no pallets remain for this line, remove the zone placement row too

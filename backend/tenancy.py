@@ -113,6 +113,10 @@ TENANT_TABLES = (
     "notification_prefs",
     "notifications",
     "worker_runs",
+    # The deletion archive and the sign-in log. Both hold one tenant's history
+    # and must never be readable from another, so they scope like the rest.
+    "deleted_records",
+    "login_events",
 )
 
 # Child tables scoped via parent FK (no company_id column required).
@@ -802,6 +806,10 @@ def delete_demo_tenant_data(con=None) -> int:
             "notifications",
             "notification_prefs",
             "worker_runs",
+            # The demo tenant's own audit trail goes with its data. Nothing here
+            # touches any other company's — the whole purge is scoped to demo_id.
+            "deleted_records",
+            "login_events",
             # Task children before tasks: each references the parent.
             "task_subtasks",
             "task_comments",

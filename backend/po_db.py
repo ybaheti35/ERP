@@ -30,6 +30,7 @@ from psycopg import errors as pg_errors
 from psycopg.rows import dict_row
 from datetime import datetime, timezone, date
 
+import audit
 import schema_once
 
 # Legacy manual vouchers (SS/PO/######) — kept for reading old rows only.
@@ -1843,6 +1844,11 @@ def delete_po(po_id: int) -> None:
             raise ValueError(f'PO {po_id} not found')
         doc_id = row['document_id']
 
+        # Archive before anything goes, on this cursor so it shares the
+        # transaction: if the delete rolls back the archive does too, and the
+        # two can never disagree. This is the record that did not exist on
+        # 14 August, which is why 283 POs vanished with no trace of who or why.
+        audit.capture(cur, 'po_headers', po_id)
         cur.execute('DELETE FROM po_line_items WHERE po_id = %s',  (po_id,))
         cur.execute('DELETE FROM po_headers    WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT',     (po_id,))
         if doc_id:
@@ -1891,6 +1897,7 @@ def delete_pending_po(po_id: int, actor: dict | None) -> dict:
             approved_by_username=_actor_username(actor),
             approved_at=acted_at,
         )
+        audit.capture(cur, 'po_headers', po_id)
         cur.execute('DELETE FROM po_line_items WHERE po_id = %s', (po_id,))
         cur.execute('DELETE FROM po_headers WHERE id = %s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT', (po_id,))
         if row.get('document_id'):

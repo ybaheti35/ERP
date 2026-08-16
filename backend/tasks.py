@@ -47,6 +47,7 @@ import calendar
 import datetime as _dt
 from typing import Any, Optional
 
+import audit
 import datefmt
 import permissions
 import schema_once
@@ -1320,6 +1321,7 @@ def delete_task(task_id: int, session_user: Optional[dict]) -> bool:
     con = _get_conn()
     try:
         cur = con.cursor()
+        audit.capture(cur, "tasks", task_id)
         cur.execute(f"DELETE FROM tasks WHERE id = %s AND {_TENANT_PRED}", (task_id,))
         deleted = cur.rowcount > 0
         con.commit()
@@ -1424,6 +1426,7 @@ def delete_subtask(task_id: int, subtask_id: int, session_user: Optional[dict]) 
     con = _get_conn()
     try:
         cur = con.cursor()
+        audit.capture(cur, "task_subtasks", subtask_id, module="tasks", children=())
         cur.execute("DELETE FROM task_subtasks WHERE id = %s AND task_id = %s",
                     (subtask_id, task_id))
         con.commit()

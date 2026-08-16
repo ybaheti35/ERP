@@ -40,7 +40,12 @@ ACTIONS = frozenset({"view", "add", "edit", "delete", "export", "confirm"})
 # Inventory Manager holds it through its matrix.
 # "worker" is here rather than in a matrix: the delivery log lists every message
 # sent to every user, and a manual run can fire real email.
-OWNER_ONLY_MODULES = frozenset({"po_approvals", "accounts", "worker"})
+# "audit" is here for the same reason as "worker": the deletion archive holds
+# every removed row from every module, and the sign-in log names who tried what
+# and from where. Granting it through a matrix would hand any role a read of
+# data its own matrix denies, and hand anyone the ability to restore into a
+# module they cannot otherwise write to.
+OWNER_ONLY_MODULES = frozenset({"po_approvals", "accounts", "worker", "audit"})
 
 
 # Which permission module each dashboard page reports on. Defined here rather
@@ -486,6 +491,15 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
             return ("electricity", "edit")
         return ("electricity", "view")
 
+    # ── Audit: the deletion archive and the sign-in log ──
+    # Owner-only via OWNER_ONLY_MODULES. A restore writes a row back into
+    # whichever module it came from, so it is gated at the strictest level in
+    # the system rather than at that module's own level.
+    if path.startswith("/api/audit/"):
+        if m == "POST":
+            return ("audit", "edit")
+        return ("audit", "view")
+
     # ── SPL export entries ──
     # "exports" existed in both permission matrices but no route ever returned
     # it, so the key was inert. These are its first real routes.
@@ -793,13 +807,35 @@ def staff_request_allowed(method: str, path: str, role: str) -> bool:
     return _resolve_staff(mod, act, role)
 
 
-def _bind_tenant(user: Optional[dict]) -> None:
-    """Set request tenant from session only (never from client-supplied IDs)."""
+def _bind_tenant(user: Optional[dict], handler=None,
+                 method: Optional[str] = None, path: Optional[str] = None) -> None:
+    """
+    Set request tenant from session only (never from client-supplied IDs).
+
+    Also publishes who is making the request, so audit.capture() can attribute a
+    deletion without every delete function in the codebase having to grow an
+    `actor` parameter. Threading one through 25 modules and ~40 signatures means
+    any single one forgotten produces an unattributed deletion — which is the
+    exact hole this is here to close. One binding point, set on every request.
+    """
     try:
         import tenancy
 
         tenancy.bind_session_tenant(user)
     except Exception:
+        pass
+    try:
+        import audit
+
+        meta = {}
+        if handler is not None:
+            meta = {
+                "ip": audit.client_ip(handler),
+                "endpoint": f"{(method or '').upper()} {path or ''}".strip()[:200],
+            }
+        audit.set_request_actor(user, meta)
+    except Exception:
+        # Never let audit wiring take a request down.
         pass
 
 
@@ -812,7 +848,7 @@ def ensure_api_permission(handler, method: str, path: str, sessions: dict) -> bo
     path_clean = path.split("?")[0]
 
     if method.upper() == "POST" and path_clean == "/api/login":
-        _bind_tenant(None)
+        _bind_tenant(None, handler, method, path_clean)
         return True
 
     user = get_session_user(handler.headers, sessions)
@@ -821,18 +857,18 @@ def ensure_api_permission(handler, method: str, path: str, sessions: dict) -> bo
         method.upper() == "GET" and path_clean == "/api/me"
     ):
         if not user:
-            _bind_tenant(None)
+            _bind_tenant(None, handler, method, path_clean)
             handler.send_json({"ok": False, "error": "Not authenticated"}, status=401)
             return False
-        _bind_tenant(user)
+        _bind_tenant(user, handler, method, path_clean)
         return True
 
     if not user:
-        _bind_tenant(None)
+        _bind_tenant(None, handler, method, path_clean)
         handler.send_json({"ok": False, "error": "Not authenticated"}, status=401)
         return False
 
-    _bind_tenant(user)
+    _bind_tenant(user, handler, method, path_clean)
 
     if not user.get("company_id"):
         handler.send_json(

@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="js/auth-gate.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Audit Log | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tracker-page.css" />
+  <link rel="stylesheet" href="css/accounts-page.css" />
+  <link rel="stylesheet" href="css/dashboard.css" />
+  <style>
+    .au-tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+    .au-tab {
+      padding: 8px 16px; border-radius: 999px; border: 1px solid var(--border);
+      background: #fff; cursor: pointer; font-size: 0.79rem; font-weight: 600;
+      color: var(--muted); font-family: inherit;
+    }
+    .au-tab.is-on { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .au-toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+    .au-toolbar .field-select, .au-toolbar .field-input { min-width: 150px; }
+
+    /* A burst is the shape that matters. One person removing 200 rows in an
+       hour looks nothing like twenty ordinary deletions spread over a month,
+       and the difference must be visible without reading every line. */
+    .au-alert {
+      background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px;
+      padding: 14px 17px; margin-bottom: 16px;
+    }
+    .au-alert-title {
+      font-size: 0.76rem; font-weight: 800; color: #b91c1c;
+      text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 8px;
+    }
+    .au-alert-row { font-size: 0.79rem; color: #7f1d1d; line-height: 1.6; }
+    .au-alert-row b { font-weight: 700; }
+
+    .au-who { font-weight: 600; color: var(--text); white-space: nowrap; }
+    .au-who small { display: block; font-weight: 400; font-size: 0.68rem; color: var(--muted); }
+    .au-label { font-weight: 600; color: var(--text); }
+    .au-label small { display: block; font-weight: 400; font-size: 0.68rem; color: var(--muted); }
+    .au-chip {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      font-size: 0.66rem; font-weight: 700; white-space: nowrap;
+    }
+    .au-chip.ok   { background: #dcfce7; color: #166534; }
+    .au-chip.bad  { background: #fee2e2; color: #b91c1c; }
+    .au-chip.warn { background: #fef3c7; color: #92400e; }
+    .au-chip.mute { background: rgba(71,85,105,0.1); color: var(--muted); }
+
+    .au-btn {
+      padding: 5px 13px; border-radius: 8px; border: 1px solid var(--blue);
+      background: #fff; color: var(--blue); cursor: pointer;
+      font-size: 0.72rem; font-weight: 700; font-family: inherit; white-space: nowrap;
+    }
+    .au-btn:hover { background: var(--blue); color: #fff; }
+    .au-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .au-btn.ghost { border-color: var(--border); color: var(--muted); }
+
+    .au-ip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.7rem; color: var(--muted); }
+    .au-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+    /* Payload viewer */
+    .au-modal {
+      position: fixed; inset: 0; background: rgba(15,23,42,0.55); z-index: 2000;
+      display: none; align-items: center; justify-content: center; padding: 24px;
+    }
+    .au-modal.is-open { display: flex; }
+    .au-modal-box {
+      background: #fff; border-radius: 14px; width: min(760px, 100%);
+      max-height: 84vh; display: flex; flex-direction: column; overflow: hidden;
+    }
+    .au-modal-head {
+      padding: 15px 19px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .au-modal-title { font-size: 0.92rem; font-weight: 700; color: var(--text); }
+    .au-modal-body { padding: 17px 19px; overflow-y: auto; }
+    .au-json {
+      background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.7rem; line-height: 1.6; white-space: pre-wrap; word-break: break-word;
+    }
+    .au-note { font-size: 0.75rem; color: var(--muted); line-height: 1.55; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <script src="js/auth.js"></script>
+  <script src="js/notify-bell.js"></script>
+  <div id="ac-root"></div>
+  <script src="js/accounts-common.js"></script>
+  <script>
+  (async () => {
+    'use strict';
+    try { await window.__erpAuthReady; } catch (_) {}
+
+    const C = window.AccountsCommon;
+    const esc = C.esc;
+    let tab = new URLSearchParams(location.search).get('tab') || 'deletions';
+    let days = '30';
+    let onlyOpen = false;
+    let onlyFailures = false;
+    let data = null;
+
+    const body = C.chrome({
+      title: 'Audit Log',
+      subtitle: 'Every deletion, who made it, and a one-click restore. Every sign-in attempt, including the failed ones.',
+      moduleTag: 'Owner',
+      backHref: 'owner-group-home.html',
+      backLabel: 'Back to Group Portal',
+      crumbLabel: 'Owner',
+      footerLabel: 'Audit',
+    });
+
+    /** DD/MM/YYYY HH:MM — built by hand so it cannot shift with machine locale. */
+    function stamp(v) {
+      if (!v) return C.DASH;
+      const d = new Date(v);
+      if (Number.isNaN(d.getTime())) return C.DASH;
+      const p = (n) => String(n).padStart(2, '0');
+      return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    }
+
+    function toolbar() {
+      return `
+        <div class="au-tabs">
+          <button class="au-tab ${tab === 'deletions' ? 'is-on' : ''}" data-tab="deletions">Deleted records</button>
+          <button class="au-tab ${tab === 'logins' ? 'is-on' : ''}" data-tab="logins">Sign-in history</button>
+        </div>
+        <div class="au-toolbar">
+          <select class="field-select" id="auDays">
+            ${[['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['365', 'Last year']]
+              .map(([v, l]) => `<option value="${v}" ${v === days ? 'selected' : ''}>${l}</option>`).join('')}
+          </select>
+          ${tab === 'deletions'
+            ? `<label style="font-size:0.78rem;color:var(--muted);display:flex;align-items:center;gap:6px;">
+                 <input type="checkbox" id="auOpen" ${onlyOpen ? 'checked' : ''}> Not yet restored only</label>`
+            : `<label style="font-size:0.78rem;color:var(--muted);display:flex;align-items:center;gap:6px;">
+                 <input type="checkbox" id="auFail" ${onlyFailures ? 'checked' : ''}> Failed attempts only</label>`}
+        </div>`;
+    }
+
+    function burstsHtml() {
+      const b = data.bursts || [];
+      if (!b.length) return '';
+      return `<div class="au-alert">
+        <div class="au-alert-title">Bulk deletion detected</div>
+        ${b.map((x) => `<div class="au-alert-row">
+          <b>${esc(x.actor_username || 'unknown')}</b> deleted <b>${x.n}</b> records
+          in the hour from ${esc(stamp(x.hour))}</div>`).join('')}
+        <div class="au-alert-row" style="margin-top:8px;opacity:0.85;">
+          Ten or more removals in one hour by one person. Everything above is restorable.
+        </div>
+      </div>`;
+    }
+
+    function suspiciousHtml() {
+      const s = data.suspicious || [];
+      if (!s.length) return '';
+      return `<div class="au-alert">
+        <div class="au-alert-title">Repeated sign-in failures</div>
+        ${s.map((x) => `<div class="au-alert-row">
+          <b>${esc(x.username)}</b> — ${x.failures} failed
+          ${x.successes ? `then <b>${x.successes} successful</b>` : 'and none successful'}
+          in the hour from ${esc(stamp(x.hour))}</div>`).join('')}
+      </div>`;
+    }
+
+    function deletionsHtml() {
+      const s = data.summary || {};
+      return `
+        ${burstsHtml()}
+        <div class="db-kpis">
+          <div class="db-kpi">
+            <div class="db-kpi-label">Records deleted</div>
+            <div class="db-kpi-value">${s.total || 0}</div>
+            <div class="db-kpi-hint">In the selected period</div>
+          </div>
+          <div class="db-kpi">
+            <div class="db-kpi-label">Still restorable</div>
+            <div class="db-kpi-value">${s.restorable || 0}</div>
+            <div class="db-kpi-hint">Archived and not yet put back</div>
+          </div>
+          <div class="db-kpi">
+            <div class="db-kpi-label">People</div>
+            <div class="db-kpi-value">${s.people || 0}</div>
+            <div class="db-kpi-hint">Accounts that deleted something</div>
+          </div>
+        </div>
+
+        <div class="db-card is-table">
+          <div class="db-card-title">Deleted records
+            <span class="db-card-unit">${(data.deletions || []).length}</span></div>
+          <div class="db-card-hint">Newest first. Restore puts the row back with its line items,
+            exactly as it was.</div>
+          <div class="tp-table-scroll">
+            <table class="tp-table">
+              <thead><tr>
+                <th>When</th><th>What</th><th>Module</th><th>Deleted by</th>
+                <th>From</th><th>Status</th><th></th>
+              </tr></thead>
+              <tbody>
+                ${(data.deletions || []).length ? data.deletions.map((d) => `<tr>
+                  <td class="au-time">${esc(stamp(d.deleted_at))}</td>
+                  <td class="au-label">${esc(d.label || `#${d.record_id}`)}
+                    <small>${esc(d.table_name)} · id ${d.record_id}${
+                      d.child_count ? ` · ${d.child_count} line row${d.child_count === 1 ? '' : 's'}` : ''}</small></td>
+                  <td><span class="au-chip mute">${esc(d.module || '—')}</span></td>
+                  <td class="au-who">${esc(d.actor_username || 'unknown')}
+                    <small>${esc(d.actor_role || '')}</small></td>
+                  <td class="au-ip">${esc(d.actor_ip || '—')}</td>
+                  <td>${d.restored_at
+                      ? `<span class="au-chip ok">Restored</span>`
+                      : `<span class="au-chip warn">Deleted</span>`}</td>
+                  <td style="white-space:nowrap;">
+                    <button class="au-btn ghost" data-view="${d.id}">View</button>
+                    ${d.restored_at ? '' : `<button class="au-btn" data-restore="${d.id}">Restore</button>`}
+                  </td>
+                </tr>`).join('')
+                : `<tr><td colspan="7"><div class="db-chart-empty">
+                     Nothing has been deleted in this period.</div></td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+    }
+
+    function loginsHtml() {
+      const s = data.summary || {};
+      return `
+        ${suspiciousHtml()}
+        <div class="db-kpis">
+          <div class="db-kpi">
+            <div class="db-kpi-label">Sign-in attempts</div>
+            <div class="db-kpi-value">${s.attempts || 0}</div>
+            <div class="db-kpi-hint">In the selected period</div>
+          </div>
+          <div class="db-kpi ${s.failures ? 'is-bad' : ''}">
+            <div class="db-kpi-label">Failed</div>
+            <div class="db-kpi-value">${s.failures || 0}</div>
+            <div class="db-kpi-hint">Wrong password, or no such account</div>
+          </div>
+          <div class="db-kpi">
+            <div class="db-kpi-label">Accounts seen</div>
+            <div class="db-kpi-value">${s.accounts || 0}</div>
+            <div class="db-kpi-hint">Distinct usernames tried</div>
+          </div>
+        </div>
+
+        <div class="db-card is-table">
+          <div class="db-card-title">Accounts
+            <span class="db-card-unit">${(data.accounts || []).length}</span></div>
+          <div class="db-card-hint">Who exists and when each was last used.</div>
+          <div class="tp-table-scroll">
+            <table class="tp-table">
+              <thead><tr><th>User</th><th>Role</th><th>Active</th><th>Last signed in</th><th>From</th></tr></thead>
+              <tbody>
+                ${(data.accounts || []).map((a) => `<tr>
+                  <td class="au-who">${esc(a.username)}<small>${esc(a.full_name || '')}</small></td>
+                  <td><span class="au-chip mute">${esc(a.role || '—')}</span></td>
+                  <td>${a.is_active ? '<span class="au-chip ok">Yes</span>'
+                                    : '<span class="au-chip bad">No</span>'}</td>
+                  <td class="au-time">${a.last_login_at ? esc(stamp(a.last_login_at))
+                                                        : '<span style="color:var(--muted)">Never since tracking began</span>'}</td>
+                  <td class="au-ip">${esc(a.last_login_ip || '—')}</td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="db-card is-table" style="margin-top:16px;">
+          <div class="db-card-title">Attempts
+            <span class="db-card-unit">${(data.logins || []).length}</span></div>
+          <div class="db-card-hint">Every attempt, successful or not, with the username as it was typed.</div>
+          <div class="tp-table-scroll">
+            <table class="tp-table">
+              <thead><tr><th>When</th><th>Username</th><th>Result</th><th>From</th><th>Device</th></tr></thead>
+              <tbody>
+                ${(data.logins || []).length ? data.logins.map((l) => `<tr>
+                  <td class="au-time">${esc(stamp(l.created_at))}</td>
+                  <td class="au-who">${esc(l.username)}
+                    <small>${esc(l.full_name || (l.reason === 'unknown_user' ? 'no such account' : ''))}</small></td>
+                  <td>${l.success
+                      ? '<span class="au-chip ok">Signed in</span>'
+                      : `<span class="au-chip bad">${esc((l.reason || 'failed').replace(/_/g, ' '))}</span>`}</td>
+                  <td class="au-ip">${esc(l.ip || '—')}</td>
+                  <td class="au-ip" title="${esc(l.user_agent || '')}">${
+                      esc((l.user_agent || '—').slice(0, 42))}</td>
+                </tr>`).join('')
+                : `<tr><td colspan="5"><div class="db-chart-empty">
+                     No sign-in attempts recorded in this period.</div></td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+    }
+
+    function render() {
+      body.innerHTML = toolbar() + (tab === 'deletions' ? deletionsHtml() : loginsHtml()) + `
+        <div class="au-modal" id="auModal">
+          <div class="au-modal-box">
+            <div class="au-modal-head">
+              <span class="au-modal-title" id="auModalTitle">Archived record</span>
+              <button class="au-btn ghost" id="auModalClose">Close</button>
+            </div>
+            <div class="au-modal-body" id="auModalBody"></div>
+          </div>
+        </div>`;
+      bind();
+    }
+
+    function bind() {
+      body.querySelectorAll('.au-tab').forEach((el) => el.addEventListener('click', () => {
+        tab = el.getAttribute('data-tab');
+        history.replaceState(null, '', `?tab=${tab}`);
+        load();
+      }));
+      const d = body.querySelector('#auDays');
+      if (d) d.addEventListener('change', (e) => { days = e.target.value; load(); });
+      const o = body.querySelector('#auOpen');
+      if (o) o.addEventListener('change', (e) => { onlyOpen = e.target.checked; load(); });
+      const f = body.querySelector('#auFail');
+      if (f) f.addEventListener('change', (e) => { onlyFailures = e.target.checked; load(); });
+
+      const modal = body.querySelector('#auModal');
+      body.querySelector('#auModalClose')?.addEventListener('click', () => modal.classList.remove('is-open'));
+      modal?.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('is-open'); });
+
+      body.querySelectorAll('[data-view]').forEach((btn) => btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-view');
+        try {
+          const res = await C.api('GET', `/api/audit/deletions/${id}`);
+          const r = res.record;
+          body.querySelector('#auModalTitle').textContent =
+            `${r.label || '#' + r.record_id} — ${r.table_name}`;
+          const kids = r.children || {};
+          body.querySelector('#auModalBody').innerHTML = `
+            <div class="au-json">${esc(JSON.stringify(r.payload, null, 2))}</div>
+            ${Object.keys(kids).map((k) => `
+              <div style="margin-top:14px;font-size:0.76rem;font-weight:700;color:var(--text);">
+                ${esc(k)} — ${kids[k].length} row${kids[k].length === 1 ? '' : 's'}</div>
+              <div class="au-json" style="margin-top:6px;">${esc(JSON.stringify(kids[k], null, 2))}</div>`).join('')}
+            <div class="au-note">Deleted by <b>${esc(r.actor_username || 'unknown')}</b>
+              (${esc(r.actor_role || 'role unknown')}) from ${esc(r.actor_ip || 'an unrecorded address')}
+              on ${esc(stamp(r.deleted_at))} via <code>${esc(r.endpoint || '—')}</code>.</div>`;
+          modal.classList.add('is-open');
+        } catch (err) { alert(`Could not load that record: ${err.message}`); }
+      }));
+
+      body.querySelectorAll('[data-restore]').forEach((btn) => btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-restore');
+        const row = btn.closest('tr');
+        const what = row?.querySelector('.au-label')?.childNodes[0]?.textContent?.trim() || `record ${id}`;
+        if (!confirm(`Restore "${what}"?\n\nThe record and all its line items go back exactly as they were.`)) return;
+        btn.disabled = true;
+        btn.textContent = 'Restoring…';
+        try {
+          const res = await C.api('POST', `/api/audit/deletions/${id}/restore`, {});
+          alert(`Restored ${res.label || res.table}` +
+                (res.children_restored ? ` with ${res.children_restored} line rows.` : '.'));
+          load();
+        } catch (err) {
+          alert(`Restore failed: ${err.message}`);
+          btn.disabled = false;
+          btn.textContent = 'Restore';
+        }
+      }));
+    }
+
+    async function load() {
+      try {
+        body.innerHTML = C.loadingHtml('Reading the audit log…');
+        const qs = tab === 'deletions'
+          ? `days=${days}&restored=${onlyOpen ? '0' : '1'}`
+          : `days=${days}&failures=${onlyFailures ? '1' : '0'}`;
+        data = await C.api('GET', `/api/audit/${tab}?${qs}`);
+        render();
+      } catch (err) {
+        body.innerHTML = C.errorHtml(err.message);
+      }
+    }
+
+    await load();
+    if (window.erpAuthGate) window.erpAuthGate.release();
+  })();
+  </script>
+</body>
+</html>

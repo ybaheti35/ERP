@@ -207,6 +207,10 @@ const OWNER_ONLY_PAGES = [
   'accounts-insurance.html',
   'owner-directors-document.html',
   'owner-ea-to-director.html',
+  // The deletion archive and the sign-in log. Owner-only here and, more to the
+  // point, owner-only at the API via permissions.OWNER_ONLY_MODULES — this list
+  // hides the link, the server is what actually refuses.
+  'audit-log.html',
 ];
 
 function pageBasename() {

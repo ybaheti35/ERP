@@ -17,6 +17,7 @@ from datetime import datetime, date
 
 # Allow importing sibling modules (po_service, po_parser)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import audit
 import po_service
 import po_db
 import request_perf
@@ -954,6 +955,12 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_worker_status()
         elif path == '/api/worker/outbox':
             self._get_worker_outbox()
+        elif path == '/api/audit/deletions':
+            self._get_audit_deletions()
+        elif (m := re.match(r'^/api/audit/deletions/(\d+)$', path)):
+            self._get_audit_deletion(int(m.group(1)))
+        elif path == '/api/audit/logins':
+            self._get_audit_logins()
         elif path == '/api/tasks':
             self._get_tasks()
         elif path == '/api/tasks/options':
@@ -1121,6 +1128,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._post_notifications_test()
         elif path == '/api/worker/run':
             self._post_worker_run()
+        elif (m := re.match(r'^/api/audit/deletions/(\d+)/restore$', path)):
+            self._post_audit_restore(int(m.group(1)))
         elif path == '/api/tasks':
             self._post_task()
         elif path == '/api/tasks/sync':
@@ -1713,6 +1722,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         try:
             con = get_supabase_conn()
             cur = con.cursor()
+            audit.capture(cur, "inventory_stock", item_id)
             cur.execute("DELETE FROM inventory_stock WHERE id=%s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT", (item_id,))
             con.commit()
             con.close()
@@ -1815,6 +1825,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         try:
             con = get_supabase_conn()
             cur = con.cursor()
+            audit.capture(cur, "inventory_master", item_id)
             cur.execute("DELETE FROM inventory_master WHERE id=%s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT", (item_id,))
             con.commit()
             con.close()
@@ -1990,6 +2001,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         try:
             con = get_supabase_conn()
             cur = con.cursor()
+            audit.capture(cur, "inventory_out", item_id)
             cur.execute("DELETE FROM inventory_out WHERE id=%s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT", (item_id,))
             con.commit()
             con.close()
@@ -2487,6 +2499,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 (item_id,)
             )
             old = cur.fetchone()
+            audit.capture(cur, "inventory_in", item_id)
             cur.execute("DELETE FROM inventory_in WHERE id=%s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT", (item_id,))
             if old:
                 self._sync_breakdown_delta(
@@ -3248,6 +3261,65 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 body, self._get_session_user())})
         except Exception as exc:
             self._tasks_error(exc)
+
+    # ------------------------------------------------------------------
+    # Audit — the deletion archive and the sign-in log. Owner-only, gated
+    # through OWNER_ONLY_MODULES in permissions.py.
+    # ------------------------------------------------------------------
+    def _audit_qs(self):
+        from urllib.parse import urlparse, parse_qs
+        return parse_qs(urlparse(self.path).query)
+
+    def _get_audit_deletions(self):
+        try:
+            q = self._audit_qs()
+            self.send_json({'ok': True, **audit.list_deletions(
+                days=int((q.get('days') or ['30'])[0]),
+                module=(q.get('module') or [None])[0] or None,
+                actor=(q.get('actor') or [None])[0] or None,
+                table=(q.get('table') or [None])[0] or None,
+                include_restored=(q.get('restored') or ['1'])[0] != '0',
+            )})
+        except Exception as exc:
+            traceback.print_exc()
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _get_audit_deletion(self, archive_id):
+        try:
+            rec = audit.get_deletion(archive_id)
+            if not rec:
+                self.send_json({'ok': False, 'error': 'Not found'}, status=404)
+                return
+            self.send_json({'ok': True, 'record': rec})
+        except Exception as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _post_audit_restore(self, archive_id):
+        length = int(self.headers.get('Content-Length', 0))
+        if length:
+            self.rfile.read(length)
+        try:
+            self.send_json({'ok': True, **audit.restore(archive_id, self._get_session_user())})
+        except LookupError as exc:
+            self.send_json({'ok': False, 'error': str(exc)}, status=404)
+        except ValueError as exc:
+            # Already restored, or the id has since been taken by a new row.
+            self.send_json({'ok': False, 'error': str(exc)}, status=409)
+        except Exception as exc:
+            traceback.print_exc()
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _get_audit_logins(self):
+        try:
+            q = self._audit_qs()
+            self.send_json({'ok': True, **audit.list_logins(
+                days=int((q.get('days') or ['30'])[0]),
+                username=(q.get('username') or [None])[0] or None,
+                only_failures=(q.get('failures') or ['0'])[0] == '1',
+            )})
+        except Exception as exc:
+            traceback.print_exc()
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
 
     def _get_worker_status(self):
         """Recent job runs plus which channels are actually live."""
@@ -5657,6 +5729,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         try:
             con = get_supabase_conn()
             cur = con.cursor()
+            audit.capture(cur, "inventory_dropdown_values", item_id)
             cur.execute("DELETE FROM inventory_dropdown_values WHERE id=%s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT", (item_id,))
             con.commit()
             con.close()
@@ -6216,6 +6289,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         try:
             con = get_supabase_conn()
             cur = con.cursor()
+            audit.capture(cur, "inventory_rm", item_id)
             cur.execute("DELETE FROM inventory_rm WHERE id=%s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT", (item_id,))
             con.commit()
             con.close()
@@ -6565,6 +6639,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         try:
             con = get_supabase_conn()
             cur = con.cursor()
+            audit.capture(cur, "production_pi_details", item_id)
             cur.execute("DELETE FROM production_pi_details WHERE id=%s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT", (item_id,))
             con.commit()
             con.close()
@@ -6948,6 +7023,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         try:
             con = get_supabase_conn()
             cur = con.cursor()
+            audit.capture(cur, "production_sheet", item_id)
             cur.execute("DELETE FROM production_sheet WHERE id=%s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT", (item_id,))
             con.commit()
             con.close()
@@ -7575,6 +7651,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             con = get_supabase_conn()
             _ensure_job_card_tables(con)
             cur = con.cursor()
+            audit.capture(cur, "production_job_cards", jc_id)
             cur.execute(
                 'DELETE FROM production_job_cards WHERE id=%s AND company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT RETURNING id',
                 (jc_id,),
@@ -7779,6 +7856,7 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             production_wip_suggestions.ensure_schema(con)
             cur = con.cursor()
             production_wip_suggestions.delete_pending_for_entry(cur, entry_id)
+            audit.capture(cur, "production_job_card_entries", entry_id, module="job_card")
             cur.execute(
                 "DELETE FROM production_job_card_entries WHERE id=%s RETURNING job_card_id",
                 (entry_id,),
@@ -8205,6 +8283,9 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
         try:
             con = get_supabase_conn()
             cur = con.cursor()
+            # A deleted account is the one archive nobody should ever be without:
+            # `DELETE /api/users/20` sat unexplained in the log for four days.
+            audit.capture(cur, 'erp_users', user_id, module='users', children=())
             cur.execute('DELETE FROM erp_users WHERE id=%s AND company_id=%s', (user_id, company_id))
             if cur.rowcount == 0:
                 con.close()
@@ -8237,7 +8318,15 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             data = json.loads(body)
             username = (data.get('username') or '').strip()
             password = data.get('password') or ''
+            # Recorded on every branch below, including the failures. Three 401s
+            # followed by a 200 preceded the 14 August deletions and the log kept
+            # only the status codes — no username, no address, nothing to ask a
+            # question about afterwards.
+            ip = audit.client_ip(self)
+            agent = audit.user_agent(self)
             if not username or not password:
+                audit.record_login(username=username or '(blank)', success=False,
+                                   reason='missing_credentials', ip=ip, agent=agent)
                 self.send_json({'ok': False, 'error': 'Username and password required'}, status=400)
                 return
             import tenancy
@@ -8255,13 +8344,21 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             finally:
                 con.close()
             if not user:
+                # No such account. Kept with the username exactly as typed —
+                # attempts on names that do not exist are the ones worth seeing.
+                audit.record_login(username=username, success=False,
+                                   reason='unknown_user', ip=ip, agent=agent)
                 self.send_json({'ok': False, 'error': 'Invalid username or password'}, status=401)
                 return
             if not user['is_active']:
+                audit.record_login(username=username, success=False, reason='inactive',
+                                   user=user, ip=ip, agent=agent)
                 self.send_json({'ok': False, 'error': 'Account is deactivated'}, status=401)
                 return
             ok, upgraded = passwords.verify(password, user['password_hash'])
             if not ok:
+                audit.record_login(username=username, success=False, reason='bad_password',
+                                   user=user, ip=ip, agent=agent)
                 self.send_json({'ok': False, 'error': 'Invalid username or password'}, status=401)
                 return
             if upgraded:
@@ -8289,6 +8386,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             session_user = tenancy.enrich_session_user(user)
             token = secrets.token_hex(32)
             SESSIONS[token] = session_user
+            audit.record_login(username=username, success=True, reason='ok',
+                               user=user, ip=ip, agent=agent)
             self.send_json({
                 'ok': True,
                 'token': token,
@@ -8616,6 +8715,12 @@ try:
     _tenancy.ensure_tenant_schema()
 except Exception as _tenancy_exc:
     print(f'[startup] tenancy schema ERROR: {_tenancy_exc}', flush=True)
+# After tenancy: audit registers its own RLS via ensure_table_isolation, which
+# needs erp_tenant_ok() and erp_bi_set_company_id() to already exist.
+try:
+    audit.ensure_schema()
+except Exception as _audit_exc:
+    print(f'[startup] audit schema ERROR: {_audit_exc}', flush=True)
 _seed_category_values()
 _seed_party_name_values()
 

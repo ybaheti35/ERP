@@ -28,6 +28,7 @@ import datetime as _dt
 from decimal import Decimal, InvalidOperation
 from typing import Any, Optional
 
+import audit
 import schema_once
 import tenancy
 
@@ -558,6 +559,7 @@ def delete_license(license_id: int) -> bool:
                 f"{in_use} export entr{'y' if in_use == 1 else 'ies'} still draw on this "
                 "licence. Clear the Advance LIC No. on those rows first."
             )
+        audit.capture(cur, "advance_licenses", license_id)
         cur.execute(
             f"DELETE FROM advance_licenses WHERE id = %s AND {_TENANT_PRED}", (license_id,)
         )

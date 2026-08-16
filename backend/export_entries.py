@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import audit
 import carrier_lookup
 import schema_once
 import tenancy
@@ -1184,6 +1185,11 @@ def delete_for_pi(cur, pi_upload_id: int) -> int:
     export work cannot wait on the sign-off. This is the other half of that
     bargain: if the sign-off goes the other way, the rows go too.
     """
+    # Archived here rather than as a child of the PI, because reject_upload
+    # clears these rows too and that path would otherwise leave no record.
+    audit.capture_where(
+        cur, "export_entries", f"pi_upload_id = %s AND {_TENANT_PRED}", (pi_upload_id,)
+    )
     cur.execute(
         f"DELETE FROM export_entries WHERE pi_upload_id = %s AND {_TENANT_PRED}",
         (pi_upload_id,),
@@ -1201,6 +1207,7 @@ def delete_entry(entry_id: int) -> bool:
             (entry_id,),
         )
         pi_line_id = (cur.fetchone() or {}).get("pi_line_id")
+        audit.capture(cur, "export_entries", entry_id)
         cur.execute(
             f"DELETE FROM export_entries WHERE id = %s AND {_TENANT_PRED}", (entry_id,)
         )

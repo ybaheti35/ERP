@@ -28,6 +28,7 @@ import datetime as _dt
 from decimal import Decimal, InvalidOperation
 from typing import Any, Optional
 
+import audit
 import schema_once
 import tenancy
 
@@ -453,6 +454,7 @@ def delete_product(product_id: int) -> bool:
     con = _get_conn()
     cur = con.cursor()
     try:
+        audit.capture(cur, "rai_approved_products", product_id, module="crm")
         cur.execute(
             f"DELETE FROM rai_approved_products WHERE id = %s AND {_TENANT_PRED}",
             (product_id,),
@@ -622,6 +624,7 @@ def delete_development(entry_id: int) -> bool:
     con = _get_conn()
     cur = con.cursor()
     try:
+        audit.capture(cur, "rai_product_development", entry_id, module="crm")
         cur.execute(
             f"DELETE FROM rai_product_development WHERE id = %s AND {_TENANT_PRED}",
             (entry_id,),

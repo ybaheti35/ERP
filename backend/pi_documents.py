@@ -32,6 +32,7 @@ import re
 from decimal import Decimal, InvalidOperation
 from typing import Any, Optional
 
+import audit
 import schema_once
 import tenancy
 
@@ -1035,6 +1036,7 @@ def delete_document(document_id: int) -> bool:
     cur = con.cursor()
     try:
         # Lines go with the parent through ON DELETE CASCADE.
+        audit.capture(cur, 'pi_documents', document_id)
         cur.execute(
             f'DELETE FROM pi_documents WHERE id = %s AND {_TENANT_PRED}', (document_id,))
         deleted = cur.rowcount > 0

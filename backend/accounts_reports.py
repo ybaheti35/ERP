@@ -33,6 +33,7 @@ import re
 from decimal import Decimal, InvalidOperation
 from typing import Any, Optional
 
+import audit
 import schema_once
 import tenancy
 
@@ -1014,6 +1015,7 @@ def delete_sheet_row(key: str, row_id: int) -> bool:
     con = _get_conn()
     cur = con.cursor()
     try:
+        audit.capture(cur, sheet.table, row_id, module="accounts")
         cur.execute(
             f"DELETE FROM {sheet.table} WHERE id = %s AND {_TENANT_PRED}", (row_id,)
         )
