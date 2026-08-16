@@ -350,9 +350,10 @@ async function login(username, password) {
 
 function loginLandingHref(user) {
   const r = String(user && user.role != null ? user.role : '').trim().toLowerCase();
-  // Demo tenant skips the group gateway — it hardcodes real Satyam Group
-  // company names that wouldn't make sense for a white-labeled demo account.
-  if (r === 'owner') return (user && user.is_demo) ? 'index.html' : 'owner-group-home.html';
+  // The demo tenant gets its own gateway. owner-group-home.html hardcodes a
+  // real group's name, logo and subsidiaries, so the demo has a parallel page
+  // with its own fictional group rather than a branching version of that one.
+  if (r === 'owner') return (user && user.is_demo) ? 'demo-group-home.html' : 'owner-group-home.html';
   if (r === 'marketing') return 'production-pi.html';
   if (r === 'production_manager') return 'index.html';
   if (r === 'inventory' || r === 'inventory_manager') return 'index.html';
@@ -404,6 +405,17 @@ function enforcePagePermission() {
     if (base !== 'production-pi.html') {
       navigateAway('production-pi.html');
     }
+    return;
+  }
+
+  // The two group gateways are owner-only AND mutually exclusive by tenant.
+  // Each carries a different group's identity, so a demo account must never
+  // land on the real one and a real owner must never land on the fictional one.
+  if (base === 'demo-group-home.html' || base === 'owner-group-home.html') {
+    if (!isOwner()) { navigateAway('index.html'); return; }
+    const demo = !!getCurrentUser()?.is_demo;
+    const want = demo ? 'demo-group-home.html' : 'owner-group-home.html';
+    if (base !== want) navigateAway(want);
     return;
   }
 

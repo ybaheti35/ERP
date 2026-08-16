@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="js/auth-gate.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Group of Companies | YC Demo ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!--
+    The demo tenant's landing page.
+
+    Deliberately a separate file from owner-group-home.html rather than that page
+    with conditionals. The Satyam portal carries a real group's name, logo and
+    company list; branching it on is_demo would put the demo's fictional
+    companies one boolean away from a live customer's screen. Two files cannot
+    leak into each other.
+
+    The layout is copied verbatim so the demo shows the product as it really is.
+    What differs is the content: one working company, four that say plainly that
+    they are not part of this demo, and a sandbox notice.
+  -->
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:        #f0f4fb;
+      --border:    rgba(14,23,38,0.08);
+      --border-md: rgba(14,23,38,0.13);
+      --blue:      #1a65f0;
+      --blue-dim:  #1450cc;
+      --blue-lt:   rgba(26,101,240,0.07);
+      --cyan:      #0891b2;
+      --steel:     #475569;
+      --orange:    #c96d1e;
+      --text:      #0e1726;
+      --muted:     #64748b;
+      --pink:      #fdeef2;
+      --shadow-sm: 0 1px 3px rgba(14,23,38,0.06), 0 2px 8px rgba(14,23,38,0.04);
+      --shadow-md: 0 4px 12px rgba(14,23,38,0.08), 0 8px 24px rgba(14,23,38,0.05);
+      --shadow-lg: 0 8px 24px rgba(14,23,38,0.10), 0 16px 48px rgba(14,23,38,0.07);
+      --font:  'Inter', sans-serif;
+      --font2: 'Space Grotesk', sans-serif;
+    }
+    html { scroll-behavior: smooth; }
+    body { font-family: var(--font); background: #ffffff; color: var(--text); line-height: 1.6; overflow-x: hidden; }
+
+    .top-bar-actions {
+      position: fixed; top: 16px; right: 24px; z-index: 200;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .btn-logout {
+      padding: 9px 20px; border-radius: 8px; border: 1px solid var(--border-md);
+      font-size: 0.85rem; font-weight: 500; font-family: var(--font);
+      background: rgba(255,255,255,0.92); backdrop-filter: blur(20px);
+      box-shadow: var(--shadow-sm);
+      color: var(--steel); cursor: pointer; transition: all 0.2s;
+    }
+    .btn-logout:hover { border-color: var(--blue); color: var(--text); background: var(--blue-lt); }
+
+    .content-container { max-width: 1320px; margin: 0 auto; padding: 0 5%; }
+
+    /* ─── Section 1: Branding (white) ───────────────────────────────── */
+    .branding-section { background: #ffffff; padding: 110px 0 64px; }
+
+    .hero-badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 16px; border-radius: 100px;
+      border: 1px solid rgba(26,101,240,0.28); background: rgba(26,101,240,0.06);
+      font-size: 0.78rem; font-weight: 600; color: var(--blue);
+      letter-spacing: 0.09em; text-transform: uppercase; margin-bottom: 32px;
+    }
+    .hero-badge-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 6px rgba(26,101,240,0.5); }
+
+    /* NOT named .hero-brand on purpose — auth.js's applyTenantBranding()
+       rewrites any .hero-brand element to the tenant's company name once
+       /api/me resolves, which would clobber the group-level title a second
+       after load. Same reasoning as the Satyam portal. */
+    .brand-lockup { display: flex; align-items: center; gap: 28px; }
+    .brand-lockup-mark {
+      height: clamp(5.5rem, 13vw, 9.2rem); aspect-ratio: 1; flex-shrink: 0;
+      border-radius: 26px; display: flex; align-items: center; justify-content: center;
+      font-family: var(--font2); font-weight: 700; color: #fff;
+      font-size: clamp(2rem, 4.6vw, 3.4rem); letter-spacing: -0.02em;
+      background: linear-gradient(135deg, var(--blue), var(--cyan));
+      box-shadow: var(--shadow-md);
+    }
+    .brand-lockup-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .brand-lockup-title {
+      font-family: var(--font2);
+      font-size: clamp(2.8rem, 6.5vw, 5.5rem);
+      font-weight: 700; letter-spacing: -0.02em; line-height: 1.05;
+      white-space: nowrap;
+      background: linear-gradient(135deg, #0e1726 0%, #1a65f0 55%, #0891b2 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    .brand-lockup-subtitle {
+      font-size: clamp(1.2rem, 2.4vw, 1.75rem); font-weight: 700; color: var(--text);
+    }
+
+    /* ─── Section 2: Company cards (pink, full width) ───────────────── */
+    .cards-section { background: var(--pink); padding: 64px 0 72px; }
+    .cards-lede {
+      font-size: 0.88rem; color: var(--steel); margin-bottom: 26px; max-width: 62ch;
+    }
+    .company-grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px;
+    }
+    .company-card {
+      background: #ffffff;
+      border: 1px solid var(--border); border-radius: 16px;
+      padding: 28px 26px; position: relative; overflow: hidden;
+      box-shadow: var(--shadow-sm);
+      display: flex; flex-direction: column; align-items: flex-start; gap: 16px;
+      text-decoration: none; color: inherit;
+      transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+    }
+    a.company-card { cursor: pointer; }
+    a.company-card:hover {
+      transform: translateY(-3px); border-color: rgba(26,101,240,0.36);
+      box-shadow: var(--shadow-lg), 0 0 0 1px rgba(26,101,240,0.09);
+    }
+    /* A placeholder here is not "coming soon" — it is a company that does not
+       exist and never will. Made visibly inert (flat, greyed, dashed) so nobody
+       clicks it twice wondering why nothing happened. */
+    .company-card.is-placeholder {
+      cursor: not-allowed; background: rgba(255,255,255,0.55);
+      border-style: dashed; border-color: rgba(14,23,38,0.16); box-shadow: none;
+    }
+    .company-card.is-placeholder .company-name { color: var(--muted); }
+    .company-card.is-placeholder .company-avatar { filter: grayscale(1); opacity: 0.55; }
+    .company-avatar {
+      width: 50px; height: 50px; border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      font-family: var(--font2); font-size: 1.15rem; font-weight: 700; color: #fff;
+    }
+    .avatar-blue   { background: linear-gradient(135deg, var(--blue), var(--blue-dim)); }
+    .avatar-cyan   { background: linear-gradient(135deg, var(--cyan), #066f85); }
+    .avatar-orange { background: linear-gradient(135deg, var(--orange), #a2570f); }
+    .avatar-steel  { background: linear-gradient(135deg, var(--steel), #334155); }
+    .company-name { font-family: var(--font2); font-size: 1.08rem; font-weight: 700; color: var(--text); line-height: 1.3; text-align: left; }
+    .company-sub { font-size: 0.78rem; color: var(--muted); margin-top: -8px; }
+    .company-meta { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 12px; }
+    .company-arrow {
+      width: 28px; height: 28px; border-radius: 7px; flex-shrink: 0;
+      background: var(--blue-lt); border: 1px solid rgba(26,101,240,0.16);
+      display: flex; align-items: center; justify-content: center; color: var(--blue);
+      opacity: 0; transform: translateX(-4px); transition: opacity 0.22s, transform 0.22s;
+    }
+    a.company-card:hover .company-arrow { opacity: 1; transform: translateX(0); }
+    .company-tag {
+      padding: 3px 10px; border-radius: 100px; font-size: 0.66rem; font-weight: 700;
+      letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap;
+      background: rgba(71,85,105,0.08); border: 1px solid rgba(71,85,105,0.18); color: var(--steel);
+    }
+    .company-tag.is-live {
+      background: rgba(16,122,87,0.09); border-color: rgba(16,122,87,0.22); color: #0f766e;
+    }
+
+    /* ─── Section 3: Status (white, full width) ─────────────────────── */
+    .status-section { background: #ffffff; padding: 32px 0 56px; }
+    .gateway-note { font-size: 0.85rem; color: var(--muted); }
+
+    @media (max-width: 900px) {
+      .brand-lockup-title { white-space: normal; }
+    }
+    @media (max-width: 640px) {
+      .company-grid { grid-template-columns: 1fr; }
+      .branding-section { padding: 92px 0 48px; }
+      .cards-section { padding: 48px 0 56px; }
+      .brand-lockup { gap: 16px; }
+    }
+    @media (max-width: 420px) {
+      .brand-lockup { flex-direction: column; align-items: flex-start; gap: 12px; }
+      .brand-lockup-mark { height: clamp(3rem, 16vw, 4.5rem); border-radius: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <script src="js/auth.js"></script>
+  <script src="js/notify-bell.js"></script>
+
+  <div class="top-bar-actions">
+    <button type="button" class="btn-logout" onclick="logout()">Logout</button>
+  </div>
+
+  <section class="branding-section">
+    <div class="content-container">
+      <div class="hero-badge">
+        <span class="hero-badge-dot"></span>
+        Sandbox · Owner Portal
+      </div>
+
+      <div class="brand-lockup">
+        <div class="brand-lockup-mark" aria-hidden="true">YC</div>
+        <div class="brand-lockup-text">
+          <div class="brand-lockup-title">YC Demo Group</div>
+          <div class="brand-lockup-subtitle">A sample multi-company manufacturing group</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="cards-section">
+    <div class="content-container">
+      <p class="cards-lede">
+        One company is fully loaded and every module inside it works on fictional
+        data. The other four show how the portal scales across a group — they are
+        not part of this sandbox and do not open.
+      </p>
+      <div class="company-grid">
+        <a class="company-card" href="index.html">
+          <div class="company-avatar avatar-blue">Y</div>
+          <div class="company-name">YC Demo</div>
+          <div class="company-sub">Polymer processing · 3 units · full ERP</div>
+          <div class="company-meta">
+            <span class="company-tag is-live">Live in this demo</span>
+            <div class="company-arrow">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+          </div>
+        </a>
+
+        <a class="company-card" href="crm-home.html">
+          <div class="company-avatar avatar-cyan" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+              <circle cx="9" cy="8" r="3.1" stroke="#fff" stroke-width="1.7"/>
+              <path d="M3.2 18.4c0-2.9 2.6-4.9 5.8-4.9s5.8 2 5.8 4.9" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>
+              <path d="M16.4 7.2a2.6 2.6 0 1 1 1.9 4.4" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>
+              <path d="M17.6 14.1c2.1.5 3.4 2 3.4 4" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div class="company-name">CRM</div>
+          <div class="company-sub">Approved products and development pipeline</div>
+          <div class="company-meta">
+            <span class="company-tag is-live">Live in this demo</span>
+            <div class="company-arrow">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+          </div>
+        </a>
+
+        <a class="company-card" href="audit-log.html">
+          <div class="company-avatar avatar-steel" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+              <path d="M12 3.2 4.6 6v5.4c0 4.3 3.1 8.1 7.4 9.4 4.3-1.3 7.4-5.1 7.4-9.4V6L12 3.2Z" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/>
+              <path d="M9 12.1l2.1 2.1L15.3 10" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="company-name">Audit Log</div>
+          <div class="company-sub">Every deletion, who made it, and a one-click restore</div>
+          <div class="company-meta">
+            <span class="company-tag is-live">Live in this demo</span>
+            <div class="company-arrow">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+          </div>
+        </a>
+
+        <div class="company-card is-placeholder" aria-disabled="true">
+          <div class="company-avatar avatar-cyan">M</div>
+          <div class="company-name">Meridian Polymers</div>
+          <div class="company-sub">Masterbatch and compounding</div>
+          <div class="company-meta"><span class="company-tag">Not in this demo</span></div>
+        </div>
+
+        <div class="company-card is-placeholder" aria-disabled="true">
+          <div class="company-avatar avatar-orange">K</div>
+          <div class="company-name">Kestrel Packaging</div>
+          <div class="company-sub">Rigid containers and closures</div>
+          <div class="company-meta"><span class="company-tag">Not in this demo</span></div>
+        </div>
+
+        <div class="company-card is-placeholder" aria-disabled="true">
+          <div class="company-avatar avatar-steel">N</div>
+          <div class="company-name">Northwind Chemicals</div>
+          <div class="company-sub">Additives and resins</div>
+          <div class="company-meta"><span class="company-tag">Not in this demo</span></div>
+        </div>
+
+        <div class="company-card is-placeholder" aria-disabled="true">
+          <div class="company-avatar avatar-blue">A</div>
+          <div class="company-name">Aster Industries</div>
+          <div class="company-sub">Contract moulding</div>
+          <div class="company-meta"><span class="company-tag">Not in this demo</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="status-section">
+    <div class="content-container">
+      <div class="gateway-note">
+        Sandbox environment. Every figure, party name and document in here is
+        invented — nothing connects to a real business, and nothing you change is
+        kept beyond this tenant.
+      </div>
+    </div>
+  </section>
+</body>
+</html>

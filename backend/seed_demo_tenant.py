@@ -19,6 +19,7 @@ import argparse
 import os
 
 import passwords
+import seed_demo_extras
 import random
 import sys
 from datetime import date, datetime, timedelta, timezone
@@ -80,6 +81,58 @@ def ensure_demo_user(cur, demo_company_id: int) -> dict:
     }
 
 
+# Colleagues for the demo owner to delegate to. Without them the Task board has
+# nobody to assign work to, the Scorecard has nobody to score, and Users is a
+# list of one — three modules that look broken rather than empty.
+#
+# Scoped to the demo tenant, and named so nobody mistakes them for the Satyam
+# accounts: every login here is prefixed "demo.".
+DEMO_STAFF = (
+    ("demo.priya", "Priya Nair", "inventory_manager"),
+    ("demo.arun", "Arun Mehta", "export"),
+    ("demo.ravi", "Ravi Deshpande", "production_manager"),
+)
+
+
+def ensure_demo_staff(cur, demo_company_id: int) -> list[dict]:
+    """
+    The demo tenant's supporting cast. Idempotent, and never touches an account
+    that is not one of these three — a username collision with a real user is
+    impossible given the "demo." prefix, but the company_id filter on the
+    UPDATE makes it structurally impossible rather than merely unlikely.
+    """
+    out = []
+    for username, full_name, role in DEMO_STAFF:
+        stored = passwords.hash_password(os.environ.get("DEMO_PASSWORD") or "YC")
+        cur.execute("SELECT id FROM erp_users WHERE username = %s", (username,))
+        row = cur.fetchone()
+        if row:
+            cur.execute(
+                """
+                UPDATE erp_users
+                   SET password_hash=%s, full_name=%s, role=%s, is_active=TRUE,
+                       company_id=%s, updated_at=NOW()
+                 WHERE id=%s AND company_id=%s
+                """,
+                (stored, full_name, role, demo_company_id, row["id"], demo_company_id),
+            )
+            uid = int(row["id"])
+        else:
+            cur.execute(
+                """
+                INSERT INTO erp_users
+                    (username, password_hash, full_name, role, is_active, company_id,
+                     created_at, updated_at)
+                VALUES (%s,%s,%s,%s,TRUE,%s,NOW(),NOW())
+                RETURNING id
+                """,
+                (username, stored, full_name, role, demo_company_id),
+            )
+            uid = int(cur.fetchone()["id"])
+        out.append({"id": uid, "username": username, "full_name": full_name, "role": role})
+    return out
+
+
 def _ensure_import_run(cur, company_id: int, module: str) -> str:
     cur.execute(
         """
@@ -124,6 +177,7 @@ def seed_demo_dataset(*, reset: bool = False) -> dict:
     try:
         tenancy.enable_tenant_bypass(con)
         user = ensure_demo_user(cur, demo_id)
+        staff = ensure_demo_staff(cur, demo_id)
         tenancy.disable_tenant_bypass(con)
         cur.execute(
             "SELECT set_config('app.company_id', %s, false)",
@@ -1049,15 +1103,25 @@ def seed_demo_dataset(*, reset: bool = False) -> dict:
                     ),
                 )
 
+        # Exports, licences, electricity, the Accounts sheets, insurance, CRM
+        # and Tasks — the nine pages this seeder never reached, which left a
+        # reviewer unable to tell an empty module from a broken one.
+        extras = seed_demo_extras.seed(
+            cur, demo_id, today,
+            staff=[{**user, "role": "owner"}] + staff,
+        )
+
         con.commit()
         return {
             "ok": True,
             "demo_company_id": demo_id,
             "user": {k: user[k] for k in ("username", "password", "full_name", "company_id")},
+            "staff": [s["username"] for s in staff],
             "pos": 5,
             "invoices": 5,
             "stock_qty": active_qty,
             "stock_value": active_val,
+            "extras": extras,
         }
     except Exception:
         con.rollback()

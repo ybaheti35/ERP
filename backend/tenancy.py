@@ -29,7 +29,12 @@ SATYAM_COMPANY_SLUG = "satyam"
 SATYAM_COMPANY_NAME = "Satyam Plastfab"
 
 DEMO_COMPANY_SLUG = "forgeos-demo"
-DEMO_COMPANY_NAME = "Forge OS Demo"
+# The name every page in the demo shows, since auth.js's applyTenantBranding()
+# rewrites the Satyam wording to whatever this says. The slug stays as it is —
+# it is the tenant's identity in the database and in delete_demo_tenant_data(),
+# and renaming it would orphan the existing row. Overridable so the demo can be
+# re-labelled for a particular audience without a code change.
+DEMO_COMPANY_NAME = (os.environ.get("DEMO_COMPANY_NAME") or "YC Demo").strip()
 
 # SQL predicate fragment (no leading AND) — defense in depth alongside RLS.
 TENANT_PRED = "company_id = NULLIF(current_setting($$app.company_id$$, true), $$$$)::BIGINT"
