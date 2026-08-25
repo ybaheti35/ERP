@@ -354,6 +354,18 @@
     /* Owner homepage: 8 modules as 2 columns × 4 rows, sized to fit one
        viewport without scrolling, on a light pink section background. */
     #modulesGridOwner { grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    /* Shown in place of the card grid when a role resolves to no modules at
+       all — a state that used to render as a bare heading over empty space. */
+    .modules-empty {
+      grid-column: 1 / -1;
+      background: #fff8e6; border: 1px solid #e8d9a8; border-radius: 12px;
+      padding: 20px 22px; font-size: 0.88rem; line-height: 1.6; color: #4a4234;
+    }
+    .modules-empty strong { display: block; margin-bottom: 6px; color: #2f2a20; }
+    .modules-empty code {
+      background: rgba(0,0,0,0.06); padding: 1px 6px; border-radius: 4px;
+      font-size: 0.85em;
+    }
     .modules-section.is-owner-view { background: #fdeef2; padding: 28px 5% 32px; }
     .modules-section.is-owner-view .modules-header { margin-bottom: 18px; }
     .modules-section.is-owner-view .modules-eyebrow { font-size: 0.66rem; margin-bottom: 4px; }
@@ -1480,6 +1492,45 @@
           if (cta) cta.style.display = 'block';
           if (defaultActions) defaultActions.style.display = 'none';
         }
+
+        // ── Never show an empty Operations Centre ──
+        //
+        // Every card carries data-perm-module, and auth.js hides the ones can()
+        // rejects. can() consults normalizeRole(), which maps any role outside
+        // ROLES to "none" — and "none" is allowed nothing. So a single stale
+        // role string in erp_users renders the heading with nothing underneath
+        // and no clue why. That is exactly what happened to the demo account,
+        // whose role predated the rename in 67b0f4a.
+        //
+        // Deferred to a timeout because applyPermissionsToPage() and this block
+        // both run off __erpAuthReady and their order is not guaranteed; the
+        // count is only meaningful once the hiding has finished.
+        setTimeout(() => {
+          const grids = [...document.querySelectorAll('.modules-grid')];
+          const shown = grids.find((g) => getComputedStyle(g).display !== 'none');
+          if (!shown) return;
+          const visible = [...shown.querySelectorAll('.feature-card')]
+            .filter((c) => getComputedStyle(c).display !== 'none');
+          if (visible.length) return;
+
+          const known = ['owner', 'marketing', 'production_manager',
+                         'inventory', 'inventory_manager', 'export'];
+          const raw = String((user && user.role) || '').trim();
+          const unknownRole = !known.includes(raw.toLowerCase());
+          shown.innerHTML = `
+            <div class="modules-empty">
+              <strong>No modules are available for this account.</strong>
+              ${unknownRole
+                ? `Its role is <code>${raw ? raw.replace(/[<>&]/g, '') : '(not set)'}</code>,
+                   which this version of the app does not recognise, so every
+                   permission check fails. An owner can fix it by reassigning the
+                   role on the <a href="users.html">Users</a> page.`
+                : `The <code>${raw.replace(/[<>&]/g, '')}</code> role has no modules
+                   granted. Ask an owner to review it on the
+                   <a href="users.html">Users</a> page.`}
+            </div>`;
+          console.warn('[index] no modules visible for role:', raw || '(empty)');
+        }, 400);
 
         // Correct view is committed — safe to lift the loading shell.
         if (window.erpAuthGate) window.erpAuthGate.release();

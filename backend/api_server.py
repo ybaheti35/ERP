@@ -8748,6 +8748,15 @@ try:
     _seed_export_user()
 except Exception as _exp_seed_exc:
     print(f'[startup] export seed ERROR: {_exp_seed_exc}', flush=True)
+# The demo tenant gets the same treatment the four Satyam logins above get.
+# Without it the demo account's role could drift out of the allowed set — which
+# it had — and every module card on its homepage silently disappears. Scoped to
+# the demo company only; SEED_DEMO_ON_BOOT=0 turns it off.
+try:
+    import seed_demo_tenant as _seed_demo
+    _seed_demo.ensure_demo_ready()
+except Exception as _demo_seed_exc:
+    print(f'[startup] demo tenant seed ERROR: {_demo_seed_exc}', flush=True)
 os.makedirs(UPLOADS_DIR, exist_ok=True)
 
 print()

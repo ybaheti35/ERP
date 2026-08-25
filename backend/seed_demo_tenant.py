@@ -1134,6 +1134,67 @@ def seed_demo_dataset(*, reset: bool = False) -> dict:
             pass
 
 
+def ensure_demo_ready() -> dict:
+    """
+    Keep the demo tenant usable, on every boot.
+
+    THE BUG THIS EXISTS TO FIX
+    The demo account was seeded before commit 67b0f4a removed the old role
+    names, so its erp_users.role was a value auth.js no longer recognises.
+    normalizeRole() maps anything outside ROLES to "none", can() then returns
+    false for every module, and the homepage hides all ten cards — an
+    Operations Centre with nothing in it and no way to tell that the cause was
+    one stale string in one column.
+
+    The four Satyam logins are re-seeded on every startup and so can never
+    drift like that. The demo account was not, because seed_demo_dataset() only
+    ever ran by hand. This closes that gap: the demo owner's role is corrected
+    at boot, exactly as _seed_export_user() and friends do for Satyam.
+
+    Also tops up the nine modules seed_demo_extras covers, which is cheap when
+    they are already populated — one `SELECT 1 ... LIMIT 1` per table — and
+    means a fresh deployment is never a tour of empty pages.
+
+    Touches the demo tenant only. Every statement is scoped by the demo
+    company_id, and nothing here can reach the Satyam tenant.
+    """
+    if str(os.environ.get("SEED_DEMO_ON_BOOT") or "1").strip().lower() in (
+            "0", "false", "no", "off"):
+        return {"skipped": "SEED_DEMO_ON_BOOT is off"}
+
+    ids = tenancy.ensure_tenant_schema()
+    demo_id = int(ids["demo_id"])
+    today = date.today()
+
+    tenancy.set_request_company_id(demo_id)
+    con = tenancy.get_tenant_conn(demo_id)
+    cur = con.cursor()
+    try:
+        tenancy.enable_tenant_bypass(con)
+        user = ensure_demo_user(cur, demo_id)
+        staff = ensure_demo_staff(cur, demo_id)
+        tenancy.disable_tenant_bypass(con)
+        cur.execute("SELECT set_config('app.company_id', %s, false)", (str(demo_id),))
+
+        extras = seed_demo_extras.seed(
+            cur, demo_id, today,
+            staff=[{**user, "role": "owner"}] + staff,
+        )
+        con.commit()
+        print(f"[seed_demo] demo tenant ready: owner={user['username']} "
+              f"staff={len(staff)} extras={extras}", flush=True)
+        return {"ok": True, "user": user["username"], "extras": extras}
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        tenancy.clear_request_company_id()
+        try:
+            con.close()
+        except Exception:
+            pass
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Seed Forge OS Demo tenant")
     parser.add_argument("--reset", action="store_true", help="Wipe demo data then reseed")
