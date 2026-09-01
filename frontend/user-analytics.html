@@ -44,18 +44,9 @@
     }
     .ua-daily-bars .db-bar-track { max-width: 32px; }
     .ua-daily-bars .db-bar-label { font-size: 0.6rem; }
-    .ua-bar-sub {
-      font-size: 0.52rem;
-      color: var(--muted);
-      margin-top: 2px;
-      white-space: nowrap;
-      font-variant-numeric: tabular-nums;
-    }
     @media (max-width: 960px) {
       .ua-charts-row { grid-template-columns: 1fr; }
     }
-    .ua-legend-inline span { display: inline-flex; align-items: center; gap: 6px; }
-    .ua-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
   </style>
 </head>
 <body>
@@ -108,22 +99,21 @@
 
     function dailyChart(daily) {
       const rows = daily || [];
-      const maxU = Math.max(...rows.map((r) => r.users || 0), 1);
+      const maxA = Math.max(...rows.map((r) => r.actions || 0), 1);
       const maxShow = days === '7' ? 7 : days === '90' ? 30 : 30;
       const show = rows.length > maxShow ? rows.slice(-maxShow) : rows;
       return `<div class="db-card ua-daily-wrap">
-        <div class="db-card-title">Daily active users
+        <div class="db-card-title">Daily actions
           <span class="db-card-unit">${show.length} days</span></div>
-        <div class="db-card-hint">How many team members used the system each day. Hover a bar for action count.</div>
+        <div class="db-card-hint">Total actions each day — sign-ins, approvals, inventory updates and module work.</div>
         <div class="db-bars ua-daily-bars" style="height:180px;">
           ${show.map((r) => `
-            <div class="db-bar-col" title="${esc(r.day)}: ${r.users} users, ${r.actions} actions">
-              <div class="db-bar-val">${r.users || ''}</div>
+            <div class="db-bar-col" title="${esc(r.day)}: ${r.actions} actions">
+              <div class="db-bar-val">${r.actions || ''}</div>
               <div class="db-bar-track">
-                <div class="db-bar-fill" style="height:${Math.max(2, (r.users || 0) / maxU * 100)}%"></div>
+                <div class="db-bar-fill" style="height:${Math.max(2, (r.actions || 0) / maxA * 100)}%"></div>
               </div>
               <div class="db-bar-label">${esc(dayLabel(r.day))}</div>
-              <div class="ua-bar-sub">${r.actions || 0} actions</div>
             </div>`).join('')}
         </div>
       </div>`;
@@ -142,7 +132,7 @@
             <div class="db-hbar-track">
               <div class="db-hbar-fill" style="width:${Math.max(4, (r.actions || 0) / max * 100)}%;background:${colors[i % colors.length]}"></div>
             </div>
-            <div class="db-hbar-val">${r.actions}<small style="color:var(--muted);font-weight:500"> · ${r.users} users</small></div>
+            <div class="db-hbar-val">${r.actions}</div>
           </div>`).join('')}</div>
       </div>`;
     }
