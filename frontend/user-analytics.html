@@ -22,9 +22,33 @@
       font-size: 0.66rem; font-weight: 700; background: rgba(26,101,240,0.1); color: var(--blue);
     }
     .ua-time { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 0.76rem; }
-    .ua-dual-bars .db-bar-track { gap: 2px; }
+    .ua-charts-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+      gap: 14px;
+      margin-bottom: 16px;
+      align-items: start;
+    }
+    .ua-daily-wrap { min-width: 0; overflow: hidden; }
+    .ua-daily-wrap .db-bars {
+      overflow-x: auto;
+      overflow-y: hidden;
+      gap: 6px;
+      padding-bottom: 2px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .ua-dual-bars .db-bar-col {
+      flex: 0 0 28px;
+      min-width: 28px;
+      max-width: 36px;
+    }
+    .ua-dual-bars .db-bar-track { gap: 2px; max-width: 32px; }
+    .ua-dual-bars .db-bar-label { font-size: 0.6rem; }
     .ua-dual-bars .db-bar-fill.secondary { background: #94a3b8; opacity: 0.55; }
     .ua-legend-inline { display: flex; gap: 16px; margin-top: 8px; font-size: 0.72rem; color: var(--muted); }
+    @media (max-width: 960px) {
+      .ua-charts-row { grid-template-columns: 1fr; }
+    }
     .ua-legend-inline span { display: inline-flex; align-items: center; gap: 6px; }
     .ua-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
   </style>
@@ -83,7 +107,7 @@
       const maxA = Math.max(...rows.map((r) => r.actions || 0), 1);
       const maxShow = days === '7' ? 7 : days === '90' ? 30 : 30;
       const show = rows.length > maxShow ? rows.slice(-maxShow) : rows;
-      return `<div class="db-card">
+      return `<div class="db-card ua-daily-wrap">
         <div class="db-card-title">Daily activity
           <span class="db-card-unit">${show.length} days</span></div>
         <div class="db-card-hint">Blue bars = active users that day. Grey bars = total actions (scaled).</div>
@@ -182,7 +206,7 @@
     function render() {
       if (!data) return;
       body.innerHTML = toolbar() + kpisHtml(data.kpis)
-        + `<div class="db-grid">${dailyChart(data.daily)}${moduleChart(data.by_module)}</div>`
+        + `<div class="ua-charts-row">${dailyChart(data.daily)}${moduleChart(data.by_module)}</div>`
         + usersTable(data.by_user)
         + recentTable(data.recent);
       document.getElementById('uaDays').addEventListener('change', (e) => {
