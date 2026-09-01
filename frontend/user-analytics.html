@@ -82,10 +82,11 @@
       return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
     }
 
-    function dayLabel(iso) {
+    function chartDayLabel(iso) {
       if (!iso) return '—';
       const d = new Date(iso + 'T12:00:00');
-      return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+      if (Number.isNaN(d.getTime())) return '—';
+      return `${d.getDate()}/${d.getMonth() + 1}`;
     }
 
     function kpisHtml(kpis) {
@@ -113,7 +114,7 @@
               <div class="db-bar-track">
                 <div class="db-bar-fill" style="height:${Math.max(2, (r.actions || 0) / maxA * 100)}%"></div>
               </div>
-              <div class="db-bar-label">${esc(dayLabel(r.day))}</div>
+              <div class="db-bar-label">${esc(chartDayLabel(r.day))}</div>
             </div>`).join('')}
         </div>
       </div>`;
