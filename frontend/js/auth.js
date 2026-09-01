@@ -211,6 +211,7 @@ const OWNER_ONLY_PAGES = [
   // point, owner-only at the API via permissions.OWNER_ONLY_MODULES — this list
   // hides the link, the server is what actually refuses.
   'audit-log.html',
+  'user-analytics.html',
 ];
 
 function pageBasename() {

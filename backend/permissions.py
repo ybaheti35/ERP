@@ -500,6 +500,9 @@ def route_requires_permission(method: str, path: str) -> tuple[str, str]:
             return ("audit", "edit")
         return ("audit", "view")
 
+    if path.startswith("/api/analytics/"):
+        return ("audit", "view")
+
     # ── SPL export entries ──
     # "exports" existed in both permission matrices but no route ever returned
     # it, so the key was inert. These are its first real routes.

@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="js/auth-gate.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>User Analytics | Satyam PlastFab ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tracker-page.css" />
+  <link rel="stylesheet" href="css/accounts-page.css" />
+  <link rel="stylesheet" href="css/dashboard.css" />
+  <style>
+    .ua-toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+    .ua-toolbar .field-select { min-width: 160px; }
+    .ua-sub { font-size: 0.78rem; color: var(--muted); margin: -6px 0 16px; line-height: 1.45; }
+    .ua-who { font-weight: 600; color: var(--text); }
+    .ua-who small { display: block; font-weight: 400; font-size: 0.68rem; color: var(--muted); }
+    .ua-chip {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      font-size: 0.66rem; font-weight: 700; background: rgba(26,101,240,0.1); color: var(--blue);
+    }
+    .ua-time { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 0.76rem; }
+    .ua-dual-bars .db-bar-track { gap: 2px; }
+    .ua-dual-bars .db-bar-fill.secondary { background: #94a3b8; opacity: 0.55; }
+    .ua-legend-inline { display: flex; gap: 16px; margin-top: 8px; font-size: 0.72rem; color: var(--muted); }
+    .ua-legend-inline span { display: inline-flex; align-items: center; gap: 6px; }
+    .ua-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  </style>
+</head>
+<body>
+  <script src="js/auth.js"></script>
+  <script src="js/notify-bell.js"></script>
+  <div id="ac-root"></div>
+  <script src="js/accounts-common.js"></script>
+  <script>
+  (async function () {
+    'use strict';
+    try { await window.__erpAuthReady; } catch (_) {}
+
+    const C = window.AccountsCommon;
+    const esc = C.esc;
+    let days = '30';
+    let data = null;
+
+    const body = C.chrome({
+      title: 'User Analytics',
+      subtitle: 'Daily team usage across modules — sign-ins, approvals, inventory and production work.',
+      moduleTag: 'Owner',
+      backHref: 'owner-group-home.html',
+      backLabel: 'Back to Group Portal',
+      crumbLabel: 'Owner',
+      footerLabel: 'Analytics',
+    });
+
+    function stamp(v) {
+      if (!v) return C.DASH;
+      const d = new Date(v);
+      if (Number.isNaN(d.getTime())) return C.DASH;
+      const p = (n) => String(n).padStart(2, '0');
+      return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    }
+
+    function dayLabel(iso) {
+      if (!iso) return '—';
+      const d = new Date(iso + 'T12:00:00');
+      return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+    }
+
+    function kpisHtml(kpis) {
+      return `<div class="db-kpis">${(kpis || []).map((k) => `
+        <div class="db-kpi ${k.tone ? 'is-' + esc(k.tone) : ''}">
+          <div class="db-kpi-label">${esc(k.label)}</div>
+          <div class="db-kpi-value">${esc(String(k.value))}</div>
+          ${k.hint ? `<div class="db-kpi-hint">${esc(k.hint)}</div>` : ''}
+        </div>`).join('')}</div>`;
+    }
+
+    function dailyChart(daily) {
+      const rows = daily || [];
+      const maxU = Math.max(...rows.map((r) => r.users || 0), 1);
+      const maxA = Math.max(...rows.map((r) => r.actions || 0), 1);
+      const maxShow = days === '7' ? 7 : days === '90' ? 30 : 30;
+      const show = rows.length > maxShow ? rows.slice(-maxShow) : rows;
+      return `<div class="db-card">
+        <div class="db-card-title">Daily activity
+          <span class="db-card-unit">${show.length} days</span></div>
+        <div class="db-card-hint">Blue bars = active users that day. Grey bars = total actions (scaled).</div>
+        <div class="db-bars ua-dual-bars" style="height:180px;">
+          ${show.map((r) => `
+            <div class="db-bar-col" title="${esc(r.day)}: ${r.users} users, ${r.actions} actions">
+              <div class="db-bar-val">${r.users || ''}</div>
+              <div class="db-bar-track is-pair">
+                <div class="db-bar-fill" style="height:${Math.max(2, (r.users || 0) / maxU * 100)}%"></div>
+                <div class="db-bar-fill secondary" style="height:${Math.max(2, (r.actions || 0) / maxA * 100)}%"></div>
+              </div>
+              <div class="db-bar-label">${esc(dayLabel(r.day))}</div>
+            </div>`).join('')}
+        </div>
+        <div class="ua-legend-inline">
+          <span><i class="ua-dot" style="background:var(--blue)"></i> Active users</span>
+          <span><i class="ua-dot" style="background:#94a3b8"></i> Actions (relative)</span>
+        </div>
+      </div>`;
+    }
+
+    function moduleChart(modules) {
+      const rows = modules || [];
+      const max = Math.max(...rows.map((r) => r.actions || 0), 0);
+      if (!max) return `<div class="db-card"><div class="db-chart-empty">No module activity yet.</div></div>`;
+      const colors = ['#1a65f0', '#0891b2', '#f59e0b', '#7c3aed', '#0f766e', '#64748b'];
+      return `<div class="db-card">
+        <div class="db-card-title">Activity by module</div>
+        <div class="db-hbars">${rows.map((r, i) => `
+          <div class="db-hbar-row">
+            <div class="db-hbar-label">${esc(r.label || r.module)}</div>
+            <div class="db-hbar-track">
+              <div class="db-hbar-fill" style="width:${Math.max(4, (r.actions || 0) / max * 100)}%;background:${colors[i % colors.length]}"></div>
+            </div>
+            <div class="db-hbar-val">${r.actions}<small style="color:var(--muted);font-weight:500"> · ${r.users} users</small></div>
+          </div>`).join('')}</div>
+      </div>`;
+    }
+
+    function usersTable(users) {
+      return `<div class="db-card is-table">
+        <div class="db-card-title">Users
+          <span class="db-card-unit">${(users || []).length}</span></div>
+        <div class="tp-table-scroll">
+          <table class="tp-table">
+            <thead><tr>
+              <th>User</th><th>Role</th><th>Actions</th><th>Active days</th><th>Last active</th>
+            </tr></thead>
+            <tbody>
+              ${(users || []).length ? users.map((u) => `<tr>
+                <td class="ua-who">${esc(u.full_name || u.username)}
+                  <small>${esc(u.username)}</small></td>
+                <td><span class="ua-chip">${esc(u.role || '—')}</span></td>
+                <td><strong>${u.actions || 0}</strong></td>
+                <td>${u.active_days || 0}</td>
+                <td class="ua-time">${esc(stamp(u.last_active))}</td>
+              </tr>`).join('') : `<tr><td colspan="5">${C.emptyRow('No usage in this period.')}</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+    }
+
+    function recentTable(rows) {
+      return `<div class="db-card is-table">
+        <div class="db-card-title">Recent activity</div>
+        <div class="tp-table-scroll">
+          <table class="tp-table">
+            <thead><tr>
+              <th>When</th><th>User</th><th>Module</th><th>Action</th>
+            </tr></thead>
+            <tbody>
+              ${(rows || []).length ? rows.map((r) => `<tr>
+                <td class="ua-time">${esc(stamp(r.created_at))}</td>
+                <td class="ua-who">${esc(r.full_name || r.username)}
+                  <small>${esc(r.role || '')}</small></td>
+                <td><span class="ua-chip">${esc((data.module_labels || {})[r.module] || r.module)}</span></td>
+                <td>${esc(r.label || r.action)}</td>
+              </tr>`).join('') : `<tr><td colspan="4">${C.emptyRow('No recent events.')}</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+    }
+
+    function toolbar() {
+      return `<div class="ua-toolbar">
+        <select class="field-select" id="uaDays">
+          ${[['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days']]
+            .map(([v, l]) => `<option value="${v}" ${v === days ? 'selected' : ''}>${l}</option>`).join('')}
+        </select>
+      </div>
+      <p class="ua-sub">Usage is inferred from sign-ins and operational actions across procurement, invoices, inventory, production and export.</p>`;
+    }
+
+    function render() {
+      if (!data) return;
+      body.innerHTML = toolbar() + kpisHtml(data.kpis)
+        + `<div class="db-grid">${dailyChart(data.daily)}${moduleChart(data.by_module)}</div>`
+        + usersTable(data.by_user)
+        + recentTable(data.recent);
+      document.getElementById('uaDays').addEventListener('change', (e) => {
+        days = e.target.value;
+        load();
+      });
+    }
+
+    async function load() {
+      body.innerHTML = toolbar() + C.loadingHtml('Loading usage analytics…');
+      try {
+        data = await C.api('GET', `/api/analytics/usage?days=${encodeURIComponent(days)}`);
+        render();
+      } catch (err) {
+        body.innerHTML = toolbar() + C.errorHtml(err.message || 'Could not load analytics.');
+      }
+    }
+
+    await load();
+  })();
+  </script>
+</body>
+</html>

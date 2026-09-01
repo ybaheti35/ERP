@@ -961,6 +961,8 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
             self._get_audit_deletion(int(m.group(1)))
         elif path == '/api/audit/logins':
             self._get_audit_logins()
+        elif path == '/api/analytics/usage':
+            self._get_analytics_usage()
         elif path == '/api/tasks':
             self._get_tasks()
         elif path == '/api/tasks/options':
@@ -3316,6 +3318,17 @@ class ERP_Handler(http.server.SimpleHTTPRequestHandler):
                 days=int((q.get('days') or ['30'])[0]),
                 username=(q.get('username') or [None])[0] or None,
                 only_failures=(q.get('failures') or ['0'])[0] == '1',
+            )})
+        except Exception as exc:
+            traceback.print_exc()
+            self.send_json({'ok': False, 'error': str(exc)}, status=500)
+
+    def _get_analytics_usage(self):
+        try:
+            import user_analytics
+            q = self._audit_qs()
+            self.send_json({'ok': True, **user_analytics.usage_dashboard(
+                days=int((q.get('days') or ['30'])[0]),
             )})
         except Exception as exc:
             traceback.print_exc()
